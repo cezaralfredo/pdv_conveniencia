@@ -151,14 +151,29 @@ export default function Settings() {
     setRoles(getRoles());
     setIntegrations(getIntegrationSettings());
 
-    // Detecta se está rodando no app Electron e carrega impressoras disponíveis
-    const api = (window as any).electronAPI;
-    if (api) {
+    // Detecta se está rodando no app Electron
+    const isElectronEnv = /Electron\//.test(navigator.userAgent);
+    if (isElectronEnv) {
       setIsElectron(true);
-      Promise.all([api.getPrinters(), api.getSelectedPrinter()]).then(([printers, selected]: any) => {
-        setAvailablePrinters(printers || []);
-        setElectronPrinter(selected || '');
-      });
+      const api = (window as any).electronAPI;
+      if (api) {
+        Promise.all([api.getPrinters(), api.getSelectedPrinter()]).then(([printers, selected]: any) => {
+          setAvailablePrinters(printers || []);
+          setElectronPrinter(selected || '');
+        });
+      } else {
+        // electronAPI ainda não disponível — tenta após carregamento
+        const t = setTimeout(() => {
+          const a = (window as any).electronAPI;
+          if (a) {
+            Promise.all([a.getPrinters(), a.getSelectedPrinter()]).then(([printers, selected]: any) => {
+              setAvailablePrinters(printers || []);
+              setElectronPrinter(selected || '');
+            });
+          }
+        }, 500);
+        return () => clearTimeout(t);
+      }
     }
   }, []);
 
