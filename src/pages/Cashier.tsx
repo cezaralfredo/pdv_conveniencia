@@ -4,7 +4,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLeft, Lock, Unlock, AlertCircle, Printer, CheckCircle2, X, FileText, Trash2, CreditCard, Ban } from 'lucide-react';
+import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLeft, Lock, Unlock, AlertCircle, Printer, CheckCircle2, X, FileText, Trash2, CreditCard, Ban, ChevronDown } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
@@ -27,6 +27,7 @@ export default function Cashier() {
   
   const [openingBalance, setOpeningBalance] = useState('');
   const [isClosing, setIsClosing] = useState(false);
+  const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [showClosedReceipt, setShowClosedReceipt] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [lastClosedData, setLastClosedData] = useState<any>(null);
@@ -510,13 +511,44 @@ export default function Cashier() {
           >
             <Clock className="mr-1.5 h-4 w-4" /> Histórico
           </Button>
-          <Button
-            onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}
-            variant="outline"
-            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
-          >
-            <Printer className="mr-1.5 h-4 w-4" /> Imprimir
-          </Button>
+          <div className="relative flex-1 sm:flex-none">
+            <div className="flex h-11 rounded-xl border border-gray-200 overflow-hidden">
+              <button
+                onClick={() => { handlePrintClosedRegister(currentRegister, 'summary'); setShowPrintMenu(false); }}
+                className="flex items-center gap-1.5 px-4 text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                <Printer className="h-4 w-4" /> Imprimir
+              </button>
+              <button
+                onClick={() => setShowPrintMenu(v => !v)}
+                className="px-2 border-l border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </button>
+            </div>
+            {showPrintMenu && (
+              <div className="absolute right-0 top-12 z-50 bg-white border border-gray-200 rounded-xl shadow-lg py-1 min-w-[180px]">
+                <button
+                  onClick={() => { handlePrintClosedRegister(currentRegister, 'summary'); setShowPrintMenu(false); }}
+                  className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  <FileText className="h-4 w-4 text-gray-400" /> Resumo do caixa
+                </button>
+                <button
+                  onClick={() => { handlePrintClosedRegister(currentRegister, 'sales'); setShowPrintMenu(false); }}
+                  className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  <FileText className="h-4 w-4 text-blue-400" /> Lista de vendas
+                </button>
+                <button
+                  onClick={() => { handlePrintClosedRegister(currentRegister, 'both'); setShowPrintMenu(false); }}
+                  className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  <Printer className="h-4 w-4 text-gray-400" /> Resumo + Vendas
+                </button>
+              </div>
+            )}
+          </div>
           <Button
             onClick={() => setIsClosing(true)}
             variant="destructive"
