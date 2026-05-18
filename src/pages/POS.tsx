@@ -173,6 +173,7 @@ export default function POS() {
   useEffect(() => {
     if (!isCompleted) return;
     if (!companySettings?.autoPrint) return;
+    if (!/Electron\//.test(navigator.userAgent)) return;
     const timer = setTimeout(() => {
       if (companySettings.printMode === 'bluetooth') {
         void handleBluetoothPrint();
