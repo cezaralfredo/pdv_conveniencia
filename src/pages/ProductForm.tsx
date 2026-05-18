@@ -178,10 +178,13 @@ export default function ProductForm() {
   // Entry
   const entryPkg = packages.find(p => p.label === entryType) || packages[0];
   const entryUnitsPerPkg = entryPkg.qty;
+  const entryQtyNum = parseFloat(entryQty) || 0;
   const entryTotalUnits = entryType === 'Unidade'
-    ? (parseFloat(entryQty) || 0)
-    : (parseFloat(entryQty) || 0) * entryUnitsPerPkg;
-  const entryTotalCostVal = parseCurrency(entryTotalCost) || 0;
+    ? entryQtyNum
+    : entryQtyNum * entryUnitsPerPkg;
+  // entryTotalCost = cost of ONE package (one caixa / one fardo / one unit)
+  const entryCostPerPkg = parseCurrency(entryTotalCost) || 0;
+  const entryTotalCostVal = entryType === 'Unidade' ? entryCostPerPkg : entryQtyNum * entryCostPerPkg;
   const entryUnitCost = entryTotalUnits > 0 && entryTotalCostVal > 0 ? entryTotalCostVal / entryTotalUnits : 0;
 
   // Lucro/margem na caixa (uses boxPrice and the biggest non-unidade package)
@@ -687,7 +690,7 @@ export default function ProductForm() {
 
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
-                      Custo Total d{entryType === 'Caixa' ? 'a' : 'o'} {entryType} (R$) *
+                      Custo por {entryType} (R$) *
                     </label>
                     <Input
                       value={entryTotalCost}
@@ -706,6 +709,11 @@ export default function ProductForm() {
                       <p className="text-3xl font-black text-green-700 tracking-tight">
                         {entryTotalUnits} <span className="text-lg font-black text-green-600">UNIDADES</span>
                       </p>
+                      {entryType !== 'Unidade' && (
+                        <p className="text-xs text-green-500 mt-1">
+                          {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} un = {entryTotalUnits} UN
+                        </p>
+                      )}
                     </div>
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                       <p className="text-xs font-semibold text-amber-700 mb-1">
@@ -714,9 +722,15 @@ export default function ProductForm() {
                       <p className="text-2xl font-black text-amber-700">
                         {formatCurrency(entryUnitCost)} <span className="text-base font-bold">por unidade</span>
                       </p>
-                      <p className="text-xs text-amber-500 mt-1">
-                        Cálculo: {entryTotalCostVal.toFixed(2).replace('.', ',')} ÷ {entryTotalUnits} = {entryUnitCost.toFixed(2).replace('.', ',')}
-                      </p>
+                      {entryType !== 'Unidade' ? (
+                        <p className="text-xs text-amber-500 mt-1">
+                          {entryQtyNum} × {entryCostPerPkg.toFixed(2).replace('.', ',')} = {formatCurrency(entryTotalCostVal)} ÷ {entryTotalUnits} = {entryUnitCost.toFixed(2).replace('.', ',')}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-amber-500 mt-1">
+                          {formatCurrency(entryTotalCostVal)} ÷ {entryTotalUnits} = {entryUnitCost.toFixed(2).replace('.', ',')}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
