@@ -449,6 +449,14 @@ export default function Products() {
   const [calcQtyPerBox, setCalcQtyPerBox] = useState('');
   const [calcUnitType, setCalcUnitType] = useState<string>('UND');
 
+  // Entry-by-package state (info tab)
+  const [infoEntryType, setInfoEntryType] = useState<'unidade' | 'fardo' | 'caixa'>('fardo');
+  const [infoEntryQty, setInfoEntryQty] = useState('1');
+  const [infoEntryUnitsPerPkg, setInfoEntryUnitsPerPkg] = useState('');
+  const [infoEntryTotalCost, setInfoEntryTotalCost] = useState('');
+  const [infoEntrySupplier, setInfoEntrySupplier] = useState('');
+  const [infoEntryDate, setInfoEntryDate] = useState(new Date().toISOString().split('T')[0]);
+
   // Kit State
   const [isKit, setIsKit] = useState(false);
   const [kitItems, setKitItems] = useState<{ productId: string; quantity: number }[]>([]);
@@ -540,6 +548,35 @@ export default function Products() {
       setCalcQtyPerBox('');
       setCalcSupplier('');
     }
+  };
+
+  const handleInfoStockEntry = () => {
+    const qty = parseFloat(infoEntryQty) || 0;
+    const unitsPerPkg = infoEntryType === 'unidade' ? 1 : (parseFloat(infoEntryUnitsPerPkg) || 0);
+    const totalUnits = infoEntryType === 'unidade' ? qty : qty * unitsPerPkg;
+    const totalCost = parseCurrency(infoEntryTotalCost);
+    if (totalUnits <= 0 || totalCost <= 0) return;
+    const unitCost = totalCost / totalUnits;
+    const newRecord = {
+      id: Date.now().toString(),
+      date: infoEntryDate,
+      supplier: infoEntrySupplier || 'Fornecedor não informado',
+      quantity: totalUnits,
+      purchaseQty: qty,
+      unitType: infoEntryType === 'unidade' ? 'UND' : infoEntryType.toUpperCase(),
+      totalValue: totalCost,
+      unitCost
+    };
+    setCurrentProduct(prev => ({
+      ...prev,
+      stock: (prev.stock || 0) + totalUnits,
+      purchaseHistory: [newRecord, ...(prev.purchaseHistory || [])]
+    }));
+    setBuyPriceInput(unitCost.toFixed(2).replace('.', ','));
+    setInfoEntryQty('1');
+    setInfoEntryTotalCost('');
+    setInfoEntrySupplier('');
+    toast.success(`+${totalUnits} unidades adicionadas ao estoque. Custo unitário: ${formatCurrency(unitCost)}`);
   };
 
   const deletePurchaseHistory = (recordId: string) => {
@@ -792,6 +829,12 @@ export default function Products() {
     setKitItems([...(product.kitItems || [])]);
     setDescriptionInput(product.description || '');
     setFormTab('dados');
+    setInfoEntryType('fardo');
+    setInfoEntryQty('1');
+    setInfoEntryUnitsPerPkg(product.boxQuantity ? String(product.boxQuantity) : '');
+    setInfoEntryTotalCost('');
+    setInfoEntrySupplier('');
+    setInfoEntryDate(new Date().toISOString().split('T')[0]);
     setIsEditing(true);
   };
 
@@ -815,6 +858,12 @@ export default function Products() {
     setKitItems([]);
     setDescriptionInput('');
     setFormTab('dados');
+    setInfoEntryType('fardo');
+    setInfoEntryQty('1');
+    setInfoEntryUnitsPerPkg('');
+    setInfoEntryTotalCost('');
+    setInfoEntrySupplier('');
+    setInfoEntryDate(new Date().toISOString().split('T')[0]);
     setIsEditing(true);
   };
 
@@ -1299,27 +1348,169 @@ export default function Products() {
                         />
                       </div>
 
-                      {/* Estoque */}
+                      {/* Entrada de Estoque por Embalagem */}
+                      {!currentProduct.isWeighted && (
+                      <div className="space-y-3 p-4 rounded-2xl bg-green-50/60 border border-green-200">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-black text-green-700 uppercase tracking-wide flex items-center gap-1.5">
+                            <Package className="w-3.5 h-3.5" /> Entrada de Estoque
+                          </p>
+                          <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-bold border border-green-200">
+                            Sempre em unidades
+                          </span>
+                        </div>
+
+                        {/* Tipo de entrada */}
+                        <div className="flex gap-1.5">
+                          {(['unidade', 'fardo', 'caixa'] as const).map(type => (
+                            <button
+                              key={type}
+                              type="button"
+                              onClick={() => {
+                                setInfoEntryType(type);
+                                if (type === 'fardo') setInfoEntryUnitsPerPkg(String(currentProduct.boxQuantity || ''));
+                                if (type === 'unidade') setInfoEntryUnitsPerPkg('1');
+                              }}
+                              className={`flex-1 py-2 text-[11px] font-bold rounded-lg border transition-all capitalize ${
+                                infoEntryType === type
+                                  ? 'bg-green-600 text-white border-green-600 shadow-sm'
+                                  : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
+                              }`}
+                            >
+                              {type.charAt(0).toUpperCase() + type.slice(1)}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className={`grid gap-2 ${infoEntryType === 'unidade' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                          <div className="space-y-1">
+                            <label className="text-[9px] font-bold text-gray-500 uppercase">
+                              Qtd de {infoEntryType === 'unidade' ? 'unidades' : infoEntryType === 'fardo' ? 'fardos' : 'caixas'}
+                            </label>
+                            <Input
+                              type="number"
+                              min="1"
+                              className="h-9 rounded-lg border-gray-200 bg-white text-sm"
+                              value={infoEntryQty}
+                              onChange={e => setInfoEntryQty(e.target.value)}
+                              placeholder="1"
+                            />
+                          </div>
+                          {infoEntryType !== 'unidade' && (
+                            <div className="space-y-1">
+                              <label className="text-[9px] font-bold text-gray-500 uppercase">
+                                Un por {infoEntryType}
+                              </label>
+                              <Input
+                                type="number"
+                                min="1"
+                                className="h-9 rounded-lg border-gray-200 bg-white text-sm"
+                                value={infoEntryUnitsPerPkg}
+                                onChange={e => setInfoEntryUnitsPerPkg(e.target.value)}
+                                placeholder={infoEntryType === 'fardo' ? String(currentProduct.boxQuantity || 6) : '24'}
+                              />
+                            </div>
+                          )}
+                          <div className="space-y-1">
+                            <label className="text-[9px] font-bold text-gray-500 uppercase">Custo Total (R$)</label>
+                            <Input
+                              type="text"
+                              inputMode="numeric"
+                              className="h-9 rounded-lg border-gray-200 bg-white text-sm"
+                              value={infoEntryTotalCost}
+                              onChange={e => setInfoEntryTotalCost(formatCurrencyInput(e.target.value))}
+                              placeholder="213,12"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Fornecedor + Data */}
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <label className="text-[9px] font-bold text-gray-500 uppercase">Fornecedor</label>
+                            <Input
+                              className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+                              value={infoEntrySupplier}
+                              onChange={e => setInfoEntrySupplier(e.target.value)}
+                              placeholder="Ex: Ambev"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[9px] font-bold text-gray-500 uppercase">Data</label>
+                            <Input
+                              type="date"
+                              className="h-9 rounded-lg border-gray-200 bg-white text-xs"
+                              value={infoEntryDate}
+                              onChange={e => setInfoEntryDate(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Preview do cálculo */}
+                        {(() => {
+                          const qty = parseFloat(infoEntryQty) || 0;
+                          const upp = infoEntryType === 'unidade' ? 1 : (parseFloat(infoEntryUnitsPerPkg) || 0);
+                          const totalUn = infoEntryType === 'unidade' ? qty : qty * upp;
+                          const totalCost = parseCurrency(infoEntryTotalCost);
+                          const unitCost = totalUn > 0 && totalCost > 0 ? totalCost / totalUn : 0;
+                          const canShow = totalUn > 0 && totalCost > 0;
+                          if (!canShow) return null;
+                          return (
+                            <div className="bg-green-700 text-white p-3 rounded-xl shadow-md">
+                              <div className="flex justify-between items-start">
+                                <div>
+                                  <p className="text-[9px] font-bold uppercase opacity-70">Entra no estoque</p>
+                                  <p className="text-xl font-black">{totalUn} UN</p>
+                                  {infoEntryType !== 'unidade' && (
+                                    <p className="text-[9px] opacity-60">{qty} {infoEntryType}(s) × {upp} un</p>
+                                  )}
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-[9px] font-bold uppercase opacity-70">Custo unitário</p>
+                                  <p className="text-xl font-black">{formatCurrency(unitCost)}</p>
+                                  <p className="text-[9px] opacity-60">{infoEntryTotalCost} ÷ {totalUn} = {formatCurrency(unitCost)}</p>
+                                </div>
+                              </div>
+                              <div className="mt-2 pt-2 border-t border-white/20 text-[9px] opacity-70">
+                                Estoque após entrada: {(currentProduct.stock || 0) + totalUn} unidades
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        <button
+                          type="button"
+                          onClick={handleInfoStockEntry}
+                          disabled={!infoEntryTotalCost || !infoEntryQty || (infoEntryType !== 'unidade' && !infoEntryUnitsPerPkg)}
+                          className="w-full h-10 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors"
+                        >
+                          <Plus className="w-4 h-4" /> Adicionar ao Estoque
+                        </button>
+                      </div>
+                      )}
+
+                      {/* Estoque atual (edição manual / produtos pesados) */}
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                            Estoque Atual ({currentProduct.isWeighted ? 'kg' : (units.find(u => u.abbreviation === currentProduct.unit)?.abbreviation || 'un')}) *
+                            {currentProduct.isWeighted ? `Estoque Atual (kg) *` : 'Estoque Atual (UN) — ajuste manual'}
                           </label>
-                          {currentProduct.id && (
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(currentProduct.stock || 0) <= 5 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
-                              {currentProduct.isWeighted ? `${Number(currentProduct.stock || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg` : (currentProduct.stock || 0)} em estoque
-                            </span>
-                          )}
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(currentProduct.stock || 0) <= 5 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+                            {currentProduct.isWeighted ? `${Number(currentProduct.stock || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg` : (currentProduct.stock || 0)} em estoque
+                          </span>
                         </div>
                         <Input
                           type="number"
                           required
-                          className="h-11 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors font-bold text-lg"
+                          className="h-10 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
                           value={currentProduct.stock !== undefined ? currentProduct.stock : ''}
                           step={currentProduct.isWeighted ? "0.001" : "1"}
                           onChange={e => setCurrentProduct({...currentProduct, stock: e.target.value === '' ? undefined : parseFloat(e.target.value)})}
                           placeholder="0"
                         />
+                        {!currentProduct.isWeighted && (
+                          <p className="text-[10px] text-gray-400">Use a entrada acima para dar entrada por embalagem. Edite aqui apenas para correções.</p>
+                        )}
                       </div>
 
                       {/* Venda por Peso */}
