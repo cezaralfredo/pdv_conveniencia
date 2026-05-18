@@ -371,7 +371,12 @@ export default function Cashier() {
 
 
   const handlePrintClosedRegister = (register: any, type: 'summary' | 'sales' | 'both' = 'summary') => {
-    const registerSales = sales.filter(s => (s as any).registerId === register.id && (s as any).status !== 'cancelled');
+    const registerSales = sales.filter(s => {
+      if ((s as any).status === 'cancelled') return false;
+      if ((s as any).registerId) return (s as any).registerId === register.id;
+      // fallback: vendas sem registerId feitas após a abertura do caixa
+      return new Date(s.date).getTime() >= new Date(register.openedAt).getTime();
+    });
     setLastClosedSales(registerSales);
 
     // Income from sales (primary source) + manual cashFlow in entries

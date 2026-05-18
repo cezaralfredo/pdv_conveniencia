@@ -576,13 +576,15 @@ export const printReceipt = (elementId: string) => {
       #${elementId} {
         visibility: visible !important;
         display: block !important;
-        position: fixed !important;
+        position: absolute !important;
         left: 0 !important; top: 0 !important;
         width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
         background: white !important;
       }
       #${elementId} * { visibility: visible !important; }
-      @page { margin: 0; size: auto; }
+      @page { margin: 4mm; size: auto; }
     }
   `;
   document.head.appendChild(styleEl);
