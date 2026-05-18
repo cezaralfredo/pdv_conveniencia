@@ -84,6 +84,11 @@ export default function ProductForm() {
   const [imageUrl, setImageUrl] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const hasPopulated = useRef(false);
+  const [errorField, setErrorField] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const buyPriceRef = useRef<HTMLInputElement>(null);
+  const sellPriceRef = useRef<HTMLInputElement>(null);
 
   // ── Embalagens state ──
   const [packages, setPackages] = useState<PackageRow[]>(DEFAULT_PACKAGES);
@@ -110,6 +115,7 @@ export default function ProductForm() {
   const [boxPriceInput, setBoxPriceInput] = useState('');
   const [wholesaleBoxPriceInput, setWholesaleBoxPriceInput] = useState('');
   const [repricePriceInput, setRepricePriceInput] = useState('');
+  const [pricePerKgInput, setPricePerKgInput] = useState('');
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
@@ -125,9 +131,10 @@ export default function ProductForm() {
     info:       useRef<HTMLDivElement>(null),
   };
 
-  // ── Populate from existing product ──
+  // ── Populate from existing product (runs once when product first loads) ──
   useEffect(() => {
-    if (!existingProduct) return;
+    if (!existingProduct || hasPopulated.current) return;
+    hasPopulated.current = true;
     const p = existingProduct;
     setName(p.name || '');
     setCode(p.code ? String(p.code) : '');
@@ -140,17 +147,17 @@ export default function ProductForm() {
     setCurrentStock(p.stock || 0);
     setPurchaseHistory(p.purchaseHistory || []);
 
-    // Rebuild packages from stored boxType/boxQuantity
-    const pkgs: PackageRow[] = [{ id: 'un', label: 'Unidade', qty: 1, editable: false }];
-    if (p.boxType && p.boxQuantity) {
-      const lbl = p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1);
-      pkgs.push({ id: p.boxType, label: lbl, qty: p.boxQuantity, editable: true });
+    // Always start from DEFAULT_PACKAGES; fill in stored boxQty where applicable
+    const pkgs: PackageRow[] = DEFAULT_PACKAGES.map(d => ({ ...d }));
+    if (p.boxType && p.boxQuantity && p.boxQuantity > 1) {
+      const idx = pkgs.findIndex(d => d.label.toLowerCase() === p.boxType!.toLowerCase());
+      if (idx >= 0) {
+        pkgs[idx].qty = p.boxQuantity;
+      } else {
+        pkgs.push({ id: p.boxType, label: p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1), qty: p.boxQuantity, editable: true });
+      }
     }
-    if (pkgs.length === 1) {
-      setPackages(DEFAULT_PACKAGES);
-    } else {
-      setPackages(pkgs);
-    }
+    setPackages(pkgs);
     setEntryType(p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa');
 
     setBuyPriceInput(p.buyPrice ? p.buyPrice.toFixed(2).replace('.', ',') : '');
@@ -165,6 +172,7 @@ export default function ProductForm() {
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     setPromoActive(!!p.promoActive);
+    setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
   }, [existingProduct]);
 
   // ── Derived values ──
@@ -254,10 +262,17 @@ export default function ProductForm() {
     setPackages(prev => [...prev, { id: `pkg-${Date.now()}`, label: lbl, qty: 6, editable: true }]);
   };
 
+  const focusField = (ref: React.RefObject<HTMLInputElement | null>, field: string) => {
+    setErrorField(field);
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => ref.current?.focus(), 300);
+    setTimeout(() => setErrorField(null), 3000);
+  };
+
   const handleSave = async () => {
-    if (!name.trim()) { toast.warning('Informe o nome do produto.'); return; }
-    if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); return; }
-    if (!sellPriceInput) { toast.warning('Informe o preço de venda.'); return; }
+    if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
+    if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
+    if (!sellPriceInput) { toast.warning('Informe o preço de venda.'); focusField(sellPriceRef, 'sellPrice'); return; }
     setIsSaving(true);
 
     const primaryPkg = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo') || packages.find(p => p.editable);
@@ -271,7 +286,7 @@ export default function ProductForm() {
       buyPrice: parseCurrency(buyPriceInput),
       sellPrice: parseCurrency(sellPriceInput),
       isWeighted,
-      pricePerKg: 0,
+      pricePerKg: isWeighted ? (parseCurrency(pricePerKgInput) || 0) : 0,
       packageWeightGrams: 0,
       wholesalePrice: parseCurrency(wholesalePriceInput),
       wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
@@ -419,10 +434,11 @@ export default function ProductForm() {
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Nome do Produto *</label>
                     <Input
+                      ref={nameRef}
                       value={name}
-                      onChange={e => setName(e.target.value.toUpperCase())}
+                      onChange={e => { setName(e.target.value.toUpperCase()); if (errorField === 'name') setErrorField(null); }}
                       placeholder="Ex: Cerveja Skol Lata 350ml"
-                      className="h-10 rounded-xl border-gray-200 text-sm font-semibold"
+                      className={`h-10 rounded-xl text-sm font-semibold transition-colors ${errorField === 'name' ? 'border-red-400 ring-2 ring-red-200' : 'border-gray-200'}`}
                     />
                   </div>
                   <div>
@@ -713,6 +729,29 @@ export default function ProductForm() {
             <div ref={secRefs.info}>
               <h2 className="text-sm font-black text-purple-600 mb-3">4. Informações Adicionais</h2>
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
+
+                {/* Produto pesável */}
+                <div className="flex items-center justify-between p-3 rounded-xl bg-blue-50 border border-blue-100">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800">Produto pesável (kg)</p>
+                    <p className="text-xs text-gray-400">Vendido por peso no PDV</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsWeighted(v => !v)}
+                    className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${isWeighted ? 'bg-blue-500' : 'bg-gray-200'}`}
+                  >
+                    <div className={`w-4 h-4 bg-white rounded-full absolute top-1 shadow transition-all ${isWeighted ? 'right-1' : 'left-1'}`} />
+                  </button>
+                </div>
+                {isWeighted && (
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Preço por Kg (R$)</label>
+                    <Input value={pricePerKgInput} onChange={e => setPricePerKgInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-10 rounded-xl border-blue-200 font-mono" />
+                  </div>
+                )}
+
+                {/* Promoção */}
                 <div className="flex items-center justify-between p-3 rounded-xl bg-orange-50 border border-orange-100">
                   <div>
                     <p className="text-sm font-semibold text-gray-800">Promoção ativa</p>
@@ -885,10 +924,11 @@ export default function ProductForm() {
                 Custo Unitário (R$) <span className="text-gray-300 text-[9px]">ⓘ</span>
               </label>
               <Input
+                ref={buyPriceRef}
                 value={buyPriceInput}
-                onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
+                onChange={e => { setBuyPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'buyPrice') setErrorField(null); }}
                 placeholder="0,00"
-                className="h-9 rounded-xl border-gray-200 font-mono text-sm bg-gray-50"
+                className={`h-9 rounded-xl font-mono text-sm transition-colors ${errorField === 'buyPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-gray-200 bg-gray-50'}`}
               />
             </div>
 
@@ -897,10 +937,11 @@ export default function ProductForm() {
               <div>
                 <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Unidade (R$)</label>
                 <Input
+                  ref={sellPriceRef}
                   value={sellPriceInput}
-                  onChange={e => setSellPriceInput(formatCurrencyInput(e.target.value))}
+                  onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
                   placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                  className={`h-9 rounded-xl font-mono text-sm transition-colors ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-gray-200'}`}
                 />
               </div>
               <div>
@@ -975,6 +1016,28 @@ export default function ProductForm() {
                   placeholder="Min"
                   type="number"
                   className="h-9 rounded-xl border-gray-200 text-sm w-14"
+                />
+              </div>
+            </div>
+
+            {/* Preço Caixa Atacado + Reposição */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Caixa Atacado (R$)</label>
+                <Input
+                  value={wholesaleBoxPriceInput}
+                  onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Reposição (R$)</label>
+                <Input
+                  value={repricePriceInput}
+                  onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
                 />
               </div>
             </div>
