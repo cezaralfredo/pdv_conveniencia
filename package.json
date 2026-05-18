@@ -15,7 +15,8 @@
     "import:firebase-products": "node importar_dados.js",
     "import:firebase-live": "node importar_dados.js",
     "electron:dev": "electron electron/main.cjs",
-    "electron:build": "electron-builder --win"
+    "electron:build": "electron-builder --win",
+    "electron:release": "electron-builder --win --publish always"
   },
   "build": {
     "appId": "br.com.geladaosul.app",
@@ -40,6 +41,11 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Geladão Sul"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "rsetb",
+      "repo": "Gelad-o-Sul-Remix"
     }
   },
   "dependencies": {
@@ -58,6 +64,7 @@
     "cors": "^2.8.6",
     "date-fns": "^4.1.0",
     "dotenv": "^17.2.3",
+    "electron-updater": "^6.8.3",
     "express": "^4.21.2",
     "firebase": "^12.12.1",
     "html2canvas": "^1.4.1",

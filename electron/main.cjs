@@ -1,6 +1,7 @@
 'use strict';
 
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs   = require('fs');
 
@@ -118,10 +119,35 @@ function createMainWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
+// ─── auto-update ─────────────────────────────────────────────────────────────
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('update-downloaded', () => {
+    dialog.showMessageBox({
+      type: 'info',
+      title: 'Atualização disponível',
+      message: 'Uma nova versão foi baixada. O aplicativo será reiniciado para instalar a atualização.',
+      buttons: ['Reiniciar agora', 'Mais tarde'],
+      defaultId: 0,
+    }).then(({ response }) => {
+      if (response === 0) autoUpdater.quitAndInstall();
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    console.error('[AutoUpdater] Erro:', err?.message ?? err);
+  });
+
+  autoUpdater.checkForUpdatesAndNotify();
+}
+
 // ─── ciclo de vida ────────────────────────────────────────────────────────────
 app.whenReady().then(() => {
   loadPrinterConfig();
   createMainWindow();
+  setupAutoUpdater();
 });
 
 app.on('window-all-closed', () => {
