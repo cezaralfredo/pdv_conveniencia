@@ -213,6 +213,7 @@ export type CompanySettings = {
   deliveryTiers?: string; // JSON: [{maxKm: number, fee: number}]
   storeLatitude?: number;
   storeLongitude?: number;
+  priceFieldsConfig?: string; // JSON: PriceFieldConfig[]
 };
 
 export type ManagerAuthLog = {

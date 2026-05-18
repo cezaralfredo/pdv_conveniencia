@@ -280,6 +280,7 @@ model CompanySettings {
   deliveryTiers       String?
   storeLatitude       Float?
   storeLongitude      Float?
+  priceFieldsConfig   String?
 }
 
 model User {

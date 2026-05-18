@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  getProducts, saveProduct, Product, getCategories, getUnits, Category, Unit
+  getProducts, saveProduct, Product, getCategories, getUnits, getCompanySettings, apiFetch, Category, Unit
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
@@ -11,6 +11,32 @@ import { toast } from 'sonner';
 import {
   ChevronLeft, Package, Layers, Truck, DollarSign, Info, Upload, Plus, Edit2, Trash2
 } from 'lucide-react';
+
+// ─── Price fields config ────────────────────────────────────────────────────
+type PriceFieldConfig = { key: string; label: string; visible: boolean };
+const DEFAULT_PRICE_FIELDS: PriceFieldConfig[] = [
+  { key: 'sellPrice',         label: 'Preço Unidade',   visible: true },
+  { key: 'ifoodPrice',        label: 'Preço iFood',      visible: true },
+  { key: 'boxPrice',          label: 'Preço Caixa',      visible: true },
+  { key: 'promoPrice',        label: 'Preço Promoção',   visible: true },
+  { key: 'wholesalePrice',    label: 'Preço Atacado',    visible: true },
+  { key: 'wholesaleMinQty',   label: 'Min Atacado (UN)', visible: true },
+  { key: 'atacarejoPrice',    label: 'Preço Atacarejo',  visible: true },
+  { key: 'wholesaleBoxPrice', label: 'Caixa Atacado',    visible: true },
+  { key: 'repricePrice',      label: 'Reposição',        visible: true },
+];
+function parsePriceFields(json?: string | null): PriceFieldConfig[] {
+  try {
+    if (json) {
+      const parsed: PriceFieldConfig[] = JSON.parse(json);
+      return DEFAULT_PRICE_FIELDS.map(d => {
+        const s = parsed.find(p => p.key === d.key);
+        return s ? { ...d, label: s.label, visible: s.visible } : d;
+      });
+    }
+  } catch {}
+  return DEFAULT_PRICE_FIELDS.map(d => ({ ...d }));
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type PackageRow = {
@@ -66,7 +92,7 @@ export default function ProductForm() {
   const [categories, setCategories] = useState<Category[]>(getCategories());
   const [units, setUnits] = useState<Unit[]>(getUnits());
 
-  useDataSync(['productsUpdated'], useCallback(() => {
+  useDataSync(['productsUpdated', 'settingsUpdated'], useCallback(() => {
     setProducts(getProducts());
     setCategories(getCategories());
     setUnits(getUnits());
@@ -86,6 +112,12 @@ export default function ProductForm() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const hasPopulated = useRef(false);
   const [errorField, setErrorField] = useState<string | null>(null);
+  const [priceFields, setPriceFields] = useState<PriceFieldConfig[]>(() =>
+    parsePriceFields(getCompanySettings().priceFieldsConfig)
+  );
+  const [isPriceEditing, setIsPriceEditing] = useState(false);
+  const [entrySellPrices, setEntrySellPrices] = useState<Record<string, string>>({});
+  const [showEntrySellPrices, setShowEntrySellPrices] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const buyPriceRef = useRef<HTMLInputElement>(null);
   const sellPriceRef = useRef<HTMLInputElement>(null);
@@ -175,6 +207,15 @@ export default function ProductForm() {
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
   }, [existingProduct]);
 
+  useEffect(() => {
+    const settings = getCompanySettings();
+    apiFetch('/api/companySettings/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...settings, priceFieldsConfig: JSON.stringify(priceFields) }),
+    }).catch(() => {});
+  }, [priceFields]);
+
   // ── Derived values ──
   const buyPrice = parseCurrency(buyPriceInput) || 0;
   const sellPrice = parseCurrency(sellPriceInput) || 0;
@@ -220,10 +261,28 @@ export default function ProductForm() {
     setCurrentStock(prev => prev + entryTotalUnits);
     setPurchaseHistory(prev => [record, ...prev]);
     setBuyPriceInput(entryUnitCost.toFixed(2).replace('.', ','));
+
+    // Apply any sell prices filled during entry
+    const priceSetterMap: Record<string, (v: string) => void> = {
+      sellPrice:        setSellPriceInput,
+      ifoodPrice:       setIfoodPriceInput,
+      boxPrice:         setBoxPriceInput,
+      promoPrice:       setPromoPriceInput,
+      wholesalePrice:   setWholesalePriceInput,
+      wholesaleMinQty:  setWholesaleMinQtyInput,
+      atacarejoPrice:   setAtacarejoPriceInput,
+      wholesaleBoxPrice: setWholesaleBoxPriceInput,
+      repricePrice:     setRepricePriceInput,
+    };
+    Object.entries(entrySellPrices).forEach(([key, val]) => {
+      if (val && priceSetterMap[key]) priceSetterMap[key](val as string);
+    });
+
     setEntryQty('1');
     setEntryTotalCost('');
     setEntrySupplier('');
     setEntryNotes('');
+    setEntrySellPrices({});
     toast.success(`+${entryTotalUnits} UN adicionadas. Custo unitário: ${formatCurrency(entryUnitCost)}`);
   };
 
@@ -695,6 +754,33 @@ export default function ProductForm() {
                   </div>
                 </div>
 
+                {/* Optional sell prices accordion */}
+                <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowEntrySellPrices(v => !v)}
+                    className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
+                  >
+                    <span>Definir Preços de Venda (opcional)</span>
+                    <svg viewBox="0 0 24 24" className={`w-4 h-4 transition-transform ${showEntrySellPrices ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+                  </button>
+                  {showEntrySellPrices && (
+                    <div className="px-4 pb-4 pt-1 grid grid-cols-3 gap-2">
+                      {priceFields.filter(f => f.visible && f.key !== 'wholesaleMinQty').map(field => (
+                        <div key={field.key}>
+                          <label className="block text-[10px] font-semibold text-gray-400 mb-1">{field.label}</label>
+                          <Input
+                            value={entrySellPrices[field.key] || ''}
+                            onChange={e => setEntrySellPrices(prev => ({ ...prev, [field.key]: formatCurrencyInput(e.target.value) }))}
+                            placeholder="0,00"
+                            className="h-8 rounded-lg border-gray-200 font-mono text-xs"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={handleAddStock}
@@ -916,7 +1002,49 @@ export default function ProductForm() {
 
           {/* ── Preços de Venda ── */}
           <div className="p-4 flex-1 space-y-3">
-            <p className="text-xs font-bold text-orange-600 uppercase tracking-wider">4. Preços de Venda</p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-orange-600 uppercase tracking-wider">4. Preços de Venda</p>
+              <button
+                type="button"
+                onClick={() => setIsPriceEditing(v => !v)}
+                title={isPriceEditing ? 'Fechar configuração' : 'Configurar campos'}
+                className={`w-6 h-6 flex items-center justify-center rounded-lg transition-colors ${isPriceEditing ? 'bg-orange-100 text-orange-600' : 'text-gray-300 hover:text-gray-600 hover:bg-gray-100'}`}
+              >
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* Edit mode: configure labels and visibility */}
+            {isPriceEditing && (
+              <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 space-y-2">
+                <p className="text-[10px] font-bold text-orange-600 uppercase tracking-wider mb-1">Configurar campos</p>
+                {priceFields.map(field => (
+                  <div key={field.key} className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPriceFields(prev => prev.map(f => f.key === field.key ? { ...f, visible: !f.visible } : f))}
+                      className={`w-8 h-5 rounded-full relative flex-shrink-0 transition-colors ${field.visible ? 'bg-orange-500' : 'bg-gray-300'}`}
+                    >
+                      <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 shadow transition-all ${field.visible ? 'right-0.5' : 'left-0.5'}`} />
+                    </button>
+                    <input
+                      value={field.label}
+                      onChange={e => setPriceFields(prev => prev.map(f => f.key === field.key ? { ...f, label: e.target.value } : f))}
+                      className="flex-1 h-7 px-2 text-xs rounded-lg border border-orange-200 bg-white focus:outline-none focus:ring-1 focus:ring-orange-400 text-gray-700"
+                    />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPriceFields(DEFAULT_PRICE_FIELDS.map(d => ({ ...d })))}
+                  className="w-full text-[10px] text-orange-500 hover:text-orange-700 font-semibold mt-1 transition-colors"
+                >
+                  Restaurar nomes padrão
+                </button>
+              </div>
+            )}
 
             {/* Custo unitário */}
             <div>
@@ -932,115 +1060,47 @@ export default function ProductForm() {
               />
             </div>
 
-            {/* Preço Unidade + iFood */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Unidade (R$)</label>
-                <Input
-                  ref={sellPriceRef}
-                  value={sellPriceInput}
-                  onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
-                  placeholder="0,00"
-                  className={`h-9 rounded-xl font-mono text-sm transition-colors ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-gray-200'}`}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço iFood (R$)</label>
-                <Input
-                  value={ifoodPriceInput}
-                  onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-            </div>
-
-            {/* Preço Caixa + Promoção */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Caixa (R$)</label>
-                <Input
-                  value={boxPriceInput}
-                  onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Promoção (R$)</label>
-                <Input
-                  value={promoPriceInput}
-                  onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-            </div>
-
-            {/* Atacado */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Atacado (R$)</label>
-                <Input
-                  value={wholesalePriceInput}
-                  onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Min Atacado (UN)</label>
-                <Input
-                  value={wholesaleMinQtyInput}
-                  onChange={e => setWholesaleMinQtyInput(e.target.value)}
-                  placeholder="0"
-                  type="number"
-                  className="h-9 rounded-xl border-gray-200 text-sm"
-                />
-              </div>
-            </div>
-
-            {/* Atacarejo */}
-            <div>
-              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Atacarejo (R$)</label>
-              <div className="flex gap-2">
-                <Input
-                  value={atacarejoPriceInput}
-                  onChange={e => setAtacarejoPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm flex-1"
-                />
-                <Input
-                  value={atacarejoMinQtyInput}
-                  onChange={e => setAtacarejoMinQtyInput(e.target.value)}
-                  placeholder="Min"
-                  type="number"
-                  className="h-9 rounded-xl border-gray-200 text-sm w-14"
-                />
-              </div>
-            </div>
-
-            {/* Preço Caixa Atacado + Reposição */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Caixa Atacado (R$)</label>
-                <Input
-                  value={wholesaleBoxPriceInput}
-                  onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Reposição (R$)</label>
-                <Input
-                  value={repricePriceInput}
-                  onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-            </div>
+            {/* Dynamic price fields — rendered in pairs */}
+            {(() => {
+              const visibleFields = isPriceEditing ? priceFields : priceFields.filter(f => f.visible);
+              const pairs: PriceFieldConfig[][] = [];
+              for (let i = 0; i < visibleFields.length; i += 2) {
+                pairs.push(visibleFields.slice(i, i + 2));
+              }
+              const stateMap: Record<string, { value: string; onChange: (v: string) => void; isNum?: boolean }> = {
+                sellPrice:         { value: sellPriceInput,        onChange: v => { setSellPriceInput(v); if (errorField === 'sellPrice') setErrorField(null); } },
+                ifoodPrice:        { value: ifoodPriceInput,       onChange: v => setIfoodPriceInput(v) },
+                boxPrice:          { value: boxPriceInput,         onChange: v => setBoxPriceInput(v) },
+                promoPrice:        { value: promoPriceInput,       onChange: v => setPromoPriceInput(v) },
+                wholesalePrice:    { value: wholesalePriceInput,   onChange: v => setWholesalePriceInput(v) },
+                wholesaleMinQty:   { value: wholesaleMinQtyInput,  onChange: v => setWholesaleMinQtyInput(v), isNum: true },
+                atacarejoPrice:    { value: atacarejoPriceInput,   onChange: v => setAtacarejoPriceInput(v) },
+                wholesaleBoxPrice: { value: wholesaleBoxPriceInput,onChange: v => setWholesaleBoxPriceInput(v) },
+                repricePrice:      { value: repricePriceInput,     onChange: v => setRepricePriceInput(v) },
+              };
+              return pairs.map((pair, pi) => (
+                <div key={pi} className={pair.length === 2 ? 'grid grid-cols-2 gap-2' : ''}>
+                  {pair.map(field => {
+                    const s = stateMap[field.key];
+                    if (!s) return null;
+                    const isErr = field.key === 'sellPrice' && errorField === 'sellPrice';
+                    return (
+                      <div key={field.key} className={!field.visible && isPriceEditing ? 'opacity-40' : ''}>
+                        <label className="block text-[11px] font-semibold text-gray-500 mb-1">{field.label}{!s.isNum ? ' (R$)' : ''}</label>
+                        <Input
+                          ref={field.key === 'sellPrice' ? sellPriceRef : undefined}
+                          value={s.value}
+                          onChange={e => s.onChange(s.isNum ? e.target.value : formatCurrencyInput(e.target.value))}
+                          placeholder={s.isNum ? '0' : '0,00'}
+                          type={s.isNum ? 'number' : undefined}
+                          className={`h-9 rounded-xl font-mono text-sm transition-colors ${isErr ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-gray-200'}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              ));
+            })()}
 
             {/* Lucro / Margem na Caixa */}
             {buyPrice > 0 && boxPrice > 0 && (

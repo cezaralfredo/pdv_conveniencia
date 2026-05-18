@@ -367,6 +367,7 @@ app.post('/api/companySettings/sync', async (req, res) => {
       deliveryTiers: body.deliveryTiers || null,
       storeLatitude: body.storeLatitude != null ? body.storeLatitude : null,
       storeLongitude: body.storeLongitude != null ? body.storeLongitude : null,
+      priceFieldsConfig: body.priceFieldsConfig || null,
     };
 
     await prisma.companySettings.upsert({
@@ -1186,7 +1187,8 @@ async function applyMigrations() {
       ADD COLUMN IF NOT EXISTS "deliveryEnabled" BOOLEAN NOT NULL DEFAULT false,
       ADD COLUMN IF NOT EXISTS "deliveryTiers" TEXT,
       ADD COLUMN IF NOT EXISTS "storeLatitude" DOUBLE PRECISION,
-      ADD COLUMN IF NOT EXISTS "storeLongitude" DOUBLE PRECISION
+      ADD COLUMN IF NOT EXISTS "storeLongitude" DOUBLE PRECISION,
+      ADD COLUMN IF NOT EXISTS "priceFieldsConfig" TEXT
     `);
     // Add taxas_cartao permission to admin and gerente roles if missing
     await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`);
