@@ -115,6 +115,10 @@ function createMainWindow() {
     mainWindow.focus();
   });
 
+  mainWindow.webContents.on('before-input-event', (_e, input) => {
+    if (input.key === 'F12') mainWindow.webContents.openDevTools();
+  });
+
   mainWindow.loadURL(VPS_URL);
   mainWindow.on('closed', () => { mainWindow = null; });
 }
