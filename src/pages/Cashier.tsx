@@ -341,6 +341,12 @@ export default function Cashier() {
   let profitAtacado = 0;
 
   currentRegisterSales.forEach(sale => {
+    const saleItemsTotal = sale.items.reduce(
+      (sum, i) => sum + (Number((i as any).price || (i as any).unitPrice || 0)) * Number((i as any).quantity || 0), 0
+    );
+    const saleCardFee = (sale as any).cardFee || 0;
+    const ratio = saleItemsTotal > 0 ? (sale.total - saleCardFee) / saleItemsTotal : 1;
+
     sale.items.forEach(rawItem => {
       const item = {
         ...rawItem,
@@ -349,10 +355,8 @@ export default function Cashier() {
       };
 
       const product = products.find(p => p.id === item.productId);
-      if (!product) return;
-
-      const itemRevenue = item.price * item.quantity;
-      const itemCost = (product.buyPrice || 0) * item.quantity;
+      const itemRevenue = item.price * item.quantity * ratio;
+      const itemCost = product ? (product.buyPrice || 0) * item.quantity : 0;
       const itemProfit = itemRevenue - itemCost;
 
       const isWholesaleItem = !!(item as any).isWholesale;
@@ -404,12 +408,17 @@ export default function Cashier() {
     let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0;
 
     registerSales.forEach(sale => {
+      const saleItemsTotal = sale.items.reduce(
+        (sum, i) => sum + (Number((i as any).price || (i as any).unitPrice || 0)) * Number((i as any).quantity || 0), 0
+      );
+      const saleCardFee = (sale as any).cardFee || 0;
+      const ratio = saleItemsTotal > 0 ? (sale.total - saleCardFee) / saleItemsTotal : 1;
+
       sale.items.forEach(rawItem => {
         const item = resolveItemData(rawItem);
         const product = products.find(p => p.id === item.productId);
-        if (!product) return;
-        const rev = item.price * item.quantity;
-        const cost = (product.buyPrice || 0) * item.quantity;
+        const rev = item.price * item.quantity * ratio;
+        const cost = product ? (product.buyPrice || 0) * item.quantity : 0;
         const prof = rev - cost;
         if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
         else { tVarejo += rev; pVarejo += prof; }
