@@ -518,6 +518,17 @@ export default function ProductForm() {
                           {isUploadingImage ? 'Enviando...' : 'Upload'}
                         </button>
                         <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                        {name && (
+                          <a
+                            href={`https://www.google.com/search?q=${encodeURIComponent(name)}&tbm=isch`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 text-[10px] text-blue-600 hover:bg-blue-100 font-medium transition-colors"
+                          >
+                            <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0" fill="currentColor"><path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.33 0 9.25-3.65 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/></svg>
+                            Buscar imagem
+                          </a>
+                        )}
                       </div>
                     </div>
                   </div>
