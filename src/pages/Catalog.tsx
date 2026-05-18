@@ -106,6 +106,13 @@ export default function Catalog() {
     return Math.floor(Math.min(...quantities));
   };
 
+  const isOutOfStock = (product: Product): boolean => {
+    const effectivePrice = product.promoActive && product.promoPrice && product.promoPrice > 0
+      ? product.promoPrice
+      : product.sellPrice;
+    return getEffectiveStock(product) <= 0 || effectivePrice <= 0;
+  };
+
   const hasPromos = useMemo(() => products.some(p => p.promoActive && p.promoPrice && p.promoPrice > 0), [products]);
   const hasKits = useMemo(() => products.some(p => p.isKit), [products]);
   const categories = useMemo(() => [
@@ -515,7 +522,7 @@ export default function Catalog() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
             {filteredProducts.map((product) => {
               const cartItem = cart.find(item => item.productId === product.id);
-              const outOfStock = getEffectiveStock(product) <= 0;
+              const outOfStock = isOutOfStock(product);
               const isPromo = product.promoActive && product.promoPrice && product.promoPrice > 0;
               return (
                 <div
@@ -1081,7 +1088,7 @@ export default function Catalog() {
                       <img
                         src={selectedProduct.imageUrl}
                         alt={selectedProduct.name}
-                        className={`w-full h-full object-contain ${selectedProduct.stock <= 0 ? 'grayscale opacity-60' : ''}`}
+                        className={`w-full h-full object-contain ${isOutOfStock(selectedProduct) ? 'grayscale opacity-60' : ''}`}
                       />
                     ) : (
                       <div className="flex flex-col items-center gap-2 text-zinc-400">
@@ -1102,7 +1109,7 @@ export default function Catalog() {
                       {selectedProduct.code && (
                         <span className="text-xs text-zinc-400">#{selectedProduct.code}</span>
                       )}
-                      {selectedProduct.stock <= 0 && (
+                      {isOutOfStock(selectedProduct) && (
                         <span className="text-xs font-semibold bg-red-100 text-red-600 px-2 py-0.5 rounded-full">Esgotado</span>
                       )}
                     </div>
@@ -1147,10 +1154,10 @@ export default function Catalog() {
                       </div>
                       <button
                         onClick={addToCartFromModal}
-                        disabled={selectedProduct.stock <= 0}
+                        disabled={isOutOfStock(selectedProduct)}
                         className="flex-1 h-10 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] disabled:bg-zinc-200 disabled:text-zinc-400"
                       >
-                        {selectedProduct.stock <= 0 ? 'Esgotado' : 'Adicionar ao Carrinho'}
+                        {isOutOfStock(selectedProduct) ? 'Esgotado' : 'Adicionar ao Carrinho'}
                       </button>
                     </div>
                   </div>
