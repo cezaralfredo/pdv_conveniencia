@@ -163,10 +163,10 @@ export default function Cashier() {
       totalCardFees,
       totalVarejo,
       totalAtacado,
-      totalFardo,
+      totalFardo: 0,
       profitVarejo,
       profitAtacado,
-      profitFardo,
+      profitFardo: 0,
       totalIn,
       totalOut,
       netTotal: totalIn - totalOut
@@ -331,13 +331,11 @@ export default function Cashier() {
   const balance = totalIn - totalOut;
   const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
 
-  // Sales breakdown by category
+  // Sales breakdown: VAREJO = retail unit price, ATACADO = any bulk/wholesale/box price
   let totalVarejo = 0;
   let profitVarejo = 0;
   let totalAtacado = 0;
   let profitAtacado = 0;
-  let totalFardo = 0;
-  let profitFardo = 0;
 
   currentRegisterSales.forEach(sale => {
     sale.items.forEach(rawItem => {
@@ -357,14 +355,10 @@ export default function Cashier() {
       const isWholesaleItem = !!(item as any).isWholesale;
       const isBoxItem = !!(item as any).isBox;
       const isAtacarejoItem = !!(item as any).isAtacarejo;
-      const boxQuantity = item.boxQuantity || product.boxQuantity || 0;
-
+      const boxQuantity = Number((item as any).boxQuantity || product.boxQuantity || 0);
       const isFardo = isBoxItem || (boxQuantity > 1 && item.quantity % boxQuantity === 0 && item.price !== product.sellPrice);
 
-      if (isFardo) {
-        totalFardo += itemRevenue;
-        profitFardo += itemProfit;
-      } else if (isWholesaleItem || isAtacarejoItem) {
+      if (isWholesaleItem || isAtacarejoItem || isFardo) {
         totalAtacado += itemRevenue;
         profitAtacado += itemProfit;
       } else {
@@ -402,7 +396,7 @@ export default function Cashier() {
       .reduce((acc, s) => acc + s.total, 0) + manualIn;
 
     // Calculate profit analysis for historical report
-    let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0, tFardo = 0, pFardo = 0;
+    let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0;
 
     registerSales.forEach(sale => {
       sale.items.forEach(rawItem => {
@@ -412,8 +406,9 @@ export default function Cashier() {
         const rev = item.price * item.quantity;
         const cost = (product.buyPrice || 0) * item.quantity;
         const prof = rev - cost;
-        if (item.isBox) { tFardo += rev; pFardo += prof; }
-        else if (item.isWholesale) { tAtacado += rev; pAtacado += prof; }
+        const boxQty = Number((item as any).boxQuantity || product.boxQuantity || 0);
+        const isFardoItem = item.isBox || (boxQty > 1 && item.quantity % boxQty === 0 && item.price !== product.sellPrice);
+        if (item.isWholesale || (item as any).isAtacarejo || isFardoItem) { tAtacado += rev; pAtacado += prof; }
         else { tVarejo += rev; pVarejo += prof; }
       });
     });
@@ -431,10 +426,10 @@ export default function Cashier() {
       totalCardFees: tCardFees,
       totalVarejo: tVarejo,
       totalAtacado: tAtacado,
-      totalFardo: tFardo,
+      totalFardo: 0,
       profitVarejo: pVarejo,
       profitAtacado: pAtacado,
-      profitFardo: pFardo,
+      profitFardo: 0,
       totalIn: tIn,
       totalOut: tOut
     });
@@ -622,14 +617,16 @@ export default function Cashier() {
                 {/* Análise de vendas */}
                 <div className="mb-4">
                   <h4 className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Análise de Vendas</h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {[
-                      { label: 'Varejo', total: totalVarejo, profit: profitVarejo, color: 'text-gray-800' },
-                      { label: 'Atacado', total: totalAtacado, profit: profitAtacado, color: 'text-blue-800' },
-                      { label: 'Fardo', total: totalFardo, profit: profitFardo, color: 'text-green-800' },
+                      { label: 'Varejo', sublabel: 'Preço unitário normal', total: totalVarejo, profit: profitVarejo, color: 'text-gray-800', border: 'border-gray-200' },
+                      { label: 'Atacado / Caixa', sublabel: 'Atacarejo, atacado e fardos', total: totalAtacado, profit: profitAtacado, color: 'text-blue-800', border: 'border-blue-200' },
                     ].map(cat => (
-                      <div key={cat.label} className="bg-white p-2 sm:p-4 rounded-xl border border-gray-100 shadow-sm">
-                        <p className={`text-[10px] sm:text-sm font-bold uppercase mb-1.5 border-b pb-1 ${cat.color}`}>{cat.label}</p>
+                      <div key={cat.label} className={`bg-white p-3 sm:p-4 rounded-xl border ${cat.border} shadow-sm`}>
+                        <div className="mb-2 border-b pb-1.5">
+                          <p className={`text-xs sm:text-sm font-bold uppercase ${cat.color}`}>{cat.label}</p>
+                          <p className="text-[9px] text-gray-400 mt-0.5">{cat.sublabel}</p>
+                        </div>
                         <div className="space-y-1">
                           <div className="flex justify-between items-center">
                             <span className="text-[9px] sm:text-xs text-gray-400">Venda</span>
@@ -1046,16 +1043,12 @@ export default function Cashier() {
                 <h2 className="text-center font-bold mb-1 border-b border-dashed border-black pb-1">ANÁLISE DE VENDAS</h2>
                 <div className="space-y-1 text-[11px]">
                   <div className="flex justify-between">
-                    <span>VAREJO:</span>
+                    <span>VAREJO (unit. normal):</span>
                     <span>{formatCurrency(lastClosedData.totalVarejo)} (L: {formatCurrency(lastClosedData.profitVarejo)})</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>ATACADO:</span>
+                    <span>ATACADO/CAIXA (bulk):</span>
                     <span>{formatCurrency(lastClosedData.totalAtacado)} (L: {formatCurrency(lastClosedData.profitAtacado)})</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>FARDO:</span>
-                    <span>{formatCurrency(lastClosedData.totalFardo)} (L: {formatCurrency(lastClosedData.profitFardo)})</span>
                   </div>
                 </div>
               </div>
