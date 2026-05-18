@@ -878,7 +878,7 @@ models.forEach(modelName => {
       // Model-specific cleanup (mirrors bulk sync sanitization)
       if (modelName === 'customer') { delete cleanItem.history; delete cleanItem.active; delete cleanItem.status; }
       else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
-      else if (modelName === 'user') { delete cleanItem.role; delete cleanItem.status; delete cleanItem.lastLogin; }
+      else if (modelName === 'user') { delete cleanItem.role; delete cleanItem.settings; delete cleanItem.status; delete cleanItem.lastLogin; }
       else if (modelName === 'cashRegister') {
         delete cleanItem.netTotal;
         cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
