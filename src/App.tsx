@@ -3,26 +3,33 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import Layout from './components/Layout';
-import Dashboard from './pages/Dashboard';
-import Products from './pages/Products';
-import POS from './pages/POS';
-import Customers from './pages/Customers';
-import Cashier from './pages/Cashier';
-import Reports from './pages/Reports';
-import InternalConsumption from './pages/InternalConsumption';
-import Settings from './pages/Settings';
-import Sales from './pages/Sales';
-import ManagerAuthLogs from './pages/ManagerAuthLogs';
-import CardFees from './pages/CardFees';
 import Login from './pages/Login';
-import Orders from './pages/Orders';
-import Catalog from './pages/Catalog';
-import Stock from './pages/Stock';
 import { initializeDataPolling, stopDataPolling, hasPermission, Permission, getCurrentUser, clearSession } from './store/data';
+
+const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+const Products = React.lazy(() => import('./pages/Products'));
+const POS = React.lazy(() => import('./pages/POS'));
+const Customers = React.lazy(() => import('./pages/Customers'));
+const Cashier = React.lazy(() => import('./pages/Cashier'));
+const Reports = React.lazy(() => import('./pages/Reports'));
+const InternalConsumption = React.lazy(() => import('./pages/InternalConsumption'));
+const Settings = React.lazy(() => import('./pages/Settings'));
+const Sales = React.lazy(() => import('./pages/Sales'));
+const ManagerAuthLogs = React.lazy(() => import('./pages/ManagerAuthLogs'));
+const CardFees = React.lazy(() => import('./pages/CardFees'));
+const Orders = React.lazy(() => import('./pages/Orders'));
+const Catalog = React.lazy(() => import('./pages/Catalog'));
+const Stock = React.lazy(() => import('./pages/Stock'));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center h-64">
+    <div className="w-8 h-8 border-4 border-mr-red border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 // Simple auth check (sem localStorage)
 const PrivateRoute = ({ children, permission }: { children: React.ReactNode, permission?: Permission }) => {
@@ -63,26 +70,26 @@ export default function App() {
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/catalogo" element={<Catalog />} />
+        <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
         
         <Route path="/" element={
           <PrivateRoute>
             <Layout />
           </PrivateRoute>
         }>
-          <Route index element={<PrivateRoute permission="dashboard"><Dashboard /></PrivateRoute>} />
-          <Route path="pdv" element={<PrivateRoute permission="pdv"><POS /></PrivateRoute>} />
-          <Route path="produtos" element={<PrivateRoute permission="produtos"><Products /></PrivateRoute>} />
-          <Route path="estoque" element={<PrivateRoute permission="produtos"><Stock /></PrivateRoute>} />
-          <Route path="clientes" element={<PrivateRoute permission="clientes"><Customers /></PrivateRoute>} />
-          <Route path="pedidos" element={<PrivateRoute permission="pedidos"><Orders /></PrivateRoute>} />
-          <Route path="caixa" element={<PrivateRoute permission="caixa"><Cashier /></PrivateRoute>} />
-          <Route path="relatorios" element={<PrivateRoute permission="relatorios"><Reports /></PrivateRoute>} />
-          <Route path="consumo" element={<PrivateRoute permission="consumo"><InternalConsumption /></PrivateRoute>} />
-          <Route path="vendas" element={<PrivateRoute permission="vendas"><Sales /></PrivateRoute>} />
-          <Route path="configuracoes" element={<PrivateRoute permission="configuracoes"><Settings /></PrivateRoute>} />
-          <Route path="autorizacoes" element={<PrivateRoute permission="configuracoes"><ManagerAuthLogs /></PrivateRoute>} />
-          <Route path="taxas-cartao" element={<PrivateRoute permission="caixa"><CardFees /></PrivateRoute>} />
+          <Route index element={<PrivateRoute permission="dashboard"><Suspense fallback={<PageLoader />}><Dashboard /></Suspense></PrivateRoute>} />
+          <Route path="pdv" element={<PrivateRoute permission="pdv"><Suspense fallback={<PageLoader />}><POS /></Suspense></PrivateRoute>} />
+          <Route path="produtos" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><Products /></Suspense></PrivateRoute>} />
+          <Route path="estoque" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><Stock /></Suspense></PrivateRoute>} />
+          <Route path="clientes" element={<PrivateRoute permission="clientes"><Suspense fallback={<PageLoader />}><Customers /></Suspense></PrivateRoute>} />
+          <Route path="pedidos" element={<PrivateRoute permission="pedidos"><Suspense fallback={<PageLoader />}><Orders /></Suspense></PrivateRoute>} />
+          <Route path="caixa" element={<PrivateRoute permission="caixa"><Suspense fallback={<PageLoader />}><Cashier /></Suspense></PrivateRoute>} />
+          <Route path="relatorios" element={<PrivateRoute permission="relatorios"><Suspense fallback={<PageLoader />}><Reports /></Suspense></PrivateRoute>} />
+          <Route path="consumo" element={<PrivateRoute permission="consumo"><Suspense fallback={<PageLoader />}><InternalConsumption /></Suspense></PrivateRoute>} />
+          <Route path="vendas" element={<PrivateRoute permission="vendas"><Suspense fallback={<PageLoader />}><Sales /></Suspense></PrivateRoute>} />
+          <Route path="configuracoes" element={<PrivateRoute permission="configuracoes"><Suspense fallback={<PageLoader />}><Settings /></Suspense></PrivateRoute>} />
+          <Route path="autorizacoes" element={<PrivateRoute permission="configuracoes"><Suspense fallback={<PageLoader />}><ManagerAuthLogs /></Suspense></PrivateRoute>} />
+          <Route path="taxas-cartao" element={<PrivateRoute permission="caixa"><Suspense fallback={<PageLoader />}><CardFees /></Suspense></PrivateRoute>} />
         </Route>
       </Routes>
     </Router>
