@@ -10,6 +10,7 @@ import {
   getIntegrationSettings, saveIntegrationSettings, IntegrationSettings
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
+import { getElectronAPI } from '@/lib/electronBridge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -155,24 +156,12 @@ export default function Settings() {
     const isElectronEnv = /Electron\//.test(navigator.userAgent);
     if (isElectronEnv) {
       setIsElectron(true);
-      const api = (window as any).electronAPI;
+      const api = getElectronAPI();
       if (api) {
-        Promise.all([api.getPrinters(), api.getSelectedPrinter()]).then(([printers, selected]: any) => {
-          setAvailablePrinters(printers || []);
-          setElectronPrinter(selected || '');
-        });
-      } else {
-        // electronAPI ainda não disponível — tenta após carregamento
-        const t = setTimeout(() => {
-          const a = (window as any).electronAPI;
-          if (a) {
-            Promise.all([a.getPrinters(), a.getSelectedPrinter()]).then(([printers, selected]: any) => {
-              setAvailablePrinters(printers || []);
-              setElectronPrinter(selected || '');
-            });
-          }
-        }, 500);
-        return () => clearTimeout(t);
+        Promise.all([api.getPrinters(), api.getSelectedPrinter()]).then(([printers, selected]) => {
+          setAvailablePrinters((printers as any) || []);
+          setElectronPrinter((selected as string) || '');
+        }).catch(() => {});
       }
     }
   }, []);
@@ -909,7 +898,7 @@ export default function Settings() {
                       onChange={async (e) => {
                         const name = e.target.value;
                         setElectronPrinter(name);
-                        await (window as any).electronAPI.setPrinter(name);
+                        await getElectronAPI()?.setPrinter(name);
                         toast.success(name ? `Impressora definida: ${name}` : 'Usando impressora padrão do sistema');
                       }}
                       className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-400"

@@ -2,6 +2,7 @@
  * PRINT UTILS - GELADÃO SUL
  */
 import { toast } from 'sonner';
+import { getElectronAPI } from './electronBridge';
 
 // ─────────────────────────────────────────────
 // ESC/POS (CUPOM)
@@ -550,8 +551,7 @@ export const printReceipt = (elementId: string) => {
     return;
   }
 
-  // No app Electron: captura HTML + estilos e imprime numa janela dedicada
-  const api = (window as any).electronAPI;
+  const api = getElectronAPI();
   if (api?.printHtml) {
     const styleTexts: string[] = [];
     for (const sheet of Array.from(document.styleSheets)) {

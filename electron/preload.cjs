@@ -2,12 +2,28 @@
 
 const { ipcRenderer, contextBridge } = require('electron');
 
-// Expõe API de impressoras e impressão direta para a página web
+// Expõe API via contextBridge (método primário)
 contextBridge.exposeInMainWorld('electronAPI', {
   getPrinters:         ()             => ipcRenderer.invoke('get-printers'),
   getSelectedPrinter:  ()             => ipcRenderer.invoke('get-selected-printer'),
   setPrinter:          (name)         => ipcRenderer.invoke('set-printer', name),
   printHtml:           (html, styles) => ipcRenderer.invoke('print-html', html, styles),
+});
+
+// Fallback via window.postMessage (caso contextBridge falhe no app instalado)
+window.addEventListener('message', async (event) => {
+  if (event.source !== window || !event.data?.__eIPC) return;
+  const { id, type, payload } = event.data;
+  let result;
+  try {
+    if (type === 'get-printers')         result = await ipcRenderer.invoke('get-printers');
+    else if (type === 'get-selected')    result = await ipcRenderer.invoke('get-selected-printer');
+    else if (type === 'set-printer')     result = await ipcRenderer.invoke('set-printer', payload);
+    else if (type === 'print-html')      result = await ipcRenderer.invoke('print-html', payload.html, payload.styles);
+    window.postMessage({ __eIPCResult: true, id, result }, '*');
+  } catch (e) {
+    window.postMessage({ __eIPCResult: true, id, error: String(e) }, '*');
+  }
 });
 
 // Injeta override de window.print() no contexto principal da página
