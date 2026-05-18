@@ -72,60 +72,44 @@ export default function Dashboard() {
     return !canSeeFinance && canSeeProducts;
   }, [isEstoquista]);
 
-  const today = useMemo(() => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }, []);
+  const currentRegister = useMemo(() => getCurrentRegister() || null, [registers]);
 
-  const currentRegister = useMemo(() => registers.find(r => r.status === 'open') || null, [registers]);
-
-  const todaysSales = useMemo(() => {
+  const registerSales = useMemo(() => {
+    if (!currentRegister) return [];
     return sales.filter((s: any) => {
-      const saleDate = s?.date;
-      if (!saleDate || s.status === 'cancelled') return false;
-      const d = new Date(saleDate);
-      const localDate = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-      return localDate === today;
+      if (!s || s.status === 'cancelled') return false;
+      return (s as any).registerId === currentRegister.id;
     });
-  }, [sales, today]);
+  }, [sales, currentRegister]);
 
-  const totalToday = useMemo(() => 
-    todaysSales.reduce((sum, s) => sum + (Number((s as any)?.total) || 0), 0)
-  , [todaysSales]);
+  const totalToday = useMemo(() =>
+    registerSales.reduce((sum, s) => sum + (Number((s as any)?.total) || 0), 0)
+  , [registerSales]);
 
-  const totalOrdersToday = todaysSales.length;
-  
-  // Calculate today's estimated profit
+  const totalOrdersToday = registerSales.length;
+
   const profitToday = useMemo(() => {
-    const totalCost = todaysSales.reduce((acc, sale) => {
+    const totalCost = registerSales.reduce((acc, sale) => {
       return acc + (sale.items || []).reduce((itemAcc, item) => {
         const product = products.find(p => p.id === item.productId);
         return itemAcc + ((product?.buyPrice || 0) * (item.quantity || 0));
       }, 0);
     }, 0);
     return totalToday - totalCost;
-  }, [todaysSales, products, totalToday]);
+  }, [registerSales, products, totalToday]);
 
-  const todayFlow = useMemo(() => {
-    return cashFlow.filter(item => {
-      const flowDate = (item as any)?.date;
-      if (!flowDate) return false;
-      const d = new Date(flowDate);
-      const localDate = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-      return localDate === today;
-    });
-  }, [cashFlow, today]);
+  const registerFlow = useMemo(() => {
+    if (!currentRegister) return [];
+    return cashFlow.filter(item => (item as any)?.registerId === currentRegister.id);
+  }, [cashFlow, currentRegister]);
 
-  const totalIn = useMemo(() => 
-    todayFlow.filter(i => (i as any)?.type === 'in').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
-  , [todayFlow]);
+  const totalIn = useMemo(() =>
+    registerFlow.filter(i => (i as any)?.type === 'in').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
+  , [registerFlow]);
 
-  const totalOut = useMemo(() => 
-    todayFlow.filter(i => (i as any)?.type === 'out').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
-  , [todayFlow]);
+  const totalOut = useMemo(() =>
+    registerFlow.filter(i => (i as any)?.type === 'out').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
+  , [registerFlow]);
 
   const balance = totalIn - totalOut;
 
@@ -136,7 +120,7 @@ export default function Dashboard() {
     if (showStockDashboard) return [];
     const productSales: Record<string, { name: string, quantity: number, total: number }> = {};
     
-    todaysSales.forEach((sale: any) => {
+    registerSales.forEach((sale: any) => {
       const items = Array.isArray(sale?.items) ? sale.items : [];
       items.forEach((item: any) => {
         const productId = String(item?.productId || '');
@@ -159,7 +143,7 @@ export default function Dashboard() {
     return Object.values(productSales)
       .sort((a, b) => b.quantity - a.quantity)
       .slice(0, 5);
-  }, [showStockDashboard, todaysSales, products]);
+  }, [showStockDashboard, registerSales, products]);
 
   // Chart data (Sales by Hour TODAY)
   const chartData = useMemo(() => {
@@ -171,7 +155,7 @@ export default function Dashboard() {
       hours[`${i.toString().padStart(2, '0')}:00`] = 0;
     }
 
-    todaysSales.forEach((sale: any) => {
+    registerSales.forEach((sale: any) => {
       if (!sale.date) return;
       const dateObj = new Date(sale.date);
       if (isNaN(dateObj.getTime())) return;
@@ -190,9 +174,9 @@ export default function Dashboard() {
         name: time,
         total
       }));
-  }, [showStockDashboard, todaysSales]);
+  }, [showStockDashboard, registerSales]);
 
-  const averageTicket = todaysSales.length > 0 ? totalToday / todaysSales.length : 0;
+  const averageTicket = registerSales.length > 0 ? totalToday / registerSales.length : 0;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative">
@@ -353,7 +337,7 @@ export default function Dashboard() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 md:gap-6 mb-6">
             <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas Hoje</CardTitle>
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-50 flex items-center justify-center shadow-inner shrink-0">
               <DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" />
             </div>
@@ -369,7 +353,7 @@ export default function Dashboard() {
 
         <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Pedidos Hoje</CardTitle>
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Pedidos (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 flex items-center justify-center shadow-inner shrink-0">
               <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-purple-600" />
             </div>
@@ -382,7 +366,7 @@ export default function Dashboard() {
 
         <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro Hoje</CardTitle>
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
               <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
             </div>
@@ -408,7 +392,7 @@ export default function Dashboard() {
         
         <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Caixa Hoje</CardTitle>
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Caixa (Aberto)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
               <Wallet className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
             </div>
@@ -483,7 +467,7 @@ export default function Dashboard() {
           <CardHeader className="border-b border-gray-50 bg-gray-50/30">
             <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-mr-yellow" />
-              Vendas por Hora (Hoje)
+              Vendas por Hora (Caixa)
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 flex-1 flex flex-col min-h-[300px]">
@@ -515,7 +499,7 @@ export default function Dashboard() {
           <CardHeader className="border-b border-gray-50 bg-gray-50/30">
             <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
               <Trophy className="w-5 h-5 text-mr-yellow" />
-              Mais Vendidos (Hoje)
+              Mais Vendidos (Caixa)
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-6 h-[300px] overflow-y-auto custom-scrollbar">

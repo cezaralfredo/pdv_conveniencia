@@ -1181,12 +1181,18 @@ export default function Cashier() {
                 <h2 className="text-center font-bold mb-1 border-b border-dashed border-black pb-1">ANÁLISE DE VENDAS</h2>
                 <div className="space-y-1 text-[11px]">
                   <div className="flex justify-between">
-                    <span>VAREJO (unit + fardo varejo):</span>
-                    <span>{formatCurrency(lastClosedData.totalVarejo)} (L: {formatCurrency(lastClosedData.profitVarejo)})</span>
+                    <div>
+                      <div className="font-bold">VAREJO</div>
+                      <div className="text-[10px] text-gray-600">(unit + fardo varejo)</div>
+                    </div>
+                    <span className="text-right">{formatCurrency(lastClosedData.totalVarejo)}<br/><span className="text-[10px]">L: {formatCurrency(lastClosedData.profitVarejo)}</span></span>
                   </div>
                   <div className="flex justify-between">
-                    <span>ATACADO (atacarejo + fardo atac.):</span>
-                    <span>{formatCurrency(lastClosedData.totalAtacado)} (L: {formatCurrency(lastClosedData.profitAtacado)})</span>
+                    <div>
+                      <div className="font-bold">ATACADO</div>
+                      <div className="text-[10px] text-gray-600">(atacarejo + fardo atac.)</div>
+                    </div>
+                    <span className="text-right">{formatCurrency(lastClosedData.totalAtacado)}<br/><span className="text-[10px]">L: {formatCurrency(lastClosedData.profitAtacado)}</span></span>
                   </div>
                 </div>
               </div>
