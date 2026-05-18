@@ -353,12 +353,9 @@ export default function Cashier() {
       const itemProfit = itemRevenue - itemCost;
 
       const isWholesaleItem = !!(item as any).isWholesale;
-      const isBoxItem = !!(item as any).isBox;
       const isAtacarejoItem = !!(item as any).isAtacarejo;
-      const boxQuantity = Number((item as any).boxQuantity || product.boxQuantity || 0);
-      const isFardo = isBoxItem || (boxQuantity > 1 && item.quantity % boxQuantity === 0 && item.price !== product.sellPrice);
 
-      if (isWholesaleItem || isAtacarejoItem || isFardo) {
+      if (isWholesaleItem || isAtacarejoItem) {
         totalAtacado += itemRevenue;
         profitAtacado += itemProfit;
       } else {
@@ -406,9 +403,7 @@ export default function Cashier() {
         const rev = item.price * item.quantity;
         const cost = (product.buyPrice || 0) * item.quantity;
         const prof = rev - cost;
-        const boxQty = Number((item as any).boxQuantity || product.boxQuantity || 0);
-        const isFardoItem = item.isBox || (boxQty > 1 && item.quantity % boxQty === 0 && item.price !== product.sellPrice);
-        if (item.isWholesale || (item as any).isAtacarejo || isFardoItem) { tAtacado += rev; pAtacado += prof; }
+        if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
         else { tVarejo += rev; pVarejo += prof; }
       });
     });
@@ -619,8 +614,8 @@ export default function Cashier() {
                   <h4 className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Análise de Vendas</h4>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { label: 'Varejo', sublabel: 'Preço unitário normal', total: totalVarejo, profit: profitVarejo, color: 'text-gray-800', border: 'border-gray-200' },
-                      { label: 'Atacado / Caixa', sublabel: 'Atacarejo, atacado e fardos', total: totalAtacado, profit: profitAtacado, color: 'text-blue-800', border: 'border-blue-200' },
+                      { label: 'Varejo', sublabel: 'Unidade + fardo preço varejo', total: totalVarejo, profit: profitVarejo, color: 'text-gray-800', border: 'border-gray-200' },
+                      { label: 'Atacado', sublabel: 'Atacarejo + fardo preço atacado', total: totalAtacado, profit: profitAtacado, color: 'text-blue-800', border: 'border-blue-200' },
                     ].map(cat => (
                       <div key={cat.label} className={`bg-white p-3 sm:p-4 rounded-xl border ${cat.border} shadow-sm`}>
                         <div className="mb-2 border-b pb-1.5">
@@ -1043,11 +1038,11 @@ export default function Cashier() {
                 <h2 className="text-center font-bold mb-1 border-b border-dashed border-black pb-1">ANÁLISE DE VENDAS</h2>
                 <div className="space-y-1 text-[11px]">
                   <div className="flex justify-between">
-                    <span>VAREJO (unit. normal):</span>
+                    <span>VAREJO (unit + fardo varejo):</span>
                     <span>{formatCurrency(lastClosedData.totalVarejo)} (L: {formatCurrency(lastClosedData.profitVarejo)})</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>ATACADO/CAIXA (bulk):</span>
+                    <span>ATACADO (atacarejo + fardo atac.):</span>
                     <span>{formatCurrency(lastClosedData.totalAtacado)} (L: {formatCurrency(lastClosedData.profitAtacado)})</span>
                   </div>
                 </div>
