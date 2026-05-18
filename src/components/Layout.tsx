@@ -1,7 +1,7 @@
 import { Outlet, Link, useLocation } from "react-router-dom";
 import { LayoutDashboard, Package, ShoppingCart, ShoppingBag, Users, Wallet, FileText, LogOut, X, Beer, Coffee, Settings as SettingsIcon, Receipt, ExternalLink, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Lock, CreditCard } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getCompanySettings, CompanySettings, hasPermission, getRoles, getCurrentUser, clearSession, apiFetch } from "@/store/data";
 import type { Permission, User } from "@/store/data";
 import { motion, AnimatePresence } from "motion/react";
@@ -17,6 +17,7 @@ export default function Layout() {
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [expandedMenus, setExpandedMenus] = useState<string[]>([]);
+  const sidebarPrefsLoaded = useRef(false);
   
   // Safe access to build time
   const buildGeneratedAt = (() => {
@@ -68,11 +69,12 @@ export default function Layout() {
         const roles = getRoles();
         const role = roles.find(r => r.id === user.roleId);
         setUserRoleName(role?.name || 'Sem Perfil');
-        // Carrega preferências do usuário
-        if (user.settings) {
+        // Carrega preferências do sidebar apenas na primeira vez
+        if (!sidebarPrefsLoaded.current && user.settings) {
           setIsSidebarCollapsed(user.settings.sidebarCollapsed || false);
           setExpandedMenus(user.settings.sidebarExpandedMenus || []);
         }
+        sidebarPrefsLoaded.current = true;
       }
     };
 
