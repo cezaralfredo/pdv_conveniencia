@@ -45,7 +45,8 @@
     "publish": {
       "provider": "github",
       "owner": "rsetb",
-      "repo": "Gelad-o-Sul-Remix"
+      "repo": "Gelad-o-Sul-Remix",
+      "releaseType": "release"
     }
   },
   "dependencies": {
