@@ -6,7 +6,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, Receipt, Calendar, User as UserIcon, CreditCard, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, Filter, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
+import { Search, Receipt, Calendar, User as UserIcon, CreditCard, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
@@ -29,8 +29,9 @@ export default function Sales() {
   const navigate = useNavigate();
   const [editSearch, setEditSearch] = useState('');
   const [showEditResults, setShowEditResults] = useState(false);
-  const [filterCurrentRegister, setFilterCurrentRegister] = useState(false);
   const [currentRegister, setCurrentRegister] = useState(getCurrentRegister());
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr());
 
   // Return/exchange modal state
   const [returnSale, setReturnSale] = useState<Sale | null>(null);
@@ -275,19 +276,15 @@ export default function Sales() {
     setReturnExchangeItems([]);
   };
 
-  const currentRegisterSales = currentRegister
-    ? sales.filter(s => (s as any).registerId === currentRegister.id)
-    : [];
-
-  const currentRegisterTotal = currentRegisterSales.reduce((sum, s) => sum + (s.total || 0), 0);
-
   const filteredSales = sales.filter(sale => {
-    if (filterCurrentRegister && currentRegister) {
-      if ((sale as any).registerId !== currentRegister.id) return false;
+    if (selectedDate) {
+      const saleDate = new Date(sale.date).toISOString().slice(0, 10);
+      if (saleDate !== selectedDate) return false;
     }
     const customerName = getCustomerName(sale).toLowerCase();
     const searchLower = search.toLowerCase();
     return (
+      !searchLower ||
       customerName.includes(searchLower) ||
       sale.paymentMethod.toLowerCase().includes(searchLower) ||
       new Date(sale.date).toLocaleDateString('pt-BR').includes(searchLower)
@@ -322,35 +319,45 @@ export default function Sales() {
 
       <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col sm:flex-row gap-3 items-center">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
               <Input
-                placeholder="Buscar por cliente, data ou pagamento..."
+                placeholder="Buscar por cliente ou pagamento..."
                 className="pl-12 h-12 rounded-xl border-gray-200 bg-white shadow-sm focus-visible:ring-mr-red"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            {currentRegister && (
-              <>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setSelectedDate(todayStr())}
+                className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === todayStr() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
+              >
+                Hoje
+              </button>
+              <button
+                onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); setSelectedDate(d.toISOString().slice(0, 10)); }}
+                className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); })() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
+              >
+                Ontem
+              </button>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={e => setSelectedDate(e.target.value)}
+                className="h-12 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-mr-red"
+              />
+              {selectedDate && (
                 <button
-                  onClick={() => setFilterCurrentRegister(v => !v)}
-                  className={`flex items-center gap-2 h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${
-                    filterCurrentRegister
-                      ? 'bg-green-600 border-green-600 text-white shadow-sm'
-                      : 'bg-white border-gray-200 text-gray-600 hover:border-green-400 hover:text-green-600'
-                  }`}
+                  onClick={() => setSelectedDate('')}
+                  className="h-12 px-3 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-mr-red hover:border-mr-red text-sm font-semibold transition-all"
+                  title="Ver todos"
                 >
-                  <Filter className="w-4 h-4" />
-                  Caixa aberto
+                  Todos
                 </button>
-                <div className="flex items-center gap-2 h-12 px-4 rounded-xl bg-green-50 border border-green-200">
-                  <span className="text-xs font-semibold text-green-700 uppercase tracking-wide whitespace-nowrap">Total caixa</span>
-                  <span className="text-base font-black text-green-700">{formatCurrency(currentRegisterTotal)}</span>
-                </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
         
