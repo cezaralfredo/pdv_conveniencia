@@ -356,6 +356,7 @@ export default function Cashier() {
 
       const isWholesaleItem = !!(item as any).isWholesale;
       const isBoxItem = !!(item as any).isBox;
+      const isAtacarejoItem = !!(item as any).isAtacarejo;
       const boxQuantity = item.boxQuantity || product.boxQuantity || 0;
 
       const isFardo = isBoxItem || (boxQuantity > 1 && item.quantity % boxQuantity === 0 && item.price !== product.sellPrice);
@@ -363,7 +364,7 @@ export default function Cashier() {
       if (isFardo) {
         totalFardo += itemRevenue;
         profitFardo += itemProfit;
-      } else if (isWholesaleItem) {
+      } else if (isWholesaleItem || isAtacarejoItem) {
         totalAtacado += itemRevenue;
         profitAtacado += itemProfit;
       } else {

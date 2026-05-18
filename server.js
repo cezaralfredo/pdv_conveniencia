@@ -811,6 +811,7 @@ models.forEach(modelName => {
                   isCold: !!subItem.isCold,
                   isWholesale: !!subItem.isWholesale,
                   isBox: !!subItem.isBox,
+                  isAtacarejo: !!subItem.isAtacarejo,
                   [parentField]: id
               };
 
@@ -1167,6 +1168,7 @@ async function applyMigrations() {
     for (const sql of indexes) {
       await prisma.$executeRawUnsafe(sql);
     }
+    await prisma.$executeRawUnsafe(`ALTER TABLE "SaleItem" ADD COLUMN IF NOT EXISTS "isAtacarejo" BOOLEAN NOT NULL DEFAULT false`);
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);

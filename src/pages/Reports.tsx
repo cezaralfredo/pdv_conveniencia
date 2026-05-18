@@ -441,7 +441,7 @@ export default function Reports() {
                       cursor={{ fill: '#f9fafb' }}
                       contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
                     />
-                    <Bar dataKey="quantity" fill="#FFC107" radius={[0, 4, 4, 0]} barSize={24} />
+                    <Bar dataKey="quantity" fill="#FFC107" radius={[0, 4, 4, 0]} barSize={24} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -470,6 +470,7 @@ export default function Reports() {
                       paddingAngle={5}
                       dataKey="value"
                       stroke="none"
+                      isAnimationActive={false}
                     >
                       {paymentMethodData.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -508,8 +509,8 @@ export default function Reports() {
                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
                   />
                   <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', color: '#4b5563' }} />
-                  <Line type="monotone" dataKey="in" name="Entradas" stroke="#28A745" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                  <Line type="monotone" dataKey="out" name="Saídas" stroke="#DC3545" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                  <Line type="monotone" dataKey="in" name="Entradas" stroke="#28A745" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="out" name="Saídas" stroke="#DC3545" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

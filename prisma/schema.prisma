@@ -176,6 +176,7 @@ model SaleItem {
   isCold      Boolean  @default(false)
   isWholesale Boolean  @default(false)
   isBox       Boolean  @default(false)
+  isAtacarejo Boolean  @default(false)
   isWeighted  Boolean  @default(false)
   weightGrams Float?   @default(0)
   weightIncrementGrams Float? @default(0)

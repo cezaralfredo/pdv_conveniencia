@@ -51,12 +51,13 @@ export default function Sales() {
     setCurrentRegister(getCurrentRegister());
   }, []);
 
-  const syncEvents = useMemo(() => ['salesUpdated', 'customersUpdated', 'settingsUpdated', 'productsUpdated'], []);
+  const syncEvents = useMemo(() => ['salesUpdated', 'customersUpdated', 'settingsUpdated', 'productsUpdated', 'cashRegisterUpdated'], []);
   useDataSync(syncEvents, () => {
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     setCustomers(getCustomers());
     setProducts(getProducts());
     setCompanySettings(getCompanySettings());
+    setCurrentRegister(getCurrentRegister());
   });
 
   const resolveItemData = (item: any) => {
