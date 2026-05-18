@@ -2,11 +2,12 @@
 
 const { ipcRenderer, contextBridge } = require('electron');
 
-// Expõe API de impressoras para a página web
+// Expõe API de impressoras e impressão direta para a página web
 contextBridge.exposeInMainWorld('electronAPI', {
-  getPrinters:         ()       => ipcRenderer.invoke('get-printers'),
-  getSelectedPrinter:  ()       => ipcRenderer.invoke('get-selected-printer'),
-  setPrinter:          (name)   => ipcRenderer.invoke('set-printer', name),
+  getPrinters:         ()             => ipcRenderer.invoke('get-printers'),
+  getSelectedPrinter:  ()             => ipcRenderer.invoke('get-selected-printer'),
+  setPrinter:          (name)         => ipcRenderer.invoke('set-printer', name),
+  printHtml:           (html, styles) => ipcRenderer.invoke('print-html', html, styles),
 });
 
 // Injeta override de window.print() no contexto principal da página

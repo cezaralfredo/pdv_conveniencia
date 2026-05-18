@@ -550,8 +550,24 @@ export const printReceipt = (elementId: string) => {
     return;
   }
 
-  document.getElementById('_print_receipt_style')?.remove();
+  // No app Electron: captura HTML + estilos e imprime numa janela dedicada
+  const api = (window as any).electronAPI;
+  if (api?.printHtml) {
+    const styleTexts: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        const rules = Array.from((sheet as CSSStyleSheet).cssRules)
+          .map(r => r.cssText)
+          .join('\n');
+        styleTexts.push(rules);
+      } catch { /* cross-origin sheet, skip */ }
+    }
+    api.printHtml(element.outerHTML, styleTexts.join('\n'));
+    return;
+  }
 
+  // Fallback navegador: injeção de CSS + window.print()
+  document.getElementById('_print_receipt_style')?.remove();
   const styleEl = document.createElement('style');
   styleEl.id = '_print_receipt_style';
   styleEl.textContent = `
@@ -561,8 +577,7 @@ export const printReceipt = (elementId: string) => {
         visibility: visible !important;
         display: block !important;
         position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
+        left: 0 !important; top: 0 !important;
         width: 100% !important;
         background: white !important;
       }
@@ -571,9 +586,7 @@ export const printReceipt = (elementId: string) => {
     }
   `;
   document.head.appendChild(styleEl);
-
   window.print();
-
   const cleanup = () => document.getElementById('_print_receipt_style')?.remove();
   window.addEventListener('afterprint', cleanup, { once: true });
   setTimeout(cleanup, 5000);

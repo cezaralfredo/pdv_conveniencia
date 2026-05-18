@@ -37,10 +37,48 @@ ipcMain.handle('set-printer', (_e, name) => {
   savePrinterConfig();
 });
 
-// ─── IPC: impressão silenciosa ────────────────────────────────────────────────
+// ─── IPC: impressão do recibo em janela dedicada ──────────────────────────────
+ipcMain.handle('print-html', (event, html, styles) => {
+  return new Promise((resolve) => {
+    const printWin = new BrowserWindow({
+      show: false,
+      width: 400,
+      height: 800,
+      webPreferences: { nodeIntegration: false, contextIsolation: true },
+    });
+
+    const fullHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; font-size: 12px; }
+    ${styles || ''}
+    @page { margin: 0; size: 80mm auto; }
+  </style>
+</head>
+<body>${html}</body>
+</html>`;
+
+    printWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(fullHtml));
+
+    printWin.webContents.once('did-finish-load', () => {
+      const opts = { silent: true, printBackground: false };
+      if (selectedPrinter) opts.deviceName = selectedPrinter;
+      printWin.webContents.print(opts, (success, err) => {
+        if (!success) console.error('[Electron] Falha na impressão:', err);
+        printWin.close();
+        resolve(success);
+      });
+    });
+  });
+});
+
+// ─── IPC: impressão silenciosa (fallback window.print) ────────────────────────
 ipcMain.on('silent-print', () => {
   if (!mainWindow) return;
-  const opts = { silent: true, printBackground: true };
+  const opts = { silent: true, printBackground: false };
   if (selectedPrinter) opts.deviceName = selectedPrinter;
   mainWindow.webContents.print(opts, (success, err) => {
     if (!success) console.error('[Electron] Falha na impressão:', err);
