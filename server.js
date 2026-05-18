@@ -822,11 +822,14 @@ models.forEach(modelName => {
                 delete updateData.isCold;
                 delete updateData.isWholesale;
                 delete updateData.isBox;
+                delete updateData.isAtacarejo;
               } else {
                 updateData.unitPrice = priceValue;
                 updateData.total = totalValue;
                 updateData.isCold = !!subItem.isCold;
                 updateData.unit = subItem.unit || null;
+                // isAtacarejo só existe em SaleItem, não em PresaleItem
+                if (subModel !== 'saleItem') delete updateData.isAtacarejo;
               }
 
               await prisma[subModel].upsert({
@@ -928,6 +931,7 @@ models.forEach(modelName => {
             imageUrl: si.imageUrl || null,
             isWholesale: !!si.isWholesale,
             isBox: !!si.isBox,
+            ...(subModel === 'saleItem' && { isAtacarejo: !!si.isAtacarejo }),
             isCold: !!si.isCold,
             isWeighted: !!si.isWeighted,
             weightGrams: safeParseFloat(si.weightGrams),
