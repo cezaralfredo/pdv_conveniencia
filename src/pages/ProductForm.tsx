@@ -179,17 +179,30 @@ export default function ProductForm() {
     setCurrentStock(p.stock || 0);
     setPurchaseHistory(p.purchaseHistory || []);
 
-    // Always start from DEFAULT_PACKAGES; fill in stored boxQty where applicable
-    const pkgs: PackageRow[] = DEFAULT_PACKAGES.map(d => ({ ...d }));
-    if (p.boxType && p.boxQuantity && p.boxQuantity > 1) {
-      const idx = pkgs.findIndex(d => d.label.toLowerCase() === p.boxType!.toLowerCase());
-      if (idx >= 0) {
-        pkgs[idx].qty = p.boxQuantity;
-      } else {
-        pkgs.push({ id: p.boxType, label: p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1), qty: p.boxQuantity, editable: true });
+    // Restore packages: prefer full packagesConfig JSON, fall back to boxType/boxQuantity
+    if (p.packagesConfig) {
+      try {
+        const saved: PackageRow[] = JSON.parse(p.packagesConfig);
+        if (Array.isArray(saved) && saved.length > 0) {
+          setPackages(saved);
+        } else {
+          setPackages(DEFAULT_PACKAGES.map(d => ({ ...d })));
+        }
+      } catch {
+        setPackages(DEFAULT_PACKAGES.map(d => ({ ...d })));
       }
+    } else {
+      const pkgs: PackageRow[] = DEFAULT_PACKAGES.map(d => ({ ...d }));
+      if (p.boxType && p.boxQuantity && p.boxQuantity > 1) {
+        const idx = pkgs.findIndex(d => d.label.toLowerCase() === p.boxType!.toLowerCase());
+        if (idx >= 0) {
+          pkgs[idx].qty = p.boxQuantity;
+        } else {
+          pkgs.push({ id: p.boxType, label: p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1), qty: p.boxQuantity, editable: true });
+        }
+      }
+      setPackages(pkgs);
     }
-    setPackages(pkgs);
     setEntryType(p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa');
 
     setBuyPriceInput(p.buyPrice ? p.buyPrice.toFixed(2).replace('.', ',') : '');
@@ -356,6 +369,7 @@ export default function ProductForm() {
       repricePrice: parseCurrency(repricePriceInput) || 0,
       boxType: primaryPkg ? (primaryPkg.label.toLowerCase() as any) : 'fardo',
       boxQuantity: primaryPkg ? primaryPkg.qty : 1,
+      packagesConfig: JSON.stringify(packages),
       ifoodPrice: parseCurrency(ifoodPriceInput),
       ifoodCommission: 26.5,
       promoPrice: parseCurrency(promoPriceInput) || 0,

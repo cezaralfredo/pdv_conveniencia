@@ -50,6 +50,7 @@ export type Product = {
   wholesaleBoxPrice?: number;
   boxQuantity?: number;
   boxType?: 'fardo' | 'caixa' | 'maço';
+  packagesConfig?: string; // JSON: PackageRow[]
   repricePrice?: number;
   kitPrice?: number;
   stock: number;

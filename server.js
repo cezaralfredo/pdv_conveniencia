@@ -136,6 +136,7 @@ app.post('/api/products/sync', async (req, res) => {
         wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
         boxQuantity: safeParseInt(item.boxQuantity),
         boxType: item.boxType || null,
+        packagesConfig: item.packagesConfig || null,
         repricePrice: safeParseFloat(item.repricePrice),
         kitPrice: safeParseFloat(item.kitPrice),
         isKit: !!item.isKit,
@@ -246,6 +247,7 @@ app.put('/api/products/:id', async (req, res) => {
       wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
       boxQuantity: safeParseInt(item.boxQuantity),
       boxType: item.boxType || null,
+      packagesConfig: item.packagesConfig || null,
       repricePrice: safeParseFloat(item.repricePrice),
       isKit: !!item.isKit,
       kitPrice: safeParseFloat(item.kitPrice),
@@ -1110,7 +1112,8 @@ async function applyMigrations() {
       ADD COLUMN IF NOT EXISTS "pricePerKg" DOUBLE PRECISION DEFAULT 0,
       ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0,
       ADD COLUMN IF NOT EXISTS "atacarejoPrice" DOUBLE PRECISION DEFAULT 0,
-      ADD COLUMN IF NOT EXISTS "atacarejoMinQty" INTEGER DEFAULT 0
+      ADD COLUMN IF NOT EXISTS "atacarejoMinQty" INTEGER DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packagesConfig" TEXT
     `);
     await prisma.$executeRawUnsafe(`
       ALTER TABLE "SaleItem"

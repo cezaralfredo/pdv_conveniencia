@@ -39,6 +39,7 @@ model Product {
   wholesaleBoxPrice Float?   @default(0)
   boxQuantity       Int?     @default(1)
   boxType        String?  @default("fardo")
+  packagesConfig String?
   repricePrice   Float?   @default(0)
   kitPrice       Float?   @default(0)
   isKit          Boolean  @default(false)
