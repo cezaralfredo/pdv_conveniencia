@@ -98,7 +98,7 @@ export default function Layout() {
     { name: "Produtos", path: "/produtos", icon: Package, permission: 'produtos' },
     { name: "Clientes", path: "/clientes", icon: Users, permission: 'clientes' },
     { name: "Caixa", path: "/caixa", icon: Wallet, permission: 'caixa' },
-    { name: "Taxas de Cartão", path: "/taxas-cartao", icon: CreditCard, permission: 'caixa' },
+    { name: "Taxas de Cartão", path: "/taxas-cartao", icon: CreditCard, permission: 'taxas_cartao' },
     { name: "Consumo", path: "/consumo", icon: Coffee, permission: 'consumo' },
     { name: "Relatórios", path: "/relatorios", icon: FileText, permission: 'relatorios' },
     { name: "Configurações", path: "/configuracoes", icon: SettingsIcon, permission: 'configuracoes' },

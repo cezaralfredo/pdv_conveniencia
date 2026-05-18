@@ -253,7 +253,8 @@ export type Permission =
   | 'consumo'
   | 'vendas'
   | 'configuracoes'
-  | 'editar_produto';
+  | 'editar_produto'
+  | 'taxas_cartao';
 
 export type Role = {
   id: string;
@@ -271,8 +272,8 @@ export type User = {
 };
 
 const DEFAULT_ROLES: Role[] = [
-  { id: 'admin', name: 'Administrador', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto'] },
-  { id: 'gerente', name: 'Gerente', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto'] },
+  { id: 'admin', name: 'Administrador', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto', 'taxas_cartao'] },
+  { id: 'gerente', name: 'Gerente', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto', 'taxas_cartao'] },
   { id: 'vendedor', name: 'Vendedor', permissions: ['pdv', 'pedidos', 'clientes'] },
   { id: 'caixa_vendedor', name: 'Caixa Vendedor', permissions: ['pdv', 'pedidos', 'clientes'] },
   { id: 'estoquista', name: 'Estoquista', permissions: ['dashboard', 'produtos', 'editar_produto'] }

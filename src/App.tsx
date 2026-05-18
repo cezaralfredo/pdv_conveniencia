@@ -89,7 +89,7 @@ export default function App() {
           <Route path="vendas" element={<PrivateRoute permission="vendas"><Suspense fallback={<PageLoader />}><Sales /></Suspense></PrivateRoute>} />
           <Route path="configuracoes" element={<PrivateRoute permission="configuracoes"><Suspense fallback={<PageLoader />}><Settings /></Suspense></PrivateRoute>} />
           <Route path="autorizacoes" element={<PrivateRoute permission="configuracoes"><Suspense fallback={<PageLoader />}><ManagerAuthLogs /></Suspense></PrivateRoute>} />
-          <Route path="taxas-cartao" element={<PrivateRoute permission="caixa"><Suspense fallback={<PageLoader />}><CardFees /></Suspense></PrivateRoute>} />
+          <Route path="taxas-cartao" element={<PrivateRoute permission="taxas_cartao"><Suspense fallback={<PageLoader />}><CardFees /></Suspense></PrivateRoute>} />
         </Route>
       </Routes>
     </Router>

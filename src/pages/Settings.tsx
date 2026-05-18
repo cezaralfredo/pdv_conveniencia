@@ -132,6 +132,7 @@ export default function Settings() {
     { id: 'vendas', label: 'Vendas (Histórico)' },
     { id: 'configuracoes', label: 'Configurações' },
     { id: 'editar_produto', label: 'Editar Produto (Ação)' },
+    { id: 'taxas_cartao', label: 'Taxas de Cartão' },
   ];
   
   // Safe access to build time
