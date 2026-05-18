@@ -28,6 +28,8 @@ export default function Cashier() {
   const [openingBalance, setOpeningBalance] = useState('');
   const [isClosing, setIsClosing] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
+  const [showSalesList, setShowSalesList] = useState(false);
+  const [printingSale, setPrintingSale] = useState<Sale | null>(null);
   const [showClosedReceipt, setShowClosedReceipt] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [lastClosedData, setLastClosedData] = useState<any>(null);
@@ -988,8 +990,108 @@ export default function Cashier() {
         </motion.div>
       )}
 
+      {/* Vendas do caixa com impressão individual */}
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <CardHeader className="border-b border-gray-100 pb-4 px-4 sm:px-6 pt-4 sm:pt-6">
+            <button
+              onClick={() => setShowSalesList(v => !v)}
+              className="flex items-center justify-between w-full"
+            >
+              <CardTitle className="text-base sm:text-lg flex items-center gap-2 text-gray-700">
+                <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
+                Vendas do Caixa
+                <span className="text-xs font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{currentRegisterSales.length}</span>
+              </CardTitle>
+              <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${showSalesList ? 'rotate-180' : ''}`} />
+            </button>
+          </CardHeader>
+          {showSalesList && (
+            <CardContent className="p-0">
+              <div className="divide-y divide-gray-50">
+                {currentRegisterSales.length === 0 ? (
+                  <p className="text-sm text-gray-400 text-center py-6">Nenhuma venda neste caixa.</p>
+                ) : (
+                  [...currentRegisterSales].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(sale => (
+                    <div key={sale.id} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50/50">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-gray-400">{new Date(sale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                          <span className="text-xs font-medium text-gray-600 truncate">{sale.customerName || 'Cliente Padrão'}</span>
+                          <span className="text-xs px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">{sale.paymentMethod}</span>
+                        </div>
+                        <p className="text-xs text-gray-400 mt-0.5 truncate">
+                          {sale.items?.slice(0, 3).map((i: any) => `${i.quantity}x ${i.productName || i.name}`).join(' · ')}
+                          {(sale.items?.length || 0) > 3 ? ` +${sale.items.length - 3}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 ml-3 shrink-0">
+                        <span className="font-bold text-gray-900 text-sm">{formatCurrency(sale.total)}</span>
+                        <button
+                          onClick={() => {
+                            setPrintingSale(sale);
+                            setTimeout(() => printReceipt('cashier-individual-receipt'), 150);
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"
+                          title="Imprimir comprovante"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          )}
+        </Card>
+      </motion.div>
+
       {/* Common Modals and Receipts */}
       {renderReceiptAndModals()}
+
+      {/* Recibo individual de venda (oculto, para impressão) */}
+      {printingSale && (
+        <div id="cashier-individual-receipt" className="hidden print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]">
+          <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
+            <p>Documento Auxiliar de Venda (DAV)</p>
+            <p>Nao e Documento Fiscal</p>
+          </div>
+          <div className="text-center mb-1">
+            <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'MR BEBIDAS'}</h1>
+            {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
+            {companySettings?.address && <p className="uppercase text-[12px] font-bold">{companySettings.address}</p>}
+            {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && <p className="text-[12px] font-bold">CNPJ: {companySettings.cnpj}</p>}
+            {companySettings?.phone && <p className="text-[12px] font-bold">WhatsApp: {companySettings.phone}</p>}
+          </div>
+          <div className="border-t border-dashed border-black my-1 pt-1 text-[11px] font-bold space-y-0.5">
+            <div className="flex justify-between"><span>DATA:</span><span>{new Date(printingSale.date).toLocaleString('pt-BR')}</span></div>
+            {(printingSale.customerName) && <div className="flex justify-between"><span>CLIENTE:</span><span>{printingSale.customerName}</span></div>}
+          </div>
+          <div className="border-t border-dashed border-black my-1">
+            <p className="text-[10px] font-bold text-center py-0.5">ITENS</p>
+            {printingSale.items?.map((item: any, i: number) => (
+              <div key={i} className="flex justify-between text-[11px] font-bold">
+                <span className="flex-1 truncate">{item.quantity}x {item.productName || item.name}</span>
+                <span className="ml-2 shrink-0">{formatCurrency((item.price || item.unitPrice || 0) * item.quantity)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-black pt-1 space-y-0.5 text-[11px] font-bold">
+            {(printingSale.discount || 0) > 0 && <div className="flex justify-between"><span>DESCONTO:</span><span>- {formatCurrency(printingSale.discount || 0)}</span></div>}
+            {(printingSale.deliveryFee || 0) > 0 && <div className="flex justify-between"><span>ENTREGA:</span><span>{formatCurrency(printingSale.deliveryFee || 0)}</span></div>}
+            <div className="flex justify-between text-[13px]"><span>TOTAL:</span><span>{formatCurrency(printingSale.total)}</span></div>
+            <div className="flex justify-between"><span>PAGAMENTO:</span><span>{printingSale.paymentMethod}</span></div>
+            {(printingSale.amountReceived || 0) > 0 && (
+              <>
+                <div className="flex justify-between"><span>RECEBIDO:</span><span>{formatCurrency(printingSale.amountReceived || 0)}</span></div>
+                <div className="flex justify-between"><span>TROCO:</span><span>{formatCurrency((printingSale.amountReceived || 0) - printingSale.total)}</span></div>
+              </>
+            )}
+          </div>
+          <p className="text-center text-[10px] font-bold mt-2 border-t border-dashed border-black pt-1">Obrigado pela preferência!</p>
+        </div>
+      )}
     </div>
   );
 
