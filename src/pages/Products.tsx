@@ -1082,7 +1082,7 @@ export default function Products() {
     document.body.removeChild(link);
   };
 
-  const handleEditRef = useCallback((p: Product) => handleEdit(p), []);
+  const handleEditRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
 
@@ -1120,7 +1120,7 @@ export default function Products() {
                   return;
                 }
               }
-              handleAddNew();
+              navigate('/produtos/novo');
             }}
             className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-12 px-6"
           >
