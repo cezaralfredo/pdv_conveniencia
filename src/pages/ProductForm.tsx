@@ -27,11 +27,10 @@ const DEFAULT_PACKAGES: PackageRow[] = [
 ];
 
 const STEPS = [
-  { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',              Icon: Package,    num: 1 },
-  { id: 'embalagens',label: 'Embalagens',             sub: 'Unidades, fardos e caixas',     Icon: Layers,     num: 2 },
-  { id: 'entrada',   label: 'Entrada de Estoque',     sub: 'Adicionar estoque ao produto',  Icon: Truck,      num: 3 },
-  { id: 'precos',    label: 'Preços de Venda',        sub: 'Definir preços de venda',       Icon: DollarSign, num: 4 },
-  { id: 'info',      label: 'Informações Adicionais', sub: 'Outras configurações',          Icon: Info,       num: 5 },
+  { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',                   Icon: Package,    num: 1 },
+  { id: 'embalagens',label: 'Embalagens',             sub: 'Embalagens e entrada de estoque',    Icon: Layers,     num: 2 },
+  { id: 'precos',    label: 'Preços de Venda',        sub: 'Definir preços de venda',            Icon: DollarSign, num: 3 },
+  { id: 'info',      label: 'Informações Adicionais', sub: 'Outras configurações',               Icon: Info,       num: 4 },
 ];
 
 const PKG_ICON: Record<string, React.ReactNode> = {
@@ -620,13 +619,13 @@ export default function ProductForm() {
                     <Plus className="h-4 w-4" /> Adicionar Embalagem
                   </button>
                 </div>
-              </div>
-            </div>
 
-            {/* ─── Section 3: Entrada ──────── */}
-            <div ref={secRefs.entrada}>
-              <h2 className="text-sm font-black text-blue-600 mb-3">3. Entrada de Estoque</h2>
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
+                {/* ── Entrada de Estoque (dentro de Embalagens) ── */}
+                <div ref={secRefs.entrada} className="border-t border-gray-100 p-5 space-y-4">
+                  <div className="flex items-center gap-2">
+                    <Truck className="h-4 w-4 text-green-600" />
+                    <p className="text-sm font-bold text-green-700">Entrada de Estoque</p>
+                  </div>
 
                 {/* Type + Qty fields */}
                 <div className="grid grid-cols-4 gap-3 items-end">
@@ -797,12 +796,13 @@ export default function ProductForm() {
                     ))}
                   </div>
                 )}
-              </div>
-            </div>
+                </div>{/* /entrada sub-section */}
+              </div>{/* /embalagens card */}
+            </div>{/* /embalagens section */}
 
-            {/* ─── Section 5: Informações ─── */}
+            {/* ─── Section 3: Informações ─── */}
             <div ref={secRefs.info}>
-              <h2 className="text-sm font-black text-purple-600 mb-3">5. Informações Adicionais</h2>
+              <h2 className="text-sm font-black text-purple-600 mb-3">3. Informações Adicionais</h2>
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between p-3 rounded-xl bg-orange-50 border border-orange-100">
                   <div>
