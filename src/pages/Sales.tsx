@@ -30,7 +30,13 @@ export default function Sales() {
   const [editSearch, setEditSearch] = useState('');
   const [showEditResults, setShowEditResults] = useState(false);
   const [currentRegister, setCurrentRegister] = useState(getCurrentRegister());
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const toLocalDateStr = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const todayStr = () => toLocalDateStr(new Date());
   const [selectedDate, setSelectedDate] = useState<string>(todayStr());
 
   // Return/exchange modal state
@@ -278,7 +284,7 @@ export default function Sales() {
 
   const filteredSales = sales.filter(sale => {
     if (selectedDate) {
-      const saleDate = new Date(sale.date).toISOString().slice(0, 10);
+      const saleDate = toLocalDateStr(new Date(sale.date));
       if (saleDate !== selectedDate) return false;
     }
     const customerName = getCustomerName(sale).toLowerCase();
@@ -337,8 +343,8 @@ export default function Sales() {
                 Hoje
               </button>
               <button
-                onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); setSelectedDate(d.toISOString().slice(0, 10)); }}
-                className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); })() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
+                onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); setSelectedDate(toLocalDateStr(d)); }}
+                className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === (() => { const d = new Date(); d.setDate(d.getDate() - 1); return toLocalDateStr(d); })() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
               >
                 Ontem
               </button>
