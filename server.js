@@ -1177,6 +1177,8 @@ async function applyMigrations() {
       await prisma.$executeRawUnsafe(sql);
     }
     await prisma.$executeRawUnsafe(`ALTER TABLE "SaleItem" ADD COLUMN IF NOT EXISTS "isAtacarejo" BOOLEAN NOT NULL DEFAULT false`);
+    // Add taxas_cartao permission to admin and gerente roles if missing
+    await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`);
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);

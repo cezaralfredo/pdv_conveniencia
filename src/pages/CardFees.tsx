@@ -73,10 +73,13 @@ export default function CardFees() {
   const fmtBRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="space-y-6 animate-in fade-in duration-500 pb-safe">
       <div>
-        <h1 className="text-2xl font-black text-gray-900">Taxas de Cartão</h1>
-        <p className="text-sm text-gray-500 mt-1">Configure as taxas cobradas pelo operador de cartão.</p>
+        <h2 className="text-3xl font-bold text-mr-red flex items-center gap-3">
+          <CreditCard className="w-8 h-8" />
+          Taxas de Cartão
+        </h2>
+        <p className="text-gray-500 text-sm mt-1">Configure as taxas cobradas pelo operador de cartão.</p>
       </div>
 
       {/* Stats do caixa aberto */}
