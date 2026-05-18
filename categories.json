@@ -1,0 +1,482 @@
+[
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/11pOR0V0uQkjZzjXEAfB",
+    "fields": {
+      "name": {
+        "stringValue": "CACHAÇAS 1L"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/1onIRuC2eolUii8dfsT7",
+    "fields": {
+      "name": {
+        "stringValue": "SUCOS "
+      }
+    },
+    "createTime": "2025-12-17T15:30:26.886052Z",
+    "updateTime": "2025-12-17T15:30:26.886052Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/3Wvi9gNrFRsNaECtQdZs",
+    "fields": {
+      "name": {
+        "stringValue": "CACHAÇAS MEIOTAS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/3z8Gij48MQCmanPM919s",
+    "fields": {
+      "name": {
+        "stringValue": "ENERGÉTICOS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/4JqIjG8agK0tm6ewgijR",
+    "fields": {
+      "name": {
+        "stringValue": "REFRIGERANTES MINI "
+      }
+    },
+    "createTime": "2025-12-17T15:35:15.883185Z",
+    "updateTime": "2025-12-17T15:35:15.883185Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/5VrJ7SJ4MYs1p0sOlcsC",
+    "fields": {
+      "name": {
+        "stringValue": "REFRIGERANTES 2L"
+      }
+    },
+    "createTime": "2025-12-17T14:12:26.599389Z",
+    "updateTime": "2025-12-17T15:34:52.194455Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/6pzF5Y5Bh5oY8PCDeHKf",
+    "fields": {
+      "name": {
+        "stringValue": "VODKAS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/71SnAL7yhFM3mgrnmvND",
+    "fields": {
+      "name": {
+        "stringValue": "CACHAÇAS MEIOTAS"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/8ZwC52AcyoQ3j2jwno83",
+    "fields": {
+      "name": {
+        "stringValue": "GIN"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/93MdK3UWqLRFWtUZqFHd",
+    "fields": {
+      "name": {
+        "stringValue": "DESTILADOS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/AItmiYhyOxZobzZUDOJz",
+    "fields": {
+      "name": {
+        "stringValue": "CACHAÇAS 1L"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/Dk6RbF1GrAXFBIg0UOf6",
+    "fields": {
+      "name": {
+        "stringValue": "FUMOS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/EpYCFWD3B8iheIpLn0vY",
+    "fields": {
+      "name": {
+        "stringValue": "SEDA"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/F9Syqcpv23UsZXY5muOs",
+    "fields": {
+      "name": {
+        "stringValue": "WHISKYS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/FMN29XyRxKnPr4bC0x9F",
+    "fields": {
+      "name": {
+        "stringValue": "CIGARROS NACIONAL"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/G5tcg6IuCxIcVFMzoXs8",
+    "fields": {
+      "name": {
+        "stringValue": "ENERGÉTICOS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/HTm4O4ZZpcpBQtjUJjOC",
+    "fields": {
+      "name": {
+        "stringValue": "Fumos"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/Hd9AFYXryVUMQoRNrocc",
+    "fields": {
+      "name": {
+        "stringValue": "Cigarros Sousa Cruz"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/KCOZc8ZmqjmqidM58nuT",
+    "fields": {
+      "name": {
+        "stringValue": "Isqueiros"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/QCsksSHkUfkc5l3nNKvv",
+    "fields": {
+      "name": {
+        "stringValue": "CERVEJAS LATAS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/QLVeuIOvL2QStjAi8IMj",
+    "fields": {
+      "name": {
+        "stringValue": "DESTILADOS"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/Qg7lCmSfNHxDnJeQUDYI",
+    "fields": {
+      "name": {
+        "stringValue": "REFRIGERANTES 1L"
+      }
+    },
+    "createTime": "2025-12-17T15:35:28.802018Z",
+    "updateTime": "2025-12-17T15:35:28.802018Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/RblmjIKjaQ2U0kgoAstW",
+    "fields": {
+      "name": {
+        "stringValue": "CACHAÇAS 1L"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/RuZ4STzPB2Xn5iITu2wO",
+    "fields": {
+      "name": {
+        "stringValue": "LICORES"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/VtRCVyzOxG2KSAFvSJyk",
+    "fields": {
+      "name": {
+        "stringValue": "VODKAS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/XSvIlyym1Oehs5z1p2ks",
+    "fields": {
+      "name": {
+        "stringValue": "LONG NECKS"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/XtidWgubJ29LRD6e4jlt",
+    "fields": {
+      "name": {
+        "stringValue": "VINHOS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/ZxWd0fkeK2Onv0u7JqaA",
+    "fields": {
+      "name": {
+        "stringValue": "VINHOS"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/dvZxdgeOytblfqHJdeOk",
+    "fields": {
+      "name": {
+        "stringValue": "LONG NECKS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/dytTLv78v6YwmCFQWPhz",
+    "fields": {
+      "name": {
+        "stringValue": "CERVEJAS LATAS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/eLWVVg9lgys0KU80DU3u",
+    "fields": {
+      "name": {
+        "stringValue": "CIGARROS SOUSA CRUZ"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/eXs35V8pqL5eE7CEJ8zt",
+    "fields": {
+      "name": {
+        "stringValue": "DESTILADOS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/hDkdNc066kr7jy3evWEP",
+    "fields": {
+      "name": {
+        "stringValue": "CIGARROS SOUSA CRUZ"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T14:11:45.185964Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/iCTdBzXiSecIyDHPlCdR",
+    "fields": {
+      "name": {
+        "stringValue": "SEDA"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T14:11:30.319296Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/iPKCi5m112B4iQeVJzRF",
+    "fields": {
+      "name": {
+        "stringValue": "ÁGUAS"
+      }
+    },
+    "createTime": "2025-12-17T13:55:11.925790Z",
+    "updateTime": "2025-12-17T13:55:11.925790Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/k3TKdfeznhgr0aXYMUsQ",
+    "fields": {
+      "name": {
+        "stringValue": "WHISKYS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/laxKxuYrUT2oXdNlbeHR",
+    "fields": {
+      "name": {
+        "stringValue": "Seda"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/m32jDINA9Tgtsoy3qc2q",
+    "fields": {
+      "name": {
+        "stringValue": "FUMOS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T14:02:24.202787Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/p7eye9NP8LyaLp2QhFdv",
+    "fields": {
+      "name": {
+        "stringValue": "ENERGÉTICOS"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/pVjSXrgG3oMI3PphNQMG",
+    "fields": {
+      "name": {
+        "stringValue": "ISQUEIROS"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T14:02:33.484139Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/qq0TDy06uk9Uj2tneQYa",
+    "fields": {
+      "name": {
+        "stringValue": "ISQUEIROS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/rT8uMHznFSaJiiNBNcu7",
+    "fields": {
+      "name": {
+        "stringValue": "CERVEJAS LATAS"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/sldzfIpjzJUo1VKnET7x",
+    "fields": {
+      "name": {
+        "stringValue": "GIN"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T13:53:46.385376Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/uFXqdIbCZ36h7KQchu4w",
+    "fields": {
+      "name": {
+        "stringValue": "REFRIGERANTES LATA "
+      }
+    },
+    "createTime": "2025-12-17T15:35:05.983708Z",
+    "updateTime": "2025-12-17T15:35:05.983708Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/wXfNHPtKO6G0tzhENtWJ",
+    "fields": {
+      "name": {
+        "stringValue": "GIN"
+      }
+    },
+    "createTime": "2025-12-26T15:30:11.951518Z",
+    "updateTime": "2025-12-26T15:30:11.951518Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/xIeZvVVKOtv1J8bxC2D6",
+    "fields": {
+      "name": {
+        "stringValue": "VINHOS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/yXjdP3tDu6aianPIP5nP",
+    "fields": {
+      "name": {
+        "stringValue": "CIGARRO NACIONAL"
+      }
+    },
+    "createTime": "2025-12-17T13:53:46.385376Z",
+    "updateTime": "2025-12-17T14:01:24.698457Z"
+  },
+  {
+    "name": "projects/studio-6761180622-96003/databases/(default)/documents/categories/ynjGhIW5JUldN8znS4lA",
+    "fields": {
+      "name": {
+        "stringValue": "LONG NECKS"
+      }
+    },
+    "createTime": "2026-02-19T17:19:14.185524Z",
+    "updateTime": "2026-02-19T17:19:14.185524Z"
+  }
+]

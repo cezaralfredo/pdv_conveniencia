@@ -1,0 +1,594 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy } from "lucide-react";
+import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister } from '@/store/data';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { formatCurrency } from '@/lib/utils';
+
+export default function Dashboard() {
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
+  const [registers, setRegisters] = useState<CashRegister[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+
+  useEffect(() => {
+    const loadUser = () => {
+      setCurrentUser(getCurrentUser());
+    };
+
+    const loadData = () => {
+      setSales(getSales());
+      setProducts(getProducts());
+      setCashFlow(getCashFlow());
+      setRegisters(getRegisters());
+      setRoles(getRoles());
+    };
+
+    loadUser();
+    loadData();
+
+    const handleRolesUpdated = () => {
+      loadUser();
+      loadData();
+    };
+
+    window.addEventListener('salesUpdated', loadData);
+    window.addEventListener('productsUpdated', loadData);
+    window.addEventListener('cashflowUpdated', loadData);
+    window.addEventListener('registersUpdated', loadData);
+    window.addEventListener('rolesUpdated', handleRolesUpdated);
+
+    return () => {
+      window.removeEventListener('salesUpdated', loadData);
+      window.removeEventListener('productsUpdated', loadData);
+      window.removeEventListener('cashflowUpdated', loadData);
+      window.removeEventListener('registersUpdated', loadData);
+      window.removeEventListener('rolesUpdated', handleRolesUpdated);
+    };
+  }, []);
+
+  const safeStartsWith = (value: any, prefix: string) =>
+    typeof value === 'string' && value.startsWith(prefix);
+
+  const userRole = useMemo(
+    () => roles.find(r => r.id === currentUser?.roleId),
+    [roles, currentUser?.roleId]
+  );
+
+  const isEstoquista = useMemo(() => {
+    const roleName = (userRole?.name || '').trim().toLowerCase();
+    if (roleName === 'estoquista') return true;
+    if (String(currentUser?.roleId || '').trim().toLowerCase() === 'estoquista') return true;
+    if (String(currentUser?.username || '').trim().toLowerCase() === 'estoquista') return true;
+    return false;
+  }, [userRole?.name, currentUser?.roleId, currentUser?.username]);
+
+  const showStockDashboard = useMemo(() => {
+    if (isEstoquista) return true;
+    const canSeeFinance = hasPermission('vendas') || hasPermission('caixa') || hasPermission('relatorios');
+    const canSeeProducts = hasPermission('produtos');
+    return !canSeeFinance && canSeeProducts;
+  }, [isEstoquista]);
+
+  const today = useMemo(() => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }, []);
+
+  const currentRegister = useMemo(() => registers.find(r => r.status === 'open') || null, [registers]);
+
+  const todaysSales = useMemo(() => {
+    return sales.filter((s: any) => {
+      const saleDate = s?.date;
+      if (!saleDate || s.status === 'cancelled') return false;
+      const d = new Date(saleDate);
+      const localDate = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      return localDate === today;
+    });
+  }, [sales, today]);
+
+  const totalToday = useMemo(() => 
+    todaysSales.reduce((sum, s) => sum + (Number((s as any)?.total) || 0), 0)
+  , [todaysSales]);
+
+  const totalOrdersToday = todaysSales.length;
+  
+  // Calculate today's estimated profit
+  const profitToday = useMemo(() => {
+    const totalCost = todaysSales.reduce((acc, sale) => {
+      return acc + (sale.items || []).reduce((itemAcc, item) => {
+        const product = products.find(p => p.id === item.productId);
+        return itemAcc + ((product?.buyPrice || 0) * (item.quantity || 0));
+      }, 0);
+    }, 0);
+    return totalToday - totalCost;
+  }, [todaysSales, products, totalToday]);
+
+  const todayFlow = useMemo(() => {
+    return cashFlow.filter(item => {
+      const flowDate = (item as any)?.date;
+      if (!flowDate) return false;
+      const d = new Date(flowDate);
+      const localDate = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      return localDate === today;
+    });
+  }, [cashFlow, today]);
+
+  const totalIn = useMemo(() => 
+    todayFlow.filter(i => (i as any)?.type === 'in').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
+  , [todayFlow]);
+
+  const totalOut = useMemo(() => 
+    todayFlow.filter(i => (i as any)?.type === 'out').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
+  , [todayFlow]);
+
+  const balance = totalIn - totalOut;
+
+  const lowStock = products.filter(p => p.stock > 0 && p.stock < 10).length;
+
+  // Best Sellers Calculation (TODAY ONLY)
+  const bestSellers = useMemo(() => {
+    if (showStockDashboard) return [];
+    const productSales: Record<string, { name: string, quantity: number, total: number }> = {};
+    
+    todaysSales.forEach((sale: any) => {
+      const items = Array.isArray(sale?.items) ? sale.items : [];
+      items.forEach((item: any) => {
+        const productId = String(item?.productId || '');
+        if (!productId) return;
+        if (!productSales[productId]) {
+          const product = products.find(p => p.id === productId);
+          productSales[productId] = {
+            name: product?.name || 'Produto Removido',
+            quantity: 0,
+            total: 0
+          };
+        }
+        const qty = Number(item?.quantity) || 0;
+        const price = Number(item?.price) || 0;
+        productSales[productId].quantity += qty;
+        productSales[productId].total += price * qty;
+      });
+    });
+
+    return Object.values(productSales)
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 5);
+  }, [showStockDashboard, todaysSales, products]);
+
+  // Chart data (Sales by Hour TODAY)
+  const chartData = useMemo(() => {
+    if (showStockDashboard) return [];
+    const hours: Record<string, number> = {};
+    
+    // Initialize hours from 08:00 to 22:00
+    for (let i = 8; i <= 22; i++) {
+      hours[`${i.toString().padStart(2, '0')}:00`] = 0;
+    }
+
+    todaysSales.forEach((sale: any) => {
+      if (!sale.date) return;
+      const dateObj = new Date(sale.date);
+      if (isNaN(dateObj.getTime())) return;
+      
+      const hour = dateObj.getHours();
+      const hourKey = `${hour.toString().padStart(2, '0')}:00`;
+      
+      if (hours[hourKey] !== undefined) {
+        hours[hourKey] += (Number(sale.total) || 0);
+      }
+    });
+
+    return Object.entries(hours)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([time, total]) => ({
+        name: time,
+        total
+      }));
+  }, [showStockDashboard, todaysSales]);
+
+  const averageTicket = todaysSales.length > 0 ? totalToday / todaysSales.length : 0;
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative">
+      {/* Background Decoration */}
+      <div className="absolute -top-24 -right-24 w-96 h-96 bg-mr-yellow/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
+      <div className="absolute top-1/2 -left-24 w-72 h-72 bg-blue-500/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
+      
+      {/* Mobile Banner */}
+      <div className="md:hidden bg-gradient-to-br from-mr-red via-mr-red-dark to-black rounded-3xl p-5 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-white/5">
+        <div className="relative z-10">
+          <h2 className="text-2xl sm:text-3xl font-black mb-1 tracking-tight">Olá, {currentUser?.name?.split(' ')[0] || 'Usuário'}! 👋</h2>
+          <div className="flex items-center gap-2">
+            <p className="text-mr-yellow font-bold text-xs uppercase tracking-[0.2em] opacity-90">Resumo do dia</p>
+            {!currentRegister && !showStockDashboard && (
+              <span className="bg-red-500/20 text-red-200 text-[10px] px-2 py-0.5 rounded-full border border-red-500/30 font-bold uppercase tracking-wider animate-pulse">
+                Caixa Fechado
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-mr-yellow opacity-10 rounded-full blur-3xl"></div>
+        <div className="absolute -left-4 -top-4 w-24 h-24 bg-white opacity-5 rounded-full blur-2xl"></div>
+      </div>
+
+      {!currentRegister && !showStockDashboard && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-4 text-amber-800 shadow-sm animate-in fade-in slide-in-from-top-2 duration-500">
+          <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center shrink-0">
+            <Wallet className="w-6 h-6 text-amber-600" />
+          </div>
+          <div>
+            <h3 className="font-bold text-lg">Caixa Fechado</h3>
+            <p className="text-sm opacity-90">Abra o caixa no menu lateral para começar a registrar vendas e ver as métricas financeiras de hoje.</p>
+          </div>
+        </div>
+      )}
+
+      {showStockDashboard ? (
+        <div className="w-full animate-in fade-in duration-500">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mb-6">
+            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+                <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Produtos</CardTitle>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
+                  <Package className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
+                </div>
+              </CardHeader>
+              <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+                <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
+                <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados no catálogo</p>
+              </CardContent>
+            </Card>
+
+            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+                <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
+                  <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-orange-600" />
+                </div>
+              </CardHeader>
+              <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+                <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{products.filter(p => p.stock > 0 && p.stock < 10).length}</div>
+                <p className="text-xs font-medium text-orange-600 mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full tracking-wide">Menos de 10 unidades</p>
+              </CardContent>
+            </Card>
+
+            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+                <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Esgotados</CardTitle>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-red-50 flex items-center justify-center shadow-inner shrink-0">
+                  <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-red-600" />
+                </div>
+              </CardHeader>
+              <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+                <div className="text-lg sm:text-3xl font-black text-red-600 tracking-tight">{products.filter(p => p.stock <= 0).length}</div>
+                <p className="text-xs font-medium text-red-600 mt-2 bg-red-50 w-fit px-2 py-1 rounded-full tracking-wide">Estoque zerado</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
+              <CardHeader className="border-b border-gray-50 bg-gray-50/30">
+                <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                  <ShoppingCart className="w-5 h-5 text-orange-500" />
+                  Estoque Baixo (Requer Reposição)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-6 h-[400px] overflow-y-auto custom-scrollbar">
+                <div className="space-y-3">
+                  {products.filter(p => p.stock > 0 && p.stock < 10).sort((a,b) => a.stock - b.stock).map(product => (
+                    <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-orange-200 transition-colors group">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 flex items-center justify-center">
+                          <Package className="w-5 h-5 text-gray-300" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
+                          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="px-2 py-1 bg-orange-50 rounded-lg">
+                          <p className="font-black text-orange-600 text-xs">{product.stock} {product.unit || 'un'}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {products.filter(p => p.stock > 0 && p.stock < 10).length === 0 && (
+                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                      <Package className="w-12 h-12 mb-2 opacity-20" />
+                      <p>Nenhum produto com estoque baixo.</p>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
+              <CardHeader className="border-b border-gray-50 bg-gray-50/30">
+                <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                  <ShoppingCart className="w-5 h-5 text-red-500" />
+                  Produtos Esgotados
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-6 h-[400px] overflow-y-auto custom-scrollbar">
+                <div className="space-y-3">
+                  {products.filter(p => p.stock <= 0).map(product => (
+                    <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-red-200 transition-colors group">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 flex items-center justify-center">
+                          <Package className="w-5 h-5 text-gray-300" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
+                          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="px-2 py-1 bg-red-50 rounded-lg">
+                          <p className="font-black text-red-600 text-xs">0 {product.unit || 'un'}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {products.filter(p => p.stock <= 0).length === 0 && (
+                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                      <Package className="w-12 h-12 mb-2 opacity-20" />
+                      <p>Nenhum produto esgotado.</p>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full animate-in fade-in duration-500">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 md:gap-6 mb-6">
+            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas Hoje</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-50 flex items-center justify-center shadow-inner shrink-0">
+              <DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
+            <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full">
+              <ArrowUpRight className="w-3 h-3 mr-1" />
+              Faturamento do dia
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Pedidos Hoje</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 flex items-center justify-center shadow-inner shrink-0">
+              <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-purple-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{totalOrdersToday}</div>
+            <p className="text-xs font-medium text-purple-600 mt-2 bg-purple-50 w-fit px-2 py-1 rounded-full tracking-wide">Total de pedidos</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro Hoje</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
+              <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
+            <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Ticket Médio</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-pink-50 flex items-center justify-center shadow-inner shrink-0">
+              <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-pink-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(averageTicket)}</div>
+            <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
+          </CardContent>
+        </Card>
+        
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Caixa Hoje</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
+              <Wallet className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className={`text-lg sm:text-3xl font-black tracking-tight ${balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
+              {formatCurrency(balance)}
+            </div>
+            <div className="flex gap-3 mt-2">
+              <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <ArrowUpRight className="w-2 h-2" /> {formatCurrency(totalIn)}
+              </span>
+              <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <ArrowDownRight className="w-2 h-2" /> {formatCurrency(totalOut)}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Melhor Produto</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 flex items-center justify-center shadow-inner shrink-0">
+              <Trophy className="h-4 w-4 sm:h-5 sm:w-5 text-amber-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-sm sm:text-xl font-black text-gray-900 tracking-tight line-clamp-2 sm:line-clamp-1">
+              {bestSellers[0]?.name || 'Nenhum'}
+            </div>
+            <div className="flex items-center justify-between mt-2">
+              <p className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-1 rounded-full tracking-wide">Top de vendas</p>
+              {bestSellers[0] && (
+                <p className="text-xs font-black text-gray-900">{formatCurrency(bestSellers[0].total)}</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Produtos</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-yellow-50 flex items-center justify-center shadow-inner shrink-0">
+              <Package className="h-4 w-4 sm:h-5 sm:w-5 text-yellow-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
+            <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
+              <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-orange-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+            <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStock}</div>
+            <p className="text-xs font-medium text-orange-600 flex items-center mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full">
+              <ArrowDownRight className="w-3 h-3 mr-1" />
+              Requer atenção
+            </p>
+          </CardContent>
+        </Card>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
+          <CardHeader className="border-b border-gray-50 bg-gray-50/30">
+            <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-mr-yellow" />
+              Vendas por Hora (Hoje)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-4 flex-1 flex flex-col min-h-[300px]">
+            <div className="w-full h-[260px]">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.8}/>
+                    <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.4}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 500}} dy={5} />
+                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 500}} />
+                <Tooltip 
+                  cursor={{fill: '#f8fafc'}}
+                  contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px'}}
+                  formatter={(value) => [formatCurrency(Number(value)), 'Total']} 
+                />
+                <Bar dataKey="total" fill="url(#barGradient)" radius={[6, 6, 0, 0]} maxBarSize={30} />
+              </BarChart>
+            </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
+          <CardHeader className="border-b border-gray-50 bg-gray-50/30">
+            <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-mr-yellow" />
+              Mais Vendidos (Hoje)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-6 h-[300px] overflow-y-auto custom-scrollbar">
+            <div className="space-y-4">
+              {bestSellers.map((item, index) => (
+                <div key={index} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-mr-yellow/50 transition-all group">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 border border-gray-100 transition-transform group-hover:scale-105 ${
+                      index === 0 ? 'bg-mr-yellow/20 text-mr-yellow-dark' : 
+                      index === 1 ? 'bg-gray-100 text-gray-500' : 
+                      index === 2 ? 'bg-orange-50 text-orange-600' : 'bg-gray-50 text-gray-400'
+                    }`}>
+                      {index + 1}º
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-gray-900 line-clamp-1">{item.name}</p>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{item.quantity} un</p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-black text-mr-red text-[10px]">{formatCurrency(item.total)}</p>
+                  </div>
+                </div>
+              ))}
+              {bestSellers.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                  <Trophy className="w-12 h-12 mb-2 opacity-10" />
+                  <p className="text-sm">Sem vendas...</p>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+          <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
+            <CardHeader className="border-b border-gray-50 bg-gray-50/30">
+              <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                <ShoppingCart className="w-5 h-5 text-orange-500" />
+                Estoque Baixo
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6 h-[300px] overflow-y-auto custom-scrollbar">
+              <div className="space-y-3">
+                {products.filter(p => p.stock > 0 && p.stock < 10).map(product => (
+                  <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-orange-200 transition-colors group">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 group-hover:scale-105 transition-transform flex items-center justify-center">
+                        <Package className="w-5 h-5 text-gray-300" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="px-2 py-1 bg-orange-50 rounded-lg">
+                        <p className="font-black text-orange-600 text-xs">{product.stock} un</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {products.filter(p => p.stock > 0 && p.stock < 10).length === 0 && (
+                  <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                    <Package className="w-12 h-12 mb-2 opacity-20" />
+                    <p>Regularizado.</p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+        </div>
+      )}
+    </div>
+  );
+}

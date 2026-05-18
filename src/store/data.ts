@@ -1,0 +1,1134 @@
+declare global {
+  interface Window {
+    quotaExceededAlertShown?: boolean;
+  }
+}
+
+export type Category = {
+  id: string;
+  name: string;
+  description?: string;
+};
+
+export type Unit = {
+  id: string;
+  name: string;
+  abbreviation: string;
+};
+
+export type PurchaseRecord = {
+  id: string;
+  date: string;
+  supplier: string;
+  quantity: number;
+  totalValue: number;
+  unitCost: number;
+};
+
+export type KitItem = {
+  productId: string;
+  quantity: number;
+};
+
+export type Product = {
+  id: string;
+  code?: number;
+  name: string;
+  description?: string;
+  category: string;
+  unit?: string;
+  buyPrice: number;
+  sellPrice: number;
+  isWeighted?: boolean;
+  pricePerKg?: number;
+  packageWeightGrams?: number;
+  wholesalePrice?: number;
+  atacarejoPrice?: number;
+  atacarejoMinQty?: number;
+  wholesaleMinQty?: number;
+  boxPrice?: number;
+  wholesaleBoxPrice?: number;
+  boxQuantity?: number;
+  boxType?: 'fardo' | 'caixa' | 'maço';
+  repricePrice?: number;
+  kitPrice?: number;
+  stock: number;
+  barcode?: string;
+  imageUrl?: string;
+  purchaseHistory?: PurchaseRecord[];
+  isKit?: boolean;
+  kitItems?: KitItem[];
+  ifoodPrice?: number;
+  ifoodCommission?: number;
+  promoPrice?: number;
+  promoActive?: boolean;
+};
+
+export type Customer = {
+  id: string;
+  name: string;
+  phone: string;
+  address?: string;
+  purchases?: number;
+  credit?: number;
+};
+
+export type SaleItem = {
+  id?: string;
+  productId: string;
+  code?: number;
+  name: string;
+  quantity: number;
+  price: number;
+  isWeighted?: boolean;
+  weightGrams?: number;
+  weightIncrementGrams?: number;
+  packageCount?: number;
+  packageWeightGrams?: number;
+  imageUrl?: string;
+  unit?: string;
+  boxQuantity?: number;
+  isWholesale?: boolean;
+  isAtacarejo?: boolean;
+  isBox?: boolean;
+};
+
+export type Sale = {
+  id: string;
+  date: string;
+  items: SaleItem[];
+  total: number;
+  paymentMethod: 'Pix' | 'Dinheiro' | 'Cartão' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Fiado';
+  customerId?: string;
+  customerName?: string;
+  deliveryFee?: number;
+  discount?: number;
+  cardFee?: number;
+  usedCredit?: number;
+  status?: string;
+};
+
+export type OrderPayment = {
+  id: string;
+  date: string;
+  amount: number;
+  paymentMethod: string;
+  registerId?: string;
+};
+
+export type Order = {
+  id: string;
+  date: string;
+  items: SaleItem[];
+  total: number;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  deliveryFee?: number;
+  discount?: number;
+  status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched';
+  source?: 'local' | 'ifood' | 'ze';
+  externalId?: string;
+  payments?: OrderPayment[];
+};
+
+export type IntegrationSettings = {
+  ifood: {
+    active: boolean;
+    clientId: string;
+    clientSecret: string;
+    merchantId: string;
+  };
+  ze: {
+    active: boolean;
+    clientId: string;
+    clientSecret: string;
+  };
+  autoPolling: boolean;
+};
+
+export type CashFlow = {
+  id: string;
+  date: string;
+  type: 'in' | 'out';
+  amount: number;
+  description: string;
+  registerId?: string;
+  paymentMethod?: string;
+  orderId?: string;
+};
+
+export type CashRegister = {
+  id: string;
+  openedAt: string;
+  closedAt?: string;
+  openingBalance: number;
+  closingBalance?: number;
+  status: 'open' | 'closed';
+  operatorId?: string;
+  operatorName?: string;
+};
+
+export type InternalConsumption = {
+  id: string;
+  date: string;
+  items: SaleItem[];
+  reason: string;
+  totalCost: number;
+  totalPrice?: number;
+  paymentMethod?: 'Pix' | 'Dinheiro' | 'Cartão';
+  registerId?: string;
+};
+
+export type CompanySettings = {
+  name: string;
+  subtitle?: string;
+  cnpj: string;
+  phone: string;
+  address: string;
+  logoUrl?: string;
+  managerPassword?: string;
+  retailSectionLabel?: string;
+  wholesaleSectionLabel?: string;
+  costPriceLabel?: string;
+  retailPriceLabel?: string;
+  wholesalePriceLabel?: string;
+  atacarejoPriceLabel?: string;
+  repricePriceLabel?: string;
+  debitoFeeType?: 'percent' | 'fixed';
+  debitoFeeValue?: number;
+  creditoFeeType?: 'percent' | 'fixed';
+  creditoFeeValue?: number;
+  parceladoFeeType?: 'percent' | 'fixed';
+  parceladoFeeValue?: number;
+  businessDescription?: string;
+  businessHours?: string;
+  acceptedPayments?: string;
+  autoPrint?: boolean;
+  printMode?: 'browser' | 'bluetooth' | 'usb';
+};
+
+export type ManagerAuthLog = {
+  id: string;
+  createdAt: string;
+  action: string;
+  details: string;
+  location: string;
+  status: 'approved' | 'denied';
+  requesterId?: string;
+  requesterName: string;
+  authorizerId?: string;
+  authorizerName: string;
+  method: 'manager_password' | 'user_password' | 'unknown';
+};
+
+export type ManagerAuthValidationResult = {
+  ok: boolean;
+  authorizerId?: string;
+  authorizerName: string;
+  method: 'manager_password' | 'user_password' | 'unknown';
+  error?: string;
+};
+
+export type UserSettings = {
+  id: string;
+  userId: string;
+  sidebarCollapsed?: boolean;
+  sidebarExpandedMenus?: string[];
+  darkMode?: boolean;
+  compactView?: boolean;
+};
+
+export type Permission =
+  | 'dashboard'
+  | 'pdv'
+  | 'produtos'
+  | 'clientes'
+  | 'pedidos'
+  | 'caixa'
+  | 'relatorios'
+  | 'consumo'
+  | 'vendas'
+  | 'configuracoes'
+  | 'editar_produto';
+
+export type Role = {
+  id: string;
+  name: string;
+  permissions: Permission[];
+};
+
+export type User = {
+  id: string;
+  name: string;
+  username: string;
+  password?: string;
+  roleId: string;
+  active: boolean;
+};
+
+const DEFAULT_ROLES: Role[] = [
+  { id: 'admin', name: 'Administrador', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto'] },
+  { id: 'gerente', name: 'Gerente', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto'] },
+  { id: 'vendedor', name: 'Vendedor', permissions: ['pdv', 'pedidos', 'clientes'] },
+  { id: 'caixa_vendedor', name: 'Caixa Vendedor', permissions: ['pdv', 'pedidos', 'clientes'] },
+  { id: 'estoquista', name: 'Estoquista', permissions: ['dashboard', 'produtos', 'editar_produto'] }
+];
+
+const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
+  name: 'MR Bebidas',
+  cnpj: '',
+  phone: '',
+  address: '',
+  managerPassword: '',
+  retailSectionLabel: 'Varejo',
+  wholesaleSectionLabel: 'Atacado',
+  costPriceLabel: 'Preço de Custo Varejo',
+  retailPriceLabel: 'Preço Unitário Varejo',
+  wholesalePriceLabel: 'Preço Unitário Atacado',
+  atacarejoPriceLabel: 'Preço Atacarejo',
+  repricePriceLabel: 'Repreço',
+  debitoFeeType: 'percent',
+  debitoFeeValue: 0,
+  creditoFeeType: 'percent',
+  creditoFeeValue: 0,
+  parceladoFeeType: 'percent',
+  parceladoFeeValue: 0,
+  autoPrint: false,
+  printMode: 'browser' as const,
+};
+
+export const computeCardFee = (baseAmount: number, method: string, settings: CompanySettings | null): number => {
+  if (!settings || baseAmount <= 0) return 0;
+  const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (m === 'debito') {
+    const v = settings.debitoFeeValue || 0;
+    if (v <= 0) return 0;
+    return settings.debitoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
+  }
+  if (m === 'credito') {
+    const v = settings.creditoFeeValue || 0;
+    if (v <= 0) return 0;
+    return settings.creditoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
+  }
+  if (m === 'credito parcelado') {
+    const v = settings.parceladoFeeValue || 0;
+    if (v <= 0) return 0;
+    return settings.parceladoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
+  }
+  return 0;
+};
+
+const withCompanySettingsDefaults = (settings?: Partial<CompanySettings> | null): CompanySettings => ({
+  ...DEFAULT_COMPANY_SETTINGS,
+  ...(settings || {}),
+});
+
+const ensureDefaultRoles = (roles: Role[]) => {
+  const existingIds = new Set(roles.map(role => role.id));
+  const missingDefaults = DEFAULT_ROLES.filter(role => !existingIds.has(role.id));
+  return missingDefaults.length > 0 ? [...roles, ...missingDefaults] : roles;
+};
+
+// --- INTERFACE PARA ESTADO GLOBAL ---
+interface AppState {
+  products: Product[];
+  categories: Category[];
+  units: Unit[];
+  customers: Customer[];
+  sales: Sale[];
+  registers: CashRegister[];
+  cashflow: CashFlow[];
+  consumptions: InternalConsumption[];
+  orders: Order[];
+  users: User[];
+  roles: Role[];
+  settings: CompanySettings;
+  integrations: IntegrationSettings;
+  managerAuthLogs: ManagerAuthLog[];
+  returns: ProductReturn[];
+}
+
+// --- SESSÃO EM MEMÓRIA ---
+let currentSessionId: string | null = typeof window !== 'undefined' ? localStorage.getItem('geladao_session_id') : null;
+let currentUserData: (User & { settings?: any }) | null = null;
+
+if (typeof window !== 'undefined') {
+  const savedUser = localStorage.getItem('geladao_user');
+  if (savedUser) {
+    try {
+      currentUserData = JSON.parse(savedUser);
+    } catch (e) {
+      console.error('Erro ao restaurar usuário:', e);
+    }
+  }
+}
+
+export const setSession = (sessionId: string, user: User & { settings?: any }) => {
+  currentSessionId = sessionId;
+  currentUserData = user;
+  localStorage.setItem('geladao_session_id', sessionId);
+  localStorage.setItem('geladao_user', JSON.stringify(user));
+};
+
+export const clearSession = () => {
+  currentSessionId = null;
+  currentUserData = null;
+  localStorage.removeItem('geladao_session_id');
+  localStorage.removeItem('geladao_user');
+};
+
+export const getSessionId = () => currentSessionId;
+
+export const getCurrentUser = (): (User & { settings?: any }) | null => {
+  return currentUserData;
+};
+
+export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+  const headers: Record<string, string> = {
+    ...(init.headers as Record<string, string> || {}),
+  };
+  if (currentSessionId) {
+    headers['X-Session-Id'] = currentSessionId;
+  }
+  return fetch(input, { ...init, headers });
+};
+
+// --- ESTADO GLOBAL EM MEMÓRIA ---
+let state: AppState = {
+  products: [],
+  categories: [],
+  units: [],
+  customers: [],
+  sales: [],
+  registers: [],
+  cashflow: [],
+  consumptions: [],
+  orders: [],
+  users: [],
+  roles: [],
+  settings: withCompanySettingsDefaults(),
+  returns: [],
+  integrations: {
+    ifood: { active: false, clientId: '', clientSecret: '', merchantId: '' },
+    ze: { active: false, clientId: '', clientSecret: '' },
+    autoPolling: false
+  },
+  managerAuthLogs: [],
+};
+
+// --- API SYNC HELPERS ---
+const fetchWithTimeout = async (input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 15000) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
+
+const syncWithPrisma = async (collection: string, data: any) => {
+  try {
+    const res = await fetchWithTimeout(`/api/${collection}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      let details: any = null;
+      try {
+        details = contentType.includes('application/json') ? await res.json() : await res.text();
+      } catch {
+        details = null;
+      }
+      console.error(`Falha ao sincronizar ${collection}:`, res.status, details);
+    }
+    return res.ok;
+  } catch (err) {
+    if ((err as any)?.name === 'AbortError') {
+      console.error(`Timeout ao sincronizar ${collection} (15s).`);
+      return false;
+    }
+    console.error(`Falha ao sincronizar ${collection}:`, err);
+    return false;
+  }
+};
+
+const deleteFromPrisma = async (collection: string, id: string) => {
+  try {
+    const res = await fetchWithTimeout(`/api/${collection}/${id}`, {
+      method: 'DELETE'
+    });
+    return res.ok;
+  } catch (err) {
+    if ((err as any)?.name === 'AbortError') {
+      console.error(`Timeout ao excluir ${collection}/${id} (15s).`);
+      return false;
+    }
+    console.error(`Falha ao excluir ${collection}/${id}:`, err);
+    return false;
+  }
+};
+
+const fetchFromPrisma = async (collection: string) => {
+  try {
+    const res = await fetchWithTimeout(`/api/${collection}`, {}, 15000);
+    if (res.ok) return await res.json();
+  } catch (err) {
+    if ((err as any)?.name === 'AbortError') {
+      console.error(`Timeout ao buscar ${collection} (15s).`);
+      return null;
+    }
+    console.error(`Falha ao buscar ${collection}:`, err);
+  }
+  return null;
+};
+
+// --- SOCKET.IO + POLLING DE BACKUP PARA TEMPO REAL ---
+const REALTIME_POLLING_INTERVAL_MS = 30000; // backup polling only — socket handles instant sync
+let pollingInterval: NodeJS.Timeout | null = null;
+let isRefreshingAllData = false;
+let removeRealtimeRefreshListeners: (() => void) | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let _socket: any = null;
+
+// Targeted sync: fetch only the model that changed instead of all 14 tables
+const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
+  products:            { key: 'products',      url: '/api/products' },
+  sale:                { key: 'sales',         url: '/api/sale' },
+  cashRegister:        { key: 'registers',     url: '/api/cashRegister' },
+  cashFlow:            { key: 'cashflow',      url: '/api/cashFlow' },
+  presale:             { key: 'orders',        url: '/api/presale' },
+  customer:            { key: 'customers',     url: '/api/customer' },
+  category:            { key: 'categories',    url: '/api/category' },
+  unit:                { key: 'units',         url: '/api/unit' },
+  user:                { key: 'users',         url: '/api/user' },
+  role:                { key: 'roles',         url: '/api/role' },
+  internalConsumption: { key: 'consumptions',  url: '/api/internalConsumption' },
+  companySettings:     { key: 'settings',      url: '/api/companySettings' },
+};
+
+const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
+
+const refreshSingleModel = async (model: string) => {
+  const cfg = MODEL_REFRESH[model];
+  if (!cfg) { void refreshAllData(); return; }
+  try {
+    const res = await fetch(cfg.url);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (cfg.key === 'settings') {
+      const s = Array.isArray(data) ? data[0] : data;
+      if (s) state.settings = withCompanySettingsDefaults(s);
+    } else if (cfg.key === 'roles') {
+      const merged = ensureDefaultRoles(Array.isArray(data) ? data : []);
+      state.roles = merged;
+    } else {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (state as any)[cfg.key] = data;
+    }
+    window.dispatchEvent(new Event(`${cfg.key}Updated`));
+  } catch { /* silent — fallback polling will recover */ }
+};
+
+const connectSocket = () => {
+  if (_socket) return;
+  // Dynamic import so socket.io-client doesn't break SSR/build
+  import('socket.io-client').then(({ io }) => {
+    _socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+    _socket.on('data:changed', ({ model }: { model?: string }) => {
+      if (!model) { void refreshAllData(); return; }
+      // Debounce 250ms per model — collapses rapid-fire events into one fetch
+      if (pendingRefresh.has(model)) clearTimeout(pendingRefresh.get(model)!);
+      pendingRefresh.set(model, setTimeout(() => {
+        pendingRefresh.delete(model);
+        void refreshSingleModel(model);
+      }, 250));
+    });
+    _socket.on('connect', () => console.log('⚡ Socket.io conectado — sincronização em tempo real ativa'));
+    _socket.on('disconnect', () => console.log('⚠️ Socket.io desconectado'));
+  }).catch(console.error);
+};
+
+export const initializeDataPolling = async () => {
+  // Chamamos o fetch inicial
+  await refreshAllData();
+
+  // Conecta via Socket.io para push em tempo real
+  if (typeof window !== 'undefined') {
+    connectSocket();
+  }
+
+  if (!removeRealtimeRefreshListeners && typeof window !== 'undefined') {
+    const handleRealtimeRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshAllData();
+      }
+    };
+
+    window.addEventListener('focus', handleRealtimeRefresh);
+    document.addEventListener('visibilitychange', handleRealtimeRefresh);
+
+    removeRealtimeRefreshListeners = () => {
+      window.removeEventListener('focus', handleRealtimeRefresh);
+      document.removeEventListener('visibilitychange', handleRealtimeRefresh);
+    };
+  }
+
+  // Polling de backup (30s) para cobrir reconexões e casos extremos
+  if (!pollingInterval) {
+    pollingInterval = setInterval(async () => {
+      await refreshAllData();
+    }, REALTIME_POLLING_INTERVAL_MS);
+  }
+};
+
+export const stopDataPolling = () => {
+  if (pollingInterval) {
+    clearInterval(pollingInterval);
+    pollingInterval = null;
+    console.log("⏹️ Polling parado");
+  }
+  if (removeRealtimeRefreshListeners) {
+    removeRealtimeRefreshListeners();
+    removeRealtimeRefreshListeners = null;
+  }
+  if (_socket) {
+    _socket.disconnect();
+    _socket = null;
+  }
+};
+
+export const syncInitialData = async () => {
+  await refreshAllData();
+};
+
+export const refreshAllData = async () => {
+  if (isRefreshingAllData) return;
+  isRefreshingAllData = true;
+
+  try {
+    const res = await fetch('/api/sync/all');
+    if (!res.ok) return;
+
+    const allData = await res.json();
+
+    // Mapeamento das chaves do backend (JSON) para o estado do Frontend
+    const paramMap: Record<string, string> = {
+      products: 'products',
+      category: 'categories',
+      unit: 'units',
+      customer: 'customers',
+      sale: 'sales',
+      cashRegister: 'registers',
+      cashFlow: 'cashflow',
+      internalConsumption: 'consumptions',
+      presale: 'orders',
+      user: 'users',
+      role: 'roles',
+      companySettings: 'settings',
+      integrations: 'integrations',
+      managerAuthLog: 'managerAuthLogs',
+      returns: 'returns'
+    };
+
+    for (const [apiName, stateKey] of Object.entries(paramMap)) {
+      const data = allData[apiName];
+      if (data) {
+        if (stateKey === 'settings') {
+          const settingsData = Array.isArray(data) ? data[0] : data;
+          if (settingsData) {
+            state.settings = withCompanySettingsDefaults(settingsData);
+          }
+        } else {
+          state[stateKey] = data;
+
+          if (stateKey === 'roles') {
+            const mergedRoles = ensureDefaultRoles(Array.isArray(data) ? data : []);
+            state.roles = mergedRoles;
+            if (mergedRoles.length !== data.length) {
+              syncWithPrisma('role', mergedRoles);
+            }
+          }
+        }
+        window.dispatchEvent(new Event(`${stateKey}Updated`));
+      }
+    }
+    window.dispatchEvent(new Event('settingsUpdated'));
+  } catch (err) {
+    console.error("Falha a puxar dados unificados: ", err);
+  } finally {
+    isRefreshingAllData = false;
+  }
+};
+
+// --- GETTERS & SETTERS (Lógica de Negócio) ---
+
+// Fast single-record upsert — calls PUT /api/:model/:id (1 DB query, no bulk)
+const upsertOne = async (collection: string, record: any): Promise<boolean> => {
+  try {
+    const res = await fetch(`/api/${collection}/${record.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    });
+    return res.ok;
+  } catch (err) {
+    console.error(`upsertOne ${collection}:`, err);
+    return false;
+  }
+};
+
+export const getProducts = (): Product[] => state.products;
+
+// Optimistic update: state is instant, server sync uses the proven /products/sync endpoint
+export const saveProduct = (product: Product) => {
+  state.products = state.products.some((p: any) => p.id === product.id)
+    ? state.products.map((p: any) => p.id === product.id ? product : p)
+    : [...state.products, product];
+  window.dispatchEvent(new Event('productsUpdated'));
+  return syncWithPrisma('products', [product]);
+};
+
+export const saveProducts = (products: Product[]) => {
+  state.products = products;
+  const promise = syncWithPrisma('products', products);
+  window.dispatchEvent(new Event('productsUpdated'));
+  return promise;
+};
+
+// Fast single-product update — only sends the changed product via PUT (no bulk sync)
+export const saveProductFast = (product: Product): Promise<boolean> => {
+  state.products = state.products.map((p: Product) => p.id === product.id ? product : p);
+  window.dispatchEvent(new Event('productsUpdated'));
+  return upsertOne('products', product);
+};
+
+export const deleteProduct = async (id: string) => {
+  state.products = state.products.filter((p: any) => p.id !== id);
+  const success = await deleteFromPrisma('products', id);
+  window.dispatchEvent(new Event('productsUpdated'));
+  return success;
+};
+
+export const deleteAllProducts = async () => {
+  state.products = [];
+  try {
+    const response = await fetch('/api/products', { method: 'DELETE' });
+    if (!response.ok) throw new Error('Falha ao excluir todos os produtos.');
+    window.dispatchEvent(new Event('productsUpdated'));
+    return true;
+  } catch (error) {
+    console.error('deleteAllProducts:', error);
+    return false;
+  }
+};
+
+export const getCategories = (): Category[] => state.categories;
+export const saveCategories = (categories: Category[]) => {
+  state.categories = categories;
+  const promise = syncWithPrisma('category', categories);
+  window.dispatchEvent(new Event('categoriesUpdated'));
+  return promise;
+};
+
+export const deleteCategory = async (id: string) => {
+  state.categories = state.categories.filter((c: any) => c.id !== id);
+  const success = await deleteFromPrisma('category', id);
+  window.dispatchEvent(new Event('categoriesUpdated'));
+  return success;
+};
+
+export const getUnits = (): Unit[] => state.units;
+export const saveUnits = (units: Unit[]) => {
+  state.units = units;
+  const promise = syncWithPrisma('unit', units);
+  window.dispatchEvent(new Event('unitsUpdated'));
+  return promise;
+};
+
+export const deleteUnit = async (id: string) => {
+  state.units = state.units.filter((u: any) => u.id !== id);
+  const success = await deleteFromPrisma('unit', id);
+  window.dispatchEvent(new Event('unitsUpdated'));
+  return success;
+};
+
+export const getCustomers = (): Customer[] => state.customers;
+export const saveCustomers = (customers: Customer[]) => {
+  state.customers = customers;
+  const promise = syncWithPrisma('customer', customers);
+  window.dispatchEvent(new Event('customersUpdated'));
+  return promise;
+};
+
+export const deleteCustomer = async (id: string) => {
+  state.customers = state.customers.filter((c: any) => c.id !== id);
+  const success = await deleteFromPrisma('customer', id);
+  window.dispatchEvent(new Event('customersUpdated'));
+  return success;
+};
+
+export const getSales = (): Sale[] => state.sales;
+
+export const saveSale = async (sale: Sale): Promise<boolean> => {
+  state.sales = state.sales.map((s: any) => s.id === sale.id ? sale : s);
+  window.dispatchEvent(new Event('salesUpdated'));
+  return upsertOne('sale', sale);
+};
+
+export const saveSales = (sales: Sale[]) => {
+  state.sales = sales;
+  const promise = syncWithPrisma('sale', sales);
+  window.dispatchEvent(new Event('salesUpdated'));
+  return promise;
+};
+
+export const deleteSale = async (id: string) => {
+  const success = await deleteFromPrisma('sale', id);
+  if (success) {
+    state.sales = state.sales.filter((s: any) => s.id !== id);
+    window.dispatchEvent(new Event('salesUpdated'));
+  }
+  return success;
+};
+
+// --- INTEGRATION HELPERS ---
+export const getIntegrationSettings = (): IntegrationSettings => state.integrations;
+
+export const saveIntegrationSettings = (settings: IntegrationSettings) => {
+  state.integrations = settings;
+  const promise = syncWithPrisma('integrations', settings);
+  window.dispatchEvent(new Event('integrationsUpdated'));
+  return promise;
+};
+
+export const getCashFlow = (): CashFlow[] => state.cashflow;
+export const saveCashFlow = (flow: CashFlow[]) => {
+  state.cashflow = flow;
+  const promise = syncWithPrisma('cashFlow', flow);
+  window.dispatchEvent(new Event('cashflowUpdated'));
+  return promise;
+};
+
+// Fast single cash flow entry — only sends the new entry via PUT (no bulk sync)
+export const addCashFlowEntry = (entry: CashFlow): Promise<boolean> => {
+  state.cashflow = [entry, ...state.cashflow];
+  window.dispatchEvent(new Event('cashflowUpdated'));
+  return upsertOne('cashFlow', entry);
+};
+
+export const getRegisters = (): CashRegister[] => state.registers;
+export const saveRegisters = (registers: CashRegister[]) => {
+  state.registers = registers;
+  const promise = syncWithPrisma('cashRegister', registers);
+  window.dispatchEvent(new Event('registersUpdated'));
+  return promise;
+};
+
+export const saveRegister = (register: CashRegister): Promise<boolean> => {
+  state.registers = state.registers.map(r => r.id === register.id ? register : r);
+  window.dispatchEvent(new Event('registersUpdated'));
+  return upsertOne('cashRegister', register);
+};
+
+export const getCurrentRegister = (): CashRegister | null => {
+  const user = getCurrentUser();
+  if (!user) return state.registers.find((r: any) => r.status === 'open') || null;
+
+  const managerial = isManagerialRole(user.roleId);
+
+  if (managerial) {
+    return (
+      state.registers.find((r: any) => r.status === 'open' && r.operatorId === user.id) ||
+      state.registers.find((r: any) => r.status === 'open') ||
+      null
+    );
+  }
+  return (
+    state.registers.find((r: any) => r.status === 'open' && r.operatorId === user.id) ||
+    state.registers.find((r: any) => r.status === 'open' && !r.operatorId) ||
+    null
+  );
+};
+
+export const getInternalConsumptions = (): InternalConsumption[] => state.consumptions;
+export const saveInternalConsumptions = (consumptions: InternalConsumption[]) => {
+  state.consumptions = consumptions;
+  syncWithPrisma('internalConsumption', consumptions);
+  window.dispatchEvent(new Event('consumptionsUpdated'));
+};
+
+export const getCompanySettings = (): CompanySettings => withCompanySettingsDefaults(state.settings);
+export const saveCompanySettings = (settings: CompanySettings) => {
+  const normalizedSettings = withCompanySettingsDefaults(settings);
+  state.settings = normalizedSettings;
+  const promise = syncWithPrisma('companySettings', normalizedSettings);
+  window.dispatchEvent(new Event('settingsUpdated'));
+  return promise;
+};
+
+export const getManagerAuthLogs = (): ManagerAuthLog[] =>
+  [...state.managerAuthLogs].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+export const saveManagerAuthLogs = (logs: ManagerAuthLog[]) => {
+  state.managerAuthLogs = logs;
+  syncWithPrisma('managerAuthLog', logs);
+  window.dispatchEvent(new Event('managerAuthLogsUpdated'));
+};
+
+export const getOrders = (): Order[] => state.orders;
+export const saveOrders = (orders: Order[]) => {
+  state.orders = orders;
+  syncWithPrisma('presale', orders);
+  window.dispatchEvent(new Event('ordersUpdated'));
+};
+
+// Fast single order update — only sends the changed order via PUT (no bulk sync)
+export const saveOrderFast = (order: Order): Promise<boolean> => {
+  state.orders = state.orders.map((o: Order) => o.id === order.id ? order : o);
+  window.dispatchEvent(new Event('ordersUpdated'));
+  return upsertOne('presale', order);
+};
+
+export const getUsers = (): User[] => state.users;
+export const saveUsers = (users: User[]) => {
+  state.users = users;
+  syncWithPrisma('user', users);
+  window.dispatchEvent(new Event('usersUpdated'));
+};
+export const saveUser = (user: User): Promise<boolean> => {
+  state.users = state.users.some((u: any) => u.id === user.id)
+    ? state.users.map((u: any) => u.id === user.id ? user : u)
+    : [...state.users, user];
+  window.dispatchEvent(new Event('usersUpdated'));
+  return upsertOne('user', user);
+};
+
+export const deleteUser = async (id: string) => {
+  state.users = state.users.filter((u: any) => u.id !== id);
+  await deleteFromPrisma('user', id);
+  window.dispatchEvent(new Event('usersUpdated'));
+};
+
+export const getRoles = (): Role[] => {
+  if (state.roles.length === 0) {
+    return DEFAULT_ROLES;
+  }
+  return ensureDefaultRoles(state.roles);
+};
+
+export const saveRoles = (roles: Role[]) => {
+  const mergedRoles = ensureDefaultRoles(roles);
+  state.roles = mergedRoles;
+  syncWithPrisma('role', mergedRoles);
+  window.dispatchEvent(new Event('rolesUpdated'));
+};
+
+export const deleteRole = async (id: string) => {
+  state.roles = state.roles.filter((r: any) => r.id !== id);
+  await deleteFromPrisma('role', id);
+  window.dispatchEvent(new Event('rolesUpdated'));
+};
+
+const getRoleName = (roleId: string) => {
+  const role = getRoles().find(r => r.id === roleId);
+  return role?.name?.toLowerCase() || '';
+};
+
+export const isManagerialRole = (roleId: string) => {
+  const normalizedId = (roleId || '').toLowerCase();
+  const roleName = getRoleName(roleId);
+  return normalizedId === 'admin' ||
+    normalizedId === 'gerente' ||
+    roleName.includes('admin') ||
+    roleName.includes('gerente');
+};
+
+export const validateManagerAuthorization = (password: string): ManagerAuthValidationResult => {
+  const trimmedPassword = password.trim();
+  if (!trimmedPassword) {
+    return {
+      ok: false,
+      authorizerName: 'Nao informado',
+      method: 'unknown',
+      error: 'Por favor, insira a senha.'
+    };
+  }
+
+  const managerPassword = state.settings?.managerPassword?.trim() || '';
+  if (managerPassword && trimmedPassword === managerPassword) {
+    return {
+      ok: true,
+      authorizerName: 'Senha Gerencial',
+      method: 'manager_password'
+    };
+  }
+
+  const authorizedUser = state.users.find(user =>
+    user.active !== false &&
+    isManagerialRole(user.roleId) &&
+    user.password === trimmedPassword
+  );
+
+  if (authorizedUser) {
+    return {
+      ok: true,
+      authorizerId: authorizedUser.id,
+      authorizerName: authorizedUser.name || authorizedUser.username,
+      method: 'user_password'
+    };
+  }
+
+  return {
+    ok: false,
+    authorizerName: 'Nao autorizado',
+    method: 'unknown',
+    error: 'Senha incorreta ou usuario nao autorizado.'
+  };
+};
+
+export const createManagerAuthLog = (log: Omit<ManagerAuthLog, 'id' | 'createdAt' | 'requesterId' | 'requesterName'>) => {
+  const requester = getCurrentUser();
+  const nextLog: ManagerAuthLog = {
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
+    createdAt: new Date().toISOString(),
+    requesterId: requester?.id,
+    requesterName: requester?.name || requester?.username || 'Sistema',
+    ...log
+  };
+
+  saveManagerAuthLogs([nextLog, ...state.managerAuthLogs]);
+  return nextLog;
+};
+
+export const hasPermission = (permission: Permission): boolean => {
+  const user = getCurrentUser();
+  if (!user) return false;
+  if (user.roleId === 'admin') return true;
+
+  const roles = getRoles();
+  const role = roles.find(r => r.id === user.roleId);
+
+  return role?.permissions.includes(permission) || false;
+};
+
+export const clearTransactionData = async (): Promise<boolean> => {
+  try {
+    const res = await apiFetch('/api/transaction-data', { method: 'DELETE' });
+    if (!res.ok) throw new Error(await res.text());
+    // Clear local cache
+    saveSales([]);
+    saveCashFlow([]);
+    saveRegisters([]);
+    saveInternalConsumptions([]);
+    saveOrders([]);
+    return true;
+  } catch (e) {
+    console.error('clearTransactionData:', e);
+    return false;
+  }
+};
+
+// --- TROCAS E DEVOLUÇÕES ---
+
+export type ReturnItem = {
+  productId: string;
+  name: string;
+  quantity: number;
+  price: number;
+  reason?: string;
+};
+
+export type ProductReturn = {
+  id: string;
+  date: string;
+  originalSaleId: string;
+  customerId?: string;
+  customerName?: string;
+  returnItems: ReturnItem[];
+  exchangeItems: SaleItem[];
+  returnedTotal: number;
+  exchangeTotal: number;
+  balance: number;
+  resolution: 'refund' | 'credit' | 'exchange';
+  refundMethod?: 'Pix' | 'Dinheiro' | 'Cartão';
+  notes?: string;
+  registerId?: string;
+};
+
+export const getReturns = (): ProductReturn[] => state.returns;
+
+export const fetchReturns = async (): Promise<ProductReturn[]> => {
+  try {
+    const res = await apiFetch('/api/returns');
+    if (res.ok) {
+      const returns = await res.json();
+      state.returns = returns;
+      return returns;
+    }
+  } catch (error) {
+    console.error('Erro ao buscar devoluções:', error);
+  }
+  return state.returns;
+};
+
+export const saveReturn = async (ret: ProductReturn) => {
+  try {
+    const res = await apiFetch('/api/returns', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ret)
+    });
+    if (res.ok) {
+      const saved = await res.json();
+      state.returns = [saved, ...state.returns.filter(r => r.id !== saved.id)];
+      window.dispatchEvent(new Event('returnsUpdated'));
+    }
+  } catch (error) {
+    console.error('Erro ao salvar devolução:', error);
+  }
+};
+
+export const importProducts = (newProducts: Product[]) => {
+  const currentProducts = getProducts();
+  const mergedProducts = [...currentProducts];
+
+  newProducts.forEach(newP => {
+    const existingIdx = mergedProducts.findIndex(p => p.name.toLowerCase() === newP.name.toLowerCase());
+    if (existingIdx >= 0) {
+      mergedProducts[existingIdx] = { ...mergedProducts[existingIdx], ...newP };
+    } else {
+      mergedProducts.push({ ...newP, id: Date.now().toString() + Math.random().toString(36).substring(2, 7) });
+    }
+  });
+  saveProducts(mergedProducts);
+};
+
+export const assignInternalCodes = () => {
+  const products = getProducts();
+  let updated = false;
+
+  const sortedProducts = [...products].sort((a, b) => {
+    if (a.code && !b.code) return -1;
+    if (!a.code && b.code) return 1;
+    if (a.code && b.code) return a.code - b.code;
+    return a.name.localeCompare(b.name);
+  });
+
+  const productsWithCodes = sortedProducts.map((p, index) => {
+    const newCode = index + 1;
+    if (p.code !== newCode) {
+      updated = true;
+      return { ...p, code: newCode };
+    }
+    return p;
+  });
+
+  if (updated) {
+    saveProducts(productsWithCodes);
+  }
+};

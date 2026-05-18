@@ -1,0 +1,831 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, Sale, Product, InternalConsumption, CashFlow } from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LineChart, Line } from 'recharts';
+import { Download, TrendingUp, DollarSign, Percent, FileText, BarChart3, PieChart as PieChartIcon, Coffee, Activity, Printer, X, Ban } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { toast } from 'sonner';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { formatCurrency } from '@/lib/utils';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
+
+const COLORS = ['#FFC107', '#DC3545', '#28A745', '#17A2B8', '#6610F2', '#FD7E14'];
+
+export default function Reports() {
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [consumptions, setConsumptions] = useState<InternalConsumption[]>([]);
+  const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
+  const reportRef = useRef<HTMLDivElement>(null);
+
+  // Filter states
+  const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year' | 'custom'>('today');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [showDetailedSales, setShowDetailedSales] = useState(false);
+  const [companySettings, setCompanySettings] = useState<any>(null);
+
+  useEffect(() => {
+    setSales(getSales());
+    setProducts(getProducts());
+    setConsumptions(getInternalConsumptions());
+    setCashFlow(getCashFlow());
+    setCompanySettings(getCompanySettings());
+
+    // Set default dates to today
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmtDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const today = fmtDate(now);
+    setStartDate(today);
+    setEndDate(today);
+  }, []);
+
+  // Converts any date string to local YYYY-MM-DD (avoids UTC midnight offset issues)
+  const toLocalDateStr = (dateStr: string) => {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr.split('T')[0];
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  const setPeriodFilter = (p: 'today' | 'week' | 'month' | 'year') => {
+    setPeriod(p);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmtDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let end = fmtDate(now);
+    let start = '';
+
+    if (p === 'today') {
+      start = end;
+    } else if (p === 'week') {
+      const weekAgo = new Date(now);
+      weekAgo.setDate(now.getDate() - 7);
+      start = fmtDate(weekAgo);
+    } else if (p === 'month') {
+      start = fmtDate(new Date(now.getFullYear(), now.getMonth(), 1));
+      end = fmtDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    } else if (p === 'year') {
+      start = fmtDate(new Date(now.getFullYear(), 0, 1));
+      end = fmtDate(new Date(now.getFullYear(), 11, 31));
+    }
+
+    setStartDate(start);
+    setEndDate(end);
+  };
+
+  const filteredSales = useMemo(() => {
+    return sales.filter(s => {
+      if ((s as any).status === 'cancelled') return false;
+      if (!startDate || !endDate) return true;
+      const date = toLocalDateStr(s.date);
+      return date >= startDate && date <= endDate;
+    });
+  }, [sales, startDate, endDate]);
+
+  const cancelledSales = useMemo(() => {
+    return sales.filter(s => {
+      if ((s as any).status !== 'cancelled') return false;
+      if (!startDate || !endDate) return true;
+      const date = toLocalDateStr(s.date);
+      return date >= startDate && date <= endDate;
+    });
+  }, [sales, startDate, endDate]);
+
+  const filteredCashFlow = useMemo(() => {
+    if (!startDate || !endDate) return cashFlow;
+    return cashFlow.filter(cf => {
+      const date = toLocalDateStr(cf.date);
+      return date >= startDate && date <= endDate;
+    });
+  }, [cashFlow, startDate, endDate]);
+
+  const filteredConsumptions = useMemo(() => {
+    if (!startDate || !endDate) return consumptions;
+    return consumptions.filter(c => {
+      const date = toLocalDateStr(c.date);
+      return date >= startDate && date <= endDate;
+    });
+  }, [consumptions, startDate, endDate]);
+
+  const syncEvents = useMemo(() => ['salesUpdated', 'productsUpdated', 'consumptionsUpdated', 'cashflowUpdated'], []);
+  useDataSync(syncEvents, () => {
+    setSales(getSales());
+    setProducts(getProducts());
+    setConsumptions(getInternalConsumptions());
+    setCashFlow(getCashFlow());
+  });
+
+  const totalRevenue = filteredSales.reduce((acc, sale) => acc + sale.total, 0);
+  
+  // Calculate estimated profit
+  const totalCost = filteredSales.reduce((acc, sale) => {
+    return acc + sale.items.reduce((itemAcc, item) => {
+      const product = products.find(p => p.id === item.productId);
+      return itemAcc + ((product?.buyPrice || 0) * item.quantity);
+    }, 0);
+  }, 0);
+  
+  const estimatedProfit = totalRevenue - totalCost;
+  const profitMargin = totalRevenue > 0 ? (estimatedProfit / totalRevenue) * 100 : 0;
+
+  // Top 5 Products
+  const productSales: Record<string, number> = {};
+  filteredSales.forEach(sale => {
+    sale.items.forEach(item => {
+      const product = products.find(p => p.id === item.productId);
+      if (product) {
+        productSales[product.name] = (productSales[product.name] || 0) + item.quantity;
+      }
+    });
+  });
+
+  const topProductsData = Object.entries(productSales)
+    .map(([name, quantity]) => ({ name, quantity }))
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 5);
+
+  // Sales by Payment Method
+  const paymentMethodSales: Record<string, number> = {};
+  filteredSales.forEach(sale => {
+    paymentMethodSales[sale.paymentMethod] = (paymentMethodSales[sale.paymentMethod] || 0) + sale.total;
+  });
+
+  const paymentMethodData = Object.entries(paymentMethodSales)
+    .map(([name, value]) => ({ name, value }));
+
+  // Product Profits
+  const productProfits: Record<string, { name: string, quantity: number, revenue: number, cost: number, profit: number }> = {};
+  
+  filteredSales.forEach(sale => {
+    sale.items.forEach(item => {
+      const product = products.find(p => p.id === item.productId);
+      if (product) {
+        const revenue = (item.price ?? item.unitPrice ?? 0) * item.quantity;
+        const cost = (product.buyPrice || 0) * item.quantity;
+        const profit = revenue - cost;
+        
+        if (!productProfits[product.id]) {
+          productProfits[product.id] = {
+            name: product.name,
+            quantity: 0,
+            revenue: 0,
+            cost: 0,
+            profit: 0
+          };
+        }
+        
+        productProfits[product.id].quantity += item.quantity;
+        productProfits[product.id].revenue += revenue;
+        productProfits[product.id].cost += cost;
+        productProfits[product.id].profit += profit;
+      }
+    });
+  });
+
+  const productProfitsData = Object.values(productProfits)
+    .sort((a, b) => b.profit - a.profit);
+
+  const resolveItemData = (item: any) => {
+    const product = products.find(p => p.id === item.productId);
+    const price = Number(item.price ?? item.unitPrice ?? product?.sellPrice ?? 0);
+    return {
+      ...item,
+      name: item.name || item.productName || product?.name || 'Produto Não Identificado',
+      price: price,
+      quantity: Number(item.quantity || 1)
+    };
+  };
+
+  // Cash Flow Evolution
+  const cashFlowByDate: Record<string, { date: string, in: number, out: number }> = {};
+  
+  filteredCashFlow.forEach(cf => {
+    const dateKey = cf.date.split('T')[0];
+    if (!cashFlowByDate[dateKey]) {
+      cashFlowByDate[dateKey] = { date: dateKey, in: 0, out: 0 };
+    }
+    if (cf.type === 'in') {
+      cashFlowByDate[dateKey].in += cf.amount;
+    } else {
+      cashFlowByDate[dateKey].out += cf.amount;
+    }
+  });
+
+  const cashFlowChartData = Object.values(cashFlowByDate)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(item => ({
+      ...item,
+      dateFormatted: new Date(item.date + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+    }));
+
+  const filteredPurchaseHistory = useMemo(() => {
+    const allPurchases = products.flatMap(p => (p.purchaseHistory || []).map(h => ({ ...h, productName: p.name })));
+    if (!startDate || !endDate) return allPurchases;
+    return allPurchases.filter(h => {
+      const date = h.date.split('T')[0];
+      return date >= startDate && date <= endDate;
+    });
+  }, [products, startDate, endDate]);
+
+  const handleExportPDF = async () => {
+    if (!reportRef.current) return;
+    
+    try {
+      const canvas = await html2canvas(reportRef.current, {
+        scale: 2,
+        useCORS: true,
+        logging: false
+      });
+      
+      const imgWidth = 210; // A4 width in mm
+      const pageHeight = 297; // A4 height in mm
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      let heightLeft = imgHeight;
+      let position = 0;
+      
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const imgData = canvas.toDataURL('image/png');
+      
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+      
+      while (heightLeft >= 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+      
+      pdf.save('relatorio-mr-bebidas.pdf');
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+      toast.error('Erro ao gerar o PDF. Tente novamente.');
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500 max-w-6xl mx-auto">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Relatórios</h2>
+          <p className="text-gray-500 text-sm mt-1">Análise de desempenho e métricas do negócio.</p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <Button 
+            onClick={() => setShowDetailedSales(true)} 
+            variant="outline"
+            className="border-gray-200 font-bold rounded-xl shadow-sm h-12 px-6"
+          >
+            <FileText className="mr-2 h-5 w-5" /> Ver Vendas
+          </Button>
+          <Button 
+            onClick={handleExportPDF} 
+            className="bg-gray-900 hover:bg-gray-800 text-white font-bold rounded-xl shadow-sm h-12 px-6"
+          >
+            <Download className="mr-2 h-5 w-5" /> Exportar PDF
+          </Button>
+        </div>
+      </div>
+
+      {/* Filters Section */}
+      <Card className="border-0 shadow-sm rounded-2xl bg-white p-4">
+        <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center">
+          <div className="flex flex-wrap gap-2">
+            <Button 
+              size="sm" 
+              variant={period === 'today' ? 'default' : 'outline'} 
+              className={period === 'today' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
+              onClick={() => setPeriodFilter('today')}
+            >
+              Hoje
+            </Button>
+            <Button 
+              size="sm" 
+              variant={period === 'week' ? 'default' : 'outline'} 
+              className={period === 'week' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
+              onClick={() => setPeriodFilter('week')}
+            >
+              7 Dias
+            </Button>
+            <Button 
+              size="sm" 
+              variant={period === 'month' ? 'default' : 'outline'} 
+              className={period === 'month' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
+              onClick={() => setPeriodFilter('month')}
+            >
+              Este Mês
+            </Button>
+            <Button 
+              size="sm" 
+              variant={period === 'year' ? 'default' : 'outline'} 
+              className={period === 'year' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
+              onClick={() => setPeriodFilter('year')}
+            >
+              Este Ano
+            </Button>
+            <Button 
+              size="sm" 
+              variant={period === 'custom' ? 'default' : 'outline'} 
+              className={period === 'custom' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
+              onClick={() => setPeriod('custom')}
+            >
+              Personalizado
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-3 w-full lg:w-auto">
+            <div className="flex-1 lg:w-40">
+              <input 
+                type="date" 
+                className="w-full h-10 px-3 rounded-lg border border-gray-200 text-sm outline-none focus:ring-2 focus:ring-mr-red/20 focus:border-mr-red"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setPeriod('custom');
+                }}
+              />
+            </div>
+            <span className="text-gray-400">até</span>
+            <div className="flex-1 lg:w-40">
+              <input 
+                type="date" 
+                className="w-full h-10 px-3 rounded-lg border border-gray-200 text-sm outline-none focus:ring-2 focus:ring-mr-red/20 focus:border-mr-red"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setPeriod('custom');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <div ref={reportRef} className="space-y-6 bg-mr-bg p-2 rounded-xl">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 overflow-hidden relative">
+            <div className="absolute top-0 right-0 p-4 opacity-10">
+              <DollarSign className="w-24 h-24 text-blue-600" />
+            </div>
+            <CardContent className="p-6 relative z-10">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+                  <DollarSign className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-semibold text-blue-800 uppercase tracking-wider">Faturamento Bruto</h3>
+              </div>
+              <p className="text-3xl font-bold text-blue-700">{formatCurrency(totalRevenue)}</p>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-green-50 to-emerald-50 overflow-hidden relative">
+            <div className="absolute top-0 right-0 p-4 opacity-10">
+              <TrendingUp className="w-24 h-24 text-green-600" />
+            </div>
+            <CardContent className="p-6 relative z-10">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center text-green-600">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-semibold text-green-800 uppercase tracking-wider">Lucro Bruto Estimado</h3>
+              </div>
+              <p className="text-3xl font-bold text-green-700">{formatCurrency(estimatedProfit)}</p>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
+          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-purple-50 to-fuchsia-50 overflow-hidden relative">
+            <div className="absolute top-0 right-0 p-4 opacity-10">
+              <Percent className="w-24 h-24 text-purple-600" />
+            </div>
+            <CardContent className="p-6 relative z-10">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600">
+                  <Percent className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-semibold text-purple-800 uppercase tracking-wider">Margem de Lucro</h3>
+              </div>
+              <p className="text-3xl font-bold text-purple-700">{profitMargin.toFixed(1)}%</p>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
+          <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+            <CardHeader className="border-b border-gray-100 pb-4">
+              <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+                <BarChart3 className="w-5 h-5 text-mr-red" />
+                Top 5 Produtos Mais Vendidos
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={topProductsData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f0f0f0" />
+                    <XAxis type="number" tick={{ fill: '#6b7280', fontSize: 12 }} axisLine={false} tickLine={false} />
+                    <YAxis dataKey="name" type="category" width={120} tick={{ fill: '#374151', fontSize: 12, fontWeight: 500 }} axisLine={false} tickLine={false} />
+                    <Tooltip 
+                      cursor={{ fill: '#f9fafb' }}
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
+                    />
+                    <Bar dataKey="quantity" fill="#FFC107" radius={[0, 4, 4, 0]} barSize={24} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}>
+          <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+            <CardHeader className="border-b border-gray-100 pb-4">
+              <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+                <PieChartIcon className="w-5 h-5 text-mr-red" />
+                Vendas por Forma de Pagamento
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="h-[300px] w-full flex items-center justify-center">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={paymentMethodData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={5}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {paymentMethodData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip 
+                      formatter={(value: number) => formatCurrency(value)}
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
+                    />
+                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', color: '#4b5563' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.55 }}>
+        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <CardHeader className="border-b border-gray-100 pb-4">
+            <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+              <Activity className="w-5 h-5 text-mr-red" />
+              Evolução do Fluxo de Caixa (Últimos 14 dias)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={cashFlowChartData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                  <XAxis dataKey="dateFormatted" tick={{ fill: '#6b7280', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#374151', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(value) => `R$ ${value}`} />
+                  <Tooltip 
+                    formatter={(value: number) => formatCurrency(value)}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
+                  />
+                  <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', color: '#4b5563' }} />
+                  <Line type="monotone" dataKey="in" name="Entradas" stroke="#28A745" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                  <Line type="monotone" dataKey="out" name="Saídas" stroke="#DC3545" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}>
+        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <CardHeader className="border-b border-gray-100 pb-4">
+            <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+              <TrendingUp className="w-5 h-5 text-mr-red" />
+              Lucro Estimado por Produto
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {/* Mobile cards */}
+            <div className="sm:hidden divide-y divide-gray-50">
+              {productProfitsData.length > 0 ? (
+                productProfitsData.map((item, index) => (
+                  <div key={index} className="p-4">
+                    <p className="font-semibold text-gray-900 text-sm">{item.name}</p>
+                    <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
+                      <span className="text-xs text-gray-500">{item.quantity} vendidos</span>
+                      <span className="text-xs text-gray-600">Fat: {formatCurrency(item.revenue)}</span>
+                      <span className="text-xs text-red-500">Custo: {formatCurrency(item.cost)}</span>
+                      <span className="text-sm font-bold text-green-600">Lucro: {formatCurrency(item.profit)}</span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="px-6 py-8 text-center text-gray-500 text-sm">Nenhum dado de venda encontrado.</div>
+              )}
+            </div>
+            {/* Desktop table */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-gray-500 uppercase bg-gray-50/50 border-b border-gray-100">
+                  <tr>
+                    <th className="px-6 py-4 font-medium">Produto</th>
+                    <th className="px-6 py-4 font-medium text-center">Qtd. Vendida</th>
+                    <th className="px-6 py-4 font-medium text-right">Faturamento</th>
+                    <th className="px-6 py-4 font-medium text-right">Custo Estimado</th>
+                    <th className="px-6 py-4 font-medium text-right text-green-600">Lucro Estimado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {productProfitsData.length > 0 ? (
+                    productProfitsData.map((item, index) => (
+                      <tr key={index} className="hover:bg-gray-50/50 transition-colors">
+                        <td className="px-6 py-4 font-medium text-gray-900">{item.name}</td>
+                        <td className="px-6 py-4 text-center text-gray-600">{item.quantity}</td>
+                        <td className="px-6 py-4 text-right text-gray-600">{formatCurrency(item.revenue)}</td>
+                        <td className="px-6 py-4 text-right text-red-600">{formatCurrency(item.cost)}</td>
+                        <td className="px-6 py-4 text-right font-bold text-green-600">{formatCurrency(item.profit)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                        Nenhum dado de venda encontrado.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65 }}>
+        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <CardHeader className="border-b border-gray-100 pb-4">
+            <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+              <FileText className="w-5 h-5 text-mr-red" />
+              Histórico de Compras Recentes
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {/* Mobile cards */}
+            <div className="sm:hidden divide-y divide-gray-50">
+              {filteredPurchaseHistory.length > 0 ? (
+                filteredPurchaseHistory
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                  .map((record, index) => (
+                    <div key={index} className="p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-gray-900 text-sm">{record.productName}</p>
+                          <p className="text-[11px] text-gray-400 mt-0.5">{record.supplier || '—'}</p>
+                        </div>
+                        <span className="text-[11px] text-gray-500 shrink-0">{new Date(record.date + 'T12:00:00').toLocaleDateString('pt-BR')}</span>
+                      </div>
+                      <div className="flex items-center gap-3 mt-2 flex-wrap">
+                        <span className="text-xs font-bold text-mr-red">
+                          {(record as any).purchaseQty || record.quantity} {(record as any).unitType === 'fd' ? 'FD' : (record as any).unitType === 'cx' ? 'CX' : 'UN'}
+                          <span className="font-normal text-gray-400"> ({record.quantity} un)</span>
+                        </span>
+                        <span className="text-xs text-gray-600">Unit: {formatCurrency(record.unitCost)}</span>
+                        <span className="text-sm font-bold text-gray-900">Total: {formatCurrency(record.totalValue)}</span>
+                      </div>
+                    </div>
+                  ))
+              ) : (
+                <div className="px-6 py-8 text-center text-gray-500 text-sm">Nenhum histórico de compra registrado.</div>
+              )}
+            </div>
+            {/* Desktop table */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-gray-500 uppercase bg-gray-50/50 border-b border-gray-100">
+                  <tr>
+                    <th className="px-6 py-4 font-medium">Data</th>
+                    <th className="px-6 py-4 font-medium">Produto</th>
+                    <th className="px-6 py-4 font-medium">Fornecedor</th>
+                    <th className="px-6 py-4 font-medium text-center">Entrada</th>
+                    <th className="px-6 py-4 font-medium text-right">Custo Unit.</th>
+                    <th className="px-6 py-4 font-medium text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {filteredPurchaseHistory.length > 0 ? (
+                    filteredPurchaseHistory
+                      .sort((a, b) => b.date.localeCompare(a.date))
+                      .map((record, index) => (
+                        <tr key={index} className="hover:bg-gray-50/50 transition-colors text-xs">
+                          <td className="px-6 py-3 text-gray-600">{new Date(record.date + 'T12:00:00').toLocaleDateString('pt-BR')}</td>
+                          <td className="px-6 py-3 font-semibold text-gray-900">{record.productName}</td>
+                          <td className="px-6 py-3 text-gray-500">{record.supplier}</td>
+                          <td className="px-6 py-3 text-center">
+                            <span className="font-bold text-mr-red-dark">
+                              {(record as any).purchaseQty || record.quantity} {(record as any).unitType === 'fd' ? 'FD' : (record as any).unitType === 'cx' ? 'CX' : 'UN'}
+                            </span>
+                            <span className="text-[10px] text-gray-400 block">({record.quantity} un)</span>
+                          </td>
+                          <td className="px-6 py-3 text-right font-bold text-mr-red">{formatCurrency(record.unitCost)}</td>
+                          <td className="px-6 py-3 text-right text-gray-600">{formatCurrency(record.totalValue)}</td>
+                        </tr>
+                      ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                        Nenhum histórico de compra registrado.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {cancelledSales.length > 0 && (
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }}>
+          <Card className="border-0 shadow-sm rounded-2xl bg-white">
+            <CardHeader className="border-b border-gray-100 pb-4">
+              <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+                <Ban className="w-5 h-5 text-red-500" />
+                Vendas Canceladas
+                <span className="ml-2 text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full">{cancelledSales.length}</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-gray-500 uppercase bg-gray-50/50 border-b border-gray-100">
+                    <tr>
+                      <th className="px-6 py-4 font-medium">Data/Hora</th>
+                      <th className="px-6 py-4 font-medium">Cliente</th>
+                      <th className="px-6 py-4 font-medium text-center">Itens</th>
+                      <th className="px-6 py-4 font-medium text-center">Pagamento</th>
+                      <th className="px-6 py-4 font-medium text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {cancelledSales.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((sale) => (
+                      <tr key={sale.id} className="bg-red-50/30">
+                        <td className="px-6 py-3 text-gray-500 whitespace-nowrap">
+                          {format(new Date(sale.date), "dd/MM/yy HH:mm", { locale: ptBR })}
+                        </td>
+                        <td className="px-6 py-3 text-gray-700">{sale.customerName || 'Consumidor'}</td>
+                        <td className="px-6 py-3 text-center text-gray-600">{sale.items.length}</td>
+                        <td className="px-6 py-3 text-center">
+                          <span className="text-[10px] font-black uppercase px-2 py-1 bg-gray-100 rounded-md text-gray-500">{sale.paymentMethod}</span>
+                        </td>
+                        <td className="px-6 py-3 text-right font-bold text-red-500 line-through">{formatCurrency(sale.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
+      </div>
+
+      <AnimatePresence>
+        {showDetailedSales && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 z-[150] flex items-end sm:items-center justify-center sm:p-4"
+            onClick={(e) => { if (e.target === e.currentTarget) setShowDetailedSales(false); }}
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+              className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-5xl shadow-2xl flex flex-col max-h-[92vh] sm:max-h-[90vh]"
+            >
+              <div className="p-4 sm:p-6 border-b border-gray-100 flex items-center justify-between shrink-0 gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 bg-mr-red/10 rounded-lg shrink-0">
+                    <FileText className="w-5 h-5 text-mr-red" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-2xl font-black text-gray-900 tracking-tight">Vendas Detalhadas</h3>
+                    <p className="text-xs sm:text-sm text-gray-500 font-medium hidden sm:block">Lista de todos os itens vendidos no período selecionado</p>
+                  </div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    onClick={() => window.print()}
+                    className="rounded-xl border-gray-200 hidden sm:flex"
+                  >
+                    <Printer className="w-4 h-4 mr-2" /> Imprimir Lista
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowDetailedSales(false)}
+                    className="rounded-full hover:bg-gray-100"
+                  >
+                    <X className="w-6 h-6" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto overflow-x-auto p-0">
+                <table className="w-full text-sm text-left border-collapse min-w-[500px]">
+                  <thead className="text-xs text-gray-500 uppercase bg-gray-50/50 border-b border-gray-100 sticky top-0 z-10 backdrop-blur-sm">
+                    <tr>
+                      <th className="px-6 py-4 font-medium">Data/Hora</th>
+                      <th className="px-6 py-4 font-medium">Produto</th>
+                      <th className="px-6 py-4 font-medium text-center">Qtd</th>
+                      <th className="px-6 py-4 font-medium text-right">Unitário</th>
+                      <th className="px-6 py-4 font-medium text-right">Total</th>
+                      <th className="px-6 py-4 font-medium text-center">Pgto</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filteredSales.length > 0 ? (
+                      filteredSales.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((sale) => (
+                        <React.Fragment key={sale.id}>
+                          {sale.items.map((rawItem, idx) => {
+                            const item = resolveItemData(rawItem);
+                            return (
+                              <tr key={`${sale.id}-${idx}`} className="hover:bg-gray-50/50 transition-colors">
+                                <td className="px-6 py-3 text-gray-500 whitespace-nowrap">
+                                  {format(new Date(sale.date), "dd/MM/yy HH:mm", { locale: ptBR })}
+                                </td>
+                                <td className="px-6 py-3 font-semibold text-gray-900">{item.name}</td>
+                                <td className="px-6 py-3 text-center text-gray-600 font-bold">{item.quantity}</td>
+                                <td className="px-6 py-3 text-right text-gray-600">{formatCurrency(item.price)}</td>
+                                <td className="px-6 py-3 text-right font-bold text-gray-900">{formatCurrency(item.price * item.quantity)}</td>
+                                <td className="px-6 py-3 text-center">
+                                  <span className="text-[10px] font-black uppercase px-2 py-1 bg-gray-100 rounded-md text-gray-500">
+                                    {sale.paymentMethod}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </React.Fragment>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-20 text-center text-gray-400">
+                           <FileText className="w-16 h-16 mx-auto mb-4 opacity-10" />
+                           <p className="text-lg font-bold">Nenhuma venda encontrada no período.</p>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="p-4 sm:p-6 border-t border-gray-100 bg-gray-50/50 rounded-b-3xl shrink-0 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+                <div className="flex gap-6">
+                  <div>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Total do Período</p>
+                    <p className="text-xl sm:text-2xl font-black text-mr-red">{formatCurrency(totalRevenue)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Itens Vendidos</p>
+                    <p className="text-xl sm:text-2xl font-black text-gray-700">
+                      {filteredSales.reduce((acc, s) => acc + s.items.reduce((ia, i) => ia + i.quantity, 0), 0)}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  className="h-12 sm:h-14 rounded-2xl bg-gray-900 hover:bg-black text-white font-black sm:px-10 text-base sm:text-lg"
+                  onClick={() => setShowDetailedSales(false)}
+                >
+                  Fechar
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

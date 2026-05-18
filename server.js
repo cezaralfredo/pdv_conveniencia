@@ -1,0 +1,1182 @@
+import express from 'express';
+import cors from 'cors';
+import { PrismaClient } from '@prisma/client';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+import fs from 'fs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Diretório de uploads persistente
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+
+const app = express();
+const httpServer = createServer(app);
+const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
+const prisma = new PrismaClient();
+
+io.on('connection', (socket) => {
+  console.log('🔌 Cliente conectado via socket:', socket.id);
+  socket.on('disconnect', () => console.log('❌ Socket desconectado:', socket.id));
+});
+
+app.disable('etag');
+
+if (!process.env.DATABASE_URL) {
+  console.warn('AVISO: DATABASE_URL não encontrada no ambiente. Sincronização com o Prisma pode falhar.');
+}
+
+// Helper function to format records with items (mapping unitPrice to price for frontend compatibility)
+const formatRecordWithItems = (record) => {
+  if (!record) return record;
+  const formatted = { ...record };
+  if (record.items) {
+    formatted.items = record.items.map(item => ({
+      ...item,
+      price: item.price ?? item.unitPrice ?? 0,
+      name: item.name || item.productName || ''
+    }));
+  }
+  return formatted;
+};
+
+app.use(cors());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  res.set('Surrogate-Control', 'no-store');
+  next();
+});
+
+// --- HELPER FUNCTIONS ---
+const safeParseFloat = (value, defaultValue = 0) => {
+  const parsed = parseFloat(value);
+  return isNaN(parsed) ? defaultValue : parsed;
+};
+
+const safeParseInt = (value, defaultValue = 0) => {
+  const parsed = parseInt(value);
+  return isNaN(parsed) ? defaultValue : parsed;
+};
+
+// --- HELPER PARA TRANSFORMAR MODELOS ---
+// --- PRODUTOS ---
+app.get('/api/products', async (req, res) => {
+  try {
+    const products = await prisma.product.findMany({ 
+      include: { category: true, unit: true, purchaseHistory: true },
+      orderBy: { name: 'asc' } 
+    });
+    
+    // Mapeia de volta para o formato que o frontend espera (strings em vez de objetos)
+    const formatted = products.map(p => ({
+      ...p,
+      category: p.category?.name || '',
+      unit: p.unit?.abbreviation || '',
+      purchaseHistory: p.purchaseHistory || [],
+      // Garantir campos de promoção
+      promoPrice: p.promoPrice || 0,
+      promoActive: !!p.promoActive
+    }));
+    
+    res.json(formatted);
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post('/api/products/sync', async (req, res) => {
+  try {
+    const data = req.body;
+
+    // Pre-fetch all categories and units in one query each (eliminates N+1)
+    const uniqueCategories = [...new Set(data.map(d => d.category).filter(Boolean))];
+    const uniqueUnits = [...new Set(data.map(d => d.unit).filter(Boolean))];
+    const [existingCats, existingUnits] = await Promise.all([
+      uniqueCategories.length ? prisma.category.findMany({ where: { name: { in: uniqueCategories } } }) : [],
+      uniqueUnits.length ? prisma.unit.findMany({ where: { OR: [{ abbreviation: { in: uniqueUnits } }, { name: { in: uniqueUnits } }] } }) : [],
+    ]);
+    const categoryMap = new Map(existingCats.map(c => [c.name, c.id]));
+    const unitMap = new Map([
+      ...existingUnits.map(u => [u.abbreviation, u.id]),
+      ...existingUnits.map(u => [u.name, u.id]),
+    ]);
+
+    for (const item of data) {
+      // Resolve Categoria por nome (usa mapa pré-carregado)
+      let categoryId = categoryMap.get(item.category) ?? null;
+      if (item.category && !categoryId) {
+        const newCat = await prisma.category.create({ data: { name: item.category } });
+        categoryId = newCat.id;
+        categoryMap.set(item.category, categoryId);
+      }
+
+      // Resolve Unidade por abreviação ou nome (usa mapa pré-carregado)
+      const unitId = unitMap.get(item.unit) ?? null;
+
+      const productData = {
+        name: item.name,
+        code: item.code ? safeParseInt(item.code) : undefined,
+        description: item.description || '',
+        buyPrice: safeParseFloat(item.buyPrice),
+        sellPrice: safeParseFloat(item.sellPrice),
+        isWeighted: !!item.isWeighted,
+        pricePerKg: safeParseFloat(item.pricePerKg),
+        packageWeightGrams: safeParseFloat(item.packageWeightGrams),
+        wholesalePrice: safeParseFloat(item.wholesalePrice),
+        atacarejoPrice: safeParseFloat(item.atacarejoPrice),
+        atacarejoMinQty: safeParseInt(item.atacarejoMinQty),
+        wholesaleMinQty: safeParseInt(item.wholesaleMinQty),
+        boxPrice: safeParseFloat(item.boxPrice),
+        wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
+        boxQuantity: safeParseInt(item.boxQuantity),
+        boxType: item.boxType || null,
+        repricePrice: safeParseFloat(item.repricePrice),
+        kitPrice: safeParseFloat(item.kitPrice),
+        isKit: !!item.isKit,
+        stock: safeParseFloat(item.stock),
+        barcode: item.barcode || '',
+        imageUrl: item.imageUrl || '',
+        ifoodPrice: safeParseFloat(item.ifoodPrice),
+        ifoodCommission: safeParseFloat(item.ifoodCommission),
+        promoPrice: safeParseFloat(item.promoPrice),
+        promoActive: !!item.promoActive,
+        categoryId,
+        unitId
+      };
+
+      await prisma.product.upsert({
+        where: { id: item.id.toString() },
+        update: productData,
+        create: {
+          id: item.id.toString(),
+          ...productData
+        }
+      });
+
+      // Sincroniza Histórico de Compras se existir
+      if (item.purchaseHistory && Array.isArray(item.purchaseHistory)) {
+        for (const historyItem of item.purchaseHistory) {
+          await prisma.purchaseRecord.upsert({
+            where: { id: historyItem.id.toString() },
+            update: {
+              date: new Date(historyItem.date),
+              supplier: historyItem.supplier,
+              quantity: safeParseFloat(historyItem.quantity),
+              totalValue: safeParseFloat(historyItem.totalValue),
+              unitCost: safeParseFloat(historyItem.unitCost),
+              productId: item.id.toString()
+            },
+            create: {
+              id: historyItem.id.toString(),
+              date: new Date(historyItem.date),
+              supplier: historyItem.supplier,
+              quantity: safeParseFloat(historyItem.quantity),
+              totalValue: safeParseFloat(historyItem.totalValue),
+              unitCost: safeParseFloat(historyItem.unitCost),
+              productId: item.id.toString()
+            }
+          });
+        }
+      }
+    }
+    io.emit('data:changed', { model: 'products' });
+    res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.delete('/api/products', async (req, res) => {
+  try {
+    await prisma.product.deleteMany({});
+    io.emit('data:changed', { model: 'products' });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/products/:id', async (req, res) => {
+  try {
+    await prisma.product.delete({ where: { id: req.params.id } });
+    io.emit('data:changed', { model: 'products' });
+    res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+// Fast single-record PUT for products (needs category/unit name→id resolution)
+app.put('/api/products/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const item = req.body;
+
+    let categoryId = null;
+    if (item.category) {
+      let cat = await prisma.category.findFirst({ where: { name: item.category } });
+      if (!cat) cat = await prisma.category.create({ data: { name: item.category } });
+      categoryId = cat.id;
+    }
+
+    let unitId = null;
+    if (item.unit) {
+      const unit = await prisma.unit.findFirst({
+        where: { OR: [{ abbreviation: item.unit }, { name: item.unit }] }
+      });
+      if (unit) unitId = unit.id;
+    }
+
+    const productData = {
+      name: item.name,
+      code: item.code ? safeParseInt(item.code) : undefined,
+      description: item.description || '',
+      buyPrice: safeParseFloat(item.buyPrice),
+      sellPrice: safeParseFloat(item.sellPrice),
+      isWeighted: !!item.isWeighted,
+      pricePerKg: safeParseFloat(item.pricePerKg),
+      packageWeightGrams: safeParseFloat(item.packageWeightGrams),
+      wholesalePrice: safeParseFloat(item.wholesalePrice),
+      atacarejoPrice: safeParseFloat(item.atacarejoPrice),
+      atacarejoMinQty: safeParseInt(item.atacarejoMinQty),
+      wholesaleMinQty: safeParseInt(item.wholesaleMinQty),
+      boxPrice: safeParseFloat(item.boxPrice),
+      wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
+      boxQuantity: safeParseInt(item.boxQuantity),
+      boxType: item.boxType || null,
+      repricePrice: safeParseFloat(item.repricePrice),
+      isKit: !!item.isKit,
+      kitPrice: safeParseFloat(item.kitPrice),
+      stock: safeParseFloat(item.stock),
+      barcode: item.barcode || '',
+      imageUrl: item.imageUrl || '',
+      ifoodPrice: safeParseFloat(item.ifoodPrice),
+      ifoodCommission: safeParseFloat(item.ifoodCommission),
+      promoPrice: safeParseFloat(item.promoPrice),
+      promoActive: !!item.promoActive,
+      categoryId,
+      unitId,
+    };
+
+    await prisma.product.upsert({
+      where: { id },
+      update: productData,
+      create: { id, ...productData },
+    });
+
+    if (item.purchaseHistory && Array.isArray(item.purchaseHistory)) {
+      for (const record of item.purchaseHistory) {
+        await prisma.purchaseRecord.upsert({
+          where: { id: record.id.toString() },
+          update: { date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
+          create: { id: record.id.toString(), date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
+        });
+      }
+    }
+
+    io.emit('data:changed', { model: 'products' });
+    res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+// --- CONFIGURAÇÕES DA EMPRESA (rota dedicada para evitar conflitos de campos) ---
+app.get('/api/print/shortcut', (req, res) => {
+  const frontendPort = 5173;
+  const bat = [
+    '@echo off',
+    'set CHROME="C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"',
+    'if not exist %CHROME% set CHROME="C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"',
+    `start "" %CHROME% --kiosk-printing http://localhost:${frontendPort}`,
+  ].join('\r\n');
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Disposition', 'attachment; filename="Geladao Sul - Impressao Direta.bat"');
+  res.send(bat);
+});
+
+app.get('/api/print/shortcut-desktop', (req, res) => {
+  const frontendPort = 5173;
+  const vbs = [
+    'Set oWS = WScript.CreateObject("WScript.Shell")',
+    'Dim sChrome',
+    'sChrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"',
+    'If Not CreateObject("Scripting.FileSystemObject").FileExists(sChrome) Then',
+    '  sChrome = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"',
+    'End If',
+    'sLink = oWS.SpecialFolders("Desktop") & "\\Geladao Sul.lnk"',
+    'Set oLink = oWS.CreateShortcut(sLink)',
+    'oLink.TargetPath = sChrome',
+    `oLink.Arguments = "--kiosk-printing http://localhost:${frontendPort}"`,
+    'oLink.WorkingDirectory = Left(sChrome, InStrRev(sChrome, "\\") - 1)',
+    'oLink.IconLocation = sChrome & ", 0"',
+    'oLink.Description = "Geladao Sul - PDV com impressao direta"',
+    'oLink.Save',
+    'MsgBox "Atalho criado na area de trabalho!", 64, "Geladao Sul"',
+  ].join('\r\n');
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Disposition', 'attachment; filename="Criar Atalho Geladao Sul.vbs"');
+  res.send(vbs);
+});
+
+app.get('/api/companySettings', async (req, res) => {
+  try {
+    const settings = await prisma.companySettings.findUnique({ where: { id: 'company' } });
+    if (settings) {
+      res.json([settings]);
+    } else {
+      res.json([]);
+    }
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post('/api/companySettings/sync', async (req, res) => {
+  try {
+    const body = Array.isArray(req.body) ? req.body[0] : req.body;
+    
+    // Extrai APENAS os campos que existem no modelo CompanySettings
+    const settingsData = {
+      name: body.name || 'MR Bebidas',
+      subtitle: body.subtitle || null,
+      cnpj: body.cnpj || null,
+      phone: body.phone || null,
+      address: body.address || null,
+      logoUrl: body.logoUrl || null,
+      managerPassword: body.managerPassword || null,
+      retailSectionLabel: body.retailSectionLabel || null,
+      wholesaleSectionLabel: body.wholesaleSectionLabel || null,
+      costPriceLabel: body.costPriceLabel || null,
+      retailPriceLabel: body.retailPriceLabel || null,
+      wholesalePriceLabel: body.wholesalePriceLabel || null,
+      atacarejoPriceLabel: body.atacarejoPriceLabel || null,
+      repricePriceLabel: body.repricePriceLabel || null,
+      debitoFeeType: body.debitoFeeType || 'percent',
+      debitoFeeValue: body.debitoFeeValue != null ? body.debitoFeeValue : 0,
+      creditoFeeType: body.creditoFeeType || 'percent',
+      creditoFeeValue: body.creditoFeeValue != null ? body.creditoFeeValue : 0,
+      parceladoFeeType: body.parceladoFeeType || 'percent',
+      parceladoFeeValue: body.parceladoFeeValue != null ? body.parceladoFeeValue : 0,
+      businessDescription: body.businessDescription || null,
+      businessHours: body.businessHours || null,
+      acceptedPayments: body.acceptedPayments || null,
+      autoPrint: body.autoPrint ?? false,
+      printMode: body.printMode ?? 'browser',
+    };
+
+    await prisma.companySettings.upsert({
+      where: { id: 'company' },
+      update: settingsData,
+      create: { id: 'company', ...settingsData }
+    });
+
+    io.emit('data:changed', { model: 'companySettings' });
+    res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+// --- ROTA MESTRA DE SINCRONIZAÇÃO (BUSCA TUDO DE UMA VEZ) ---
+app.get('/api/sync/all', async (req, res) => {
+  try {
+    const [
+      products,
+      category,
+      unit,
+      customer,
+      presale,
+      sale,
+      cashRegister,
+      cashFlow,
+      internalConsumption,
+      user,
+      role,
+      companySettings,
+      managerAuthLog,
+      returns
+    ] = await Promise.all([
+      prisma.product.findMany({ 
+        include: { category: true, unit: true, purchaseHistory: true },
+        orderBy: { name: 'asc' } 
+      }),
+      prisma.category.findMany(),
+      prisma.unit.findMany(),
+      prisma.customer.findMany(),
+      prisma.presale.findMany({ include: { items: true } }),
+      prisma.sale.findMany({ include: { items: true } }),
+      prisma.cashRegister.findMany({ include: { flows: true } }),
+      prisma.cashFlow.findMany(),
+      prisma.internalConsumption.findMany({ include: { items: true } }),
+      prisma.user.findMany({ include: { settings: true } }),
+      prisma.role.findMany(),
+      prisma.companySettings.findUnique({ where: { id: 'company' } }),
+      prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' } }),
+      prisma.productReturn.findMany({ 
+        include: { returnItems: true, exchangeItems: true },
+        orderBy: { date: 'desc' } 
+      })
+    ]);
+
+    // Format products exactly as /api/products does
+    const formattedProducts = products.map(p => ({
+      ...p,
+      category: p.category?.name || '',
+      unit: p.unit?.abbreviation || '',
+      purchaseHistory: p.purchaseHistory || [],
+      promoPrice: p.promoPrice || 0,
+      promoActive: !!p.promoActive
+    }));
+
+    res.json({
+      products: formattedProducts,
+      category,
+      unit,
+      customer,
+      presale: presale.map(formatRecordWithItems), // Mapeia unitPrice para price
+      sale: sale.map(formatRecordWithItems),       // Mapeia unitPrice para price
+      cashRegister,
+      cashFlow,
+      internalConsumption: internalConsumption.map(formatRecordWithItems), // Mapeia unitPrice para price
+      user,
+      role,
+      companySettings: companySettings ? [companySettings] : [],
+      managerAuthLog,
+      returns
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- AUTENTICAÇÃO (SEM LOCALSTORAGE) ---
+// Mapa em memória para sessões ativas (simples, sem localStorage)
+const activeSessions = new Map();
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    // Verifica se há usuários cadastrados
+    const userCount = await prisma.user.count();
+
+    // Login default admin se não houver usuários
+    if (userCount === 0) {
+      if (username === 'admin' && password === 'admin') {
+        const defaultAdmin = {
+          id: 'admin',
+          name: 'Administrador',
+          username: 'admin',
+          role: { name: 'admin', permissions: ['all'] },
+          active: true
+        };
+        const sessionId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        activeSessions.set(sessionId, { userId: defaultAdmin.id, username: defaultAdmin.username });
+        res.setHeader('X-Session-Id', sessionId);
+        return res.json({ user: defaultAdmin, sessionId });
+      }
+      return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
+    }
+
+    // Busca usuário no banco
+    const user = await prisma.user.findUnique({
+      where: { username },
+      include: { role: true, settings: true }
+    });
+
+    if (!user) {
+      return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
+    }
+
+    if (!user.active) {
+      return res.status(403).json({ error: 'Este usuário está inativo. Entre em contato com o administrador.' });
+    }
+
+    // Verifica senha (comparando direto, assumindo que já está hasheada ou plain)
+    if (user.password !== password) {
+      return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
+    }
+
+    // Cria sessão
+    const sessionId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    activeSessions.set(sessionId, { userId: user.id, username: user.username });
+
+    const userResponse = {
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      roleId: user.roleId, // Incluído roleId para compatibilidade
+      role: user.role,
+      active: user.active,
+      settings: user.settings
+    };
+
+    res.setHeader('X-Session-Id', sessionId);
+    res.json({ user: userResponse, sessionId });
+  } catch (error) {
+    console.error('Erro no login:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const sessionId = req.headers['x-session-id'];
+  if (sessionId) activeSessions.delete(sessionId);
+  res.json({ success: true });
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  try {
+    const sessionId = req.headers['x-session-id'];
+    if (!sessionId || !activeSessions.has(sessionId)) {
+      return res.status(401).json({ error: 'Sessão inválida' });
+    }
+
+    const session = activeSessions.get(sessionId);
+    const user = await prisma.user.findUnique({
+      where: { id: session.userId },
+      include: { role: true, settings: true }
+    });
+
+    if (!user || !user.active) {
+      activeSessions.delete(sessionId);
+      return res.status(401).json({ error: 'Usuário inativo ou não encontrado' });
+    }
+
+    res.json({
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      roleId: user.roleId, // Incluído roleId para compatibilidade
+      role: user.role,
+      active: user.active,
+      settings: user.settings
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- USER SETTINGS (PREFERÊNCIAS DE UI) ---
+app.get('/api/user-settings/:userId', async (req, res) => {
+  try {
+    const settings = await prisma.userSettings.findUnique({
+      where: { userId: req.params.userId }
+    });
+    res.json(settings || { sidebarCollapsed: false, sidebarExpandedMenus: [] });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/user-settings/:userId', async (req, res) => {
+  try {
+    const { sidebarCollapsed, sidebarExpandedMenus } = req.body;
+    const settings = await prisma.userSettings.upsert({
+      where: { userId: req.params.userId },
+      update: { sidebarCollapsed, sidebarExpandedMenus },
+      create: { userId: req.params.userId, sidebarCollapsed, sidebarExpandedMenus }
+    });
+    res.json(settings);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- PRODUCT RETURNS (DEVOLUÇÕES) ---
+app.get('/api/returns', async (req, res) => {
+  try {
+    const returns = await prisma.productReturn.findMany({
+      orderBy: { date: 'desc' }
+    });
+    res.json(returns);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/returns', async (req, res) => {
+  try {
+    const ret = await prisma.productReturn.create({
+      data: req.body
+    });
+    io.emit('data:changed', { model: 'returns' });
+    res.json(ret);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/returns/:id', async (req, res) => {
+  try {
+    await prisma.productReturn.delete({ where: { id: req.params.id } });
+    io.emit('data:changed', { model: 'returns' });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- GENERIC CRUD FOR OTHER MODELS ---
+const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings', 'integrations', 'managerAuthLog', 'productReturn', 'userSettings'];
+
+
+models.forEach(modelName => {
+  // Get All
+  app.get(`/api/${modelName}`, async (req, res) => {
+    try {
+      const include = {};
+      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
+        include.items = true;
+      }
+      if (modelName === 'cashRegister') {
+        include.flows = true;
+      }
+      if (modelName === 'productReturn') {
+        include.returnItems = true;
+        include.exchangeItems = true;
+      }
+      const data = await prisma[modelName].findMany({ include: Object.keys(include).length ? include : undefined });
+      
+      // Mapeamento extra para compatibilidade com o frontend
+      let formattedData = data;
+      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
+        formattedData = data.map(formatRecordWithItems);
+      }
+
+      res.json(formattedData);
+    } catch (error) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Sync / Upsert All
+  app.post(`/api/${modelName}/sync`, async (req, res) => {
+    try {
+      const historyModels = ['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'purchaseRecord'];
+      const items = Array.isArray(req.body) ? req.body : [req.body];
+      const itemIds = items.filter(item => item && item.id).map(item => item.id.toString());
+      
+      // Mirroring strategy: delete records not in the current sync payload
+      // EXCEPTION: historyModels (Sales, Registers, Flows) are append/upsert only during bulk sync
+      // to prevent accidental data loss if the frontend state is incomplete.
+      if (!historyModels.includes(modelName)) {
+        if (itemIds.length > 0) {
+          await prisma[modelName].deleteMany({ where: { id: { notIn: itemIds } } });
+        } else if (Array.isArray(req.body)) {
+          await prisma[modelName].deleteMany({});
+        }
+      }
+
+      for (const item of items) {
+        if (!item.id && modelName !== 'companySettings') continue;
+        let id = item.id ? item.id.toString() : 'company';
+        
+        // Separa itens aninhados (SaleItem, PresaleItem, etc.)
+        const { items: subItems, flows, ...cleanItem } = item;
+        
+        // Converte campos de data de string para Date
+        if (cleanItem.date) cleanItem.date = new Date(cleanItem.date);
+        if (cleanItem.openedAt) cleanItem.openedAt = new Date(cleanItem.openedAt);
+        if (cleanItem.closedAt) cleanItem.closedAt = new Date(cleanItem.closedAt);
+        if (cleanItem.createdAt) cleanItem.createdAt = new Date(cleanItem.createdAt);
+        if (cleanItem.updatedAt) cleanItem.updatedAt = new Date(cleanItem.updatedAt);
+
+        // --- INICIO SANITIZAÇÃO DE DADOS ---
+        delete cleanItem._count; // Usado pelo Prisma em selects, nunca no insert/update
+
+        if (modelName === 'category') {
+          delete cleanItem.active;
+          // Evita erro de conflito de Unique Key se o frontend gerar um ID novo para um nome existente
+          if (cleanItem.name) {
+            const existingCat = await prisma.category.findUnique({ where: { name: cleanItem.name } });
+            if (existingCat) {
+              // Se já existe, usa o ID existente para o upsert
+              id = existingCat.id;
+            }
+          }
+        }
+        else if (modelName === 'customer') {
+          delete cleanItem.history;
+          delete cleanItem.active;
+          delete cleanItem.status;
+        }
+        else if (modelName === 'unit') {
+          delete cleanItem.active;
+        }
+        else if (modelName === 'user') {
+          delete cleanItem.role;
+          delete cleanItem.status;
+          delete cleanItem.lastLogin;
+        }
+        else if (modelName === 'role') {
+          if (cleanItem.name) {
+            const existingRole = await prisma.role.findUnique({ where: { name: cleanItem.name } });
+            if (existingRole) id = existingRole.id;
+          }
+        }
+        else if (modelName === 'cashRegister') {
+          delete cleanItem.netTotal; // Field only for receipt calculation, not in schema
+          cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
+          cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
+          cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
+          cleanItem.totalPix = safeParseFloat(cleanItem.totalPix);
+          cleanItem.totalCard = safeParseFloat(cleanItem.totalCard);
+          cleanItem.totalVarejo = safeParseFloat(cleanItem.totalVarejo);
+          cleanItem.totalAtacado = safeParseFloat(cleanItem.totalAtacado);
+          cleanItem.totalFardo = safeParseFloat(cleanItem.totalFardo);
+          cleanItem.profitVarejo = safeParseFloat(cleanItem.profitVarejo);
+          cleanItem.profitAtacado = safeParseFloat(cleanItem.profitAtacado);
+          cleanItem.profitFardo = safeParseFloat(cleanItem.profitFardo);
+          cleanItem.totalIn = safeParseFloat(cleanItem.totalIn);
+          cleanItem.totalOut = safeParseFloat(cleanItem.totalOut);
+          cleanItem.totalDebito = safeParseFloat(cleanItem.totalDebito);
+          cleanItem.totalCredito = safeParseFloat(cleanItem.totalCredito);
+          cleanItem.totalParcelado = safeParseFloat(cleanItem.totalParcelado);
+          cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
+        }
+        else if (modelName === 'cashFlow') {
+          cleanItem.amount = safeParseFloat(cleanItem.amount);
+          if (cleanItem.paymentMethod == null) delete cleanItem.paymentMethod;
+          if (cleanItem.orderId == null) delete cleanItem.orderId;
+        }
+        else if (modelName === 'presale') {
+          cleanItem.total = safeParseFloat(cleanItem.total);
+          cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
+          cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+          cleanItem.discount = safeParseFloat(cleanItem.discount);
+          delete cleanItem.cardFee;
+          delete cleanItem.amountReceived;
+          if (cleanItem.payments !== undefined) {
+            cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
+          }
+        }
+        else if (modelName === 'sale') {
+          cleanItem.total = safeParseFloat(cleanItem.total);
+          cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
+          cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+          cleanItem.discount = safeParseFloat(cleanItem.discount);
+          cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
+          if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
+          else delete cleanItem.amountReceived;
+        }
+        // --- FIM SANITIZAÇÃO ---
+
+        // Upsert do modelo principal
+        await prisma[modelName].upsert({
+          where: { id },
+          update: cleanItem,
+          create: { id, ...cleanItem }
+        });
+
+        // Upsert dos itens aninhados se for Venda, Pedido ou Consumo
+        if (subItems && Array.isArray(subItems)) {
+          const subModel = modelName === 'sale' ? 'saleItem' : 
+                           modelName === 'presale' ? 'presaleItem' : 
+                           modelName === 'internalConsumption' ? 'consumptionItem' : null;
+          
+          if (subModel) {
+            const parentField = modelName === 'sale' ? 'saleId' : 
+                               modelName === 'presale' ? 'presaleId' : 
+                               'internalConsumptionId';
+
+            // Delete existing sub-items that are not in the current sync
+            const incomingSubIds = subItems.filter(si => si.id).map(si => si.id.toString());
+            if (incomingSubIds.length > 0) {
+              await prisma[subModel].deleteMany({
+                where: {
+                  [parentField]: id,
+                  id: { notIn: incomingSubIds }
+                }
+              });
+            } else {
+              // If none have IDs, we might be about to overwrite or duplicate, but let's at least clear old ones
+              await prisma[subModel].deleteMany({ where: { [parentField]: id } });
+            }
+
+            for (const subItem of subItems) {
+              const subId = subItem.id ? subItem.id.toString() : `${id}_${subItem.productId}_${Math.random().toString(36).substring(2, 7)}`;
+              
+              const priceValue = safeParseFloat(subItem.price || subItem.unitPrice);
+              const quantityValue = safeParseFloat(subItem.quantity);
+              const totalValue = subItem.total != null ? safeParseFloat(subItem.total) : (priceValue * quantityValue);
+
+              // Prepara dados sanitizados para o Prisma
+              const updateData = {
+                  productId: subItem.productId,
+                  productName: subItem.name || subItem.productName,
+                  quantity: quantityValue,
+                  isWeighted: !!subItem.isWeighted,
+                  weightGrams: safeParseFloat(subItem.weightGrams),
+                  weightIncrementGrams: safeParseFloat(subItem.weightIncrementGrams),
+                  packageCount: safeParseFloat(subItem.packageCount),
+                  packageWeightGrams: safeParseFloat(subItem.packageWeightGrams),
+                  imageUrl: subItem.imageUrl || null,
+                  code: (subItem.code !== undefined && subItem.code !== null) ? parseInt(subItem.code) : null,
+                  isCold: !!subItem.isCold,
+                  isWholesale: !!subItem.isWholesale,
+                  isBox: !!subItem.isBox,
+                  [parentField]: id
+              };
+
+              // Campos específicos por modelo - padronizar campos de preço
+              if (subModel === 'consumptionItem') {
+                updateData.price = priceValue;
+                // Removendo campos que não existem no modelo de consumo
+                delete updateData.isCold;
+                delete updateData.isWholesale;
+                delete updateData.isBox;
+              } else {
+                updateData.unitPrice = priceValue;
+                updateData.total = totalValue;
+                updateData.isCold = !!subItem.isCold;
+                updateData.unit = subItem.unit || null;
+              }
+
+              await prisma[subModel].upsert({
+                where: { id: subId },
+                update: updateData,
+                create: {
+                  id: subId,
+                  ...updateData
+                }
+              });
+            }
+          }
+        }
+      }
+      io.emit('data:changed', { model: modelName });
+      res.json({ success: true });
+    } catch (error) {
+      console.error(`ERRO CRÍTICO NA SINCRONIZAÇÃO (${req.params.modelName}):`, error);
+      res.status(500).json({ 
+        error: error.message,
+        details: error.stack
+      }); 
+    }
+  });
+  
+  // Fast single-record upsert (no deleteMany, much faster than bulk sync)
+  app.put(`/api/${modelName}/:id`, async (req, res) => {
+    try {
+      const id = req.params.id;
+      const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
+
+      // Common cleanup
+      delete cleanItem._count;
+      delete cleanItem.id;
+
+      if (cleanItem.date) cleanItem.date = new Date(cleanItem.date);
+      if (cleanItem.openedAt) cleanItem.openedAt = new Date(cleanItem.openedAt);
+      if (cleanItem.closedAt) cleanItem.closedAt = new Date(cleanItem.closedAt);
+
+      // Model-specific cleanup (mirrors bulk sync sanitization)
+      if (modelName === 'customer') { delete cleanItem.history; delete cleanItem.active; delete cleanItem.status; }
+      else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
+      else if (modelName === 'user') { delete cleanItem.role; delete cleanItem.status; delete cleanItem.lastLogin; }
+      else if (modelName === 'cashRegister') {
+        delete cleanItem.netTotal;
+        cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
+        if (cleanItem.closingBalance != null) cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
+        if (cleanItem.totalInCash != null) cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
+        if (cleanItem.totalPix != null) cleanItem.totalPix = safeParseFloat(cleanItem.totalPix);
+        if (cleanItem.totalCard != null) cleanItem.totalCard = safeParseFloat(cleanItem.totalCard);
+        if (cleanItem.totalVarejo != null) cleanItem.totalVarejo = safeParseFloat(cleanItem.totalVarejo);
+        if (cleanItem.totalAtacado != null) cleanItem.totalAtacado = safeParseFloat(cleanItem.totalAtacado);
+        if (cleanItem.totalFardo != null) cleanItem.totalFardo = safeParseFloat(cleanItem.totalFardo);
+        if (cleanItem.profitVarejo != null) cleanItem.profitVarejo = safeParseFloat(cleanItem.profitVarejo);
+        if (cleanItem.profitAtacado != null) cleanItem.profitAtacado = safeParseFloat(cleanItem.profitAtacado);
+        if (cleanItem.profitFardo != null) cleanItem.profitFardo = safeParseFloat(cleanItem.profitFardo);
+        if (cleanItem.totalIn != null) cleanItem.totalIn = safeParseFloat(cleanItem.totalIn);
+        if (cleanItem.totalOut != null) cleanItem.totalOut = safeParseFloat(cleanItem.totalOut);
+        if (cleanItem.totalDebito != null) cleanItem.totalDebito = safeParseFloat(cleanItem.totalDebito);
+        if (cleanItem.totalCredito != null) cleanItem.totalCredito = safeParseFloat(cleanItem.totalCredito);
+        if (cleanItem.totalParcelado != null) cleanItem.totalParcelado = safeParseFloat(cleanItem.totalParcelado);
+        if (cleanItem.totalCardFees != null) cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
+      }
+      else if (modelName === 'presale' || modelName === 'sale') {
+        cleanItem.total = safeParseFloat(cleanItem.total);
+        cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
+        cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+        cleanItem.discount = safeParseFloat(cleanItem.discount);
+      }
+      else if (modelName === 'products') {
+        cleanItem.buyPrice = safeParseFloat(cleanItem.buyPrice);
+        cleanItem.sellPrice = safeParseFloat(cleanItem.sellPrice);
+        cleanItem.wholesalePrice = safeParseFloat(cleanItem.wholesalePrice);
+        cleanItem.boxPrice = safeParseFloat(cleanItem.boxPrice);
+        cleanItem.stock = safeParseFloat(cleanItem.stock);
+      }
+
+      await prisma[modelName].upsert({
+        where: { id },
+        update: cleanItem,
+        create: { id, ...cleanItem },
+      });
+
+      // Handle sub-items for sale/presale (wrapped in transaction to prevent partial deletes)
+      if (subItems && Array.isArray(subItems) && (modelName === 'sale' || modelName === 'presale')) {
+        const subModel = modelName === 'sale' ? 'saleItem' : 'presaleItem';
+        const parentField = modelName === 'sale' ? 'saleId' : 'presaleId';
+        const subItemOps = subItems.map(si => {
+          const subId = si.id ? si.id.toString() : `${id}_${si.productId}_${Math.random().toString(36).slice(2,7)}`;
+          const unitPrice = safeParseFloat(si.price || si.unitPrice);
+          const qty = safeParseFloat(si.quantity);
+          const subData = {
+            productId: si.productId,
+            productName: si.name || si.productName || '',
+            quantity: qty,
+            unitPrice,
+            total: unitPrice * qty,
+            code: si.code ? parseInt(si.code) : null,
+            imageUrl: si.imageUrl || null,
+            isWholesale: !!si.isWholesale,
+            isBox: !!si.isBox,
+            isCold: !!si.isCold,
+            isWeighted: !!si.isWeighted,
+            weightGrams: safeParseFloat(si.weightGrams),
+            weightIncrementGrams: safeParseFloat(si.weightIncrementGrams),
+            packageCount: safeParseFloat(si.packageCount),
+            packageWeightGrams: safeParseFloat(si.packageWeightGrams),
+            unit: si.unit || null,
+            [parentField]: id,
+          };
+          return prisma[subModel].upsert({
+            where: { id: subId },
+            update: subData,
+            create: { id: subId, ...subData },
+          });
+        });
+        await prisma.$transaction([
+          prisma[subModel].deleteMany({ where: { [parentField]: id } }),
+          ...subItemOps,
+        ]);
+      }
+
+      io.emit('data:changed', { model: modelName });
+      res.json({ success: true });
+    } catch (error) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Delete One
+  app.delete(`/api/${modelName}/:id`, async (req, res) => {
+    try {
+      if (modelName === 'cashRegister') {
+        await prisma.cashFlow.deleteMany({ where: { registerId: req.params.id } });
+      }
+      await prisma[modelName].delete({ where: { id: req.params.id } });
+      io.emit('data:changed', { model: modelName });
+      res.json({ success: true });
+    } catch (error) {
+      console.error(`Erro ao deletar ${modelName} ${req.params.id}:`, error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+});
+
+// ---------- ZERAR DADOS TRANSACIONAIS ----------
+app.delete('/api/transaction-data', async (req, res) => {
+  try {
+    // Delete children before parents to respect FK constraints
+    await prisma.cashFlow.deleteMany({});
+    await prisma.cashRegister.deleteMany({});
+    await prisma.returnItem.deleteMany({});
+    await prisma.exchangeItem.deleteMany({});
+    await prisma.productReturn.deleteMany({});
+    await prisma.saleItem.deleteMany({});
+    await prisma.sale.deleteMany({});
+    await prisma.presaleItem.deleteMany({});
+    await prisma.presale.deleteMany({});
+    await prisma.consumptionItem.deleteMany({});
+    await prisma.internalConsumption.deleteMany({});
+    io.emit('data:changed');
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao zerar dados:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ---------- UPLOAD DE IMAGENS ----------
+app.use('/uploads', express.static(uploadsDir));
+
+// Resolve qualquer URL de imagem → baixa no servidor → retorna URL local /uploads/
+// Suporta: (a) viewer pages (ibb.co, imgur) via og:image  (b) URLs diretas de imagem
+app.get('/api/resolve-image-url', async (req, res) => {
+  const { url } = req.query;
+  if (!url || typeof url !== 'string') return res.status(400).json({ error: 'URL não fornecida' });
+
+  const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36';
+
+  const downloadAndSave = async (imageUrl, referer) => {
+    const imgRes = await fetch(imageUrl, {
+      headers: {
+        'User-Agent': userAgent,
+        'Referer': referer || new URL(imageUrl).origin + '/',
+        'Accept': 'image/webp,image/apng,image/*,*/*;q=0.8',
+      }
+    });
+    if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.jpg`;
+    fs.writeFileSync(path.join(uploadsDir, filename), buf);
+    return `/uploads/${filename}`;
+  };
+
+  try {
+    // Step 1: HEAD or GET the URL to check content-type
+    const pageRes = await fetch(url, { headers: { 'User-Agent': userAgent } });
+    const contentType = pageRes.headers.get('content-type') || '';
+
+    if (contentType.startsWith('image/')) {
+      // Direct image URL — save the bytes we already fetched
+      const buf = Buffer.from(await pageRes.arrayBuffer());
+      const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.jpg`;
+      fs.writeFileSync(path.join(uploadsDir, filename), buf);
+      return res.json({ url: `/uploads/${filename}` });
+    }
+
+    // HTML viewer page — extract og:image then download
+    const html = await pageRes.text();
+    const match = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+                ?? html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+    if (!match) return res.status(404).json({ error: 'Imagem não encontrada na página' });
+
+    const localUrl = await downloadAndSave(match[1], new URL(url).origin + '/');
+    return res.json({ url: localUrl });
+  } catch (err) {
+    console.error('resolve-image-url:', err);
+    res.status(500).json({ error: 'Falha ao resolver URL' });
+  }
+});
+
+app.post('/api/upload-image', (req, res) => {
+  try {
+    const { image } = req.body;
+    if (!image || typeof image !== 'string') return res.status(400).json({ error: 'Imagem não fornecida' });
+    const base64Data = image.replace(/^data:image\/\w+;base64,/, '');
+    const buffer = Buffer.from(base64Data, 'base64');
+    const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.jpg`;
+    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+    res.json({ url: `/uploads/${filename}` });
+  } catch (err) {
+    console.error('Erro no upload de imagem:', err);
+    res.status(500).json({ error: 'Falha no upload' });
+  }
+});
+
+// ---------- MODO PRODUÇÃO ----------
+// Serve arquivos estáticos sem cache
+app.use(express.static(path.join(__dirname, 'dist'), {
+  index: false,
+  etag: false,
+  maxAge: 0,
+  setHeaders: (res) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    res.set('Surrogate-Control', 'no-store');
+  }
+}));
+
+// SPA fallback — sempre sem cache para evitar que o browser use index.html velho
+// (que referenciaria chunks com hashes antigas que não existem mais no servidor)
+app.get('*', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  res.set('Surrogate-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+});
+
+async function applyMigrations() {
+  try {
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "InternalConsumption"
+      ADD COLUMN IF NOT EXISTS "totalPrice" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT,
+      ADD COLUMN IF NOT EXISTS "registerId" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "Product"
+      ADD COLUMN IF NOT EXISTS "isWeighted" BOOLEAN DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "pricePerKg" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "atacarejoPrice" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "atacarejoMinQty" INTEGER DEFAULT 0
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "SaleItem"
+      ADD COLUMN IF NOT EXISTS "isWeighted" BOOLEAN DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "weightGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "weightIncrementGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageCount" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "PresaleItem"
+      ADD COLUMN IF NOT EXISTS "isWeighted" BOOLEAN DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "weightGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "weightIncrementGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageCount" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "ConsumptionItem"
+      ADD COLUMN IF NOT EXISTS "imageUrl" TEXT,
+      ADD COLUMN IF NOT EXISTS "code" INTEGER
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "managerPassword" TEXT,
+      ADD COLUMN IF NOT EXISTS "retailSectionLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "wholesaleSectionLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "costPriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "retailPriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "wholesalePriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "atacarejoPriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "repricePriceLabel" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "ManagerAuthLog" (
+        "id" TEXT PRIMARY KEY,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "action" TEXT NOT NULL,
+        "details" TEXT,
+        "location" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'approved',
+        "requesterId" TEXT,
+        "requesterName" TEXT NOT NULL,
+        "authorizerId" TEXT,
+        "authorizerName" TEXT NOT NULL,
+        "method" TEXT NOT NULL DEFAULT 'unknown'
+      )
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "autoPrint" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "printMode" TEXT NOT NULL DEFAULT 'browser'
+    `);
+    // Performance indexes (safe to run multiple times due to IF NOT EXISTS)
+    const indexes = [
+      `CREATE INDEX IF NOT EXISTS "idx_user_username" ON "User"("username")`,
+      `CREATE INDEX IF NOT EXISTS "idx_category_name" ON "Category"("name")`,
+      `CREATE INDEX IF NOT EXISTS "idx_unit_abbreviation" ON "Unit"("abbreviation")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_status" ON "CashRegister"("status")`,
+      `CREATE INDEX IF NOT EXISTS "idx_sale_date" ON "Sale"("date")`,
+      `CREATE INDEX IF NOT EXISTS "idx_saleitem_saleid" ON "SaleItem"("saleId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_presaleitem_presaleid" ON "PresaleItem"("presaleId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_registerid" ON "CashFlow"("registerId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_product_name" ON "Product"("name")`,
+    ];
+    for (const sql of indexes) {
+      await prisma.$executeRawUnsafe(sql);
+    }
+    console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
+  } catch (e) {
+    console.warn('⚠️ Migration check:', e.message);
+  }
+}
+
+const PORT = process.env.PORT || 3001;
+applyMigrations().then(() => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 API Express + Socket.io rodando em: http://localhost:${PORT}`);
+    console.log(`🔌 Conectado ao banco: ${process.env.DATABASE_URL?.split('@')[1] || process.env.DATABASE_URL}`);
+  });
+});

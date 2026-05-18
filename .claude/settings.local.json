@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(npx tsc *)",
+      "Bash(npx prisma *)",
+      "Bash(curl -s http://localhost:3001/api/products)",
+      "Bash(node -e \"const d=JSON.parse\\(require\\('fs'\\).readFileSync\\('/dev/stdin','utf8'\\)\\); const r=d.filter\\(p=>p.name.toLowerCase\\(\\).includes\\('ypioca'\\)\\); console.log\\(JSON.stringify\\(r.map\\(p=>\\({id:p.id,name:p.name,stock:p.stock}\\)\\),null,2\\)\\)\")",
+      "Bash(node -e \"const d=JSON.parse\\(require\\('fs'\\).readFileSync\\('/tmp/prods.json','utf8'\\)\\); const r=d.filter\\(p=>p.name.toLowerCase\\(\\).includes\\('ypioca'\\)\\); console.log\\(JSON.stringify\\(r.map\\(p=>\\({id:p.id,name:p.name,stock:p.stock}\\)\\),null,2\\)\\)\")",
+      "Bash(node -e ' *)",
+      "Bash(cat .env)",
+      "Bash(cat .env.local)",
+      "Bash(env)",
+      "Bash(curl -s --max-time 5 http://localhost:3001/api/products)",
+      "Bash(npm install *)",
+      "Bash(grep -E \"\\\\.tsx$\")",
+      "Bash(npm run *)"
+    ]
+  }
+}

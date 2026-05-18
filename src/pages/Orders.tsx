@@ -1,0 +1,765 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, saveProductFast, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister } from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useNavigate } from 'react-router-dom';
+import {
+  Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
+  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard
+} from 'lucide-react';
+import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { motion, AnimatePresence } from 'motion/react';
+const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
+import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
+import { printReceipt } from '@/lib/print';
+import { getCompanySettings, CompanySettings } from '@/store/data';
+
+export default function Orders() {
+  const navigate = useNavigate();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [search, setSearch] = useState('');
+  const [orderToCancel, setOrderToCancel] = useState<string | null>(null);
+  const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
+  const [alertMessage, setAlertMessage] = useState('');
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [products, setProducts] = useState<any[]>([]);
+  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
+  const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
+
+  useEffect(() => {
+    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
+    setOrders(getOrders().filter(o => isPending(o.status)));
+    setCustomers(getCustomers());
+    setProducts(getProducts());
+    setCompanySettings(getCompanySettings());
+  }, []);
+
+  const syncEvents = useMemo(() => ['ordersUpdated', 'customersUpdated', 'productsUpdated'], []);
+  useDataSync(syncEvents, () => {
+    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
+    setOrders(getOrders().filter(o => isPending(o.status)));
+    setCustomers(getCustomers());
+    setProducts(getProducts());
+  });
+
+  const resolveItemData = (item: any) => {
+    const product = products.find(p => p.id === item.productId);
+    const price = Number(item.price ?? item.unitPrice ?? product?.sellPrice ?? 0);
+    return {
+      ...item,
+      name: item.name || item.productName || product?.name || 'Produto Não Identificado',
+      code: item.code ?? product?.code,
+      price: price,
+      quantity: Number(item.quantity || 1),
+      unit: item.unit || product?.unit,
+      boxQuantity: item.boxQuantity || product?.boxQuantity,
+      isWholesale: item.isWholesale ?? (price !== product?.sellPrice),
+      isBox: item.isBox ?? false
+    };
+  };
+
+  const filteredOrders = orders
+    .filter(order => {
+      const customer = customers.find(c => c.id === order.customerId);
+      const customerName = order.customerName ? order.customerName.toLowerCase() : (customer ? (customer.name || '').toLowerCase() : '');
+      const orderId = (order.id || '').toLowerCase();
+      return customerName.includes(search.toLowerCase()) || orderId.includes(search.toLowerCase());
+    })
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+  const handleCancelOrder = (id: string) => {
+    const user = getCurrentUser();
+    const isRestricted = user?.roleId !== 'admin' && user?.roleId !== 'gerente';
+
+    setOrderToCancel(id);
+    
+    if (isRestricted) {
+      setShowAuthModal(true);
+    }
+  };
+
+  const confirmCancelOrder = () => {
+    if (!orderToCancel) return;
+    const allOrders = getOrders();
+    const order = allOrders.find(o => o.id === orderToCancel);
+    const cancelledOrder = order ? { ...order, status: 'cancelled' as const } : null;
+
+    if (cancelledOrder) {
+      const ops: Promise<boolean>[] = [];
+
+      // Restore stock — only affected products, all in parallel
+      const affectedIds = new Set(order!.items.map(i => i.productId).filter(Boolean));
+      getProducts()
+        .filter(p => affectedIds.has(p.id))
+        .forEach(p => {
+          const qty = order!.items
+            .filter(i => i.productId === p.id)
+            .reduce((sum, i) => sum + i.quantity, 0);
+          ops.push(saveProductFast({ ...p, stock: p.stock + qty }));
+        });
+
+      // Cancel order — 1 PUT, fire all in parallel
+      ops.push(saveOrderFast(cancelledOrder));
+      void Promise.all(ops);
+    }
+
+    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
+    setOrders(prev => prev.filter(o => isPending(o.status) && o.id !== orderToCancel));
+    setOrderToCancel(null);
+  };
+
+  const handlePrint = (order: Order) => {
+    setPrintingOrder(order);
+    setTimeout(() => {
+      printReceipt('printable-order-receipt');
+    }, 100);
+  };
+
+  const openPaymentModal = (order: Order) => {
+    const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
+    const remaining = order.total - paidSoFar;
+    setPaymentAmount(formatCurrencyInput(String(remaining.toFixed(2))));
+    setPaymentMethod('Dinheiro');
+    setPaymentOrderId(order.id);
+  };
+
+  const handleConfirmPayment = () => {
+    if (!paymentOrderId) return;
+    const amount = parseCurrency(paymentAmount);
+    if (amount <= 0) return;
+
+    const allOrders = getOrders();
+    const order = allOrders.find(o => o.id === paymentOrderId);
+    if (!order) return;
+
+    const currentRegister = getCurrentRegister();
+    const newPayment: OrderPayment = {
+      id: Date.now().toString(),
+      date: new Date().toISOString(),
+      amount,
+      paymentMethod,
+      registerId: currentRegister?.id,
+    };
+
+    const updatedOrders = allOrders.map(o =>
+      o.id === paymentOrderId
+        ? { ...o, payments: [...(o.payments || []), newPayment] }
+        : o
+    );
+    saveOrders(updatedOrders);
+
+    const orderNum = `#${paymentOrderId.slice(-6).toUpperCase()}`;
+    const cashFlow = getCashFlow();
+    const newEntry = {
+      id: `op-${Date.now()}`,
+      type: 'in' as const,
+      amount,
+      description: `Pagamento Parcial Pedido ${orderNum}`,
+      date: new Date().toISOString(),
+      registerId: currentRegister?.id,
+      paymentMethod,
+      orderId: paymentOrderId,
+    };
+    saveCashFlow([newEntry, ...cashFlow]);
+
+    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
+    setOrders(updatedOrders.filter(o => isPending(o.status)));
+    setPaymentOrderId(null);
+    setPaymentAmount('');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Pedidos</h1>
+          <p className="text-gray-500">Gerencie e finalize pedidos pendentes</p>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="w-5 h-5 text-mr-red" />
+              Pedidos Pendentes
+            </CardTitle>
+            <div className="relative w-full md:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input 
+                placeholder="Buscar por cliente ou ID..." 
+                className="pl-9"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredOrders.length === 0 ? (
+            <div className="text-center py-12 text-gray-500">
+              <ShoppingBag className="w-12 h-12 mx-auto mb-4 opacity-20" />
+              <p className="text-lg font-medium">Nenhum pedido pendente</p>
+              <p className="text-sm">Os pedidos salvos no PDV aparecerão aqui.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredOrders.map(order => {
+                const customer = customers.find(c => c.id === order.customerId);
+                const displayName = order.customerName || (customer ? customer.name : 'Cliente Padrão');
+                return (
+                  <div key={order.id} className="bg-white border rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:shadow-md transition-shadow">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-xs font-mono text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">#{order.id.slice(-6)}</span>
+                        <span className="text-xs text-gray-400">
+                          {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <h3 className="font-bold text-gray-900 text-lg truncate">{displayName}</h3>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 items-center">
+                        {order.source && (
+                          <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter shadow-sm border ${
+                            order.source === 'ifood' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-yellow-50 text-yellow-700 border-yellow-200'
+                          }`}>
+                            {order.source === 'ifood' ? (
+                              <><div className="w-3 h-3 rounded-sm bg-red-600 flex items-center justify-center text-white text-[6px]">iF</div> iFood</>
+                            ) : (
+                              <><div className="w-3 h-3 rounded-sm bg-yellow-400 flex items-center justify-center text-black text-[6px]">Zé</div> Zé Delivery</>
+                            )}
+                          </div>
+                        )}
+                        {order.status !== 'pending' && (
+                          <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 ${
+                            order.status === 'confirming' ? 'bg-blue-50 text-blue-600' : 
+                            order.status === 'preparing' ? 'bg-orange-50 text-orange-600' :
+                            'bg-indigo-50 text-indigo-600'
+                          }`}>
+                            {order.status === 'confirming' ? <Clock className="w-3 h-3" /> : 
+                             order.status === 'preparing' ? <ChefHat className="w-3 h-3" /> : 
+                             <Truck className="w-3 h-3" />}
+                            {order.status === 'confirming' ? 'Confirmando' : 
+                             order.status === 'preparing' ? 'Preparando' : 
+                             'Despachado'}
+                          </div>
+                        )}
+                        {order.customerPhone && (
+                          <p className="text-xs text-gray-500 flex items-center">
+                            <span className="mr-1">📞</span> {order.customerPhone}
+                          </p>
+                        )}
+                        <p className="text-xs text-gray-500 flex items-center">
+                          <span className="mr-1">📦</span> {order.items.length} {order.items.length === 1 ? 'item' : 'itens'}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    <div className="flex flex-col items-start lg:items-end justify-center px-0 lg:px-4 border-l-0 lg:border-l border-gray-100">
+                      <span className="text-xl font-black text-mr-red">{formatCurrency(order.total)}</span>
+                      {(() => {
+                        const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
+                        const remaining = order.total - paidSoFar;
+                        if (paidSoFar > 0) return (
+                          <div className="flex flex-col items-end gap-0.5 mt-1">
+                            <span className="text-[10px] text-green-600 font-bold">Pago: {formatCurrency(paidSoFar)}</span>
+                            {remaining > 0.009 && <span className="text-[10px] text-orange-500 font-bold">Restante: {formatCurrency(remaining)}</span>}
+                            {remaining <= 0.009 && <span className="text-[10px] text-green-700 font-bold uppercase">Quitado</span>}
+                          </div>
+                        );
+                        return <span className="text-[10px] uppercase font-bold text-gray-400">Total do Pedido</span>;
+                      })()}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 lg:flex-nowrap">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 lg:flex-none text-green-700 border-green-200 hover:bg-green-50 h-10 px-4 rounded-lg font-bold"
+                        onClick={() => openPaymentModal(order)}
+                      >
+                        <DollarSign className="w-4 h-4 mr-1" />
+                        Receber
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
+                        onClick={() => setViewingOrder(order)}
+                      >
+                        <Search className="w-4 h-4 mr-2" />
+                        Ver
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
+                        onClick={() => handlePrint(order)}
+                      >
+                        <Printer className="w-4 h-4 mr-2" />
+                        Imprimir
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        className="flex-1 lg:flex-none text-blue-600 h-10 px-4 rounded-lg"
+                        onClick={() => navigate('/pdv', { state: { editOrder: order } })}
+                      >
+                        <Edit className="w-4 h-4 mr-2" />
+                        Editar
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        className="flex-1 lg:flex-none text-red-600 h-10 px-4 rounded-lg"
+                        onClick={() => handleCancelOrder(order.id)}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Cancelar
+                      </Button>
+                      {order.status === 'confirming' && (
+                        <Button 
+                          size="sm"
+                          className="flex-1 lg:flex-none bg-blue-600 hover:bg-blue-700 text-white h-10 px-6 rounded-lg font-bold"
+                          onClick={() => {
+                            const updatedOrders = getOrders().map(o => o.id === order.id ? { ...o, status: 'preparing' as const } : o);
+                            saveOrders(updatedOrders);
+                            if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'CONFIRM');
+                          }}
+                        >
+                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          Confirmar
+                        </Button>
+                      )}
+                      {order.status === 'preparing' && (
+                        <Button 
+                          size="sm"
+                          className="flex-1 lg:flex-none bg-orange-600 hover:bg-orange-700 text-white h-10 px-6 rounded-lg font-bold"
+                          onClick={() => {
+                            const updatedOrders = getOrders().map(o => o.id === order.id ? { ...o, status: 'dispatched' as const } : o);
+                            saveOrders(updatedOrders);
+                            if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'DISPATCH');
+                          }}
+                        >
+                          <Truck className="w-4 h-4 mr-2" />
+                          Despachar
+                        </Button>
+                      )}
+                      {(order.status === 'pending' || order.status === 'dispatched') && (
+                        <Button
+                          size="sm"
+                          className="flex-1 lg:flex-none bg-green-600 hover:bg-green-700 text-white h-10 px-6 rounded-lg font-bold"
+                          onClick={() => navigate('/pdv', { state: { editOrder: order } })}
+                        >
+                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          {order.status === 'dispatched' ? 'Entregue' : 'Finalizar'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Partial Payment Modal */}
+      <AnimatePresence>
+        {paymentOrderId && (() => {
+          const order = orders.find(o => o.id === paymentOrderId);
+          if (!order) return null;
+          const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
+          const remaining = order.total - paidSoFar;
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/60 z-[150] flex items-center justify-center p-4"
+              onClick={(e) => { if (e.target === e.currentTarget) setPaymentOrderId(null); }}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="w-5 h-5 text-green-600" />
+                    <h3 className="text-lg font-black text-gray-900">Receber Pagamento</h3>
+                  </div>
+                  <button onClick={() => setPaymentOrderId(null)} className="text-gray-400 hover:text-gray-600">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="bg-gray-50 rounded-xl p-3 mb-4 text-sm space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Pedido</span>
+                    <span className="font-bold">#{order.id.slice(-6).toUpperCase()}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Cliente</span>
+                    <span className="font-bold">{order.customerName || 'Consumidor'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Total do Pedido</span>
+                    <span className="font-bold">{formatCurrency(order.total)}</span>
+                  </div>
+                  {paidSoFar > 0 && (
+                    <div className="flex justify-between text-green-600">
+                      <span>Já pago</span>
+                      <span className="font-bold">{formatCurrency(paidSoFar)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-orange-600 border-t border-gray-200 pt-1 mt-1">
+                    <span className="font-bold">Saldo a receber</span>
+                    <span className="font-black">{formatCurrency(remaining)}</span>
+                  </div>
+                </div>
+
+                {(order.payments || []).length > 0 && (
+                  <div className="mb-4">
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-2">Histórico de Pagamentos</p>
+                    <div className="space-y-1">
+                      {(order.payments || []).map(p => (
+                        <div key={p.id} className="flex justify-between text-xs bg-green-50 rounded-lg px-3 py-1.5">
+                          <span className="text-gray-500">{new Date(p.date).toLocaleDateString('pt-BR')} {new Date(p.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — {p.paymentMethod}</span>
+                          <span className="font-bold text-green-700">{formatCurrency(p.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Valor a receber agora</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="w-full h-12 text-lg font-bold text-center border-2 border-gray-200 rounded-xl focus:outline-none focus:border-green-400"
+                      value={paymentAmount}
+                      onChange={e => setPaymentAmount(formatCurrencyInput(e.target.value))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Forma de Pagamento</label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Cartão', 'Fiado'].map(m => (
+                        <button
+                          key={m}
+                          onClick={() => setPaymentMethod(m)}
+                          className={`h-10 rounded-xl text-sm font-bold border-2 transition-colors ${paymentMethod === m ? 'bg-green-600 border-green-600 text-white' : 'border-gray-200 text-gray-600 hover:border-green-300'}`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    className="w-full h-12 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl text-base"
+                    onClick={handleConfirmPayment}
+                  >
+                    <CheckCircle2 className="w-5 h-5 mr-2" />
+                    Confirmar Recebimento — {paymentAmount}
+                  </Button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* View Order Modal */}
+      <AnimatePresence>
+        {viewingOrder && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setViewingOrder(null);
+            }}
+          >
+            <motion.div 
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl"
+            >
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-900">Detalhes do Pedido</h3>
+                  <p className="text-sm text-gray-500 font-mono">#{viewingOrder.id.slice(-6)}</p>
+                </div>
+                <button onClick={() => setViewingOrder(null)} className="text-gray-400 hover:text-gray-600">
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
+
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                  <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Cliente</p>
+                    <p className="font-bold text-gray-900">
+                      {viewingOrder.customerName || (customers.find(c => c.id === viewingOrder.customerId)?.name || 'Cliente Padrão')}
+                    </p>
+                    {viewingOrder.customerPhone && <p className="text-xs text-gray-500">{viewingOrder.customerPhone}</p>}
+                  </div>
+                  <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Data/Hora</p>
+                    <p className="font-bold text-gray-900">
+                      {new Date(viewingOrder.date).toLocaleDateString('pt-BR')} {new Date(viewingOrder.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+
+                {viewingOrder.customerAddress && (
+                  <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Endereço de Entrega</p>
+                    <p className="text-sm text-gray-700">{viewingOrder.customerAddress}</p>
+                  </div>
+                )}
+
+                <div className="border rounded-xl overflow-hidden">
+                  <div className="bg-gray-50 px-4 py-2 border-b text-[10px] font-bold text-gray-500 uppercase flex justify-between">
+                    <span>Item</span>
+                    <span>Subtotal</span>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto divide-y">
+                    {viewingOrder.items.map((rawItem, idx) => {
+                      const item = resolveItemData(rawItem);
+                      return (
+                        <div key={idx} className="px-4 py-3 flex justify-between items-center">
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
+                            <p className="text-xs text-gray-500">{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)} x {formatCurrency(item.price)}</p>
+                          </div>
+                          <span className="font-bold text-gray-900">{formatCurrency(item.price * item.quantity)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="bg-gray-50 p-4 space-y-2 border-t">
+                    {viewingOrder.deliveryFee ? (
+                      <div className="flex justify-between text-sm text-gray-600">
+                        <span>Taxa de Entrega</span>
+                        <span>{formatCurrency(viewingOrder.deliveryFee)}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex justify-between items-center pt-2 border-t border-gray-200">
+                      <span className="font-bold text-gray-900">Total Geral</span>
+                      <span className="text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-3">
+                  <Button 
+                    variant="outline" 
+                    className="flex-1 h-12 rounded-xl" 
+                    onClick={() => setViewingOrder(null)}
+                  >
+                    Fechar
+                  </Button>
+                  <Button
+                    className="flex-1 h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
+                    onClick={() => {
+                      setViewingOrder(null);
+                      navigate('/pdv', { state: { editOrder: viewingOrder } });
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                    Finalizar no PDV
+                  </Button>
+                  <Button 
+                    variant="outline"
+                    className="flex-1 h-12 rounded-xl text-gray-600" 
+                    onClick={() => handlePrint(viewingOrder)}
+                  >
+                    <Printer className="w-4 h-4 mr-2" />
+                    Imprimir
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+
+      {/* Alert Modal */}
+      <AnimatePresence>
+        {alertMessage && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4"
+          >
+            <motion.div 
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center"
+            >
+              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <AlertCircle className="w-8 h-8 text-blue-600" />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Aviso</h3>
+              <p className="text-gray-600 mb-6">{alertMessage}</p>
+              <Button className="w-full h-12 text-lg rounded-xl" onClick={() => setAlertMessage('')}>
+                Entendi
+              </Button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Cancel Confirmation Modal */}
+      <AnimatePresence>
+        {orderToCancel && !showAuthModal && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4"
+          >
+            <motion.div 
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center"
+            >
+              <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-8 h-8 text-red-600" />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Cancelar Pedido</h3>
+              <p className="text-gray-600 mb-6">Tem certeza que deseja cancelar este pedido? Esta ação não pode ser desfeita.</p>
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1 h-12" onClick={() => setOrderToCancel(null)}>
+                  Voltar
+                </Button>
+                <Button className="flex-1 h-12 bg-red-600 hover:bg-red-700 text-white" onClick={confirmCancelOrder}>
+                  Cancelar Pedido
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <React.Suspense fallback={null}>
+        <AdminAuthModal 
+          isOpen={showAuthModal}
+          onClose={() => {
+            setShowAuthModal(false);
+            setOrderToCancel(null);
+          }}
+          onSuccess={() => {
+            confirmCancelOrder();
+            setShowAuthModal(false);
+          }}
+          message="Vendedores não podem cancelar pedidos sem autorização."
+          actionLabel="Cancelar Pedido"
+          actionDetails={orderToCancel ? `Cancelamento do pedido #${orderToCancel.slice(-6)}` : 'Cancelamento de pedido'} 
+          actionLocation="Pedidos"
+        />
+      </React.Suspense>
+
+      {/* Hidden Printable Order Receipt */}
+      <div id="printable-order-receipt" className="hidden print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]">
+        {printingOrder && (
+          <>
+            <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
+              <p>Comprovante de Pedido</p>
+              <p>Nao e Documento Fiscal</p>
+            </div>
+            
+            <div className="text-center mb-1">
+              <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'Distribuidora'}</h1>
+              {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
+              <p className="uppercase text-[12px] font-bold">{companySettings?.address || ''}</p>
+              {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
+                <p className="text-[12px] font-bold">CNPJ: {companySettings.cnpj}</p>
+              )}
+              <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
+            </div>
+
+            <div className="border-t border-dashed border-black my-1 pt-1 text-[11px] font-bold">
+              <p>No: {printingOrder.id.slice(-8).toUpperCase()}</p>
+              <p>Data: {new Date(printingOrder.date).toLocaleDateString('pt-BR')} {new Date(printingOrder.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+              <p className="truncate">Cli: {(printingOrder.customerName || customers.find(c => c.id === printingOrder.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
+              {(() => {
+                const phone = printingOrder.customerPhone
+                  || customers.find(c => c.id === printingOrder.customerId)?.phone
+                  || customers.find(c => c.name?.toLowerCase() === printingOrder.customerName?.toLowerCase())?.phone;
+                return phone ? <p>Tel: {phone}</p> : null;
+              })()}
+              {printingOrder.customerAddress && <p className="break-words">End: {printingOrder.customerAddress}</p>}
+              {printingOrder.source && <p>Origem: {printingOrder.source.toUpperCase()}</p>}
+            </div>
+
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', fontWeight: 'bold', marginTop: '4px', borderTop: '1px solid black' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid black' }}>
+                  <th style={{ width: '10%', textAlign: 'left', paddingBottom: '2px' }}>CÓD</th>
+                  <th style={{ width: '43%', textAlign: 'left', paddingBottom: '2px' }}>DESCRIÇÃO</th>
+                  <th style={{ width: '12%', textAlign: 'center', paddingBottom: '2px' }}>QT</th>
+                  <th style={{ width: '15%', textAlign: 'right', paddingBottom: '2px' }}>UNID</th>
+                  <th style={{ width: '20%', textAlign: 'right', paddingBottom: '2px' }}>TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                {printingOrder.items.map((rawItem, idx) => {
+                  const item = resolveItemData(rawItem);
+                  return (
+                    <tr key={idx} style={{ borderBottom: '1px dashed black' }}>
+                      <td style={{ textAlign: 'left', padding: '3px 2px 3px 0', verticalAlign: 'top', wordBreak: 'break-all' }}>{item.code || '---'}</td>
+                      <td style={{ textAlign: 'left', padding: '3px 2px', verticalAlign: 'top', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</td>
+                      <td style={{ textAlign: 'center', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</td>
+                      <td style={{ textAlign: 'right', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</td>
+                      <td style={{ textAlign: 'right', padding: '3px 0 3px 2px', verticalAlign: 'top', fontWeight: '900' }}>{(item.price * item.quantity).toFixed(2)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            <div className="border-t border-black pt-1 mt-1">
+              {printingOrder.deliveryFee ? (
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>TAXA ENTREGA:</span>
+                  <span>{formatCurrency(printingOrder.deliveryFee)}</span>
+                </div>
+              ) : null}
+              {Number(printingOrder.discount) > 0 ? (
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>DESCONTO:</span>
+                  <span>- {formatCurrency(Number(printingOrder.discount))}</span>
+                </div>
+              ) : null}
+              <div className="flex justify-between font-black text-[14px] mt-1">
+                <span>TOTAL PEDIDO:</span>
+                <span>{formatCurrency(printingOrder.total)}</span>
+              </div>
+            </div>
+
+            <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
+              <p>Obrigado pela preferência!</p>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

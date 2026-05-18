@@ -1,0 +1,124 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Beer, Eye, EyeOff } from 'lucide-react';
+import { getCompanySettings, CompanySettings, setSession } from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
+import { toast } from 'sonner';
+
+export default function Login() {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [companySettings, setCompanySettings] = useState<CompanySettings>({ name: 'MR Bebidas', cnpj: '', phone: '', address: '' });
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    setCompanySettings(getCompanySettings());
+  }, []);
+
+  useDataSync(['settingsUpdated'], () => {
+    setCompanySettings(getCompanySettings());
+  });
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast.error(data.error || 'Usuário ou senha incorretos.');
+        return;
+      }
+
+      // Salva sessão em memória (sem localStorage)
+      setSession(data.sessionId, data.user);
+      navigate('/');
+    } catch (error) {
+      toast.error('Erro ao fazer login. Tente novamente.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
+      {/* Background with Pattern */}
+      <div 
+        className="absolute inset-0 z-0 opacity-100"
+        style={{ 
+          backgroundImage: 'url("https://www.transparenttextures.com/patterns/pinstriped-suit.png")',
+          backgroundSize: '100px',
+          backgroundRepeat: 'repeat',
+          backgroundColor: '#f8f9fa'
+        }}
+      />
+      
+      {/* Dark Overlay - Adjusted to be more subtle if needed, or removed if you want it white */}
+      <div className="absolute inset-0 z-1 bg-black/5" />
+
+      <Card className="w-full max-w-md shadow-2xl border-0 bg-white relative z-10">
+        <CardHeader className="space-y-1 flex flex-col items-center text-center pb-8">
+          <div className="w-24 h-24 rounded-full flex items-center justify-center mb-4 overflow-hidden shadow-xl border-0">
+            {companySettings?.logoUrl ? (
+              <img src={companySettings.logoUrl} alt="Logo" className="w-full h-full object-cover scale-110" />
+            ) : (
+              <div className="w-full h-full bg-mr-yellow flex items-center justify-center">
+                <Beer className="w-12 h-12 text-mr-red" />
+              </div>
+            )}
+          </div>
+          <CardTitle className="text-3xl font-black text-gray-900 tracking-tight">{companySettings?.name || 'MR Bebidas'}</CardTitle>
+          <CardDescription className="text-gray-500 text-lg">
+            Sistema de Gestão e PDV
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-gray-700">Usuário</label>
+              <Input 
+                type="text" 
+                placeholder="Seu usuário" 
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-gray-700">Senha</label>
+              <div className="relative">
+                <Input 
+                  type={showPassword ? "text" : "password"} 
+                  placeholder="••••••••" 
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red pr-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors p-1"
+                >
+                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+            </div>
+            <Button type="submit" className="w-full h-12 text-lg bg-mr-red hover:bg-mr-red-dark text-white font-bold rounded-xl shadow-lg mt-6 transition-all active:scale-95">
+              Entrar no Sistema
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

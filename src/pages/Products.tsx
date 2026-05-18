@@ -1,0 +1,2606 @@
+import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getProducts, saveProducts, saveProduct, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, CompanySettings } from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AdminAuthModal } from '@/components/AdminAuthModal';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload } from 'lucide-react';
+import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
+import { printOfferA4 } from '@/lib/print';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { motion, AnimatePresence } from 'motion/react';
+import { toast } from 'sonner';
+
+// --- helpers defined outside the component so React never sees a new type on re-render ---
+const getProductInitials = (name: string) => {
+  const words = name.trim().split(/\s+/);
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+};
+
+const getProductColor = (name: string) => {
+  const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
+  return palette[Math.abs(h) % palette.length];
+};
+
+const ProductAvatar = React.memo(({ product, size = 'md' }: { product: Product; size?: 'sm' | 'md' }) => {
+  const dim = size === 'sm' ? 32 : 40;
+  if (product.imageUrl) {
+    return <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />;
+  }
+  return (
+    <div
+      className="w-full h-full flex items-center justify-center text-white font-black"
+      style={{ backgroundColor: getProductColor(product.name), fontSize: dim === 32 ? 11 : 13 }}
+    >
+      {getProductInitials(product.name)}
+    </div>
+  );
+});
+
+const StockBadge = React.memo(({ product, productById }: { product: Product, productById: Map<string, Product> }) => {
+  const badge = useMemo(() => {
+    const baseClasses = "px-1.5 py-0.5 rounded-full text-[9px] font-black border uppercase whitespace-nowrap inline-flex items-center justify-center min-w-[75px]";
+    if (product.isKit) {
+      if (!product.kitItems || product.kitItems.length === 0)
+        return <span className={`${baseClasses} bg-gray-100 text-gray-500 border-gray-200`}>Vazio</span>;
+      
+      let minStock = Infinity;
+      for (const ki of product.kitItems) {
+        const p = productById.get(ki.productId);
+        const avail = p ? Math.floor(p.stock / ki.quantity) : 0;
+        if (avail < minStock) minStock = avail;
+      }
+      
+      if (minStock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-700 border-red-200`}>Indisp.</span>;
+      return <span className={`${baseClasses} bg-purple-100 text-purple-700 border-purple-200`}>{minStock} Kits</span>;
+    }
+    const stock = product.stock;
+    if (stock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-700 border-red-200`}>Esgotado: 0</span>;
+    if (stock < 10) return <span className={`${baseClasses} bg-orange-100 text-orange-700 border-orange-200`}>Baixo: {formatStockDisplay(stock, product.boxQuantity, product.isWeighted).replace(' em estoque', '')}</span>;
+    return <span className={`${baseClasses} bg-green-100 text-green-700 border-green-200`}>{formatStockDisplay(stock, product.boxQuantity, product.isWeighted).replace(' em estoque', '')}</span>;
+  }, [product, productById]);
+
+  return badge;
+});
+
+const ProductRowMobile = React.memo(({ 
+  product, 
+  productById, 
+  onEdit, 
+  onDelete, 
+  onPrintA4,
+  style
+}: { 
+  product: Product, 
+  productById: Map<string, Product>, 
+  onEdit: (p: Product) => void, 
+  onDelete: (id: string) => void, 
+  onPrintA4: (p: Product) => void,
+  style?: React.CSSProperties
+}) => {
+  return (
+    <div className="p-4 flex items-start gap-3 border-b border-gray-50" onClick={() => onEdit(product)} style={style}>
+      <div className="w-14 h-14 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
+        <ProductAvatar product={product} size="md" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-gray-900 text-sm">{product.name}</span>
+              {product.isKit && (
+                <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase">Kit</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+              {product.code && <span className="text-[10px] font-black text-mr-red bg-mr-red/5 px-1.5 py-0.5 rounded">{product.code}</span>}
+              <span className="text-[11px] text-gray-400">{product.category}</span>
+            </div>
+          </div>
+          <div className="flex gap-1.5 shrink-0">
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 rounded-lg border-green-200 text-green-600 hover:bg-green-50"
+              onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
+              title="Cartaz de Oferta A4"
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50"
+              onClick={(e) => { 
+                e.stopPropagation(); 
+                const user = getCurrentUser();
+                const roles = getRoles();
+                if (user) {
+                  const role = roles.find(r => r.id === user.roleId);
+                  if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                    toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+                    return;
+                  }
+                }
+                onEdit(product); 
+              }}
+            >
+              <Edit className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 rounded-lg border-red-200 text-red-600 hover:bg-red-50"
+              onClick={(e) => { 
+                e.stopPropagation(); 
+                const user = getCurrentUser();
+                const roles = getRoles();
+                if (user) {
+                  const role = roles.find(r => r.id === user.roleId);
+                  if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                    toast.error('Você não tem permissão para excluir produtos. Peça a um gerente.');
+                    return;
+                  }
+                }
+                onDelete(product.id); 
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mt-2 flex-wrap">
+          <StockBadge product={product} productById={productById} />
+          <span className="font-bold text-gray-900 text-sm">{formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice)}{product.isWeighted ? '/kg' : ''}</span>
+          {product.promoActive && product.promoPrice > 0 && (
+            <span className="text-[10px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase">
+              PROMO {formatCurrency(product.promoPrice)}
+            </span>
+          )}
+          {product.unit && (
+            <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded font-medium">{product.unit}</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const ProductRowDesktop = React.memo(({ 
+  product, 
+  productById, 
+  onEdit, 
+  onDelete, 
+  onPrintA4,
+  style
+}: { 
+  product: Product, 
+  productById: Map<string, Product>, 
+  onEdit: (p: Product) => void, 
+  onDelete: (id: string) => void, 
+  onPrintA4: (p: Product) => void,
+  style?: React.CSSProperties
+}) => {
+  return (
+    <div 
+      className="grid grid-cols-[80px_3fr_2fr_100px_150px_150px_120px] gap-4 items-center px-6 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50" 
+      onClick={() => onEdit(product)}
+      style={style}
+    >
+      <div>
+        <span className="text-xs font-black text-mr-red bg-mr-red/5 px-2 py-1 rounded-lg">
+          {product.code || '-'}
+        </span>
+      </div>
+      <div>
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
+            <ProductAvatar product={product} size="sm" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="font-semibold text-gray-900 truncate">{product.name}</p>
+              {product.isKit && (
+                <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase shrink-0">Kit</span>
+              )}
+            </div>
+            {product.barcode && <p className="text-xs text-gray-400 mt-0.5 truncate">Cód: {product.barcode}</p>}
+          </div>
+        </div>
+      </div>
+      <div className="text-gray-600 truncate">{product.category}</div>
+      <div>
+        {product.unit ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 truncate">
+            {product.unit}
+          </span>
+        ) : (
+          <span className="text-gray-400 text-xs">-</span>
+        )}
+      </div>
+      <div>
+        <StockBadge product={product} productById={productById} />
+      </div>
+      <div>
+        <div className="flex flex-col">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-gray-900">{formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice)}{product.isWeighted ? '/kg' : ''}</span>
+            {product.promoActive && product.promoPrice > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase">
+                PROMO {formatCurrency(product.promoPrice)}
+              </span>
+            )}
+          </div>
+          <p className="text-[10px] text-gray-400 font-normal">Custo: {formatCurrency(product.buyPrice)}</p>
+          <div className="flex gap-1 mt-1 flex-wrap">
+            {product.wholesalePrice > 0 && <span className="text-[9px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
+            {product.atacarejoPrice > 0 && <span className="text-[9px] px-1 bg-cyan-50 text-cyan-700 rounded border border-cyan-100 font-bold uppercase">Atcj</span>}
+            {product.boxPrice > 0 && <span className="text-[9px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
+            {product.kitPrice > 0 && <span className="text-[9px] px-1 bg-purple-50 text-purple-600 rounded border border-purple-100 font-bold uppercase">Kit</span>}
+            {product.ifoodPrice > 0 && (
+              <span className="text-[9px] px-1 bg-red-50 text-red-600 rounded border border-red-100 font-bold uppercase flex items-center gap-0.5">
+                iFood: {formatCurrency(product.ifoodPrice)}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-9 w-9 rounded-lg border-green-200 text-green-600 hover:bg-green-50 hover:border-green-300"
+          onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
+          title="Cartaz de Oferta A4"
+        >
+          <ImageIcon className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-9 w-9 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300"
+          onClick={(e) => {
+            e.stopPropagation();
+            const user = getCurrentUser();
+            const roles = getRoles();
+            if (user) {
+              const role = roles.find(r => r.id === user.roleId);
+              if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+                return;
+              }
+            }
+            onEdit(product);
+          }}
+        >
+          <Edit className="h-4 w-4" />
+        </Button>
+        <Button 
+          variant="outline" 
+          size="icon" 
+          className="h-9 w-9 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300" 
+          onClick={(e) => {
+            e.stopPropagation();
+            const user = getCurrentUser();
+            const roles = getRoles();
+            if (user) {
+              const role = roles.find(r => r.id === user.roleId);
+              if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                toast.error('Você não tem permissão para excluir produtos. Peça a um gerente.');
+                return;
+              }
+            }
+            onDelete(product.id);
+          }}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
+});
+// --- fim dos helpers ---
+
+export default function Products() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('Todos');
+  const [filterPromo, setFilterPromo] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [productToDelete, setProductToDelete] = useState<string | null>(null);
+  const [pendingAuthAction, setPendingAuthAction] = useState<
+    { type: 'deleteProduct'; id: string } |
+    { type: 'deleteCategory'; id: string } |
+    { type: 'deleteUnit'; id: string } |
+    null
+  >(null);
+  const [currentProduct, setCurrentProduct] = useState<Partial<Product>>({});
+  const [companySettings, setCompanySettings] = useState<CompanySettings>(getCompanySettings());
+
+  // Temporary state for formatted inputs
+  const [buyPriceInput, setBuyPriceInput] = useState('');
+  const [sellPriceInput, setSellPriceInput] = useState('');
+  const [wholesalePriceInput, setWholesalePriceInput] = useState('');
+  const [atacarejoPriceInput, setAtacarejoPriceInput] = useState('');
+  const [atacarejoMinQtyInput, setAtacarejoMinQtyInput] = useState('');
+  const [wholesaleMinQtyInput, setWholesaleMinQtyInput] = useState('');
+  const [boxPriceInput, setBoxPriceInput] = useState('');
+  const [wholesaleBoxPriceInput, setWholesaleBoxPriceInput] = useState('');
+  const [repricePriceInput, setRepricePriceInput] = useState('');
+  const [kitPriceInput, setKitPriceInput] = useState('');
+  const [ifoodPriceInput, setIfoodPriceInput] = useState('');
+  const [promoPriceInput, setPromoPriceInput] = useState('');
+  const [promoActive, setPromoActive] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [showBulkStockModal, setShowBulkStockModal] = useState(false);
+  const [bulkStockInput, setBulkStockInput] = useState('');
+  const [isApplyingBulkStock, setIsApplyingBulkStock] = useState(false);
+  const [activeTab, setActiveTab] = useState<'produtos' | 'categorias' | 'unidades'>('produtos');
+  const [formTab, setFormTab] = useState<'dados' | 'precos' | 'kit'>('dados');
+  const [descriptionInput, setDescriptionInput] = useState('');
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [imageUrlError, setImageUrlError] = useState(false);
+
+  // onChange: apenas atualiza o estado — sem chamada ao servidor
+  const handleImageUrlInput = (raw: string) => {
+    setCurrentProduct(prev => ({ ...prev, imageUrl: raw }));
+    setImageUrlError(false);
+  };
+
+  // onBlur: baixa qualquer URL http no servidor para evitar hotlink/CORS
+  const handleImageUrlChange = async (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('http')) return;
+    setIsUploadingImage(true);
+    try {
+      const res = await fetch(`/api/resolve-image-url?url=${encodeURIComponent(trimmed)}`);
+      if (res.ok) {
+        const { url } = await res.json();
+        if (url) setCurrentProduct(prev => ({ ...prev, imageUrl: url }));
+      }
+    } catch { /* mantém URL original, deixa o browser tentar */ }
+    finally { setIsUploadingImage(false); }
+  };
+
+  // Quando o browser falha ao carregar a imagem já resolvida
+  const handleImageError = () => {
+    setImageUrlError(true);
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingImage(true);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const src = ev.target?.result as string;
+      const img = new Image();
+      img.onload = async () => {
+        const MAX = 800;
+        const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        try {
+          const res = await fetch('/api/upload-image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: dataUrl }),
+          });
+          if (res.ok) {
+            const { url } = await res.json();
+            setCurrentProduct(prev => ({ ...prev, imageUrl: url }));
+          } else {
+            setCurrentProduct(prev => ({ ...prev, imageUrl: dataUrl }));
+          }
+        } catch {
+          setCurrentProduct(prev => ({ ...prev, imageUrl: dataUrl }));
+        } finally {
+          setIsUploadingImage(false);
+        }
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryDesc, setNewCategoryDesc] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newUnitAbbr, setNewUnitAbbr] = useState('');
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+
+  const handlePrintA4 = (product: Product) => {
+    printOfferA4({
+      name: product.name,
+      sellPrice: product.promoActive && product.promoPrice ? product.promoPrice : product.sellPrice,
+      unit: product.unit,
+      imageUrl: product.imageUrl
+    });
+  };
+
+  // Cost Calculator State
+  const [showCostCalc, setShowCostCalc] = useState(false);
+  const [showMarginCalc, setShowMarginCalc] = useState(false);
+  const [showIFoodCalc, setShowIFoodCalc] = useState(false);
+  const [marginRetail, setMarginRetail] = useState('13,38');
+  const [marginWholesale, setMarginWholesale] = useState('10,03');
+  const [calcQty, setCalcQty] = useState('');
+  const [calcTotal, setCalcTotal] = useState('');
+  const [calcSupplier, setCalcSupplier] = useState('');
+  const [calcDate, setCalcDate] = useState(new Date().toISOString().split('T')[0]);
+  const [calcNumBoxes, setCalcNumBoxes] = useState('');
+  const [calcQtyPerBox, setCalcQtyPerBox] = useState('');
+  const [calcUnitType, setCalcUnitType] = useState<string>('UND');
+
+  // Kit State
+  const [isKit, setIsKit] = useState(false);
+  const [kitItems, setKitItems] = useState<{ productId: string; quantity: number }[]>([]);
+  const [kitSearch, setKitSearch] = useState('');
+
+  const averageCost = useMemo(() => {
+    if (!currentProduct.purchaseHistory || currentProduct.purchaseHistory.length === 0) return null;
+    const total = currentProduct.purchaseHistory.reduce((acc, rec) => acc + rec.unitCost, 0);
+    return total / currentProduct.purchaseHistory.length;
+  }, [currentProduct.purchaseHistory]);
+
+  const priceLabels = useMemo(() => ({
+    retailSection: companySettings.retailSectionLabel || 'Varejo',
+    wholesaleSection: companySettings.wholesaleSectionLabel || 'Atacado',
+    cost: companySettings.costPriceLabel || 'Preço de Custo Varejo',
+    retail: companySettings.retailPriceLabel || 'Preço Unitário Varejo',
+    wholesale: companySettings.wholesalePriceLabel || 'Preço Unitário Atacado',
+    atacarejo: companySettings.atacarejoPriceLabel || 'Preço Atacarejo',
+    reprice: companySettings.repricePriceLabel || 'Repreço',
+  }), [companySettings]);
+
+  const formatAtacarejoReference = (minQty?: number, boxQuantity?: number, boxType?: 'fardo' | 'caixa' | 'maço') => {
+    const units = Number(minQty || 0);
+    const packUnits = Number(boxQuantity || 0);
+
+    if (units <= 0) return '';
+    if (packUnits <= 1) return `${units} unidades`;
+
+    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+    const divisor = gcd(units, packUnits);
+    const reducedNum = units / divisor;
+    const reducedDen = packUnits / divisor;
+    const packLabel = boxType === 'caixa' ? 'caixa' : boxType === 'maço' ? 'maço' : 'fardo';
+
+    if (units === packUnits) {
+      return `${units} un = 1 ${packLabel}`;
+    }
+
+    return `${units} un = ${reducedNum}/${reducedDen} ${packLabel}`;
+  };
+
+  const applyCostCalc = () => {
+    let totalUnits = parseFloat(calcQty);
+    
+    // If using bulk calculation
+    if (calcQty && calcQtyPerBox) {
+      totalUnits = parseFloat(calcQty) * parseFloat(calcQtyPerBox);
+    }
+
+    const totalValue = parseCurrency(calcTotal);
+    
+    if (totalUnits > 0 && totalValue >= 0) {
+      const unitCost = totalValue / totalUnits;
+      setBuyPriceInput(unitCost.toFixed(2).replace('.', ','));
+      
+      // Add to purchase history
+      const newRecord = {
+        id: Date.now().toString(),
+        date: calcDate,
+        supplier: calcSupplier || 'Fornecedor não informado',
+        quantity: totalUnits,
+        purchaseQty: parseFloat(calcQty),
+        unitType: calcUnitType,
+        totalValue: totalValue,
+        unitCost: unitCost
+      };
+
+      const updatedHistory = [newRecord, ...(currentProduct.purchaseHistory || [])];
+      
+      // Criar objeto de atualização do produto
+      const updatedProduct = {
+        ...currentProduct,
+        stock: (currentProduct.stock || 0) + totalUnits,
+        purchaseHistory: updatedHistory
+      };
+
+      // Se o usuário informou uma quantidade por fardo maior que 1 e o produto ainda não tem isso definido
+      // (ou está definido como 1), atualizamos o cadastro do produto automaticamente.
+      if (calcQtyPerBox && parseInt(calcQtyPerBox) > 1 && (!currentProduct.boxQuantity || currentProduct.boxQuantity <= 1)) {
+        updatedProduct.boxQuantity = parseInt(calcQtyPerBox);
+      }
+
+      setCurrentProduct(updatedProduct);
+
+      setShowCostCalc(false);
+      setCalcQty('');
+      setCalcTotal('');
+      setCalcNumBoxes('');
+      setCalcQtyPerBox('');
+      setCalcSupplier('');
+    }
+  };
+
+  const deletePurchaseHistory = (recordId: string) => {
+    if (!currentProduct.purchaseHistory) return;
+    const updatedHistory = currentProduct.purchaseHistory.filter(r => r.id !== recordId);
+    setCurrentProduct({
+      ...currentProduct,
+      purchaseHistory: updatedHistory
+    });
+  };
+
+  const applyMarginCalc = () => {
+    const cost = parseCurrency(buyPriceInput);
+    if (cost > 0) {
+      const retailMargin = parseFloat(marginRetail.replace(',', '.')) || 0;
+      const wholesaleMargin = parseFloat(marginWholesale.replace(',', '.')) || 0;
+      
+      const suggestedRetail = cost * (1 + retailMargin / 100);
+      const suggestedWholesale = cost * (1 + wholesaleMargin / 100);
+      
+      setSellPriceInput(suggestedRetail.toFixed(2).replace('.', ','));
+      setWholesalePriceInput(suggestedWholesale.toFixed(2).replace('.', ','));
+      
+      // Busca a quantidade do input ou do estado
+      const bQty = currentProduct.boxQuantity || 1;
+
+      if (bQty > 1) {
+        setBoxPriceInput((suggestedRetail * bQty).toFixed(2).replace('.', ','));
+        setWholesaleBoxPriceInput((suggestedWholesale * bQty).toFixed(2).replace('.', ','));
+      }
+
+      setShowMarginCalc(false);
+    } else {
+      toast.warning("Informe o preço de custo primeiro para calcular a margem.");
+    }
+  };
+
+  const getMarginPreviews = () => {
+    const cost = parseCurrency(buyPriceInput);
+    if (cost <= 0) return null;
+
+    const rMargin = parseFloat(marginRetail.replace(',', '.')) || 0;
+    const wMargin = parseFloat(marginWholesale.replace(',', '.')) || 0;
+    
+    const retail = cost * (1 + rMargin / 100);
+    const wholesale = cost * (1 + wMargin / 100);
+    const box = currentProduct.boxQuantity && currentProduct.boxQuantity > 1 ? retail * currentProduct.boxQuantity : 0;
+    const wholesaleBox = currentProduct.boxQuantity && currentProduct.boxQuantity > 1 ? wholesale * currentProduct.boxQuantity : 0;
+
+    return { retail, wholesale, box, wholesaleBox };
+  };
+
+  const previews = useMemo(() => getMarginPreviews(), [buyPriceInput, marginRetail, marginWholesale, currentProduct.boxQuantity]);
+
+  // Plano Entrega iFood: comissão 23% + taxa de pagamento 3,5% = 26,5% total
+  const IFOOD_COMMISSION = 0.23;
+  const IFOOD_PAYMENT = 0.035;
+  const IFOOD_TOTAL = IFOOD_COMMISSION + IFOOD_PAYMENT; // 0.265
+
+  const applyIFoodCalc = () => {
+    const basePrice = parseCurrency(sellPriceInput) || parseCurrency(buyPriceInput);
+    if (basePrice > 0) {
+      const suggested = basePrice / (1 - IFOOD_TOTAL);
+      const formatted = formatCurrencyInput((suggested * 100).toFixed(0));
+      setIfoodPriceInput(formatted);
+      setCurrentProduct(prev => ({ ...prev, ifoodPrice: parseCurrency(formatted), ifoodCommission: 26.5 }));
+      setShowIFoodCalc(false);
+    } else {
+      toast.warning("Informe o preço de venda ou de custo primeiro.");
+    }
+  };
+
+  const getIFoodPreview = () => {
+    const cost = parseCurrency(buyPriceInput);
+    const basePrice = parseCurrency(sellPriceInput) || cost;
+    if (basePrice <= 0) return null;
+
+    // Se o usuário já digitou um preço iFood, usa ele; senão sugere
+    const typed = parseCurrency(ifoodPriceInput);
+    const suggested = basePrice / (1 - IFOOD_TOTAL);
+    const target = typed > 0 ? typed : suggested;
+
+    const commission = target * IFOOD_COMMISSION;
+    const paymentFee = target * IFOOD_PAYMENT;
+    const netValue = target - commission - paymentFee;
+    const profit = netValue - cost;
+    const margin = cost > 0 ? (profit / target) * 100 : 0;
+
+    return { suggested, target, commission, paymentFee, netValue, profit, margin, isTyped: typed > 0 };
+  };
+
+  const ifoodPreview = useMemo(() => getIFoodPreview(), [sellPriceInput, buyPriceInput, ifoodPriceInput]);
+
+  const getMarginFeedback = (sellInput: string, costOverride?: number) => {
+    const cost = costOverride ?? parseCurrency(buyPriceInput);
+    if (!cost || cost <= 0) return null;
+    const sell = parseCurrency(sellInput);
+    if (!sell || sell <= 0) return null;
+    const profit = sell - cost;
+    const margin = (profit / cost) * 100;
+    return (
+      <div className="flex gap-2 items-center text-[11px] font-medium mt-1.5 px-1 pb-1">
+        <span className="text-gray-500">Lucro:</span>
+        <span className={profit >= 0 ? "text-green-600 font-bold" : "text-mr-red font-bold"}>
+          {formatCurrency(profit)}
+        </span>
+        {profit > 0 && (
+          <span className="text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-md">
+            ~{margin.toFixed(0)}% margem
+          </span>
+        )}
+      </div>
+    );
+  };
+
+
+
+  useEffect(() => {
+    setProducts(getProducts());
+    setCategories(getCategories().sort((a, b) => a.name.localeCompare(b.name)));
+    setUnits(getUnits());
+    setCompanySettings(getCompanySettings());
+  }, []);
+
+  useEffect(() => {
+    const tab = new URLSearchParams(location.search).get('tab');
+    if (tab === 'categorias' || tab === 'unidades') {
+      setActiveTab(tab);
+    } else {
+      setActiveTab('produtos');
+    }
+  }, [location.search]);
+
+  const changeTab = (tab: 'produtos' | 'categorias' | 'unidades') => {
+    setActiveTab(tab);
+    navigate(`/produtos${tab === 'produtos' ? '' : `?tab=${tab}`}`, { replace: true });
+  };
+
+  const deferredSearch = useDeferredValue(search);
+  const productById = useMemo(() => new Map(products.map(p => [p.id, p] as const)), [products]);
+
+  const syncEvents = useMemo(() => ['productsUpdated', 'categoriesUpdated', 'unitsUpdated', 'settingsUpdated'], []);
+  useDataSync(syncEvents, useCallback(() => {
+    setCompanySettings(prev => {
+      const next = getCompanySettings();
+      if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+      return next;
+    });
+
+    // Só atualiza a lista se o usuário não estiver com a janela de edição aberta
+    if (!isEditing) {
+      setProducts(prev => {
+        const next = getProducts();
+        if (prev === next) return prev;
+        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        return next;
+      });
+      
+      setCategories(prev => {
+        const next = getCategories().sort((a, b) => a.name.localeCompare(b.name));
+        if (prev === next) return prev;
+        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        return next;
+      });
+      
+      setUnits(prev => {
+        const next = getUnits();
+        if (prev === next) return prev;
+        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        return next;
+      });
+    }
+  }, [isEditing]));
+
+  const handleBulkZeroStock = () => {
+    if (!window.confirm('Deseja zerar o estoque de TODOS os produtos que possuem exatamente 100 unidades?')) {
+      return;
+    }
+
+    const newProducts = products.map(p => {
+      if (p.stock === 100) {
+        return { ...p, stock: 0 };
+      }
+      return p;
+    });
+
+    setProducts(newProducts);
+    saveProducts(newProducts);
+    toast.success('Operação concluída com sucesso!');
+  };
+
+  const handleOpenBulkStockModal = () => {
+    const user = getCurrentUser();
+    const roles = getRoles();
+    if (user) {
+      const role = roles.find(r => r.id === user.roleId);
+      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+        toast.error('Você não tem permissão para alterar estoques em massa. Peça a um gerente.');
+        return;
+      }
+    }
+
+    setBulkStockInput('');
+    setShowBulkStockModal(true);
+  };
+
+  const handleApplyBulkStock = async () => {
+    if (isApplyingBulkStock) return;
+
+    const amount = parseFloat((bulkStockInput || '').replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.warning('Digite uma quantidade válida maior que zero.');
+      return;
+    }
+
+    setIsApplyingBulkStock(true);
+    try {
+      const updatedProducts = products.map(product => ({
+        ...product,
+        stock: Number((Number(product.stock || 0) + amount).toFixed(product.isWeighted ? 3 : 3))
+      }));
+
+      await saveProducts(updatedProducts);
+      setProducts(updatedProducts);
+      setShowBulkStockModal(false);
+      setBulkStockInput('');
+      toast.success(`Estoque somado com sucesso. Foram adicionados ${amount} ao estoque atual de todos os produtos.`);
+    } finally {
+      setIsApplyingBulkStock(false);
+    }
+  };
+
+  const handleEdit = (product: Product) => {
+    setImageUrlError(false);
+    setCurrentProduct(product);
+    setBuyPriceInput(formatCurrency(product.buyPrice).replace('R$', '').trim());
+    setSellPriceInput(formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice).replace('R$', '').trim());
+    setWholesalePriceInput(formatCurrency(product.wholesalePrice || 0).replace('R$', '').trim());
+    setAtacarejoPriceInput(formatCurrency(product.atacarejoPrice || 0).replace('R$', '').trim());
+    setAtacarejoMinQtyInput((product.atacarejoMinQty || 0) > 0 ? String(product.atacarejoMinQty) : '');
+    setWholesaleMinQtyInput((product.wholesaleMinQty || 0) > 0 ? String(product.wholesaleMinQty) : '');
+    setBoxPriceInput(product.boxPrice != null && product.boxPrice > 0 ? product.boxPrice.toFixed(2).replace('.', ',') : '');
+    setWholesaleBoxPriceInput(product.wholesaleBoxPrice != null ? product.wholesaleBoxPrice.toFixed(2).replace('.', ',') : '');
+    setRepricePriceInput(product.repricePrice != null && product.repricePrice > 0 ? product.repricePrice.toFixed(2).replace('.', ',') : '');
+    setKitPriceInput(formatCurrency(product.kitPrice || 0).replace('R$', '').trim());
+    setIfoodPriceInput(formatCurrency(product.ifoodPrice || 0).replace('R$', '').trim());
+    setPromoPriceInput(product.promoPrice != null ? product.promoPrice.toFixed(2).replace('.', ',') : '');
+    setPromoActive(!!product.promoActive);
+    setIsKit(!!product.isKit);
+    setKitItems([...(product.kitItems || [])]);
+    setDescriptionInput(product.description || '');
+    setFormTab('dados');
+    setIsEditing(true);
+  };
+
+  const handleAddNew = () => {
+    setImageUrlError(false);
+    setCurrentProduct({ id: '', name: '', category: '', buyPrice: 0, sellPrice: 0, stock: 0, isWeighted: false, pricePerKg: 0, packageWeightGrams: 0 });
+    setBuyPriceInput('');
+    setSellPriceInput('');
+    setWholesalePriceInput('');
+    setAtacarejoPriceInput('');
+    setAtacarejoMinQtyInput('');
+    setWholesaleMinQtyInput('');
+    setBoxPriceInput('');
+    setWholesaleBoxPriceInput('');
+    setRepricePriceInput('');
+    setKitPriceInput('');
+    setIfoodPriceInput('');
+    setPromoPriceInput('');
+    setPromoActive(false);
+    setIsKit(false);
+    setKitItems([]);
+    setDescriptionInput('');
+    setFormTab('dados');
+    setIsEditing(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSaving) return;
+    if (!buyPriceInput) {
+      setFormTab('precos');
+      toast.warning('Informe o preço de custo.');
+      return;
+    }
+    if (!sellPriceInput) {
+      setFormTab('precos');
+      toast.warning('Informe o preço de venda.');
+      return;
+    }
+    if (isKit && kitItems.length === 0) {
+      setFormTab('kit');
+      toast.warning('Adicione ao menos um produto ao kit antes de salvar.');
+      return;
+    }
+    setIsSaving(true);
+
+    const productToSave: Product = {
+      ...currentProduct,
+      description: descriptionInput.trim() || undefined,
+      buyPrice: parseCurrency(buyPriceInput),
+      sellPrice: currentProduct.isWeighted ? parseCurrency(sellPriceInput) : parseCurrency(sellPriceInput),
+      pricePerKg: currentProduct.isWeighted ? parseCurrency(sellPriceInput) : 0,
+      wholesalePrice: parseCurrency(wholesalePriceInput),
+      atacarejoPrice: parseCurrency(atacarejoPriceInput),
+      atacarejoMinQty: parseInt(atacarejoMinQtyInput) || 0,
+      wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
+      boxPrice: parseCurrency(boxPriceInput) || 0,
+      wholesaleBoxPrice: parseCurrency(wholesaleBoxPriceInput) || 0,
+      repricePrice: parseCurrency(repricePriceInput) || 0,
+      boxType: currentProduct.boxType,
+      kitPrice: parseCurrency(kitPriceInput),
+      ifoodPrice: parseCurrency(ifoodPriceInput),
+      ifoodCommission: 26.5,
+      promoPrice: parseCurrency(promoPriceInput) || 0,
+      promoActive: promoActive,
+      isKit: isKit,
+      kitItems: isKit ? kitItems : undefined,
+      id: currentProduct.id || Date.now().toString()
+    };
+
+    let finalProduct: Product;
+    if (productToSave.id && products.some(p => p.id === productToSave.id)) {
+      finalProduct = productToSave as Product;
+    } else {
+      const maxCode = products.reduce((max, p) => Math.max(max, p.code || 0), 0);
+      finalProduct = { ...productToSave, id: productToSave.id || Date.now().toString(), code: maxCode + 1 } as Product;
+    }
+
+    // Optimistic update — UI is instant, server sync happens in background
+    setProducts(prev => prev.some(p => p.id === finalProduct.id)
+      ? prev.map(p => p.id === finalProduct.id ? finalProduct : p)
+      : [...prev, finalProduct]
+    );
+    const ok = await saveProduct(finalProduct);
+    if (!ok) {
+      toast.error('Falha ao salvar no servidor. Verifique se o banco foi atualizado e reinicie o servidor.');
+      setIsSaving(false);
+      return;
+    }
+    setIsEditing(false);
+    setCurrentProduct({});
+    setIsSaving(false);
+  };
+
+  const handleDelete = (id: string) => {
+    setProductToDelete(id);
+  };
+
+  const confirmDelete = () => {
+    if (productToDelete) {
+      setPendingAuthAction({ type: 'deleteProduct', id: productToDelete });
+      setProductToDelete(null);
+    }
+  };
+
+  const filteredProducts = useMemo(() => {
+    const searchLower = deferredSearch.trim().toLowerCase();
+    
+    let result = products;
+
+    if (selectedCategory !== 'Todos') {
+      result = result.filter(p => p.category === selectedCategory);
+    }
+
+    if (filterPromo) {
+      result = result.filter(p => p.promoActive && p.promoPrice > 0);
+    }
+
+    if (searchLower) {
+      result = result.filter(p => 
+        (p.name || '').toLowerCase().includes(searchLower) ||
+        String(p.code || '').includes(searchLower) ||
+        p.barcode?.includes(searchLower) ||
+        (p.category || '').toLowerCase().includes(searchLower)
+      );
+    }
+
+    return result.sort((a, b) => {
+      if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }, [products, deferredSearch, selectedCategory, filterPromo]);
+
+  const handleEditCategory = (category: Category) => {
+    setEditingCategoryId(category.id);
+    setNewCategoryName(category.name);
+    setNewCategoryDesc(category.description || '');
+  };
+
+  const handleCancelEditCategory = () => {
+    setEditingCategoryId(null);
+    setNewCategoryName('');
+    setNewCategoryDesc('');
+  };
+
+  const handleSaveCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = (newCategoryName || '').trim();
+    if (!name) return;
+
+    const updated = editingCategoryId
+      ? categories.map(c => c.id === editingCategoryId ? { ...c, name, description: (newCategoryDesc || '').trim() } : c)
+      : [{ id: Date.now().toString(), name, description: (newCategoryDesc || '').trim() }, ...categories];
+
+    saveCategories(updated);
+    setCategories(getCategories().sort((a, b) => a.name.localeCompare(b.name)));
+    handleCancelEditCategory();
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    if (!window.confirm('Tem certeza que deseja excluir esta categoria?')) return;
+    setPendingAuthAction({ type: 'deleteCategory', id });
+  };
+
+  const handleEditUnit = (unit: Unit) => {
+    setEditingUnitId(unit.id);
+    setNewUnitName(unit.name);
+    setNewUnitAbbr(unit.abbreviation);
+  };
+
+  const handleCancelEditUnit = () => {
+    setEditingUnitId(null);
+    setNewUnitName('');
+    setNewUnitAbbr('');
+  };
+
+  const handleSaveUnit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = (newUnitName || '').trim();
+    const abbr = (newUnitAbbr || '').trim().toUpperCase();
+    if (!name || !abbr) return;
+
+    const updated = editingUnitId
+      ? units.map(u => u.id === editingUnitId ? { ...u, name, abbreviation: abbr } : u)
+      : [{ id: Date.now().toString(), name, abbreviation: abbr }, ...units];
+
+    saveUnits(updated);
+    setUnits(getUnits());
+    handleCancelEditUnit();
+  };
+
+  const handleDeleteUnit = async (id: string) => {
+    if (!window.confirm('Tem certeza que deseja excluir esta unidade?')) return;
+    setPendingAuthAction({ type: 'deleteUnit', id });
+  };
+
+
+  const handleExportCSV = () => {
+    const headers = [
+      'Código',
+      'Nome',
+      'Categoria',
+      'Unidade',
+      'Estoque',
+      priceLabels.cost,
+      priceLabels.retail,
+      priceLabels.wholesale,
+      priceLabels.atacarejo,
+      'Preço Fardo',
+      'Qtd Caixa',
+      'Código de Barras',
+      'imagem_url'
+    ];
+
+    const csvRows = products.map(p => [
+      p.code || '',
+      `"${p.name.replace(/"/g, '""')}"`,
+      `"${p.category.replace(/"/g, '""')}"`,
+      p.unit || '',
+      p.stock,
+      p.buyPrice,
+      p.sellPrice,
+      p.wholesalePrice || '',
+      p.atacarejoPrice || '',
+      p.wholesaleBoxPrice || '',
+      p.boxQuantity || '',
+      p.barcode || '',
+      p.imageUrl || ''
+    ].join(','));
+
+    const csvContent = [headers.map(header => `"${String(header).replace(/"/g, '""')}"`).join(','), ...csvRows].join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `catalogo_produtos_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleEditRef = useCallback((p: Product) => handleEdit(p), []);
+  const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
+  const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
+
+  const rowVirtualizer = useVirtualizer({
+    count: filteredProducts.length,
+    getScrollElement: () => document.getElementById('main-scroll-container'),
+    estimateSize: () => 80, // Estimativa de altura da linha
+    overscan: 5,
+  });
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex justify-between items-center gap-4">
+        <div>
+          <h2 className="text-3xl font-bold text-gray-900">Produtos</h2>
+          <p className="text-gray-500 text-sm mt-1">Gerencie seu catálogo de bebidas e itens.</p>
+        </div>
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleOpenBulkStockModal}
+            className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 font-bold rounded-xl h-12 px-6"
+          >
+            <Package className="mr-2 h-5 w-5" /> Somar Estoque
+          </Button>
+          <Button
+            onClick={() => {
+              const user = getCurrentUser();
+              const roles = getRoles();
+              if (user) {
+                const role = roles.find(r => r.id === user.roleId);
+                if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                  toast.error('Você não tem permissão para cadastrar produtos. Peça a um gerente.');
+                  return;
+                }
+              }
+              handleAddNew();
+            }}
+            className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-12 px-6"
+          >
+            <Plus className="mr-2 h-5 w-5" /> Novo Produto
+          </Button>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {showBulkStockModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-4 mb-6">
+                <div>
+                  <h3 className="text-2xl font-bold text-gray-900">Somar Estoque em Massa</h3>
+                  <p className="text-sm text-gray-500 mt-1">
+                    Digite um valor para somar ao estoque atual de todos os produtos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isApplyingBulkStock) return;
+                    setShowBulkStockModal(false);
+                  }}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  <span className="sr-only">Fechar</span>
+                  ×
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-gray-700">Quantidade para somar no estoque</label>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  autoFocus
+                  className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                  value={bulkStockInput}
+                  onChange={(e) => setBulkStockInput(e.target.value)}
+                  placeholder="Ex: 10 ou 0,500"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleApplyBulkStock();
+                    }
+                  }}
+                />
+                <p className="text-xs text-gray-500">
+                  O valor digitado será adicionado ao estoque atual de todos os produtos. Para itens por peso, você pode usar decimal.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-6">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 px-6 rounded-xl border-gray-200 text-gray-600 hover:bg-gray-50"
+                  onClick={() => setShowBulkStockModal(false)}
+                  disabled={isApplyingBulkStock}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  className="h-12 px-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={handleApplyBulkStock}
+                  disabled={isApplyingBulkStock}
+                >
+                  {isApplyingBulkStock ? 'Aplicando...' : 'Aplicar em Todos'}
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+        {isEditing && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          >
+            <motion.div 
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="bg-white rounded-3xl w-full max-w-5xl shadow-2xl relative my-auto overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              <Card className="border-0 shadow-none flex flex-col overflow-hidden h-full">
+                <CardHeader className="bg-gray-50 border-b border-gray-100 shrink-0">
+                  <CardTitle className="text-xl text-gray-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Package className="w-5 h-5 text-mr-red" />
+                      {currentProduct.id ? 'Editar Produto' : 'Cadastrar Novo Produto'}
+                    </div>
+                    <button onClick={() => setIsEditing(false)} className="text-gray-400 hover:text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-full p-2 transition-colors">
+                      <Trash2 className="w-4 h-4 opacity-0 hidden" />
+                      <span className="font-bold px-1 text-xs">✕ Fechar</span>
+                    </button>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-3 sm:p-6 overflow-y-auto no-scrollbar flex-1">
+                  <form onSubmit={handleSave} className="space-y-5">
+                  {/* ── Tab navigation ── */}
+                  <div className="flex gap-0 -mx-3 sm:-mx-6 px-3 sm:px-6 border-b border-gray-100">
+                    {([
+                      { id: 'dados' as const, label: 'Cadastro' },
+                      { id: 'precos' as const, label: 'Preços' },
+                      { id: 'kit' as const, label: 'Kit/Combo' },
+                    ]).map(tab => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setFormTab(tab.id)}
+                        className={`px-5 py-3 text-sm font-bold border-b-2 -mb-px transition-colors ${
+                          formTab === tab.id
+                            ? 'border-mr-red text-mr-red'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                        }`}
+                      >
+                        {tab.label}
+                        {tab.id === 'kit' && isKit && (
+                          <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-purple-500 text-white text-[9px] font-black align-middle">{kitItems.length}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* ── Tab 1: Cadastro ── */}
+                  {formTab === 'dados' && (
+                  <div className="flex flex-col sm:flex-row gap-4 sm:gap-6">
+                    {/* ── Fields (left) ── */}
+                    <div className="flex-1 min-w-0 space-y-3">
+                      {/* Código + EAN */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Código interno</label>
+                          <Input
+                            disabled
+                            className="h-10 rounded-xl bg-gray-100 border-gray-200 text-gray-500 text-sm"
+                            value={currentProduct.code ? String(currentProduct.code) : 'Automático'}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">EAN / Código de Barras</label>
+                          <Input
+                            className="h-10 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors text-sm"
+                            value={currentProduct.barcode || ''}
+                            onChange={e => setCurrentProduct({...currentProduct, barcode: e.target.value})}
+                            placeholder="Opcional"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Nome */}
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Nome do Produto *</label>
+                        <Input
+                          required
+                          className="h-11 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors font-medium"
+                          value={currentProduct.name || ''}
+                          onChange={e => setCurrentProduct({...currentProduct, name: e.target.value})}
+                          placeholder="Ex: Cerveja Skol Lata 350ml"
+                        />
+                      </div>
+
+                      {/* Categoria + Unidade */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Categoria</label>
+                          {categories.length > 0 ? (
+                            <select
+                              className="w-full h-10 px-3 rounded-xl bg-gray-50 border border-gray-200 focus:bg-white focus:ring-2 focus:ring-mr-red focus:border-mr-red transition-colors outline-none text-sm"
+                              value={currentProduct.category || ''}
+                              onChange={e => setCurrentProduct({...currentProduct, category: e.target.value})}
+                            >
+                              <option value="">— Nenhuma —</option>
+                              {categories.map(cat => (
+                                <option key={cat.id} value={cat.name}>{cat.name}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <Input className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm" value={currentProduct.category || ''} onChange={e => setCurrentProduct({...currentProduct, category: e.target.value})} placeholder="Opcional" />
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Unidade de Medida</label>
+                          {units.length > 0 ? (
+                            <select
+                              className="w-full h-10 px-3 rounded-xl bg-gray-50 border border-gray-200 focus:bg-white focus:ring-2 focus:ring-mr-red focus:border-mr-red transition-colors outline-none text-sm"
+                              value={currentProduct.unit || ''}
+                              onChange={e => setCurrentProduct({...currentProduct, unit: e.target.value})}
+                            >
+                              <option value="">— Nenhuma —</option>
+                              {units.map(unit => (
+                                <option key={unit.id} value={unit.abbreviation}>{unit.name} ({unit.abbreviation})</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <Input className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm" value={currentProduct.unit || ''} onChange={e => setCurrentProduct({...currentProduct, unit: e.target.value})} placeholder="Ex: un, kg, L" />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Descrição */}
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Observação / Descrição</label>
+                        <textarea
+                          className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 focus:bg-white focus:ring-2 focus:ring-mr-red focus:border-mr-red transition-colors outline-none text-sm resize-none"
+                          rows={2}
+                          value={descriptionInput}
+                          onChange={e => setDescriptionInput(e.target.value)}
+                          placeholder="Observação opcional..."
+                        />
+                      </div>
+
+                      {/* Estoque */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                            Estoque Atual ({currentProduct.isWeighted ? 'kg' : (units.find(u => u.abbreviation === currentProduct.unit)?.abbreviation || 'un')}) *
+                          </label>
+                          {currentProduct.id && (
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(currentProduct.stock || 0) <= 5 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+                              {currentProduct.isWeighted ? `${Number(currentProduct.stock || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg` : (currentProduct.stock || 0)} em estoque
+                            </span>
+                          )}
+                        </div>
+                        <Input
+                          type="number"
+                          required
+                          className="h-11 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors font-bold text-lg"
+                          value={currentProduct.stock !== undefined ? currentProduct.stock : ''}
+                          step={currentProduct.isWeighted ? "0.001" : "1"}
+                          onChange={e => setCurrentProduct({...currentProduct, stock: e.target.value === '' ? undefined : parseFloat(e.target.value)})}
+                          placeholder="0"
+                        />
+                      </div>
+
+                      {/* Venda por Peso */}
+                      <div className="flex items-center justify-between p-3 rounded-xl border border-amber-200 bg-amber-50/40">
+                        <div>
+                          <p className="text-sm font-semibold text-gray-700">Permite fracionamento (venda por kg)</p>
+                          <p className="text-[11px] text-gray-500">O preço será calculado por peso no PDV.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentProduct(prev => ({ ...prev, isWeighted: !prev.isWeighted }))}
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0 ${currentProduct.isWeighted ? 'bg-amber-500' : 'bg-gray-200'}`}
+                        >
+                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${currentProduct.isWeighted ? 'translate-x-6' : 'translate-x-1'}`} />
+                        </button>
+                      </div>
+                      {currentProduct.isWeighted && (
+                        <div className="space-y-1 pl-1">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Peso Padrão do Pacote (g)</label>
+                          <Input
+                            type="number"
+                            step="1"
+                            min="0"
+                            className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm"
+                            value={currentProduct.packageWeightGrams ?? ''}
+                            onChange={e => setCurrentProduct({ ...currentProduct, packageWeightGrams: e.target.value === '' ? 0 : parseFloat(e.target.value) })}
+                            placeholder="Ex: 500"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ── Image area (right) ── */}
+                    <div className="w-44 shrink-0 flex flex-col gap-3">
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Foto do Produto</label>
+
+                      {/* Preview */}
+                      <div
+                        className="w-full aspect-square rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center cursor-pointer hover:border-mr-red/40 hover:bg-red-50/20 transition-colors group relative"
+                        onClick={() => window.open(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(currentProduct.name || '')}`, '_blank')}
+                        title="Clique para buscar imagem no Google"
+                      >
+                        {isUploadingImage ? (
+                          <div className="flex flex-col items-center gap-2 text-purple-400">
+                            <span className="w-8 h-8 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
+                            <span className="text-[10px] font-semibold">Carregando...</span>
+                          </div>
+                        ) : currentProduct.imageUrl && !imageUrlError ? (
+                          <img
+                            key={currentProduct.imageUrl}
+                            src={currentProduct.imageUrl}
+                            alt={currentProduct.name}
+                            className="w-full h-full object-cover"
+                            onError={handleImageError}
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center gap-2 text-gray-300 group-hover:text-mr-red/50 transition-colors p-4">
+                            <ImageIcon className="w-10 h-10" />
+                            <span className="text-[10px] font-bold text-center leading-tight">
+                              {imageUrlError ? 'URL inválida' : 'Buscar foto no Google'}
+                            </span>
+                          </div>
+                        )}
+                        {currentProduct.imageUrl && !isUploadingImage && !imageUrlError && (
+                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                            <Search className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Upload do dispositivo */}
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleImageUpload}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        disabled={isUploadingImage}
+                        className="flex items-center justify-center gap-1.5 h-9 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 hover:border-mr-red/50 hover:bg-red-50/20 transition-colors text-xs font-bold text-gray-500 hover:text-mr-red disabled:opacity-50"
+                      >
+                        {isUploadingImage
+                          ? <><span className="w-3.5 h-3.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" /> Enviando...</>
+                          : <><Upload className="w-3.5 h-3.5" /> Enviar do dispositivo</>
+                        }
+                      </button>
+
+                      {/* URL manual */}
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">
+                          URL da Imagem
+                          {isUploadingImage && <span className="ml-1 text-purple-500 normal-case font-normal">resolvendo...</span>}
+                        </label>
+                        <Input
+                          className="h-9 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors text-xs"
+                          value={currentProduct.imageUrl?.startsWith('data:') || currentProduct.imageUrl?.startsWith('/uploads/') ? '' : (currentProduct.imageUrl || '')}
+                          onChange={e => handleImageUrlInput(e.target.value)}
+                          onBlur={e => handleImageUrlChange(e.target.value)}
+                          placeholder="https://... ou cole link do imgbb/imgur"
+                        />
+                      </div>
+
+                      {currentProduct.imageUrl && (
+                        <button
+                          type="button"
+                          className="text-[10px] text-red-400 hover:text-red-600 font-medium text-center"
+                          onClick={() => setCurrentProduct({...currentProduct, imageUrl: ''})}
+                        >
+                          Remover imagem
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  )}
+
+                  {/* ── Tab 2: Preços ── */}
+                  {formTab === 'precos' && (
+                  <div className="space-y-0 divide-y divide-gray-100">
+
+                    {/* ── EMBALAGEM ── */}
+                    <div className="py-3 space-y-2">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Embalagem</p>
+                      <div className="flex items-center gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 text-sm text-gray-600">Tipo</span>
+                        <div className="flex bg-gray-100 p-1 rounded-xl gap-1">
+                          {(['fardo', 'caixa', 'maço'] as const).map(t => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => setCurrentProduct({ ...currentProduct, boxType: t })}
+                              className={`px-4 py-1.5 rounded-lg text-sm font-bold capitalize transition-all ${
+                                (currentProduct.boxType ?? 'fardo') === t
+                                  ? 'bg-white text-blue-700 shadow-sm'
+                                  : 'text-gray-500 hover:text-gray-700'
+                              }`}
+                            >
+                              {t === 'fardo' ? 'Fardo' : t === 'caixa' ? 'Caixa' : 'Maço'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 text-sm text-gray-600">
+                          Qtd no {(currentProduct.boxType ?? 'fardo') === 'caixa' ? 'Caixa' : (currentProduct.boxType ?? 'fardo') === 'maço' ? 'Maço' : 'Fardo'}
+                        </span>
+                        <Input
+                          type="number"
+                          className="h-8 w-28 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                          value={currentProduct.boxQuantity !== undefined ? currentProduct.boxQuantity : ''}
+                          onChange={e => {
+                            const newQty = e.target.value === '' ? undefined : parseInt(e.target.value);
+                            setCurrentProduct({...currentProduct, boxQuantity: newQty});
+                            const wPrice = parseCurrency(wholesalePriceInput);
+                            const rPrice = parseCurrency(sellPriceInput);
+                            if (newQty && newQty > 1) {
+                              if (wPrice > 0) setWholesaleBoxPriceInput((wPrice * newQty).toFixed(2).replace('.', ','));
+                              if (rPrice > 0) setBoxPriceInput((rPrice * newQty).toFixed(2).replace('.', ','));
+                            }
+                          }}
+                          placeholder="Ex: 12"
+                        />
+                      </div>
+                    </div>
+
+                    {/* ── VAREJO ── */}
+                    <div className="py-3 space-y-2">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{priceLabels.retailSection}</p>
+
+                      {/* Custo */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">{priceLabels.cost} (R$) *</span>
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="text"
+                              inputMode="numeric"
+                              required
+                              className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                              value={buyPriceInput || ''}
+                              onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
+                              placeholder="0,00"
+                            />
+                            <div className="flex items-center gap-1">
+                              {averageCost && (
+                                <div className="flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-600 rounded-full text-[9px] font-bold border border-blue-100 whitespace-nowrap">
+                                  <TrendingUp className="w-3 h-3" />
+                                  MEDIO: {formatCurrency(averageCost)}
+                                </div>
+                              )}
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-[10px] uppercase font-bold text-mr-red hover:bg-mr-red/5 gap-1 whitespace-nowrap"
+                                onClick={() => setShowCostCalc(!showCostCalc)}
+                              >
+                                <Calculator className="w-3 h-3" />
+                                Nota
+                              </Button>
+                            </div>
+                          </div>
+                          {showCostCalc && (
+                        <div className="p-4 bg-mr-red/5 rounded-2xl border border-mr-red/10 space-y-4 animate-in slide-in-from-top-2 duration-200">
+                          <div className="flex justify-between items-center">
+                            <p className="text-xs font-black text-mr-red uppercase">Entrada de Nota do Fornecedor</p>
+                            <span className="text-[10px] bg-mr-red/10 px-2 py-0.5 rounded-full text-mr-red font-bold">CALCULADORA</span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-bold text-gray-500 uppercase flex items-center gap-1">
+                                <Truck className="w-3 h-3" /> Fornecedor
+                              </label>
+                              <Input
+                                className="h-10 text-sm rounded-xl border-gray-200"
+                                placeholder="Ex: Ambev, Coca-Cola..."
+                                value={calcSupplier || ''}
+                                onChange={e => setCalcSupplier(e.target.value)}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-bold text-gray-500 uppercase flex items-center gap-1">
+                                <Calendar className="w-3 h-3" /> Data da Compra
+                              </label>
+                              <Input
+                                type="date"
+                                className="h-10 text-sm rounded-xl border-gray-200"
+                                value={calcDate || ''}
+                                onChange={e => setCalcDate(e.target.value)}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="p-3 bg-white/50 rounded-xl border border-gray-100 space-y-3">
+                            <p className="text-[10px] font-bold text-gray-400 uppercase">Quantidades e Valores</p>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+                              <div className="space-y-1 col-span-2">
+                                <label className="text-[9px] font-bold text-gray-500 uppercase">Tipo de Entrada</label>
+                                <div className="flex flex-wrap gap-2">
+                                  {units.map((unit) => (
+                                    <button
+                                      key={unit.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setCalcUnitType(unit.abbreviation);
+                                        setCurrentProduct(prev => ({ ...prev, unit: unit.abbreviation }));
+                                        if (unit.abbreviation.toUpperCase() === 'UND' || unit.abbreviation.toUpperCase() === 'UN') {
+                                          setCalcQtyPerBox('1');
+                                        }
+                                      }}
+                                      className={`flex-1 min-w-[80px] py-2 rounded-lg text-[10px] font-bold uppercase transition-all border ${
+                                        calcUnitType === unit.abbreviation
+                                          ? 'bg-mr-red text-white border-mr-red shadow-sm'
+                                          : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
+                                      }`}
+                                    >
+                                      {unit.name}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="space-y-1">
+                                <label className="text-[9px] font-bold text-gray-500 uppercase">
+                                  Qtd de {units.find(u => u.abbreviation === calcUnitType)?.name || 'Itens'}
+                                </label>
+                                <Input
+                                  type="number"
+                                  className="h-9 text-sm rounded-lg border-gray-200"
+                                  placeholder="Ex: 5"
+                                  value={calcQty || ''}
+                                  onChange={e => setCalcQty(e.target.value)}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <label className="text-[9px] font-bold text-gray-500 uppercase">
+                                  Unid. por {units.find(u => u.abbreviation === calcUnitType)?.name || 'Item'}
+                                </label>
+                                <Input
+                                  type="number"
+                                  className="h-9 text-sm rounded-lg border-gray-200"
+                                  placeholder={(calcUnitType.toUpperCase() === 'UND' || calcUnitType.toUpperCase() === 'UN') ? '1' : 'Ex: 12'}
+                                  disabled={calcUnitType.toUpperCase() === 'UND' || calcUnitType.toUpperCase() === 'UN'}
+                                  value={(calcUnitType.toUpperCase() === 'UND' || calcUnitType.toUpperCase() === 'UN') ? '1' : calcQtyPerBox}
+                                  onChange={e => setCalcQtyPerBox(e.target.value)}
+                                />
+                              </div>
+                              <div className="space-y-1 col-span-2">
+                                <label className="text-[9px] font-bold text-gray-500 uppercase">Valor Total Pago (R$)</label>
+                                <Input
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="h-9 text-sm rounded-lg border-gray-200"
+                                  placeholder="Ex: 75,00"
+                                  value={calcTotal || ''}
+                                  onChange={e => setCalcTotal(formatCurrencyInput(e.target.value))}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {(calcTotal && calcQty) && (
+                            <div className="bg-mr-red text-white p-3 rounded-xl text-center shadow-lg shadow-mr-red/20">
+                              <p className="text-[10px] uppercase font-bold opacity-80">Custo Unitario Calculado</p>
+                              <p className="text-2xl font-black">
+                                {formatCurrency(parseCurrency(calcTotal) / (
+                                  (calcQty && calcQtyPerBox)
+                                    ? (parseFloat(calcQty) * parseFloat(calcQtyPerBox))
+                                    : (parseFloat(calcQty) || 1)
+                                ))}
+                              </p>
+                              <p className="text-[9px] font-medium opacity-70">
+                                Total de {(calcQty && calcQtyPerBox) ? (parseFloat(calcQty) * parseFloat(calcQtyPerBox)) : calcQty} unidades
+                              </p>
+                              <div className="mt-2 pt-2 border-t border-white/20">
+                                <p className="text-[10px] font-bold">
+                                  Novo Estoque: {(currentProduct.stock || 0) + ((calcQty && calcQtyPerBox) ? (parseFloat(calcQty) * parseFloat(calcQtyPerBox)) : (parseFloat(calcQty) || 0))} unidades
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                          {currentProduct.purchaseHistory && currentProduct.purchaseHistory.length > 0 && (
+                            <div className="bg-white/50 rounded-xl border border-gray-100 p-3 space-y-2">
+                              <p className="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-1">
+                                <History className="w-3 h-3" /> Historico de Custos
+                              </p>
+                              <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar">
+                                {currentProduct.purchaseHistory.map((record) => {
+                                  const dateObj = record.date ? new Date(record.date.includes('T') ? record.date : record.date + 'T12:00:00') : null;
+                                  const isValidDate = dateObj && !isNaN(dateObj.getTime());
+
+                                  return (
+                                    <div key={record.id} className="flex justify-between items-center text-[10px] bg-white p-2 rounded-lg border border-gray-50 group/item">
+                                      <div className="flex flex-col">
+                                        <span className="font-bold text-gray-700">
+                                          {isValidDate ? dateObj.toLocaleDateString('pt-BR') : 'Data n/i'}
+                                        </span>
+                                        <span className="text-gray-400 truncate max-w-[80px]">{record.supplier}</span>
+                                      </div>
+                                      <div className="flex flex-col items-center px-1">
+                                        <span className="text-[8px] font-bold text-gray-400 uppercase">Entrada</span>
+                                        <span className="font-bold text-mr-red-dark">
+                                          {(record as any).purchaseQty || record.quantity} {(record as any).unitType || 'UN'}
+                                        </span>
+                                      </div>
+                                      <div className="text-right flex flex-col">
+                                        <span className="font-black text-mr-red">{formatCurrency(record.unitCost)}</span>
+                                        <span className="text-[8px] text-gray-400">Total: {record.quantity} un</span>
+                                      </div>
+                                      <div className="text-right flex flex-col pl-2 border-l border-gray-100 ml-2">
+                                        <span className="text-[8px] font-bold text-gray-400 uppercase">Pago</span>
+                                        <span className="font-bold text-gray-700">{formatCurrency(record.totalValue)}</span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => deletePurchaseHistory(record.id)}
+                                        className="ml-2 p-1 text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover/item:opacity-100"
+                                        title="Excluir registro"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              className="flex-1 h-11 bg-mr-red hover:bg-mr-red-dark text-white text-sm font-bold rounded-xl shadow-md"
+                              onClick={applyCostCalc}
+                              disabled={!calcTotal || !calcQty}
+                            >
+                              Aplicar e Registrar Compra
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-11 px-4 text-sm font-bold rounded-xl border-gray-200 bg-white"
+                              onClick={() => setShowCostCalc(false)}
+                            >
+                              Sair
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                        </div>
+                      </div>
+
+                      {/* Preço Varejo */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">{currentProduct.isWeighted ? `${priceLabels.retail} por Kg (R$) *` : `${priceLabels.retail} (R$) *`}</span>
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <Input type="text" inputMode="numeric" required className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={sellPriceInput || ''} onChange={e => {
+                              const v = formatCurrencyInput(e.target.value);
+                              setSellPriceInput(v);
+                              const bQty = currentProduct.boxQuantity || 0;
+                              if (bQty > 1) {
+                                const unit = parseCurrency(v);
+                                if (unit > 0) setBoxPriceInput((unit * bQty).toFixed(2).replace('.', ','));
+                              }
+                            }} placeholder="0,00" />
+                            <button type="button" onClick={() => setShowMarginCalc(!showMarginCalc)} className="h-8 text-[10px] font-bold text-mr-red flex items-center gap-1 bg-mr-red/10 px-2 rounded-md transition-colors whitespace-nowrap">
+                              <Calculator className="w-3 h-3" /> Sugerir
+                            </button>
+                          </div>
+                          {getMarginFeedback(sellPriceInput)}
+                          {showMarginCalc && !currentProduct.isWeighted && (
+                        <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 mb-4 space-y-4 animate-in fade-in slide-in-from-top-2">
+                          <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+                            <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-2">
+                              <Calculator className="w-4 h-4 text-mr-red" />
+                              Calculadora de Margem
+                            </h4>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => { setMarginRetail('20'); setMarginWholesale('12'); }} className="text-[10px] bg-white border border-gray-200 shadow-sm rounded-md px-2 py-1 hover:border-mr-red hover:text-mr-red font-medium text-gray-600 transition-colors">🍺 Cervejas</button>
+                            <button type="button" onClick={() => { setMarginRetail('30'); setMarginWholesale('15'); }} className="text-[10px] bg-white border border-gray-200 shadow-sm rounded-md px-2 py-1 hover:border-mr-red hover:text-mr-red font-medium text-gray-600 transition-colors">🥤 Refris</button>
+                            <button type="button" onClick={() => { setMarginRetail('20'); setMarginWholesale('10'); }} className="text-[10px] bg-white border border-gray-200 shadow-sm rounded-md px-2 py-1 hover:border-mr-red hover:text-mr-red font-medium text-gray-600 transition-colors">💧 Água/Básicos</button>
+                            <button type="button" onClick={() => { setMarginRetail('40'); setMarginWholesale('20'); }} className="text-[10px] bg-white border border-gray-200 shadow-sm rounded-md px-2 py-1 hover:border-mr-red hover:text-mr-red font-medium text-gray-600 transition-colors">🥃 Destilados</button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-bold text-gray-500 uppercase">% Lucro Varejo</label>
+                              <Input
+                                type="text"
+                                inputMode="numeric"
+                                className="h-10 text-sm bg-white"
+                                value={marginRetail}
+                                onChange={e => setMarginRetail(e.target.value.replace(/[^0-9,]/g, ''))}
+                                placeholder="13,38"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-bold text-gray-500 uppercase">% Lucro Atacado</label>
+                              <Input
+                                type="text"
+                                inputMode="numeric"
+                                className="h-10 text-sm bg-white"
+                                value={marginWholesale}
+                                onChange={e => setMarginWholesale(e.target.value.replace(/[^0-9,]/g, ''))}
+                                placeholder="10,03"
+                              />
+                            </div>
+                          </div>
+
+                          {previews && (
+                            <div className="bg-white/50 p-3 rounded-xl border border-gray-100 space-y-2">
+                              <p className="text-[10px] font-bold text-gray-400 uppercase">Valores Sugeridos:</p>
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="flex flex-col">
+                                  <span className="text-[9px] text-gray-500 font-bold uppercase">Varejo</span>
+                                  <span className="text-sm font-black text-gray-900">{formatCurrency(previews.retail)}</span>
+                                </div>
+                                <div className="flex flex-col">
+                                  <span className="text-[9px] text-gray-500 font-bold uppercase">Atacado</span>
+                                  <span className="text-sm font-black text-mr-red">{formatCurrency(previews.wholesale)}</span>
+                                </div>
+                                {previews.box > 0 && (
+                                  <>
+                                    <div className="flex flex-col col-span-2 pt-1 border-t border-gray-100">
+                                      <span className="text-[9px] text-gray-500 font-bold uppercase">{currentProduct.boxType === 'caixa' ? 'Caixa' : currentProduct.boxType === 'maço' ? 'Maço' : 'Fardo'} Varejo ({currentProduct.boxQuantity} un)</span>
+                                      <span className="text-sm font-black text-blue-600">{formatCurrency(previews.box)}</span>
+                                    </div>
+                                    <div className="flex flex-col col-span-2 pt-1 border-t border-gray-100">
+                                      <span className="text-[9px] text-gray-500 font-bold uppercase">{currentProduct.boxType === 'caixa' ? 'Caixa' : currentProduct.boxType === 'maço' ? 'Maço' : 'Fardo'} Atacado ({currentProduct.boxQuantity} un)</span>
+                                      <span className="text-sm font-black text-mr-red">{formatCurrency(previews.wholesaleBox)}</span>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex gap-2 pt-2">
+                            <Button
+                              type="button"
+                              className="flex-1 h-9 bg-mr-red hover:bg-mr-red-dark text-white text-xs font-bold rounded-lg shadow-sm"
+                              onClick={applyMarginCalc}
+                            >
+                              Aplicar Sugestão
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-9 px-3 text-xs font-bold rounded-lg border-gray-200 bg-white"
+                              onClick={() => setShowMarginCalc(false)}
+                            >
+                              Sair
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                        </div>
+                      </div>
+
+                      {/* Reprece */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">{priceLabels.reprice} (R$)</span>
+                        <div className="flex-1 space-y-1">
+                          <Input type="text" inputMode="numeric" className="h-8 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={repricePriceInput || ''} onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                          {getMarginFeedback(repricePriceInput)}
+                        </div>
+                      </div>
+
+                      {/* Fardo/Caixa Varejo */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">
+                          {(currentProduct.boxType ?? 'fardo') === 'caixa' ? 'Caixa' : (currentProduct.boxType ?? 'fardo') === 'maço' ? 'Maço' : 'Fardo'} Varejo (R$)
+                          {(currentProduct.boxQuantity || 0) > 1 && <span className="ml-1 text-[10px] text-blue-600">({currentProduct.boxQuantity} un)</span>}
+                        </span>
+                        <div className="flex-1 space-y-1">
+                          <Input type="text" inputMode="numeric" className="h-8 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={boxPriceInput || ''} onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                          {getMarginFeedback(boxPriceInput, parseCurrency(buyPriceInput) * (currentProduct.boxQuantity || 1))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ── ATACADO ── */}
+                    <div className="py-3 space-y-2">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{priceLabels.wholesaleSection}</p>
+
+                      {/* Atacado Unitário */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">{priceLabels.wholesale} (R$)</span>
+                        <div className="flex-1 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="text"
+                              inputMode="numeric"
+                              className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                              value={wholesalePriceInput || ''}
+                              onChange={e => {
+                                const val = formatCurrencyInput(e.target.value);
+                                setWholesalePriceInput(val);
+                                if (currentProduct.boxQuantity && currentProduct.boxQuantity > 1) {
+                                  const unitPrice = parseCurrency(val);
+                                  if (unitPrice > 0) {
+                                    setWholesaleBoxPriceInput((unitPrice * currentProduct.boxQuantity).toFixed(2).replace('.', ','));
+                                  } else if (val === '') {
+                                    setWholesaleBoxPriceInput('');
+                                  }
+                                }
+                              }}
+                              placeholder="0,00"
+                            />
+                            <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">a partir de</span>
+                            <Input type="number" min="1" className="h-8 w-14 rounded-lg bg-gray-50 border-gray-200 text-sm text-center shrink-0" value={wholesaleMinQtyInput} onChange={e => setWholesaleMinQtyInput(e.target.value)} placeholder="—" />
+                            <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">un</span>
+                          </div>
+                          {getMarginFeedback(wholesalePriceInput)}
+                        </div>
+                      </div>
+
+                      {/* Atacarejo */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">{priceLabels.atacarejo} Unitário (R$)</span>
+                        <div className="flex-1 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <Input type="text" inputMode="numeric" className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={atacarejoPriceInput || ''} onChange={e => setAtacarejoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                            <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">a partir de</span>
+                            <Input type="number" min="1" className="h-8 w-14 rounded-lg bg-gray-50 border-gray-200 text-sm text-center shrink-0" value={atacarejoMinQtyInput} onChange={e => setAtacarejoMinQtyInput(e.target.value)} placeholder="—" />
+                            <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">un</span>
+                          </div>
+                          {getMarginFeedback(atacarejoPriceInput)}
+                          {Number(atacarejoMinQtyInput || 0) > 0 && (
+                            <p className="text-xs text-cyan-700 font-medium">
+                              {formatAtacarejoReference(Number(atacarejoMinQtyInput || 0), Number(currentProduct.boxQuantity || 0), currentProduct.boxType)}
+                            </p>
+                          )}
+                          <p className="text-[11px] text-gray-400">
+                            Digite o valor por unidade da faixa escolhida. O sistema aplicará este valor automaticamente no PDV ao atingir a quantidade.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Fardo/Caixa Atacado */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">
+                          {(currentProduct.boxType ?? 'fardo') === 'caixa' ? 'Caixa' : (currentProduct.boxType ?? 'fardo') === 'maço' ? 'Maço' : 'Fardo'} Atacado (R$)
+                          {(currentProduct.boxQuantity || 0) > 1 && <span className="ml-1 text-[10px] text-orange-600">({currentProduct.boxQuantity} un)</span>}
+                        </span>
+                        <div className="flex-1 space-y-1">
+                          <Input type="text" inputMode="numeric" className="h-8 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={wholesaleBoxPriceInput || ''} onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                          {getMarginFeedback(wholesaleBoxPriceInput, parseCurrency(buyPriceInput) * (currentProduct.boxQuantity || 1))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ── OUTROS ── */}
+                    <div className="py-3 space-y-2">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Outros</p>
+
+                      {/* Kit */}
+                      <div className="flex items-center gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 text-sm text-gray-600">Preço Kit/Combo (R$)</span>
+                        <Input type="text" inputMode="numeric" className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={kitPriceInput || ''} onChange={e => setKitPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                      </div>
+
+                      {/* iFood */}
+                      <div className="flex items-start gap-3">
+                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">Preço iFood (R$)</span>
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <Input type="text" inputMode="numeric" className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-red-500 focus:border-red-500 transition-colors font-bold text-red-700" value={ifoodPriceInput || ''} onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                            <button
+                              type="button"
+                              onClick={() => setShowIFoodCalc(!showIFoodCalc)}
+                              className="h-8 text-[10px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 bg-red-50 px-2 rounded-md transition-colors border border-red-100 whitespace-nowrap"
+                            >
+                              <Calculator className="w-3 h-3" /> Calc.
+                            </button>
+                          </div>
+                          {showIFoodCalc && (
+                         <div className="bg-red-50/50 rounded-xl p-4 border border-red-100 mb-4 space-y-4 animate-in fade-in slide-in-from-top-2">
+                           <div className="flex items-center justify-between">
+                             <h4 className="text-xs font-bold text-red-700 uppercase tracking-wider flex items-center gap-2">
+                               <Calculator className="w-4 h-4" />
+                               Taxas iFood
+                             </h4>
+                           </div>
+
+                           {/* Taxas fixas do plano */}
+                           <div className="flex flex-wrap gap-2">
+                             <span className="text-[10px] bg-red-100 text-red-700 rounded-md px-2 py-1 font-bold border border-red-200">Comissão 23%</span>
+                             <span className="text-[10px] bg-red-100 text-red-700 rounded-md px-2 py-1 font-bold border border-red-200">Taxa Pgto 3,5%</span>
+                             <span className="text-[10px] bg-gray-100 text-gray-600 rounded-md px-2 py-1 font-bold border border-gray-200">Total: 26,5%</span>
+                           </div>
+
+                           {ifoodPreview && (
+                             <div className="bg-white p-3 rounded-xl border border-red-100 space-y-2 shadow-sm">
+                               <div className="flex justify-between items-center border-b border-gray-100 pb-2">
+                                 <span className="text-[10px] font-bold text-gray-400 uppercase">Preço de Venda (Loja)</span>
+                                 <span className="text-xs font-bold text-gray-600">{formatCurrency(parseCurrency(sellPriceInput) || parseCurrency(buyPriceInput))}</span>
+                               </div>
+
+                               <div className="text-center py-1">
+                                 <span className="text-[9px] text-red-500 font-black uppercase">Preço Sugerido no iFood</span>
+                                 <div className="text-xl font-black text-red-700">{formatCurrency(ifoodPreview.suggested)}</div>
+                               </div>
+
+                               {/* Breakdown de taxas */}
+                               <div className="bg-red-50/60 rounded-lg p-2 space-y-1">
+                                 <div className="flex justify-between text-[9px]">
+                                   <span className="text-gray-500">(-) Comissão iFood 23%</span>
+                                   <span className="font-bold text-red-600">-{formatCurrency(ifoodPreview.commission)}</span>
+                                 </div>
+                                 <div className="flex justify-between text-[9px]">
+                                   <span className="text-gray-500">(-) Taxa de Pagamento 3,5%</span>
+                                   <span className="font-bold text-red-600">-{formatCurrency(ifoodPreview.paymentFee)}</span>
+                                 </div>
+                               </div>
+
+                               <div className="bg-green-50 p-2 rounded-lg flex justify-between items-center">
+                                 <span className="text-[9px] text-green-700 font-bold uppercase">Você Recebe:</span>
+                                 <span className="text-sm font-black text-green-700">{formatCurrency(ifoodPreview.netValue)}</span>
+                               </div>
+
+                               <div className="flex justify-between items-center px-1">
+                                 <span className="text-[9px] font-bold text-gray-500 uppercase">Seu Lucro Real:</span>
+                                 <div className="text-right">
+                                   <p className={`text-xs font-black ${ifoodPreview.profit > 0 ? 'text-blue-600' : 'text-red-500'}`}>
+                                     {formatCurrency(ifoodPreview.profit)}
+                                   </p>
+                                   <p className="text-[8px] font-bold text-gray-400">Margem: {ifoodPreview.margin.toFixed(1)}%</p>
+                                 </div>
+                               </div>
+
+                               <p className="text-[8px] text-gray-400 italic text-center border-t border-gray-100 pt-1">
+                                 * Mensalidade R$ 150/mês se faturar acima de R$ 1.800/mês.
+                               </p>
+                             </div>
+                           )}
+
+                           <div className="flex gap-2 pt-2">
+                             <Button
+                               type="button"
+                               className="flex-1 h-9 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg shadow-sm"
+                               onClick={applyIFoodCalc}
+                             >
+                               Aplicar Sugestão
+                             </Button>
+                             <Button
+                               type="button"
+                               variant="outline"
+                               className="h-9 px-3 text-xs font-bold rounded-lg border-gray-200 bg-white"
+                               onClick={() => setShowIFoodCalc(false)}
+                             >
+                               Sair
+                             </Button>
+                           </div>
+                         </div>
+                       )}
+
+                          {parseCurrency(ifoodPriceInput) > 0 && ifoodPreview && (
+                            <div className="bg-red-50/40 rounded-xl px-3 py-2 space-y-1 border border-red-100">
+                              <div className="flex justify-between text-[9px]">
+                                <span className="text-gray-500">(-) Comissão 23% + Taxa 3,5%</span>
+                                <span className="font-bold text-red-600">-{formatCurrency(ifoodPreview.commission + ifoodPreview.paymentFee)}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-[9px] text-green-700 font-bold uppercase">Você recebe:</span>
+                                <span className="text-xs font-black text-green-700">{formatCurrency(ifoodPreview.netValue)}</span>
+                              </div>
+                              {parseCurrency(buyPriceInput) > 0 && (
+                                <div className="flex justify-between text-[9px] border-t border-red-100 pt-1">
+                                  <span className="text-gray-400">Lucro após taxas:</span>
+                                  <span className={`font-bold ${ifoodPreview.profit > 0 ? 'text-blue-600' : 'text-red-500'}`}>
+                                    {formatCurrency(ifoodPreview.profit)} ({ifoodPreview.margin.toFixed(1)}%)
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Promoção */}
+                      <div className="flex items-start gap-3">
+                        <div className="w-24 sm:w-36 shrink-0 flex items-center justify-between pt-2 pr-2">
+                          <span className="text-sm text-gray-600 flex items-center gap-1.5">
+                            <TrendingUp className="w-3.5 h-3.5" /> Promoção
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPromoActive(!promoActive)}
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${promoActive ? 'bg-amber-500' : 'bg-gray-200'}`}
+                          >
+                            <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${promoActive ? 'translate-x-5' : 'translate-x-1'}`} />
+                          </button>
+                        </div>
+                        <div className="flex-1 space-y-1">
+                          <Input
+                            type="text"
+                            inputMode="numeric"
+                            className={`h-8 rounded-xl bg-white border-amber-200 focus:ring-amber-500 focus:border-amber-500 transition-colors font-bold ${promoActive ? 'text-amber-700' : 'text-gray-300'}`}
+                            value={promoPriceInput || ''}
+                            onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
+                            placeholder="Preço R$"
+                            disabled={!promoActive}
+                          />
+                          {promoActive && getMarginFeedback(promoPriceInput)}
+                          <p className="text-[9px] text-amber-600 font-medium italic">* Substitui o varejo no PDV.</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  )}
+
+                  {/* ── Tab 3: Kit/Combo ── */}
+                  {formTab === 'kit' && (
+                  <div className="space-y-4 bg-gray-50 p-6 rounded-3xl border border-gray-100">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`p-2 rounded-lg ${isKit ? 'bg-purple-100 text-purple-600' : 'bg-gray-100 text-gray-400'}`}>
+                          <Package className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-gray-900">Configuração de Kit / Combo</h3>
+                          <p className="text-[10px] text-gray-500">Transforme este produto em um conjunto de outros itens</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsKit(!isKit)}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${isKit ? 'bg-purple-600' : 'bg-gray-200'}`}
+                      >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isKit ? 'translate-x-6' : 'translate-x-1'}`} />
+                      </button>
+                    </div>
+
+                    {isKit && (
+                      <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                          <Input
+                            placeholder="Buscar produtos para adicionar ao kit..."
+                            className="pl-10 h-10 text-sm rounded-xl border-gray-200 bg-white"
+                            value={kitSearch}
+                            onChange={e => setKitSearch(e.target.value)}
+                          />
+                          {kitSearch && (
+                            <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden max-h-[200px] overflow-y-auto">
+                              {products
+                                .filter(p => p.id !== currentProduct.id && !p.isKit && p.name.toLowerCase().includes(kitSearch.toLowerCase()))
+                                .map(p => (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => {
+                                      if (!kitItems.find(item => item.productId === p.id)) {
+                                        setKitItems([...kitItems, { productId: p.id, quantity: 1 }]);
+                                      }
+                                      setKitSearch('');
+                                    }}
+                                    className="w-full p-3 text-left hover:bg-purple-50 flex items-center justify-between border-b border-gray-50 last:border-0"
+                                  >
+                                    <div>
+                                      <div className="text-sm font-bold">{p.name}</div>
+                                      <div className="text-[10px] text-gray-500">Custo: {formatCurrency(p.buyPrice)}</div>
+                                    </div>
+                                    <Plus size={14} className="text-purple-600" />
+                                  </button>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          {kitItems.map(item => {
+                            const product = products.find(p => p.id === item.productId);
+                            if (!product) return null;
+                            return (
+                              <div key={item.productId} className="flex items-center gap-3 bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
+                                <div className="flex-1">
+                                  <div className="text-sm font-bold text-gray-800">{product.name}</div>
+                                  <div className="text-[10px] text-gray-500">Custo Unit: {formatCurrency(product.buyPrice)}</div>
+                                </div>
+                                <div className="flex items-center gap-2 bg-gray-50 rounded-xl p-1">
+                                  <button
+                                    type="button"
+                                    className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-gray-500"
+                                    onClick={() => setKitItems(kitItems.map(i => i.productId === item.productId ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))}
+                                  >
+                                    <Minus size={14} />
+                                  </button>
+                                  <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
+                                  <button
+                                    type="button"
+                                    className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-gray-500"
+                                    onClick={() => setKitItems(kitItems.map(i => i.productId === item.productId ? { ...i, quantity: i.quantity + 1 } : i))}
+                                  >
+                                    <Plus size={14} />
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="p-2 text-gray-300 hover:text-red-500"
+                                  onClick={() => setKitItems(kitItems.filter(i => i.productId !== item.productId))}
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {kitItems.length > 0 && (() => {
+                          const kitCost = kitItems.reduce((acc, item) => {
+                            const p = products.find(prod => prod.id === item.productId);
+                            return acc + (p?.buyPrice || 0) * item.quantity;
+                          }, 0);
+                          const kitSell = parseCurrency(sellPriceInput) || 0;
+                          const kitProfit = kitSell - kitCost;
+                          const kitMargin = kitSell > 0 ? (kitProfit / kitSell) * 100 : 0;
+                          return (
+                            <div className="p-4 bg-purple-600 text-white rounded-2xl shadow-lg shadow-purple-600/20 space-y-3">
+                              {/* Custo */}
+                              <div className="flex justify-between items-center">
+                                <span className="text-xs font-bold uppercase opacity-80">Custo Total do Kit</span>
+                                <span className="text-xl font-black">{formatCurrency(kitCost)}</span>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="w-full bg-white/20 hover:bg-white/30 text-white border-0 font-bold"
+                                onClick={() => setBuyPriceInput(kitCost.toFixed(2).replace('.', ','))}
+                              >
+                                Usar como Preço de Custo
+                              </Button>
+
+                              {/* Separador */}
+                              <div className="border-t border-white/20" />
+
+                              {/* Preço de venda */}
+                              <div>
+                                <span className="text-xs font-bold uppercase opacity-80 block mb-1.5">Preço de Venda do Kit</span>
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={sellPriceInput || ''}
+                                    onChange={e => setSellPriceInput(formatCurrencyInput(e.target.value))}
+                                    placeholder="0,00"
+                                    className="flex-1 h-10 px-3 rounded-xl bg-white/20 placeholder-white/50 text-white font-bold text-sm border border-white/30 focus:outline-none focus:bg-white/30"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-10 px-3 bg-white/20 hover:bg-white/30 text-white border-0 font-bold text-xs whitespace-nowrap"
+                                    onClick={() => {
+                                      const suggested = kitCost * 1.3;
+                                      setSellPriceInput(suggested.toFixed(2).replace('.', ','));
+                                    }}
+                                  >
+                                    +30%
+                                  </Button>
+                                </div>
+                                {kitSell > 0 && (
+                                  <div className="flex justify-between mt-2 text-xs">
+                                    <span className="opacity-70">Lucro</span>
+                                    <span className={`font-black ${kitProfit >= 0 ? 'text-green-300' : 'text-red-300'}`}>
+                                      {formatCurrency(kitProfit)} ({kitMargin.toFixed(1)}%)
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                  )}
+
+                  <div className="flex justify-end gap-3 pt-6 border-t border-gray-100 mt-auto sticky bottom-0 bg-white z-10 pb-2">
+                    <Button type="button" variant="outline" className="h-12 px-6 rounded-xl border-gray-200 text-gray-600 hover:bg-gray-50" onClick={() => setIsEditing(false)}>Cancelar</Button>
+                    <Button type="submit" disabled={isSaving} className="h-12 px-8 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white shadow-md shadow-gray-900/20">
+                      {isSaving ? 'Salvando...' : 'Salvar Produto'}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div key="list" className="animate-in fade-in duration-300">
+        <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
+          <div className="p-4 border-b border-gray-100 bg-gray-50/50">
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    { id: 'produtos', label: 'PRODUTOS' },
+                    { id: 'categorias', label: 'CATEGORIAS' },
+                    { id: 'unidades', label: 'UNIDADES' },
+                  ] as const).map(t => (
+                    <button
+                      key={t.id}
+                      onClick={() => changeTab(t.id)}
+                      className={`px-4 py-2 rounded-xl text-xs font-black transition-all border ${
+                        activeTab === t.id
+                          ? 'bg-mr-red text-white border-mr-red shadow-sm'
+                          : 'bg-white text-gray-600 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
+                      }`}
+                    >{t.label}</button>
+                  ))}
+                  <button
+                    onClick={() => navigate('/estoque')}
+                    className="px-4 py-2 rounded-xl text-xs font-black transition-all border bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+                  >ESTOQUE</button>
+                </div>
+
+                {activeTab === 'produtos' && (
+                  <>
+                    <div className="relative max-w-md mt-4">
+                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                      <Input 
+                        placeholder="Buscar por nome, categoria ou código..." 
+                        className="pl-12 h-12 rounded-xl border-gray-200 bg-white shadow-sm focus-visible:ring-mr-red"
+                        value={search || ''}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </div>
+                    
+                    <div className="mt-4 flex overflow-x-auto gap-2 pb-2 no-scrollbar">
+                      <button
+                        onClick={() => setSelectedCategory('Todos')}
+                        className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border ${
+                          selectedCategory === 'Todos'
+                            ? 'bg-mr-red text-white border-mr-red shadow-sm'
+                            : 'bg-white text-gray-500 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
+                        }`}
+                      >
+                        TODOS
+                      </button>
+                      <button
+                        onClick={() => setFilterPromo(v => !v)}
+                        className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border ${
+                          filterPromo
+                            ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
+                            : 'bg-white text-orange-500 border-orange-200 hover:border-orange-400 hover:bg-orange-50'
+                        }`}
+                      >
+                        🏷️ PROMOÇÃO
+                      </button>
+                      {categories.map(cat => (
+                        <button
+                          key={cat.id}
+                          onClick={() => setSelectedCategory(cat.name)}
+                          className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border uppercase ${
+                            selectedCategory === cat.name
+                              ? 'bg-mr-red text-white border-mr-red shadow-sm'
+                              : 'bg-white text-gray-500 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
+                          }`}
+                        >
+                          {cat.name}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+              {activeTab === 'produtos' && (
+                <>
+                {/* Headers and List Container */}
+                <div className="hidden sm:grid grid-cols-[80px_3fr_2fr_100px_150px_150px_120px] gap-4 px-6 py-4 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
+                  <div>Cód</div>
+                  <div>Produto</div>
+                  <div>Categoria</div>
+                  <div>Unidade</div>
+                  <div>Estoque</div>
+                  <div>Preço Venda</div>
+                  <div className="text-right">Ações</div>
+                </div>
+
+                <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+                  {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                    const product = filteredProducts[virtualRow.index];
+                    return (
+                      <div
+                        key={virtualRow.key}
+                        data-index={virtualRow.index}
+                        ref={rowVirtualizer.measureElement}
+                        className="absolute top-0 left-0 w-full"
+                        style={{ transform: `translateY(${virtualRow.start}px)` }}
+                      >
+                        <div className="sm:hidden">
+                          <ProductRowMobile
+                            product={product}
+                            productById={productById}
+                            onEdit={handleEditRef}
+                            onDelete={handleDeleteRef}
+                            onPrintA4={handlePrintA4Ref}
+                          />
+                        </div>
+                        <div className="hidden sm:block">
+                          <ProductRowDesktop
+                            product={product}
+                            productById={productById}
+                            onEdit={handleEditRef}
+                            onDelete={handleDeleteRef}
+                            onPrintA4={handlePrintA4Ref}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {filteredProducts.length === 0 && (
+                  <div className="px-6 py-12 text-center text-gray-400">
+                    <Package className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                    <p className="text-lg">Nenhum produto encontrado.</p>
+                  </div>
+                )}
+              </>
+              )}
+
+              {activeTab === 'categorias' && (
+                <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="md:col-span-1">
+                    <div className="rounded-2xl border border-gray-100 bg-white">
+                      <div className="p-5 border-b border-gray-100 bg-gray-50/50 rounded-t-2xl">
+                        <div className="flex items-center justify-between">
+                          <div className="font-black text-gray-800">
+                            {editingCategoryId ? 'Editar Categoria' : 'Nova Categoria'}
+                          </div>
+                          {editingCategoryId && (
+                            <Button variant="outline" className="h-9 rounded-xl border-gray-200 text-gray-700" onClick={handleCancelEditCategory}>
+                              Cancelar
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <form onSubmit={handleSaveCategory} className="p-5 space-y-4">
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-gray-700">Nome *</label>
+                          <Input className="h-12 rounded-xl bg-gray-50 border-gray-200" value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} required />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-gray-700">Descrição</label>
+                          <Input className="h-12 rounded-xl bg-gray-50 border-gray-200" value={newCategoryDesc} onChange={e => setNewCategoryDesc(e.target.value)} />
+                        </div>
+                        <Button type="submit" className="w-full h-12 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white font-bold">
+                          {editingCategoryId ? 'Salvar' : 'Adicionar'}
+                        </Button>
+                      </form>
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <div className="rounded-2xl border border-gray-100 bg-white overflow-hidden">
+                      <div className="p-5 border-b border-gray-100 bg-gray-50/50 font-black text-gray-800">
+                        Categorias Cadastradas
+                      </div>
+                      <div className="p-0">
+                        {categories.length > 0 ? (
+                          <ul className="divide-y divide-gray-100">
+                            {categories.map(category => (
+                              <li key={category.id} className="p-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
+                                <div>
+                                  <p className="font-semibold text-gray-900">{category.name}</p>
+                                  {category.description && <p className="text-sm text-gray-500">{category.description}</p>}
+                                </div>
+                                <div className="flex gap-1">
+                                  <Button variant="ghost" size="icon" onClick={() => handleEditCategory(category)} className="text-blue-500 hover:text-blue-700 hover:bg-blue-50">
+                                    <Edit className="w-5 h-5" />
+                                  </Button>
+                                  <Button variant="ghost" size="icon" onClick={() => handleDeleteCategory(category.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50">
+                                    <Trash2 className="w-5 h-5" />
+                                  </Button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div className="p-8 text-center text-gray-500">Nenhuma categoria cadastrada.</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'unidades' && (
+                <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="md:col-span-1">
+                    <div className="rounded-2xl border border-gray-100 bg-white">
+                      <div className="p-5 border-b border-gray-100 bg-gray-50/50">
+                        <div className="flex items-center justify-between">
+                          <div className="font-black text-gray-800">
+                            {editingUnitId ? 'Editar Unidade' : 'Nova Unidade'}
+                          </div>
+                          {editingUnitId && (
+                            <Button variant="outline" className="h-9 rounded-xl border-gray-200 text-gray-700" onClick={handleCancelEditUnit}>
+                              Cancelar
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <form onSubmit={handleSaveUnit} className="p-5 space-y-4">
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-gray-700">Nome *</label>
+                          <Input className="h-12 rounded-xl bg-gray-50 border-gray-200" value={newUnitName} onChange={e => setNewUnitName(e.target.value)} required />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-gray-700">Abreviação *</label>
+                          <Input className="h-12 rounded-xl bg-gray-50 border-gray-200" value={newUnitAbbr} onChange={e => setNewUnitAbbr(e.target.value)} required />
+                        </div>
+                        <Button type="submit" className="w-full h-12 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white font-bold">
+                          {editingUnitId ? 'Salvar' : 'Adicionar'}
+                        </Button>
+                      </form>
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <div className="rounded-2xl border border-gray-100 bg-white overflow-hidden">
+                      <div className="p-5 border-b border-gray-100 bg-gray-50/50 font-black text-gray-800">
+                        Unidades Cadastradas
+                      </div>
+                      <div className="p-0">
+                        {units.length > 0 ? (
+                          <ul className="divide-y divide-gray-100">
+                            {units.map(unit => (
+                              <li key={unit.id} className="p-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
+                                <div>
+                                  <p className="font-semibold text-gray-900">{unit.name}</p>
+                                  <p className="text-sm text-gray-500">{unit.abbreviation}</p>
+                                </div>
+                                <div className="flex gap-1">
+                                  <Button variant="ghost" size="icon" onClick={() => handleEditUnit(unit)} className="text-blue-500 hover:text-blue-700 hover:bg-blue-50">
+                                    <Edit className="w-5 h-5" />
+                                  </Button>
+                                  <Button variant="ghost" size="icon" onClick={() => handleDeleteUnit(unit.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50">
+                                    <Trash2 className="w-5 h-5" />
+                                  </Button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div className="p-8 text-center text-gray-500">Nenhuma unidade cadastrada.</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </Card>
+          </div>
+
+      <AnimatePresence>
+        {productToDelete && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl"
+            >
+              <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <Trash2 className="w-10 h-10 text-red-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800 mb-2">Excluir Produto?</h2>
+              <p className="text-gray-500 mb-8">Esta ação não pode ser desfeita. O produto será removido permanentemente do seu catálogo.</p>
+              <div className="flex gap-3">
+                <Button 
+                  variant="outline" 
+                  className="flex-1 h-12 rounded-xl font-semibold border-gray-200 text-gray-600 hover:bg-gray-50"
+                  onClick={() => setProductToDelete(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button 
+                  className="flex-1 h-12 rounded-xl font-semibold bg-red-600 hover:bg-red-700 text-white"
+                  onClick={confirmDelete}
+                >
+                  Sim, Excluir
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AdminAuthModal
+        isOpen={pendingAuthAction !== null}
+        onClose={() => setPendingAuthAction(null)}
+        onSuccess={async () => {
+          if (!pendingAuthAction) return;
+
+          if (pendingAuthAction.type === 'deleteProduct') {
+            await deleteProduct(pendingAuthAction.id);
+          } else if (pendingAuthAction.type === 'deleteCategory') {
+            await deleteCategory(pendingAuthAction.id);
+            setCategories(getCategories().sort((a, b) => a.name.localeCompare(b.name)));
+            if (editingCategoryId === pendingAuthAction.id) handleCancelEditCategory();
+          } else if (pendingAuthAction.type === 'deleteUnit') {
+            await deleteUnit(pendingAuthAction.id);
+            setUnits(getUnits());
+            if (editingUnitId === pendingAuthAction.id) handleCancelEditUnit();
+          }
+
+          setPendingAuthAction(null);
+        }}
+        title="Autorização Gerencial"
+        message="Para excluir dados do cadastro de produtos, informe a senha gerencial ou a senha de um administrador/gerente."
+        actionLabel={
+          pendingAuthAction?.type === 'deleteProduct'
+            ? 'Excluir Produto'
+            : pendingAuthAction?.type === 'deleteCategory'
+              ? 'Excluir Categoria'
+              : 'Excluir Unidade'
+        }
+        actionDetails={
+          pendingAuthAction?.type === 'deleteProduct'
+            ? 'Exclusao de produto do catalogo.'
+            : pendingAuthAction?.type === 'deleteCategory'
+              ? 'Exclusao de categoria de produtos.'
+              : 'Exclusao de unidade de medida.'
+        }
+        actionLocation="Produtos"
+      />
+
+    </div>
+  );
+}

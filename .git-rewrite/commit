@@ -1,0 +1,8 @@
+tree 14f87387ca46c47057de5e08c7109a7047a4e0d7
+parent dce3773ffaedf38635fc9d027fe97fd98b9318fc
+author rsetbrasil <rsetbrasil@gmail.com> 1778783939 -0300
+committer rsetbrasil <rsetbrasil@gmail.com> 1778783939 -0300
+
+feat: limit cart table to max 1000px, stays responsive on smaller screens
+
+Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
