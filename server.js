@@ -361,6 +361,8 @@ app.post('/api/companySettings/sync', async (req, res) => {
       acceptedPayments: body.acceptedPayments || null,
       autoPrint: body.autoPrint ?? false,
       printMode: body.printMode ?? 'browser',
+      showBluetoothPrint: body.showBluetoothPrint ?? false,
+      showUsbPrint: body.showUsbPrint ?? false,
     };
 
     await prisma.companySettings.upsert({
@@ -1155,7 +1157,9 @@ async function applyMigrations() {
     await prisma.$executeRawUnsafe(`
       ALTER TABLE "CompanySettings"
       ADD COLUMN IF NOT EXISTS "autoPrint" BOOLEAN NOT NULL DEFAULT false,
-      ADD COLUMN IF NOT EXISTS "printMode" TEXT NOT NULL DEFAULT 'browser'
+      ADD COLUMN IF NOT EXISTS "printMode" TEXT NOT NULL DEFAULT 'browser',
+      ADD COLUMN IF NOT EXISTS "showBluetoothPrint" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "showUsbPrint" BOOLEAN NOT NULL DEFAULT false
     `);
     // Performance indexes (safe to run multiple times due to IF NOT EXISTS)
     const indexes = [

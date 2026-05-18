@@ -976,6 +976,7 @@ export default function POS() {
       });
       await printViaBluetooth(lines);
       setBtStatus('done');
+      setTimeout(() => resetPOS(), 1500);
     } catch (err: any) {
       setBtStatus('error');
       toast.error(err?.message || 'Erro ao imprimir via Bluetooth.');
@@ -1002,6 +1003,7 @@ export default function POS() {
       });
       await printViaUSBSerial(lines);
       setUsbStatus('done');
+      setTimeout(() => resetPOS(), 1500);
     } catch (err: any) {
       setUsbStatus('error');
       toast.error(err?.message || 'Erro ao imprimir via USB.');
@@ -1019,27 +1021,31 @@ export default function POS() {
           <p className="text-2xl font-bold text-mr-red">{formatCurrency(total)}</p>
           <div className="flex flex-col gap-3 w-full max-w-md">
             <div className="flex gap-3">
-              <Button onClick={() => printReceipt('printable-receipt')} variant="outline" className="flex-1 h-14 text-base rounded-xl">
+              <Button onClick={() => { printReceipt('printable-receipt'); setTimeout(() => resetPOS(), 1500); }} variant="outline" className="flex-1 h-14 text-base rounded-xl">
                 <Printer className="w-5 h-5 mr-2" /> Imprimir
               </Button>
-              <Button
-                onClick={handleBluetoothPrint}
-                disabled={btStatus === 'connecting'}
-                variant="outline"
-                className={`flex-1 h-14 text-base rounded-xl border-blue-300 text-blue-600 hover:bg-blue-50 ${btStatus === 'done' ? 'border-green-400 text-green-600' : ''} ${btStatus === 'error' ? 'border-red-400 text-red-600' : ''}`}
-              >
-                <Printer className="w-5 h-5 mr-2" />
-                {btStatus === 'connecting' ? 'Conectando...' : btStatus === 'done' ? 'Enviado!' : btStatus === 'error' ? 'Erro BT' : 'Bluetooth'}
-              </Button>
-              <Button
-                onClick={handleUSBPrint}
-                disabled={usbStatus === 'connecting'}
-                variant="outline"
-                className={`flex-1 h-14 text-base rounded-xl border-purple-300 text-purple-600 hover:bg-purple-50 ${usbStatus === 'done' ? 'border-green-400 text-green-600' : ''} ${usbStatus === 'error' ? 'border-red-400 text-red-600' : ''}`}
-              >
-                <Printer className="w-5 h-5 mr-2" />
-                {usbStatus === 'connecting' ? 'Conectando...' : usbStatus === 'done' ? 'Enviado!' : usbStatus === 'error' ? 'Erro USB' : 'USB'}
-              </Button>
+              {companySettings?.showBluetoothPrint && (
+                <Button
+                  onClick={handleBluetoothPrint}
+                  disabled={btStatus === 'connecting'}
+                  variant="outline"
+                  className={`flex-1 h-14 text-base rounded-xl border-blue-300 text-blue-600 hover:bg-blue-50 ${btStatus === 'done' ? 'border-green-400 text-green-600' : ''} ${btStatus === 'error' ? 'border-red-400 text-red-600' : ''}`}
+                >
+                  <Printer className="w-5 h-5 mr-2" />
+                  {btStatus === 'connecting' ? 'Conectando...' : btStatus === 'done' ? 'Enviado!' : btStatus === 'error' ? 'Erro BT' : 'Bluetooth'}
+                </Button>
+              )}
+              {companySettings?.showUsbPrint && (
+                <Button
+                  onClick={handleUSBPrint}
+                  disabled={usbStatus === 'connecting'}
+                  variant="outline"
+                  className={`flex-1 h-14 text-base rounded-xl border-purple-300 text-purple-600 hover:bg-purple-50 ${usbStatus === 'done' ? 'border-green-400 text-green-600' : ''} ${usbStatus === 'error' ? 'border-red-400 text-red-600' : ''}`}
+                >
+                  <Printer className="w-5 h-5 mr-2" />
+                  {usbStatus === 'connecting' ? 'Conectando...' : usbStatus === 'done' ? 'Enviado!' : usbStatus === 'error' ? 'Erro USB' : 'USB'}
+                </Button>
+              )}
             </div>
             <Button onClick={resetPOS} className="h-14 text-lg rounded-xl bg-mr-red hover:bg-mr-red-dark text-white">
               Nova Venda

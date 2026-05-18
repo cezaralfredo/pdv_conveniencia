@@ -274,6 +274,8 @@ model CompanySettings {
   acceptedPayments    String?
   autoPrint           Boolean @default(false)
   printMode           String  @default("browser")
+  showBluetoothPrint  Boolean @default(false)
+  showUsbPrint        Boolean @default(false)
 }
 
 model User {

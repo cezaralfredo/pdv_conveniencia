@@ -886,6 +886,34 @@ export default function Settings() {
                   </button>
                 </div>
 
+                <div className="flex items-center justify-between py-3 border-b border-orange-100">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900">Mostrar botão Bluetooth na tela de venda finalizada</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Exibe o botão de impressão via Bluetooth na tela de confirmação do PDV</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSettings(s => ({ ...s, showBluetoothPrint: !s.showBluetoothPrint }))}
+                    className={`relative shrink-0 w-12 h-6 rounded-full transition-colors ${settings.showBluetoothPrint ? 'bg-mr-red' : 'bg-gray-300'}`}
+                  >
+                    <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${settings.showBluetoothPrint ? 'translate-x-6' : ''}`} />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between py-3 border-b border-orange-100">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900">Mostrar botão USB na tela de venda finalizada</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Exibe o botão de impressão via USB Serial na tela de confirmação do PDV</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSettings(s => ({ ...s, showUsbPrint: !s.showUsbPrint }))}
+                    className={`relative shrink-0 w-12 h-6 rounded-full transition-colors ${settings.showUsbPrint ? 'bg-mr-red' : 'bg-gray-300'}`}
+                  >
+                    <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${settings.showUsbPrint ? 'translate-x-6' : ''}`} />
+                  </button>
+                </div>
+
                 {/* Seletor de impressora — só aparece no app desktop Electron */}
                 {isElectron && (
                   <div className="mt-4 pt-4 border-t border-orange-100 space-y-2">

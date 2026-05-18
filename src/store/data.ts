@@ -207,6 +207,8 @@ export type CompanySettings = {
   acceptedPayments?: string;
   autoPrint?: boolean;
   printMode?: 'browser' | 'bluetooth' | 'usb';
+  showBluetoothPrint?: boolean;
+  showUsbPrint?: boolean;
 };
 
 export type ManagerAuthLog = {
@@ -297,6 +299,8 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   parceladoFeeValue: 0,
   autoPrint: false,
   printMode: 'browser' as const,
+  showBluetoothPrint: false,
+  showUsbPrint: false,
 };
 
 export const computeCardFee = (baseAmount: number, method: string, settings: CompanySettings | null): number => {
