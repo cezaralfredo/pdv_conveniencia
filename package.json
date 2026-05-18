@@ -11,7 +11,7 @@
     "test": "tsx --test src/**/*.test.ts",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "start": "npx prisma generate && npx prisma db push --accept-data-loss && node server.js",
+    "start": "npx prisma generate && npx prisma db push --accept-data-loss && npm run build && node server.js",
     "import:firebase-products": "node importar_dados.js",
     "import:firebase-live": "node importar_dados.js",
     "electron:dev": "electron electron/main.cjs",
