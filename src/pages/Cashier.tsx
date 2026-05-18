@@ -511,6 +511,13 @@ export default function Cashier() {
             <Clock className="mr-1.5 h-4 w-4" /> Histórico
           </Button>
           <Button
+            onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}
+            variant="outline"
+            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+          >
+            <Printer className="mr-1.5 h-4 w-4" /> Imprimir
+          </Button>
+          <Button
             onClick={() => setIsClosing(true)}
             variant="destructive"
             className="font-bold rounded-xl shadow-sm h-11 px-4 flex-1 sm:flex-none text-sm"
