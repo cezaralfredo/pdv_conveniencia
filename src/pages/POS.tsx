@@ -253,8 +253,8 @@ export default function POS() {
   };
 
   const showAlert = (msg: string, ms = 4000) => {
-    showAlert(msg);
-    setTimeout(() => showAlert(''), ms);
+    setAlertMessage(msg);
+    setTimeout(() => setAlertMessage(''), ms);
   };
 
   const filteredProducts = useMemo(() => {
