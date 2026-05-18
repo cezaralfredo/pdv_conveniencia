@@ -177,16 +177,7 @@ export default function POS() {
       if (companySettings.printMode === 'bluetooth') {
         void handleBluetoothPrint();
       } else {
-        const receipt = document.getElementById('printable-receipt');
-        if (!receipt) return;
-        const styleEl = document.createElement('style');
-        styleEl.id = '_pos_auto_print';
-        styleEl.textContent = `@media print { * { visibility: hidden !important; } #printable-receipt, #printable-receipt * { visibility: visible !important; } #printable-receipt { position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important; } }`;
-        document.head.appendChild(styleEl);
-        window.print();
-        const cleanup = () => document.getElementById('_pos_auto_print')?.remove();
-        window.addEventListener('afterprint', cleanup, { once: true });
-        setTimeout(cleanup, 5000);
+        printReceipt('printable-receipt');
       }
     }, 600);
     return () => clearTimeout(timer);
