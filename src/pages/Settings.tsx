@@ -18,13 +18,14 @@ import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { 
   Save, Upload, Store, CheckCircle2, Tags, Ruler, Plus, Trash2,
   Edit, Database, AlertTriangle, X, Download, Loader2, Users, Shield, Lock, UserPlus, ShieldCheck,
-  Eye, EyeOff, Zap, Globe, RefreshCcw, ExternalLink, CreditCard, Clock, Printer
+  Eye, EyeOff, Zap, Globe, RefreshCcw, ExternalLink, CreditCard, Clock, Printer, Truck, MapPin, Navigation
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPhone, formatCpfCnpj, formatCurrencyInput, parseCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
 
 type DayHours = { open: boolean; from: string; to: string };
+type DeliveryTier = { maxKm: number; fee: number };
 const DAYS_CFG = [
   { key: 'dom', label: 'Domingo' },
   { key: 'seg', label: 'Segunda' },
@@ -97,6 +98,10 @@ export default function Settings() {
   const [availablePrinters, setAvailablePrinters] = useState<{ name: string; isDefault: boolean }[]>([]);
   const [electronPrinter, setElectronPrinter] = useState<string>('');
 
+  // Delivery state
+  const [storeCepInput, setStoreCepInput] = useState('');
+  const [isGeocodingCep, setIsGeocodingCep] = useState(false);
+
   const parsedHours = useMemo((): Record<string, DayHours> => {
     try { return JSON.parse(settings.businessHours || '{}'); } catch { return {}; }
   }, [settings.businessHours]);
@@ -112,6 +117,39 @@ export default function Settings() {
     const raw = settings.acceptedPayments || '';
     return raw ? raw.split(',').map(p => p.trim()).filter(Boolean) : [];
   }, [settings.acceptedPayments]);
+
+  const deliveryTiers = useMemo((): DeliveryTier[] => {
+    try { return JSON.parse(settings.deliveryTiers || '[]'); } catch { return []; }
+  }, [settings.deliveryTiers]);
+
+  const updateDeliveryTiers = (tiers: DeliveryTier[]) => {
+    setIsDirty(true);
+    setSettings(s => ({ ...s, deliveryTiers: JSON.stringify(tiers) }));
+  };
+
+  const geocodeStoreCep = async () => {
+    const clean = storeCepInput.replace(/\D/g, '');
+    if (clean.length !== 8) { toast.warning('CEP inválido. Digite 8 dígitos.'); return; }
+    setIsGeocodingCep(true);
+    try {
+      const res = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      const lat = data?.location?.coordinates?.latitude;
+      const lng = data?.location?.coordinates?.longitude;
+      if (lat && lng) {
+        setIsDirty(true);
+        setSettings(s => ({ ...s, storeLatitude: lat, storeLongitude: lng }));
+        toast.success(`Localização salva: ${[data.street, data.neighborhood, data.city, data.state].filter(Boolean).join(', ')}`);
+      } else {
+        toast.error('CEP encontrado, mas sem coordenadas. Use um CEP de rua.');
+      }
+    } catch {
+      toast.error('CEP não encontrado. Verifique e tente novamente.');
+    } finally {
+      setIsGeocodingCep(false);
+    }
+  };
 
   const togglePayment = (p: string) => {
     setIsDirty(true);
@@ -1088,6 +1126,128 @@ export default function Settings() {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Delivery Configuration */}
+              <div className="border border-green-200 bg-green-50/40 rounded-2xl p-4 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center shrink-0">
+                      <Truck className="w-5 h-5 text-green-700" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-green-900">Entrega por Raio (CEP)</h3>
+                      <p className="text-xs text-green-700">Configure faixas de frete por distância. O catálogo calculará automaticamente.</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, deliveryEnabled: !s.deliveryEnabled })); }}
+                    className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${settings.deliveryEnabled ? 'bg-green-500' : 'bg-gray-300'}`}
+                  >
+                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${settings.deliveryEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                  </button>
+                </div>
+
+                {settings.deliveryEnabled && (
+                  <div className="space-y-4">
+                    {/* Store Location */}
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                        <Navigation className="w-4 h-4 text-green-600" />
+                        CEP da Loja (ponto de partida)
+                      </label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          value={storeCepInput}
+                          onChange={e => setStoreCepInput(e.target.value.replace(/\D/g, '').replace(/^(\d{5})(\d)/, '$1-$2').slice(0, 9))}
+                          placeholder="00000-000"
+                          maxLength={9}
+                          className="h-10 rounded-xl bg-white border-green-200 focus:border-green-400 focus:ring-green-300 flex-1"
+                        />
+                        <Button
+                          type="button"
+                          onClick={geocodeStoreCep}
+                          disabled={isGeocodingCep}
+                          className="h-10 px-4 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold gap-2 shrink-0"
+                        >
+                          {isGeocodingCep ? <Loader2 className="w-4 h-4 animate-spin" /> : <MapPin className="w-4 h-4" />}
+                          Localizar
+                        </Button>
+                      </div>
+                      {settings.storeLatitude && settings.storeLongitude && (
+                        <p className="text-xs text-green-700 font-medium">
+                          ✓ Coordenadas salvas: {settings.storeLatitude.toFixed(5)}, {settings.storeLongitude.toFixed(5)}
+                        </p>
+                      )}
+                      {!settings.storeLatitude && (
+                        <p className="text-xs text-amber-600">Informe o CEP da loja e clique em Localizar para ativar o cálculo de frete.</p>
+                      )}
+                    </div>
+
+                    {/* Delivery Tiers */}
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-gray-700">Faixas de Entrega</label>
+                      {deliveryTiers.length === 0 && (
+                        <p className="text-xs text-gray-400 italic">Nenhuma faixa cadastrada. Adicione abaixo.</p>
+                      )}
+                      <div className="space-y-2">
+                        {[...deliveryTiers]
+                          .sort((a, b) => a.maxKm - b.maxKm)
+                          .map((tier, idx) => (
+                            <div key={idx} className="flex items-center gap-2 bg-white rounded-xl border border-green-100 px-3 py-2">
+                              <span className="text-xs text-gray-500 shrink-0">Até</span>
+                              <input
+                                type="number"
+                                min="0.1"
+                                step="0.1"
+                                value={tier.maxKm || ''}
+                                onChange={e => {
+                                  const updated = deliveryTiers.map((t, i) => i === idx ? { ...t, maxKm: parseFloat(e.target.value) || 0 } : t);
+                                  updateDeliveryTiers(updated);
+                                }}
+                                className="w-16 h-8 text-center text-sm font-bold border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-1 focus:ring-green-400"
+                              />
+                              <span className="text-xs text-gray-500 shrink-0">km →</span>
+                              <span className="text-xs text-gray-500 shrink-0">R$</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={tier.fee || ''}
+                                onChange={e => {
+                                  const updated = deliveryTiers.map((t, i) => i === idx ? { ...t, fee: parseFloat(e.target.value) || 0 } : t);
+                                  updateDeliveryTiers(updated);
+                                }}
+                                className="w-20 h-8 text-center text-sm font-bold border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-1 focus:ring-green-400"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => updateDeliveryTiers(deliveryTiers.filter((_, i) => i !== idx))}
+                                className="ml-auto p-1 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-all"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateDeliveryTiers([...deliveryTiers, { maxKm: 5, fee: 0 }])}
+                        className="flex items-center gap-1.5 text-xs font-semibold text-green-700 hover:text-green-800 mt-1"
+                      >
+                        <Plus className="w-4 h-4" /> Adicionar faixa
+                      </button>
+                      {deliveryTiers.length > 0 && (
+                        <p className="text-xs text-gray-400 mt-1">
+                          Pedidos fora da maior faixa ({Math.max(...deliveryTiers.map(t => t.maxKm))} km) receberão a mensagem "Ainda não entregamos na sua região".
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 border-t border-gray-100 flex justify-end">

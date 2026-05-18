@@ -363,6 +363,10 @@ app.post('/api/companySettings/sync', async (req, res) => {
       printMode: body.printMode ?? 'browser',
       showBluetoothPrint: body.showBluetoothPrint ?? false,
       showUsbPrint: body.showUsbPrint ?? false,
+      deliveryEnabled: body.deliveryEnabled ?? false,
+      deliveryTiers: body.deliveryTiers || null,
+      storeLatitude: body.storeLatitude != null ? body.storeLatitude : null,
+      storeLongitude: body.storeLongitude != null ? body.storeLongitude : null,
     };
 
     await prisma.companySettings.upsert({
@@ -1177,6 +1181,13 @@ async function applyMigrations() {
       await prisma.$executeRawUnsafe(sql);
     }
     await prisma.$executeRawUnsafe(`ALTER TABLE "SaleItem" ADD COLUMN IF NOT EXISTS "isAtacarejo" BOOLEAN NOT NULL DEFAULT false`);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "deliveryEnabled" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "deliveryTiers" TEXT,
+      ADD COLUMN IF NOT EXISTS "storeLatitude" DOUBLE PRECISION,
+      ADD COLUMN IF NOT EXISTS "storeLongitude" DOUBLE PRECISION
+    `);
     // Add taxas_cartao permission to admin and gerente roles if missing
     await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`);
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');

@@ -209,6 +209,10 @@ export type CompanySettings = {
   printMode?: 'browser' | 'bluetooth' | 'usb';
   showBluetoothPrint?: boolean;
   showUsbPrint?: boolean;
+  deliveryEnabled?: boolean;
+  deliveryTiers?: string; // JSON: [{maxKm: number, fee: number}]
+  storeLatitude?: number;
+  storeLongitude?: number;
 };
 
 export type ManagerAuthLog = {

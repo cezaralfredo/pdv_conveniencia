@@ -29,6 +29,14 @@ export default function Catalog() {
   const [customerAddress, setCustomerAddress] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
 
+  // Delivery CEP state
+  const [cep, setCep] = useState('');
+  const [cepLoading, setCepLoading] = useState(false);
+  const [cepData, setCepData] = useState<{ street: string; neighborhood: string; city: string; state: string } | null>(null);
+  const [houseNumber, setHouseNumber] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  const [deliveryOutOfRange, setDeliveryOutOfRange] = useState(false);
+
   useEffect(() => {
     // Load initial data once — socket + useDataSync handle subsequent updates
     setProducts(getProducts());
@@ -200,27 +208,97 @@ export default function Catalog() {
     setCart(cart.filter(item => item.productId !== productId));
   };
 
-  const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const cartSubtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const cartTotal = cartSubtotal + (deliveryMethod === 'delivery' && deliveryFee != null ? deliveryFee : 0);
   const cartItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const deliveryTiers = useMemo((): Array<{ maxKm: number; fee: number }> => {
+    try { return JSON.parse(settings?.deliveryTiers || '[]'); } catch { return []; }
+  }, [settings?.deliveryTiers]);
+
+  const deliveryEnabled = !!(settings?.deliveryEnabled && settings.storeLatitude && settings.storeLongitude && deliveryTiers.length > 0);
+
+  const haversineKm = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  const lookupCep = async (rawCep: string) => {
+    const clean = rawCep.replace(/\D/g, '');
+    if (clean.length !== 8) return;
+    setCepLoading(true);
+    setCepData(null);
+    setDeliveryFee(null);
+    setDeliveryOutOfRange(false);
+    setCustomerAddress('');
+    try {
+      const res = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (data.errors || data.type === 'validation_error') throw new Error();
+      const cd = { street: data.street || '', neighborhood: data.neighborhood || '', city: data.city || '', state: data.state || '' };
+      setCepData(cd);
+
+      if (deliveryEnabled) {
+        const custLat = data?.location?.coordinates?.latitude;
+        const custLng = data?.location?.coordinates?.longitude;
+        if (custLat && custLng) {
+          const dist = haversineKm(settings!.storeLatitude!, settings!.storeLongitude!, custLat, custLng);
+          const sorted = [...deliveryTiers].sort((a, b) => a.maxKm - b.maxKm);
+          const tier = sorted.find(t => dist <= t.maxKm);
+          if (tier) {
+            setDeliveryFee(tier.fee);
+            setDeliveryOutOfRange(false);
+          } else {
+            setDeliveryFee(null);
+            setDeliveryOutOfRange(true);
+          }
+        }
+      }
+    } catch {
+      toast.error('CEP não encontrado. Verifique e tente novamente.');
+      setCepData(null);
+    } finally {
+      setCepLoading(false);
+    }
+  };
 
   const handleSendOrder = () => {
     if (!customerName || !customerPhone) {
       toast.warning('Por favor, preencha seu nome e telefone.');
       return;
     }
-    if (deliveryMethod === 'delivery' && !customerAddress) {
-      toast.warning('Por favor, preencha o endereço de entrega.');
-      return;
+    if (deliveryMethod === 'delivery') {
+      if (!cepData && !customerAddress) {
+        toast.warning('Por favor, informe o CEP de entrega.');
+        return;
+      }
+      if (deliveryEnabled && deliveryOutOfRange) {
+        toast.error('Ainda não entregamos na sua região.');
+        return;
+      }
     }
+
+    const finalAddress = deliveryMethod === 'delivery'
+      ? cepData
+        ? [cepData.street, houseNumber, cepData.neighborhood, `${cepData.city}/${cepData.state}`].filter(Boolean).join(', ')
+        : customerAddress
+      : 'Retirada no local';
+
+    const fee = deliveryMethod === 'delivery' && deliveryFee != null ? deliveryFee : 0;
 
     const newOrder: Order = {
       id: Date.now().toString(),
       date: new Date().toISOString(),
       items: cart,
-      total: cartTotal,
+      total: cartSubtotal + fee,
+      deliveryFee: fee > 0 ? fee : undefined,
       customerName,
       customerPhone,
-      customerAddress: deliveryMethod === 'delivery' ? customerAddress : 'Retirada no local',
+      customerAddress: finalAddress,
       status: 'pending'
     };
 
@@ -236,13 +314,15 @@ export default function Catalog() {
       message += `*Telefone:* ${customerPhone}\n`;
       message += `*Tipo:* ${deliveryMethod === 'delivery' ? 'Entrega' : 'Retirada'}\n`;
       if (deliveryMethod === 'delivery') {
-        message += `*Endereço:* ${customerAddress}\n`;
+        message += `*Endereço:* ${finalAddress}\n`;
       }
       message += `\n*Itens do Pedido:*\n`;
       cart.forEach(item => {
         message += `${item.quantity}x ${item.name} - ${formatCurrency(item.price * item.quantity)}\n`;
       });
-      message += `\n*Total:* ${formatCurrency(cartTotal)}`;
+      message += `\n*Subtotal:* ${formatCurrency(cartSubtotal)}`;
+      if (fee > 0) message += `\n*Frete:* ${formatCurrency(fee)}`;
+      message += `\n*Total:* ${formatCurrency(cartSubtotal + fee)}`;
 
       const encodedMessage = encodeURIComponent(message);
       window.open(`https://wa.me/55${phoneStr}?text=${encodedMessage}`, '_blank');
@@ -252,6 +332,12 @@ export default function Catalog() {
 
     // Reset
     setCart([]);
+    setCep('');
+    setCepData(null);
+    setHouseNumber('');
+    setDeliveryFee(null);
+    setDeliveryOutOfRange(false);
+    setCustomerAddress('');
     setIsCartOpen(false);
     setIsCheckout(false);
   };
@@ -714,24 +800,66 @@ export default function Catalog() {
                         </div>
                       </div>
 
-                      {/* Address */}
+                      {/* Delivery Address via CEP */}
                       {deliveryMethod === 'delivery' && (
-                        <motion.div 
+                        <motion.div
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
                           exit={{ opacity: 0, height: 0 }}
                           className="space-y-3"
                         >
-                          <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Endereço</label>
+                          <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Endereço de Entrega</label>
+                          {/* CEP input */}
                           <div className="relative">
-                            <MapPin className="absolute left-3.5 top-3.5 w-4 h-4 text-zinc-300" />
-                            <textarea 
-                              placeholder="Rua, Número, Bairro, Referência..." 
-                              className="w-full pl-10 p-3.5 min-h-[90px] rounded-xl bg-zinc-50 border-0 text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white resize-none transition-all"
-                              value={customerAddress}
-                              onChange={e => setCustomerAddress(e.target.value)}
+                            <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-300" />
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="CEP (00000-000)"
+                              maxLength={9}
+                              className="w-full h-11 pl-10 pr-4 bg-zinc-50 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white transition-all"
+                              value={cep}
+                              onChange={e => {
+                                const fmt = e.target.value.replace(/\D/g, '').replace(/^(\d{5})(\d)/, '$1-$2').slice(0, 9);
+                                setCep(fmt);
+                                if (fmt.replace(/\D/g, '').length === 8) lookupCep(fmt);
+                              }}
                             />
+                            {cepLoading && (
+                              <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
+                                <div className="w-4 h-4 border-2 border-zinc-300 border-t-zinc-700 rounded-full animate-spin" />
+                              </div>
+                            )}
                           </div>
+
+                          {/* Address preview */}
+                          {cepData && !cepLoading && (
+                            <div className="bg-zinc-50 rounded-xl p-3 space-y-2">
+                              <p className="text-xs font-semibold text-zinc-500">
+                                {[cepData.street, cepData.neighborhood, cepData.city, cepData.state].filter(Boolean).join(' · ')}
+                              </p>
+                              <input
+                                type="text"
+                                placeholder="Número e complemento (ex: 123, Apto 2)"
+                                className="w-full h-9 px-3 bg-white border-0 rounded-lg text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all"
+                                value={houseNumber}
+                                onChange={e => setHouseNumber(e.target.value)}
+                              />
+                              {/* Delivery fee badge */}
+                              {deliveryEnabled && !deliveryOutOfRange && deliveryFee != null && (
+                                <div className="flex items-center gap-2 text-xs font-semibold text-green-700 bg-green-50 rounded-lg px-2 py-1.5">
+                                  <span>🛵</span>
+                                  <span>Frete: {formatCurrency(deliveryFee)}</span>
+                                </div>
+                              )}
+                              {deliveryEnabled && deliveryOutOfRange && (
+                                <div className="flex items-center gap-2 text-xs font-semibold text-red-600 bg-red-50 rounded-lg px-2 py-1.5">
+                                  <span>⚠️</span>
+                                  <span>Ainda não entregamos na sua região.</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </motion.div>
                       )}
 
@@ -753,6 +881,18 @@ export default function Catalog() {
 
                 {/* Modal Footer */}
                 <div className="px-5 py-4 bg-white border-t border-zinc-100 shrink-0">
+                  {isCheckout && deliveryMethod === 'delivery' && deliveryFee != null && deliveryFee > 0 && (
+                    <div className="flex justify-between items-center mb-1">
+                      <span className="text-xs text-zinc-400">Subtotal</span>
+                      <span className="text-sm text-zinc-500">{formatCurrency(cartSubtotal)}</span>
+                    </div>
+                  )}
+                  {isCheckout && deliveryMethod === 'delivery' && deliveryFee != null && deliveryFee > 0 && (
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs text-zinc-400">Frete</span>
+                      <span className="text-sm text-green-600 font-medium">+ {formatCurrency(deliveryFee)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center mb-3">
                     <span className="text-sm text-zinc-500">Total</span>
                     <span className="text-xl font-bold text-zinc-900">{formatCurrency(cartTotal)}</span>
@@ -766,8 +906,9 @@ export default function Catalog() {
                       Continuar
                     </button>
                   ) : (
-                    <button 
-                      className="w-full h-12 bg-[#25D366] hover:bg-[#1fb855] text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition-all duration-150 shadow-lg shadow-green-500/20"
+                    <button
+                      className="w-full h-12 bg-[#25D366] hover:bg-[#1fb855] text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition-all duration-150 shadow-lg shadow-green-500/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+                      disabled={deliveryMethod === 'delivery' && deliveryEnabled && deliveryOutOfRange}
                       onClick={handleSendOrder}
                     >
                       <Send className="w-4 h-4" />

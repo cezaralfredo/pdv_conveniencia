@@ -276,6 +276,10 @@ model CompanySettings {
   printMode           String  @default("browser")
   showBluetoothPrint  Boolean @default(false)
   showUsbPrint        Boolean @default(false)
+  deliveryEnabled     Boolean @default(false)
+  deliveryTiers       String?
+  storeLatitude       Float?
+  storeLongitude      Float?
 }
 
 model User {
