@@ -9,17 +9,54 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import {
-  ChevronLeft, Package, Upload, Plus, Minus, Trash2
+  ChevronLeft, Package, Layers, Truck, DollarSign, Info, Upload, Plus, Edit2, Trash2
 } from 'lucide-react';
 
-const STEPS = [
-  { id: 'cadastro', label: 'Cadastro', num: 1, color: 'blue' },
-  { id: 'embalagens', label: 'Embalagens', num: 2, color: 'blue' },
-  { id: 'entrada', label: 'Entrada', num: 3, color: 'green' },
-  { id: 'precos', label: 'Preços', num: 4, color: 'orange' },
-  { id: 'info', label: 'Informações', num: 5, color: 'purple' },
+// ─── Types ───────────────────────────────────────────────────────────────────
+type PackageRow = {
+  id: string;
+  label: string;
+  qty: number;
+  editable: boolean;
+};
+
+const DEFAULT_PACKAGES: PackageRow[] = [
+  { id: 'un', label: 'Unidade', qty: 1, editable: false },
+  { id: 'fardo', label: 'Fardo', qty: 6, editable: true },
+  { id: 'caixa', label: 'Caixa', qty: 24, editable: true },
 ];
 
+const STEPS = [
+  { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',              Icon: Package,    num: 1 },
+  { id: 'embalagens',label: 'Embalagens',             sub: 'Unidades, fardos e caixas',     Icon: Layers,     num: 2 },
+  { id: 'entrada',   label: 'Entrada de Estoque',     sub: 'Adicionar estoque ao produto',  Icon: Truck,      num: 3 },
+  { id: 'precos',    label: 'Preços de Venda',        sub: 'Definir preços de venda',       Icon: DollarSign, num: 4 },
+  { id: 'info',      label: 'Informações Adicionais', sub: 'Outras configurações',          Icon: Info,       num: 5 },
+];
+
+const PKG_ICON: Record<string, React.ReactNode> = {
+  Unidade: (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-4 0v2" /><line x1="12" y1="12" x2="12" y2="16" /><line x1="10" y1="14" x2="14" y2="14" />
+    </svg>
+  ),
+  Fardo: (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+      <polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" />
+    </svg>
+  ),
+  Caixa: (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <polyline points="21 8 21 21 3 21 3 8" /><rect x="1" y="3" width="22" height="5" /><line x1="10" y1="12" x2="14" y2="12" />
+    </svg>
+  ),
+};
+
+const getPkgIcon = (label: string) =>
+  PKG_ICON[label] ?? <Package className="w-5 h-5 text-gray-400" />;
+
+// ─── Component ────────────────────────────────────────────────────────────────
 export default function ProductForm() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -37,7 +74,7 @@ export default function ProductForm() {
 
   const existingProduct = useMemo(() => (id ? products.find(p => p.id === id) : null), [id, products]);
 
-  // --- Cadastro ---
+  // ── Cadastro state ──
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -48,24 +85,22 @@ export default function ProductForm() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
-  // --- Embalagens ---
+  // ── Embalagens state ──
+  const [packages, setPackages] = useState<PackageRow[]>(DEFAULT_PACKAGES);
   const [isWeighted, setIsWeighted] = useState(false);
-  const [pricePerKg, setPricePerKg] = useState('');
-  const [packageWeightGrams, setPackageWeightGrams] = useState('');
-  const [boxType, setBoxType] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
-  const [boxQuantity, setBoxQuantity] = useState('12');
+  const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
 
-  // --- Entrada de Estoque ---
-  const [entryType, setEntryType] = useState<'unidade' | 'fardo' | 'caixa'>('fardo');
+  // ── Entrada state ──
+  const [entryType, setEntryType] = useState('Caixa');
   const [entryQty, setEntryQty] = useState('1');
-  const [entryUnitsPerPkg, setEntryUnitsPerPkg] = useState('');
   const [entryTotalCost, setEntryTotalCost] = useState('');
   const [entrySupplier, setEntrySupplier] = useState('');
+  const [entryNotes, setEntryNotes] = useState('');
   const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
   const [currentStock, setCurrentStock] = useState(0);
   const [purchaseHistory, setPurchaseHistory] = useState<any[]>([]);
 
-  // --- Preços ---
+  // ── Preços state ──
   const [buyPriceInput, setBuyPriceInput] = useState('');
   const [sellPriceInput, setSellPriceInput] = useState('');
   const [wholesalePriceInput, setWholesalePriceInput] = useState('');
@@ -83,14 +118,14 @@ export default function ProductForm() {
   const [activeStep, setActiveStep] = useState('cadastro');
 
   const secRefs = {
-    cadastro: useRef<HTMLDivElement>(null),
+    cadastro:   useRef<HTMLDivElement>(null),
     embalagens: useRef<HTMLDivElement>(null),
-    entrada: useRef<HTMLDivElement>(null),
-    precos: useRef<HTMLDivElement>(null),
-    info: useRef<HTMLDivElement>(null),
+    entrada:    useRef<HTMLDivElement>(null),
+    precos:     useRef<HTMLDivElement>(null),
+    info:       useRef<HTMLDivElement>(null),
   };
 
-  // Populate form when editing
+  // ── Populate from existing product ──
   useEffect(() => {
     if (!existingProduct) return;
     const p = existingProduct;
@@ -102,13 +137,22 @@ export default function ProductForm() {
     setDescription(p.description || '');
     setImageUrl(p.imageUrl || '');
     setIsWeighted(!!p.isWeighted);
-    setPricePerKg(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
-    setPackageWeightGrams(p.packageWeightGrams ? String(p.packageWeightGrams) : '');
-    setBoxType(p.boxType || 'fardo');
-    setBoxQuantity(p.boxQuantity ? String(p.boxQuantity) : '12');
     setCurrentStock(p.stock || 0);
     setPurchaseHistory(p.purchaseHistory || []);
-    setEntryUnitsPerPkg(p.boxQuantity ? String(p.boxQuantity) : '');
+
+    // Rebuild packages from stored boxType/boxQuantity
+    const pkgs: PackageRow[] = [{ id: 'un', label: 'Unidade', qty: 1, editable: false }];
+    if (p.boxType && p.boxQuantity) {
+      const lbl = p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1);
+      pkgs.push({ id: p.boxType, label: lbl, qty: p.boxQuantity, editable: true });
+    }
+    if (pkgs.length === 1) {
+      setPackages(DEFAULT_PACKAGES);
+    } else {
+      setPackages(pkgs);
+    }
+    setEntryType(p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa');
+
     setBuyPriceInput(p.buyPrice ? p.buyPrice.toFixed(2).replace('.', ',') : '');
     setSellPriceInput(p.sellPrice ? p.sellPrice.toFixed(2).replace('.', ',') : '');
     setWholesalePriceInput(p.wholesalePrice ? p.wholesalePrice.toFixed(2).replace('.', ',') : '');
@@ -123,29 +167,32 @@ export default function ProductForm() {
     setPromoActive(!!p.promoActive);
   }, [existingProduct]);
 
-  // --- Derived price calculations ---
+  // ── Derived values ──
   const buyPrice = parseCurrency(buyPriceInput) || 0;
   const sellPrice = parseCurrency(sellPriceInput) || 0;
-  const wholesalePrice = parseCurrency(wholesalePriceInput) || 0;
-  const atacarejoPrice = parseCurrency(atacarejoPriceInput) || 0;
   const boxPrice = parseCurrency(boxPriceInput) || 0;
-  const boxQty = parseInt(boxQuantity) || 1;
+  const atacarejoPrice = parseCurrency(atacarejoPriceInput) || 0;
+  const ifoodPrice = parseCurrency(ifoodPriceInput) || 0;
+  const promoPrice = parseCurrency(promoPriceInput) || 0;
 
-  const sellProfit = sellPrice - buyPrice;
-  const sellMargin = sellPrice > 0 ? (sellProfit / sellPrice) * 100 : 0;
-  const wholesaleProfit = wholesalePrice - buyPrice;
-  const wholesaleMargin = wholesalePrice > 0 ? (wholesaleProfit / wholesalePrice) * 100 : 0;
-  const boxUnitPrice = boxQty > 0 ? boxPrice / boxQty : 0;
-  const boxUnitProfit = boxUnitPrice - buyPrice;
-  const boxMargin = boxUnitPrice > 0 ? (boxUnitProfit / boxUnitPrice) * 100 : 0;
-
-  // --- Entry calculations ---
-  const entryTotalUnits = entryType === 'unidade'
+  // Entry
+  const entryPkg = packages.find(p => p.label === entryType) || packages[0];
+  const entryUnitsPerPkg = entryPkg.qty;
+  const entryTotalUnits = entryType === 'Unidade'
     ? (parseFloat(entryQty) || 0)
-    : (parseFloat(entryQty) || 0) * (parseFloat(entryUnitsPerPkg) || 0);
+    : (parseFloat(entryQty) || 0) * entryUnitsPerPkg;
   const entryTotalCostVal = parseCurrency(entryTotalCost) || 0;
   const entryUnitCost = entryTotalUnits > 0 && entryTotalCostVal > 0 ? entryTotalCostVal / entryTotalUnits : 0;
 
+  // Lucro/margem na caixa (uses boxPrice and the biggest non-unidade package)
+  const boxPkgForCalc = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo');
+  const boxQtyCalc = boxPkgForCalc?.qty || 1;
+  const boxLabelCalc = boxPkgForCalc?.label || 'Caixa';
+  const boxCostTotal = buyPrice * boxQtyCalc;
+  const boxLucro = boxPrice - boxCostTotal;
+  const boxMargem = boxPrice > 0 ? (boxLucro / boxPrice) * 100 : 0;
+
+  // ── Handlers ──
   const handleAddStock = () => {
     if (entryTotalUnits <= 0 || entryTotalCostVal <= 0) {
       toast.warning('Preencha a quantidade e o custo total.');
@@ -165,6 +212,7 @@ export default function ProductForm() {
     setEntryQty('1');
     setEntryTotalCost('');
     setEntrySupplier('');
+    setEntryNotes('');
     toast.success(`+${entryTotalUnits} UN adicionadas. Custo unitário: ${formatCurrency(entryUnitCost)}`);
   };
 
@@ -185,27 +233,22 @@ export default function ProductForm() {
         canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
         try {
-          const res = await fetch('/api/upload-image', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: dataUrl }),
-          });
-          if (res.ok) {
-            const { url } = await res.json();
-            setImageUrl(url);
-          } else {
-            setImageUrl(dataUrl);
-          }
-        } catch {
-          setImageUrl(dataUrl);
-        } finally {
-          setIsUploadingImage(false);
-        }
+          const res = await fetch('/api/upload-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: dataUrl }) });
+          setImageUrl(res.ok ? (await res.json()).url : dataUrl);
+        } catch { setImageUrl(dataUrl); }
+        finally { setIsUploadingImage(false); }
       };
       img.src = src;
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const addPackage = () => {
+    const existing = packages.map(p => p.label);
+    const opts = ['Fardo', 'Caixa', 'Maço', 'Pack', 'Bandeja', 'Pacote'];
+    const lbl = opts.find(o => !existing.includes(o)) || `Emb${packages.length + 1}`;
+    setPackages(prev => [...prev, { id: `pkg-${Date.now()}`, label: lbl, qty: 6, editable: true }]);
   };
 
   const handleSave = async () => {
@@ -214,6 +257,7 @@ export default function ProductForm() {
     if (!sellPriceInput) { toast.warning('Informe o preço de venda.'); return; }
     setIsSaving(true);
 
+    const primaryPkg = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo') || packages.find(p => p.editable);
     const product: Product = {
       id: existingProduct?.id || Date.now().toString(),
       code: existingProduct?.code,
@@ -224,8 +268,8 @@ export default function ProductForm() {
       buyPrice: parseCurrency(buyPriceInput),
       sellPrice: parseCurrency(sellPriceInput),
       isWeighted,
-      pricePerKg: isWeighted ? parseCurrency(pricePerKg) : 0,
-      packageWeightGrams: isWeighted ? parseFloat(packageWeightGrams) || 0 : 0,
+      pricePerKg: 0,
+      packageWeightGrams: 0,
       wholesalePrice: parseCurrency(wholesalePriceInput),
       wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
       atacarejoPrice: parseCurrency(atacarejoPriceInput),
@@ -233,8 +277,8 @@ export default function ProductForm() {
       boxPrice: parseCurrency(boxPriceInput) || 0,
       wholesaleBoxPrice: parseCurrency(wholesaleBoxPriceInput) || 0,
       repricePrice: parseCurrency(repricePriceInput) || 0,
-      boxType,
-      boxQuantity: parseInt(boxQuantity) || 1,
+      boxType: primaryPkg ? (primaryPkg.label.toLowerCase() as any) : 'fardo',
+      boxQuantity: primaryPkg ? primaryPkg.qty : 1,
       ifoodPrice: parseCurrency(ifoodPriceInput),
       ifoodCommission: 26.5,
       promoPrice: parseCurrency(promoPriceInput) || 0,
@@ -252,11 +296,7 @@ export default function ProductForm() {
     }
 
     const ok = await saveProduct(product);
-    if (!ok) {
-      toast.error('Falha ao salvar. Verifique a conexão.');
-      setIsSaving(false);
-      return;
-    }
+    if (!ok) { toast.error('Falha ao salvar. Verifique a conexão.'); setIsSaving(false); return; }
     toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
     navigate('/produtos');
   };
@@ -266,573 +306,642 @@ export default function ProductForm() {
     secRefs[sectionId as keyof typeof secRefs]?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const stepColorClass = (color: string, active: boolean) => {
-    if (!active) return 'bg-gray-100 text-gray-400';
-    if (color === 'green') return 'bg-green-600 text-white';
-    if (color === 'orange') return 'bg-orange-500 text-white';
-    if (color === 'purple') return 'bg-purple-600 text-white';
-    return 'bg-blue-600 text-white';
-  };
-
-  const stepTextClass = (color: string, active: boolean) => {
-    if (!active) return 'text-gray-400';
-    if (color === 'green') return 'text-green-700';
-    if (color === 'orange') return 'text-orange-600';
-    if (color === 'purple') return 'text-purple-700';
-    return 'text-blue-700';
-  };
-
+  // ────────────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex gap-0 -m-3 sm:-m-4 md:-m-6" style={{ minHeight: 'calc(100vh - 60px)' }}>
+    <div className="flex -m-3 sm:-m-4 md:-m-6" style={{ minHeight: 'calc(100vh - 60px)' }}>
 
-      {/* ── Left Step Nav ─────────────────────────────── */}
-      <aside className="w-[200px] flex-shrink-0 bg-white border-r border-gray-100 flex flex-col sticky top-0 self-start" style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}>
+      {/* ════════════════════════════════════════
+          LEFT SIDEBAR
+      ════════════════════════════════════════ */}
+      <aside
+        className="w-52 flex-shrink-0 bg-white border-r border-gray-100 flex flex-col sticky top-0 self-start"
+        style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}
+      >
         {/* Back */}
-        <div className="px-4 pt-5 pb-3 border-b border-gray-100">
+        <div className="px-4 pt-4 pb-3">
           <button
             onClick={() => navigate('/produtos')}
-            className="flex items-center gap-1.5 text-gray-400 hover:text-gray-700 text-xs font-medium mb-3 transition-colors"
+            className="flex items-center gap-1 text-gray-400 hover:text-blue-600 text-xs font-medium mb-4 transition-colors"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            Voltar
+            <ChevronLeft className="h-3.5 w-3.5" /> Voltar aos produtos
           </button>
-          <p className="text-sm font-black text-gray-900 leading-tight">
-            {isEdit ? 'Editar Produto' : 'Novo Produto'}
-          </p>
-          {isEdit && name && (
-            <p className="text-xs text-gray-400 mt-0.5 truncate">{name}</p>
-          )}
         </div>
 
         {/* Steps */}
-        <nav className="flex-1 py-3 px-3 space-y-0.5">
+        <nav className="flex-1 px-2 space-y-0.5">
           {STEPS.map(step => {
             const active = activeStep === step.id;
             return (
               <button
                 key={step.id}
                 onClick={() => scrollTo(step.id)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-all ${active ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all group relative ${
+                  active ? 'bg-blue-50' : 'hover:bg-gray-50'
+                }`}
               >
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black flex-shrink-0 transition-colors ${stepColorClass(step.color, active)}`}>
+                {active && (
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-7 bg-blue-600 rounded-r-full" />
+                )}
+                {/* Step number circle */}
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 transition-colors ${
+                  active ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-400 group-hover:bg-blue-50 group-hover:text-blue-500'
+                }`}>
                   {step.num}
                 </div>
-                <span className={`text-xs font-semibold transition-colors ${stepTextClass(step.color, active)}`}>
-                  {step.label}
-                </span>
+                <div className="min-w-0">
+                  <p className={`text-xs font-bold leading-tight ${active ? 'text-blue-700' : 'text-gray-600'}`}>
+                    {step.label}
+                  </p>
+                  <p className="text-[10px] text-gray-400 leading-tight mt-0.5">{step.sub}</p>
+                </div>
               </button>
             );
           })}
         </nav>
 
-        {/* Stock summary */}
-        <div className="p-3">
-          <div className="bg-green-50 border border-green-200 rounded-xl p-3 text-center">
-            <p className="text-[10px] font-bold text-green-600 uppercase tracking-wider">Estoque</p>
-            <p className="text-3xl font-black text-green-700 leading-tight">{currentStock}</p>
-            <p className="text-[10px] text-green-500">unidades</p>
+        {/* Green info card */}
+        <div className="m-3">
+          <div className="bg-green-600 rounded-2xl p-4 text-white">
+            <div className="flex items-center gap-1.5 mb-2">
+              <div className="w-5 h-5 bg-white/20 rounded-full flex items-center justify-center">
+                <span className="text-[10px]">✓</span>
+              </div>
+              <p className="text-[10px] font-black uppercase tracking-wider leading-tight">Estoque sempre em unidades</p>
+            </div>
+            <p className="text-[10px] text-green-100 leading-relaxed">
+              Todo estoque é controlado em UNIDADES (UN). Todas as embalagens serão convertidas automaticamente.
+            </p>
+            {/* Mini beer bottle illustration */}
+            <div className="mt-3 flex items-end justify-center gap-1 opacity-70">
+              <div className="w-4 h-8 bg-white/30 rounded-t-full rounded-b-sm" />
+              <div className="w-5 h-10 bg-white/40 rounded-t-full rounded-b-sm" />
+              <div className="w-4 h-7 bg-white/30 rounded-t-full rounded-b-sm" />
+              <div className="text-lg">🍺</div>
+            </div>
+            {/* Stock count */}
+            <div className="mt-2 bg-white/20 rounded-xl px-3 py-2 text-center">
+              <p className="text-[10px] font-semibold text-green-100">Estoque atual</p>
+              <p className="text-2xl font-black">{currentStock}</p>
+              <p className="text-[10px] text-green-200">unidades</p>
+            </div>
           </div>
         </div>
       </aside>
 
-      {/* ── Main Content ─────────────────────────────── */}
+      {/* ════════════════════════════════════════
+          MAIN + RIGHT
+      ════════════════════════════════════════ */}
       <div className="flex-1 flex min-w-0">
-        <div className="flex-1 min-w-0 overflow-y-auto p-4 md:p-6 space-y-4 pb-24" style={{ maxHeight: 'calc(100vh - 60px)' }}>
 
-          {/* Card 1 — Cadastro */}
-          <div ref={secRefs.cadastro} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-            <div className="px-5 py-3.5 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-white">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-black">1</div>
-                <h2 className="font-bold text-gray-900 text-sm">Cadastro do Produto</h2>
-              </div>
-            </div>
-            <div className="p-5 space-y-4">
-              {/* Name */}
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Nome do Produto *</label>
-                <Input
-                  value={name}
-                  onChange={e => setName(e.target.value.toUpperCase())}
-                  placeholder="Ex: SKOL 600ML GARRAFA 24UN"
-                  className="h-10 rounded-xl border-gray-200 text-sm font-semibold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Código</label>
-                  <Input
-                    value={code}
-                    onChange={e => setCode(e.target.value)}
-                    placeholder="Auto"
-                    className="h-10 rounded-xl border-gray-200 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Cód. Barras</label>
-                  <Input
-                    value={barcode}
-                    onChange={e => setBarcode(e.target.value)}
-                    placeholder="EAN-13"
-                    className="h-10 rounded-xl border-gray-200 text-sm font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Categoria</label>
-                  <select
-                    value={category}
-                    onChange={e => setCategory(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  >
-                    <option value="">— Nenhuma —</option>
-                    {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Unidade</label>
-                  <select
-                    value={unit}
-                    onChange={e => setUnit(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  >
-                    <option value="">— Nenhuma —</option>
-                    {units.map(u => <option key={u.id} value={u.abbreviation}>{u.name} ({u.abbreviation})</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Descrição</label>
-                <textarea
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  rows={2}
-                  placeholder="Observação opcional..."
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-
-              {/* Image */}
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Imagem</label>
-                <div className="flex gap-3 items-start">
-                  <div className="w-16 h-16 rounded-xl bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
-                    {imageUrl ? (
-                      <img src={imageUrl} alt={name} className="w-full h-full object-cover rounded-xl" />
-                    ) : (
-                      <Package className="h-6 w-6 text-gray-300" />
-                    )}
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <Input
-                      value={imageUrl}
-                      onChange={e => setImageUrl(e.target.value)}
-                      placeholder="Cole a URL da imagem"
-                      className="h-9 rounded-xl border-gray-200 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => imageInputRef.current?.click()}
-                      disabled={isUploadingImage}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 hover:bg-gray-50 font-medium transition-colors"
-                    >
-                      <Upload className="h-3 w-3" />
-                      {isUploadingImage ? 'Enviando...' : 'Upload'}
-                    </button>
-                    <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-                  </div>
-                </div>
-              </div>
-            </div>
+        {/* ── Main Content ─────────────────── */}
+        <div
+          className="flex-1 min-w-0 flex flex-col"
+          style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}
+        >
+          {/* Page header */}
+          <div className="bg-white border-b border-gray-100 px-6 py-5 flex-shrink-0">
+            <h1 className="text-2xl font-black text-gray-900">Cadastro de Produto</h1>
+            <p className="text-sm text-gray-400 mt-0.5">Controle de estoque inteligente por unidade, fardo e caixa</p>
           </div>
 
-          {/* Card 2 — Embalagens */}
-          <div ref={secRefs.embalagens} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-            <div className="px-5 py-3.5 border-b border-gray-100 bg-gradient-to-r from-blue-50 to-white">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-black">2</div>
-                <h2 className="font-bold text-gray-900 text-sm">Embalagens do Produto</h2>
+          <div className="flex-1 p-5 space-y-5">
+
+            {/* ─── Section 1: Cadastro ─────── */}
+            <div ref={secRefs.cadastro}>
+              <h2 className="text-sm font-black text-blue-600 mb-3">1. Cadastro do Produto</h2>
+              <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
+
+                {/* Row 1: Nome, Categoria, Código de Barras */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Nome do Produto *</label>
+                    <Input
+                      value={name}
+                      onChange={e => setName(e.target.value.toUpperCase())}
+                      placeholder="Ex: Cerveja Skol Lata 350ml"
+                      className="h-10 rounded-xl border-gray-200 text-sm font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Categoria *</label>
+                    <select
+                      value={category}
+                      onChange={e => setCategory(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    >
+                      <option value="">Selecionar...</option>
+                      {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Código de Barras (EAN)</label>
+                    <Input
+                      value={barcode}
+                      onChange={e => setBarcode(e.target.value)}
+                      placeholder="7891091001237"
+                      className="h-10 rounded-xl border-gray-200 text-sm font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 2: Unidade Base (fixed), Estoque Atual (highlighted), Código */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">
+                      Unidade Base do Estoque
+                    </label>
+                    <div className="h-10 px-3 flex items-center rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-400 font-mono">
+                      UNIDADE (UN)
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Estoque Atual (em UN)</label>
+                    <Input
+                      value={String(currentStock)}
+                      onChange={e => setCurrentStock(parseFloat(e.target.value) || 0)}
+                      type="number"
+                      min="0"
+                      className="h-10 rounded-xl border-blue-300 bg-blue-50 text-blue-700 font-bold text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Unidade de Medida</label>
+                    <select
+                      value={unit}
+                      onChange={e => setUnit(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    >
+                      <option value="">— Nenhuma —</option>
+                      {units.map(u => <option key={u.id} value={u.abbreviation}>{u.name} ({u.abbreviation})</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Row 3: Imagem + Descrição */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Descrição / Observação</label>
+                    <textarea
+                      value={description}
+                      onChange={e => setDescription(e.target.value)}
+                      rows={2}
+                      placeholder="Observação opcional..."
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Imagem</label>
+                    <div className="flex gap-2">
+                      <div className="w-[72px] h-[72px] rounded-xl bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
+                        {imageUrl
+                          ? <img src={imageUrl} alt={name} className="w-full h-full object-cover rounded-xl" />
+                          : <Package className="h-6 w-6 text-gray-300" />
+                        }
+                      </div>
+                      <div className="flex-1 space-y-1.5">
+                        <Input
+                          value={imageUrl}
+                          onChange={e => setImageUrl(e.target.value)}
+                          placeholder="URL..."
+                          className="h-8 rounded-lg border-gray-200 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => imageInputRef.current?.click()}
+                          disabled={isUploadingImage}
+                          className="w-full flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-gray-200 text-[10px] text-gray-500 hover:bg-gray-50 font-medium"
+                        >
+                          <Upload className="h-3 w-3" />
+                          {isUploadingImage ? 'Enviando...' : 'Upload'}
+                        </button>
+                        <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-            <div className="p-5 space-y-4">
-              {/* Weighted toggle */}
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800">Vendido por peso (granel / kg)</p>
-                  <p className="text-xs text-gray-400">Ativa modo balança</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsWeighted(v => !v)}
-                  className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${isWeighted ? 'bg-blue-600' : 'bg-gray-200'}`}
-                >
-                  <div className={`w-4 h-4 bg-white rounded-full absolute top-1 shadow transition-all ${isWeighted ? 'right-1' : 'left-1'}`} />
-                </button>
-              </div>
 
-              {isWeighted ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Preço por KG (R$)</label>
-                    <Input
-                      value={pricePerKg}
-                      onChange={e => setPricePerKg(formatCurrencyInput(e.target.value))}
-                      placeholder="0,00"
-                      className="h-10 rounded-xl border-gray-200 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Peso Embalagem (g)</label>
-                    <Input
-                      value={packageWeightGrams}
-                      onChange={e => setPackageWeightGrams(e.target.value)}
-                      placeholder="Ex: 500"
-                      type="number"
-                      className="h-10 rounded-xl border-gray-200"
-                    />
-                  </div>
+            {/* ─── Section 2: Embalagens ────── */}
+            <div ref={secRefs.embalagens}>
+              <h2 className="text-sm font-black text-blue-600 mb-3">2. Embalagens do Produto</h2>
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-100 bg-gray-50">
+                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Tipo de Embalagem</th>
+                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Quantidade em UN</th>
+                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Descrição</th>
+                      <th className="text-right text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {packages.map((pkg, idx) => (
+                      <tr key={pkg.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0">
+                              {getPkgIcon(pkg.label)}
+                            </div>
+                            {editingPkgId === pkg.id && pkg.editable ? (
+                              <Input
+                                value={pkg.label}
+                                onChange={e => setPackages(prev => prev.map(p => p.id === pkg.id ? { ...p, label: e.target.value } : p))}
+                                onBlur={() => setEditingPkgId(null)}
+                                className="h-7 w-24 rounded-lg text-xs border-blue-300"
+                                autoFocus
+                              />
+                            ) : (
+                              <span className="text-sm font-semibold text-gray-800">{pkg.label}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {pkg.editable ? (
+                            <Input
+                              value={String(pkg.qty)}
+                              onChange={e => {
+                                const v = parseInt(e.target.value) || 1;
+                                setPackages(prev => prev.map(p => p.id === pkg.id ? { ...p, qty: v } : p));
+                              }}
+                              type="number"
+                              min="1"
+                              className="h-8 w-24 rounded-xl border-gray-200 text-sm font-mono text-center"
+                            />
+                          ) : (
+                            <div className="h-8 w-24 flex items-center px-3 bg-gray-50 rounded-xl border border-gray-100 text-sm font-mono text-gray-400">
+                              1
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-sm text-gray-500">
+                            {pkg.qty === 1
+                              ? `1 ${pkg.label.toLowerCase()}`
+                              : `1 ${pkg.label.toLowerCase()} = ${pkg.qty} unidades`
+                            }
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {pkg.editable && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingPkgId(pkg.id)}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {pkg.editable && packages.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setPackages(prev => prev.filter(p => p.id !== pkg.id))}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={addPackage}
+                    className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-800 font-semibold transition-colors"
+                  >
+                    <Plus className="h-4 w-4" /> Adicionar Embalagem
+                  </button>
                 </div>
-              ) : (
-                <>
-                  <div>
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Tipo de Embalagem</label>
-                    <div className="flex gap-2">
-                      {(['fardo', 'caixa', 'maço'] as const).map(t => (
+              </div>
+            </div>
+
+            {/* ─── Section 3: Entrada ──────── */}
+            <div ref={secRefs.entrada}>
+              <h2 className="text-sm font-black text-blue-600 mb-3">3. Entrada de Estoque</h2>
+              <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
+
+                {/* Type + Qty fields */}
+                <div className="grid grid-cols-4 gap-3 items-end">
+                  <div className="col-span-1">
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Tipo de Entrada *</label>
+                    <div className="flex rounded-xl border border-gray-200 overflow-hidden h-10">
+                      {packages.map(pkg => (
                         <button
-                          key={t}
+                          key={pkg.id}
                           type="button"
-                          onClick={() => setBoxType(t)}
-                          className={`flex-1 py-2.5 rounded-xl text-sm font-bold capitalize border transition-all ${
-                            boxType === t
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300 hover:text-blue-600'
+                          onClick={() => setEntryType(pkg.label)}
+                          className={`flex-1 text-xs font-bold transition-all ${
+                            entryType === pkg.label
+                              ? 'bg-blue-600 text-white'
+                              : 'text-gray-500 hover:bg-gray-50'
                           }`}
                         >
-                          {t}
+                          {pkg.label}
                         </button>
                       ))}
                     </div>
                   </div>
+
+                  {entryType !== 'Unidade' ? (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1">
+                          Quantidade de {entryType}s *
+                        </label>
+                        <Input
+                          value={entryQty}
+                          onChange={e => setEntryQty(e.target.value)}
+                          placeholder="1"
+                          type="number"
+                          min="1"
+                          className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1">
+                          Quantidade por {entryType} *
+                        </label>
+                        <div className="h-10 px-3 flex items-center rounded-xl border border-gray-200 bg-gray-50 text-sm font-mono text-gray-700 font-bold">
+                          {entryUnitsPerPkg}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="col-span-2">
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
+                      <Input
+                        value={entryQty}
+                        onChange={e => setEntryQty(e.target.value)}
+                        placeholder="1"
+                        type="number"
+                        min="1"
+                        className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                      />
+                    </div>
+                  )}
+
                   <div>
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                      Unidades por {boxType}
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">
+                      Custo Total d{entryType === 'Caixa' ? 'a' : 'o'} {entryType} (R$) *
                     </label>
                     <Input
-                      value={boxQuantity}
-                      onChange={e => {
-                        setBoxQuantity(e.target.value);
-                        if (entryType !== 'unidade') setEntryUnitsPerPkg(e.target.value);
-                      }}
-                      placeholder="Ex: 24"
-                      type="number"
-                      min="1"
-                      className="h-10 rounded-xl border-gray-200"
+                      value={entryTotalCost}
+                      onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
+                      placeholder="213,12"
+                      className="h-10 rounded-xl border-gray-200 font-mono text-sm"
                     />
-                    <p className="text-xs text-gray-400 mt-1">
-                      Usado para calcular preços por {boxType} e entrada de estoque
-                    </p>
                   </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Card 3 — Entrada de Estoque */}
-          <div ref={secRefs.entrada} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-            <div className="px-5 py-3.5 border-b border-gray-100 bg-gradient-to-r from-green-50 to-white">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-green-600 text-white flex items-center justify-center text-xs font-black">3</div>
-                <h2 className="font-bold text-gray-900 text-sm">Entrada de Estoque</h2>
-                <span className="text-[10px] bg-green-100 text-green-700 border border-green-200 rounded-full px-2 py-0.5 font-bold">
-                  Sempre em unidades
-                </span>
-              </div>
-            </div>
-            <div className="p-5 space-y-4">
-              {/* Entry type */}
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Tipo de Entrada</label>
-                <div className="flex gap-2">
-                  {(['unidade', 'fardo', 'caixa'] as const).map(t => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        setEntryType(t);
-                        if (t !== 'unidade') setEntryUnitsPerPkg(boxQuantity || '');
-                      }}
-                      className={`flex-1 py-2.5 rounded-xl text-sm font-bold capitalize border transition-all ${
-                        entryType === t
-                          ? 'bg-green-600 text-white border-green-600'
-                          : 'bg-white text-gray-600 border-gray-200 hover:border-green-300 hover:text-green-700'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
                 </div>
-              </div>
 
-              <div className={`grid gap-3 ${entryType !== 'unidade' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                    Qtd de {entryType === 'unidade' ? 'unidades' : `${entryType}s`}
-                  </label>
-                  <Input
-                    value={entryQty}
-                    onChange={e => setEntryQty(e.target.value)}
-                    placeholder="1"
-                    type="number"
-                    min="1"
-                    className="h-10 rounded-xl border-gray-200 font-mono"
-                  />
-                </div>
-                {entryType !== 'unidade' && (
+                {/* Preview card */}
+                {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+                      <p className="text-xs font-semibold text-green-600 mb-1">Total de unidades que entrará no estoque</p>
+                      <p className="text-3xl font-black text-green-700 tracking-tight">
+                        {entryTotalUnits} <span className="text-lg font-black text-green-600">UNIDADES</span>
+                      </p>
+                    </div>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                      <p className="text-xs font-semibold text-amber-700 mb-1">
+                        Custo unitário <span className="text-amber-500">(calculado automaticamente)</span>
+                      </p>
+                      <p className="text-2xl font-black text-amber-700">
+                        {formatCurrency(entryUnitCost)} <span className="text-base font-bold">por unidade</span>
+                      </p>
+                      <p className="text-xs text-amber-500 mt-1">
+                        Cálculo: {entryTotalCostVal.toFixed(2).replace('.', ',')} ÷ {entryTotalUnits} = {entryUnitCost.toFixed(2).replace('.', ',')}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Date, Supplier, Notes */}
+                <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                      Unidades por {entryType}
-                    </label>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Data da Entrada</label>
+                    <div className="relative">
+                      <Input
+                        value={entryDate}
+                        onChange={e => setEntryDate(e.target.value)}
+                        type="date"
+                        className="h-10 rounded-xl border-gray-200 text-sm pr-9"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Fornecedor</label>
                     <Input
-                      value={entryUnitsPerPkg}
-                      onChange={e => setEntryUnitsPerPkg(e.target.value)}
-                      placeholder="Ex: 24"
-                      type="number"
-                      min="1"
-                      className="h-10 rounded-xl border-gray-200 font-mono"
+                      value={entrySupplier}
+                      onChange={e => setEntrySupplier(e.target.value)}
+                      placeholder="Distribuidora Exemplo"
+                      className="h-10 rounded-xl border-gray-200 text-sm"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Observação (opcional)</label>
+                    <Input
+                      value={entryNotes}
+                      onChange={e => setEntryNotes(e.target.value)}
+                      placeholder="Ex: Compra de cerveja Skol"
+                      className="h-10 rounded-xl border-gray-200 text-sm"
+                    />
+                  </div>
+                </div>
+
+                {/* Add stock button */}
+                <button
+                  type="button"
+                  onClick={handleAddStock}
+                  disabled={entryTotalUnits <= 0 || entryTotalCostVal <= 0}
+                  className="w-full h-12 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Plus className="h-5 w-5" />
+                  Adicionar ao Estoque
+                </button>
+
+                {/* History */}
+                {purchaseHistory.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de entradas</p>
+                    {purchaseHistory.slice(0, 3).map((rec: any) => (
+                      <div key={rec.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl">
+                        <div>
+                          <p className="text-xs font-semibold text-gray-700">{rec.supplier}</p>
+                          <p className="text-[10px] text-gray-400">{new Date(rec.date).toLocaleDateString('pt-BR')}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xs font-bold text-gray-800">{rec.quantity} UN</p>
+                          <p className="text-[10px] text-gray-400">{formatCurrency(rec.unitCost)}/un</p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Custo Total (R$)</label>
-                  <Input
-                    value={entryTotalCost}
-                    onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
-                    placeholder="0,00"
-                    className="h-10 rounded-xl border-gray-200 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Data</label>
-                  <Input
-                    value={entryDate}
-                    onChange={e => setEntryDate(e.target.value)}
-                    type="date"
-                    className="h-10 rounded-xl border-gray-200 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Fornecedor</label>
-                <Input
-                  value={entrySupplier}
-                  onChange={e => setEntrySupplier(e.target.value)}
-                  placeholder="Nome do fornecedor"
-                  className="h-10 rounded-xl border-gray-200 text-sm"
-                />
-              </div>
-
-              {/* Live preview */}
-              {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
-                <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] font-bold text-green-600 uppercase tracking-wider">Custo Unitário</p>
-                      <p className="text-3xl font-black text-green-700">{formatCurrency(entryUnitCost)}</p>
-                      <p className="text-xs text-green-500 mt-0.5">
-                        {formatCurrency(entryTotalCostVal)} ÷ {entryTotalUnits} UN
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] font-bold text-green-600 uppercase tracking-wider">Total</p>
-                      <p className="text-xl font-black text-green-700">{entryTotalUnits}</p>
-                      <p className="text-xs text-green-500">unidades</p>
-                    </div>
+            {/* ─── Section 5: Informações ─── */}
+            <div ref={secRefs.info}>
+              <h2 className="text-sm font-black text-purple-600 mb-3">5. Informações Adicionais</h2>
+              <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-orange-50 border border-orange-100">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800">Promoção ativa</p>
+                    <p className="text-xs text-gray-400">Exibe preço de promoção no PDV</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setPromoActive(v => !v)}
+                    className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${promoActive ? 'bg-orange-500' : 'bg-gray-200'}`}
+                  >
+                    <div className={`w-4 h-4 bg-white rounded-full absolute top-1 shadow transition-all ${promoActive ? 'right-1' : 'left-1'}`} />
+                  </button>
                 </div>
-              )}
-
-              <Button
-                type="button"
-                onClick={handleAddStock}
-                disabled={entryTotalUnits <= 0 || entryTotalCostVal <= 0}
-                className="w-full h-11 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Adicionar ao Estoque
-              </Button>
-
-              {/* History */}
-              {purchaseHistory.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de Entradas</p>
-                  {purchaseHistory.slice(0, 4).map((rec: any) => (
-                    <div key={rec.id} className="flex items-center justify-between p-2.5 bg-gray-50 rounded-xl">
-                      <div>
-                        <p className="text-xs font-semibold text-gray-700">{rec.supplier}</p>
-                        <p className="text-[10px] text-gray-400">{new Date(rec.date).toLocaleDateString('pt-BR')}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs font-bold text-gray-800">{rec.quantity} UN</p>
-                        <p className="text-[10px] text-gray-400">{formatCurrency(rec.unitCost)}/un</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                {promoActive && (
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Preço Promocional (R$)</label>
+                    <Input value={promoPriceInput} onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-10 rounded-xl border-orange-200 font-mono" />
+                  </div>
+                )}
+              </div>
             </div>
+
+            <div className="h-2" />
           </div>
 
-          {/* Card 4 — Informações Adicionais */}
-          <div ref={secRefs.info} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-            <div className="px-5 py-3.5 border-b border-gray-100 bg-gradient-to-r from-purple-50 to-white">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-purple-600 text-white flex items-center justify-center text-xs font-black">5</div>
-                <h2 className="font-bold text-gray-900 text-sm">Informações Adicionais</h2>
-              </div>
-            </div>
-            <div className="p-5 space-y-4">
-              {/* Promo toggle */}
-              <div className="flex items-center justify-between p-3 rounded-xl border border-orange-100 bg-orange-50">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800">Promoção ativa</p>
-                  <p className="text-xs text-gray-400">Exibe preço de promoção no PDV</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPromoActive(v => !v)}
-                  className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${promoActive ? 'bg-orange-500' : 'bg-gray-200'}`}
-                >
-                  <div className={`w-4 h-4 bg-white rounded-full absolute top-1 shadow transition-all ${promoActive ? 'right-1' : 'left-1'}`} />
-                </button>
-              </div>
-
-              {promoActive && (
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Preço Promocional (R$)</label>
-                  <Input
-                    value={promoPriceInput}
-                    onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
-                    placeholder="0,00"
-                    className="h-10 rounded-xl border-orange-200 font-mono"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Preço iFood (R$)</label>
-                <Input
-                  value={ifoodPriceInput}
-                  onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-10 rounded-xl border-gray-200 font-mono"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-gray-100">
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-                  Estoque Atual — Ajuste Manual (UN)
-                </label>
-                <Input
-                  value={String(currentStock)}
-                  onChange={e => setCurrentStock(parseFloat(e.target.value) || 0)}
-                  type="number"
-                  min="0"
-                  placeholder="0"
-                  className="h-10 rounded-xl border-gray-200"
-                />
-                <p className="text-xs text-gray-400 mt-1">Use a seção "Entrada de Estoque" para adicionar ao estoque com cálculo de custo.</p>
-              </div>
-            </div>
+          {/* Tip footer */}
+          <div className="flex-shrink-0 bg-blue-50 border-t border-blue-100 px-5 py-3 flex items-center gap-2">
+            <span className="text-sm">💡</span>
+            <p className="text-xs text-blue-700 font-medium">
+              <strong>Dica:</strong> Você pode vender por unidade, fardo ou caixa. O sistema sempre baixará do estoque em <strong>UNIDADES</strong> automaticamente.
+            </p>
           </div>
-
-          {/* Footer spacer */}
-          <div className="h-2" />
         </div>
 
-        {/* ── Right Prices Panel ────────────────────────── */}
+        {/* ════════════════════════════════════════
+            RIGHT PANEL
+        ════════════════════════════════════════ */}
         <div
           ref={secRefs.precos}
-          className="w-[260px] flex-shrink-0 bg-white border-l border-gray-100 sticky top-0 self-start overflow-y-auto"
-          style={{ maxHeight: 'calc(100vh - 60px)' }}
+          className="w-72 flex-shrink-0 bg-white border-l border-gray-100 flex flex-col sticky top-0 self-start"
+          style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}
         >
-          <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-orange-50 to-white">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full bg-orange-500 text-white flex items-center justify-center text-xs font-black">4</div>
-              <h2 className="font-bold text-gray-900 text-sm">Preços de Venda</h2>
+          {/* ── Preview de Conversão ── */}
+          <div className="p-4 border-b border-gray-100">
+            <p className="text-xs font-bold text-blue-700 uppercase tracking-wider mb-3">Preview de Conversão</p>
+            <div className="space-y-2">
+              {packages.map(pkg => (
+                <div key={pkg.id} className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600">1 {pkg.label.toLowerCase()}</span>
+                  <div className="flex items-center gap-2 text-gray-400">=</div>
+                  <span className="bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full text-xs">
+                    {pkg.qty} UN
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 bg-blue-50 rounded-xl p-3 flex gap-2">
+              <div className="text-blue-500 mt-0.5 flex-shrink-0">ℹ</div>
+              <p className="text-xs text-blue-600 leading-relaxed">
+                Estoque sempre em <strong>UNIDADES (UN)</strong>. Fardo e caixa são apenas conversões.
+              </p>
             </div>
           </div>
 
-          <div className="p-4 space-y-3">
-            {/* Buy price */}
+          {/* ── Preços de Venda ── */}
+          <div className="p-4 flex-1 space-y-3">
+            <p className="text-xs font-bold text-orange-600 uppercase tracking-wider">4. Preços de Venda</p>
+
+            {/* Custo unitário */}
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Custo Unitário (R$)</label>
+              <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                Custo Unitário (R$) <span className="text-gray-300 text-[9px]">ⓘ</span>
+              </label>
               <Input
                 value={buyPriceInput}
                 onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
                 placeholder="0,00"
-                className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                className="h-9 rounded-xl border-gray-200 font-mono text-sm bg-gray-50"
               />
-              <p className="text-[10px] text-gray-400 mt-0.5">Atualizado na entrada de estoque</p>
             </div>
 
-            {/* Sell price */}
-            <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
-              <label className="block text-[10px] font-bold text-orange-700 uppercase tracking-wider mb-1">Varejo (R$) *</label>
-              <Input
-                value={sellPriceInput}
-                onChange={e => setSellPriceInput(formatCurrencyInput(e.target.value))}
-                placeholder="0,00"
-                className="h-10 rounded-xl border-orange-200 bg-white font-mono font-bold text-gray-900"
-              />
-              {buyPrice > 0 && sellPrice > 0 && (
-                <div className="flex items-center justify-between mt-2">
-                  <span className={`text-xs font-bold ${sellProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    Lucro: {formatCurrency(sellProfit)}
-                  </span>
-                  <span className={`text-xs font-bold ${sellMargin >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {sellMargin.toFixed(1)}%
-                  </span>
-                </div>
-              )}
+            {/* Preço Unidade + iFood */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Unidade (R$)</label>
+                <Input
+                  value={sellPriceInput}
+                  onChange={e => setSellPriceInput(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço iFood (R$)</label>
+                <Input
+                  value={ifoodPriceInput}
+                  onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                />
+              </div>
             </div>
 
-            {/* Wholesale */}
-            <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Atacado (R$)</label>
-              <div className="flex gap-1.5">
+            {/* Preço Caixa + Promoção */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Caixa (R$)</label>
+                <Input
+                  value={boxPriceInput}
+                  onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Promoção (R$)</label>
+                <Input
+                  value={promoPriceInput}
+                  onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
+                />
+              </div>
+            </div>
+
+            {/* Atacado */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Atacado (R$)</label>
                 <Input
                   value={wholesalePriceInput}
                   onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))}
                   placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm flex-1"
+                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
                 />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">Min Atacado (UN)</label>
                 <Input
                   value={wholesaleMinQtyInput}
                   onChange={e => setWholesaleMinQtyInput(e.target.value)}
-                  placeholder="Min"
+                  placeholder="0"
                   type="number"
-                  className="h-9 rounded-xl border-gray-200 text-xs w-14"
+                  className="h-9 rounded-xl border-gray-200 text-sm"
                 />
               </div>
-              {buyPrice > 0 && wholesalePrice > 0 && (
-                <p className="text-[10px] text-gray-400 mt-0.5">
-                  Lucro {formatCurrency(wholesaleProfit)} · {wholesaleMargin.toFixed(1)}%
-                </p>
-              )}
             </div>
 
             {/* Atacarejo */}
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Atacarejo (R$)</label>
-              <div className="flex gap-1.5">
+              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Preço Atacarejo (R$)</label>
+              <div className="flex gap-2">
                 <Input
                   value={atacarejoPriceInput}
                   onChange={e => setAtacarejoPriceInput(formatCurrencyInput(e.target.value))}
@@ -844,71 +953,49 @@ export default function ProductForm() {
                   onChange={e => setAtacarejoMinQtyInput(e.target.value)}
                   placeholder="Min"
                   type="number"
-                  className="h-9 rounded-xl border-gray-200 text-xs w-14"
+                  className="h-9 rounded-xl border-gray-200 text-sm w-14"
                 />
               </div>
             </div>
 
-            <div className="border-t border-gray-100 pt-3 space-y-3">
-              {/* Box price */}
-              <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Preço {boxType} ({boxQty} UN) (R$)
-                </label>
-                <Input
-                  value={boxPriceInput}
-                  onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-                {buyPrice > 0 && boxPrice > 0 && boxQty > 0 && (
-                  <p className="text-[10px] text-gray-400 mt-0.5">
-                    {formatCurrency(boxUnitPrice)}/un · {boxMargin.toFixed(1)}%
-                  </p>
-                )}
+            {/* Lucro / Margem na Caixa */}
+            {buyPrice > 0 && boxPrice > 0 && (
+              <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 space-y-1">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <p className="text-[10px] font-bold text-orange-600 uppercase">Lucro n{boxLabelCalc === 'Caixa' ? 'a' : 'o'} {boxLabelCalc}</p>
+                    <p className="text-xl font-black text-orange-600">{formatCurrency(boxLucro)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-orange-600 uppercase">Margem n{boxLabelCalc === 'Caixa' ? 'a' : 'o'} {boxLabelCalc}</p>
+                    <p className={`text-xl font-black ${boxMargem >= 0 ? 'text-orange-600' : 'text-red-600'}`}>{boxMargem.toFixed(2)}%</p>
+                  </div>
+                </div>
+                <p className="text-[10px] text-orange-400">
+                  Cálculo: Preço {boxLabelCalc} ({boxPrice.toFixed(2).replace('.', ',')}) - Custo {boxLabelCalc} ({boxCostTotal.toFixed(2).replace('.', ',')})
+                </p>
+                <p className="text-[10px] text-orange-400">
+                  Margem: ({boxLucro.toFixed(2).replace('.', ',')} ÷ {boxPrice.toFixed(2).replace('.', ',')}) × 100
+                </p>
               </div>
-
-              {/* Wholesale box */}
-              <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  {boxType} Atacado (R$)
-                </label>
-                <Input
-                  value={wholesaleBoxPriceInput}
-                  onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-
-              {/* Reprice */}
-              <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Reposição (R$)</label>
-                <Input
-                  value={repricePriceInput}
-                  onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-9 rounded-xl border-gray-200 font-mono text-sm"
-                />
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Save / Cancel in right panel footer */}
-          <div className="p-4 pt-0 space-y-2">
+          {/* ── Buttons ── */}
+          <div className="p-4 border-t border-gray-100 space-y-2 flex-shrink-0">
             <Button
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm"
+              className="w-full h-11 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm"
             >
-              {isSaving ? 'Salvando...' : isEdit ? 'Salvar Alterações' : 'Cadastrar Produto'}
+              {isSaving ? 'Salvando...' : isEdit ? '💾 Salvar Produto' : '💾 Salvar Produto'}
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={() => navigate('/produtos')}
-              className="w-full h-9 rounded-xl border-gray-200 text-gray-600 text-sm"
+              className="w-full h-9 rounded-xl border-gray-200 text-gray-600 text-sm font-medium"
             >
               Cancelar
             </Button>
