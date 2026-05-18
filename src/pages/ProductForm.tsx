@@ -27,10 +27,11 @@ const DEFAULT_PACKAGES: PackageRow[] = [
 ];
 
 const STEPS = [
-  { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',                   Icon: Package,    num: 1 },
-  { id: 'embalagens',label: 'Embalagens',             sub: 'Embalagens e entrada de estoque',    Icon: Layers,     num: 2 },
-  { id: 'precos',    label: 'Preços de Venda',        sub: 'Definir preços de venda',            Icon: DollarSign, num: 3 },
-  { id: 'info',      label: 'Informações Adicionais', sub: 'Outras configurações',               Icon: Info,       num: 4 },
+  { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',              Icon: Package,    num: 1 },
+  { id: 'entrada',   label: 'Entrada de Estoque',    sub: 'Adicionar estoque ao produto',  Icon: Truck,      num: 2 },
+  { id: 'precos',    label: 'Preços de Venda',       sub: 'Definir preços de venda',       Icon: DollarSign, num: 3 },
+  { id: 'info',      label: 'Informações Adicionais',sub: 'Outras configurações',          Icon: Info,       num: 4 },
+  { id: 'embalagens',label: 'Embalagens',            sub: 'Unidades, fardos e caixas',     Icon: Layers,     num: 5 },
 ];
 
 const PKG_ICON: Record<string, React.ReactNode> = {
@@ -524,108 +525,10 @@ export default function ProductForm() {
               </div>
             </div>
 
-            {/* ─── Section 2: Embalagens ────── */}
-            <div ref={secRefs.embalagens}>
-              <h2 className="text-sm font-black text-blue-600 mb-3">2. Embalagens do Produto</h2>
-              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-gray-100 bg-gray-50">
-                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Tipo de Embalagem</th>
-                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Quantidade em UN</th>
-                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Descrição</th>
-                      <th className="text-right text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {packages.map((pkg, idx) => (
-                      <tr key={pkg.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0">
-                              {getPkgIcon(pkg.label)}
-                            </div>
-                            {editingPkgId === pkg.id && pkg.editable ? (
-                              <Input
-                                value={pkg.label}
-                                onChange={e => setPackages(prev => prev.map(p => p.id === pkg.id ? { ...p, label: e.target.value } : p))}
-                                onBlur={() => setEditingPkgId(null)}
-                                className="h-7 w-24 rounded-lg text-xs border-blue-300"
-                                autoFocus
-                              />
-                            ) : (
-                              <span className="text-sm font-semibold text-gray-800">{pkg.label}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          {pkg.editable ? (
-                            <Input
-                              value={String(pkg.qty)}
-                              onChange={e => {
-                                const v = parseInt(e.target.value) || 1;
-                                setPackages(prev => prev.map(p => p.id === pkg.id ? { ...p, qty: v } : p));
-                              }}
-                              type="number"
-                              min="1"
-                              className="h-8 w-24 rounded-xl border-gray-200 text-sm font-mono text-center"
-                            />
-                          ) : (
-                            <div className="h-8 w-24 flex items-center px-3 bg-gray-50 rounded-xl border border-gray-100 text-sm font-mono text-gray-400">
-                              1
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-sm text-gray-500">
-                            {pkg.qty === 1
-                              ? `1 ${pkg.label.toLowerCase()}`
-                              : `1 ${pkg.label.toLowerCase()} = ${pkg.qty} unidades`
-                            }
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {pkg.editable && (
-                              <button
-                                type="button"
-                                onClick={() => setEditingPkgId(pkg.id)}
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                              >
-                                <Edit2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {pkg.editable && packages.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => setPackages(prev => prev.filter(p => p.id !== pkg.id))}
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={addPackage}
-                    className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-800 font-semibold transition-colors"
-                  >
-                    <Plus className="h-4 w-4" /> Adicionar Embalagem
-                  </button>
-                </div>
-
-                {/* ── Entrada de Estoque (dentro de Embalagens) ── */}
-                <div ref={secRefs.entrada} className="border-t border-gray-100 p-5 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <Truck className="h-4 w-4 text-green-600" />
-                    <p className="text-sm font-bold text-green-700">Entrada de Estoque</p>
-                  </div>
+            {/* ─── Section 2: Entrada de Estoque ─── */}
+            <div ref={secRefs.entrada}>
+              <h2 className="text-sm font-black text-green-600 mb-3">2. Entrada de Estoque</h2>
+              <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
                 {/* Type + Qty fields */}
                 <div className="grid grid-cols-4 gap-3 items-end">
@@ -738,14 +641,12 @@ export default function ProductForm() {
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Data da Entrada</label>
-                    <div className="relative">
-                      <Input
-                        value={entryDate}
-                        onChange={e => setEntryDate(e.target.value)}
-                        type="date"
-                        className="h-10 rounded-xl border-gray-200 text-sm pr-9"
-                      />
-                    </div>
+                    <Input
+                      value={entryDate}
+                      onChange={e => setEntryDate(e.target.value)}
+                      type="date"
+                      className="h-10 rounded-xl border-gray-200 text-sm"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Fornecedor</label>
@@ -767,7 +668,6 @@ export default function ProductForm() {
                   </div>
                 </div>
 
-                {/* Add stock button */}
                 <button
                   type="button"
                   onClick={handleAddStock}
@@ -778,7 +678,6 @@ export default function ProductForm() {
                   Adicionar ao Estoque
                 </button>
 
-                {/* History */}
                 {purchaseHistory.length > 0 && (
                   <div className="space-y-2 pt-1">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de entradas</p>
@@ -796,13 +695,12 @@ export default function ProductForm() {
                     ))}
                   </div>
                 )}
-                </div>{/* /entrada sub-section */}
-              </div>{/* /embalagens card */}
-            </div>{/* /embalagens section */}
+              </div>
+            </div>
 
-            {/* ─── Section 3: Informações ─── */}
+            {/* ─── Section 4: Informações ─── */}
             <div ref={secRefs.info}>
-              <h2 className="text-sm font-black text-purple-600 mb-3">3. Informações Adicionais</h2>
+              <h2 className="text-sm font-black text-purple-600 mb-3">4. Informações Adicionais</h2>
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between p-3 rounded-xl bg-orange-50 border border-orange-100">
                   <div>
@@ -823,6 +721,104 @@ export default function ProductForm() {
                     <Input value={promoPriceInput} onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-10 rounded-xl border-orange-200 font-mono" />
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* ─── Section 5: Embalagens ─── */}
+            <div ref={secRefs.embalagens}>
+              <h2 className="text-sm font-black text-blue-600 mb-3">5. Embalagens do Produto</h2>
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-100 bg-gray-50">
+                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Tipo de Embalagem</th>
+                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Quantidade em UN</th>
+                      <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Descrição</th>
+                      <th className="text-right text-[11px] font-bold text-gray-500 px-4 py-3 uppercase tracking-wider">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {packages.map((pkg) => (
+                      <tr key={pkg.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0">
+                              {getPkgIcon(pkg.label)}
+                            </div>
+                            {editingPkgId === pkg.id && pkg.editable ? (
+                              <Input
+                                value={pkg.label}
+                                onChange={e => setPackages(prev => prev.map(p => p.id === pkg.id ? { ...p, label: e.target.value } : p))}
+                                onBlur={() => setEditingPkgId(null)}
+                                className="h-7 w-24 rounded-lg text-xs border-blue-300"
+                                autoFocus
+                              />
+                            ) : (
+                              <span className="text-sm font-semibold text-gray-800">{pkg.label}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {pkg.editable ? (
+                            <Input
+                              value={String(pkg.qty)}
+                              onChange={e => {
+                                const v = parseInt(e.target.value) || 1;
+                                setPackages(prev => prev.map(p => p.id === pkg.id ? { ...p, qty: v } : p));
+                              }}
+                              type="number"
+                              min="1"
+                              className="h-8 w-24 rounded-xl border-gray-200 text-sm font-mono text-center"
+                            />
+                          ) : (
+                            <div className="h-8 w-24 flex items-center px-3 bg-gray-50 rounded-xl border border-gray-100 text-sm font-mono text-gray-400">
+                              1
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-sm text-gray-500">
+                            {pkg.qty === 1
+                              ? `1 ${pkg.label.toLowerCase()}`
+                              : `1 ${pkg.label.toLowerCase()} = ${pkg.qty} unidades`
+                            }
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {pkg.editable && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingPkgId(pkg.id)}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {pkg.editable && packages.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setPackages(prev => prev.filter(p => p.id !== pkg.id))}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={addPackage}
+                    className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-800 font-semibold transition-colors"
+                  >
+                    <Plus className="h-4 w-4" /> Adicionar Embalagem
+                  </button>
+                </div>
               </div>
             </div>
 
