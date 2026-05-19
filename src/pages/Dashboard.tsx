@@ -5,6 +5,19 @@ import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrent
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
 
+const getProductColor = (name: string) => {
+  const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
+  return palette[Math.abs(h) % palette.length];
+};
+
+const getProductInitials = (name: string) => {
+  const words = name.trim().split(/\s+/);
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+};
+
 export default function Dashboard() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -118,8 +131,8 @@ export default function Dashboard() {
   // Best Sellers Calculation (TODAY ONLY)
   const bestSellers = useMemo(() => {
     if (showStockDashboard) return [];
-    const productSales: Record<string, { name: string, quantity: number, total: number }> = {};
-    
+    const productSales: Record<string, { name: string, imageUrl: string, quantity: number, total: number }> = {};
+
     registerSales.forEach((sale: any) => {
       const items = Array.isArray(sale?.items) ? sale.items : [];
       items.forEach((item: any) => {
@@ -129,6 +142,7 @@ export default function Dashboard() {
           const product = products.find(p => p.id === productId);
           productSales[productId] = {
             name: product?.name || 'Produto Removido',
+            imageUrl: product?.imageUrl || '',
             quantity: 0,
             total: 0
           };
@@ -507,12 +521,21 @@ export default function Dashboard() {
               {bestSellers.map((item, index) => (
                 <div key={index} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-mr-yellow/50 transition-all group">
                   <div className="flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 border border-gray-100 transition-transform group-hover:scale-105 ${
-                      index === 0 ? 'bg-mr-yellow/20 text-mr-yellow-dark' : 
-                      index === 1 ? 'bg-gray-100 text-gray-500' : 
-                      index === 2 ? 'bg-orange-50 text-orange-600' : 'bg-gray-50 text-gray-400'
-                    }`}>
-                      {index + 1}º
+                    <div className="relative shrink-0 transition-transform group-hover:scale-105">
+                      <div className="w-10 h-10 rounded-xl overflow-hidden border border-gray-100">
+                        {item.imageUrl ? (
+                          <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-white font-black text-[11px]" style={{ backgroundColor: getProductColor(item.name) }}>
+                            {getProductInitials(item.name)}
+                          </div>
+                        )}
+                      </div>
+                      <span className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-black border border-white ${
+                        index === 0 ? 'bg-yellow-400 text-white' :
+                        index === 1 ? 'bg-gray-400 text-white' :
+                        index === 2 ? 'bg-orange-400 text-white' : 'bg-gray-200 text-gray-600'
+                      }`}>{index + 1}</span>
                     </div>
                     <div>
                       <p className="font-bold text-sm text-gray-900 line-clamp-1">{item.name}</p>
@@ -546,8 +569,14 @@ export default function Dashboard() {
                 {products.filter(p => p.stock > 0 && p.stock < 10).map(product => (
                   <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-orange-200 transition-colors group">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 group-hover:scale-105 transition-transform flex items-center justify-center">
-                        <Package className="w-5 h-5 text-gray-300" />
+                      <div className="w-10 h-10 rounded-xl shrink-0 border border-gray-100 group-hover:scale-105 transition-transform overflow-hidden">
+                        {product.imageUrl ? (
+                          <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-white font-black text-[11px]" style={{ backgroundColor: getProductColor(product.name) }}>
+                            {getProductInitials(product.name)}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
