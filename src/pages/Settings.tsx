@@ -850,6 +850,59 @@ export default function Settings() {
                       </p>
                     )}
                   </div>
+                  {/* Crédito Parcelado */}
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
+                      Crédito Parcelado
+                    </h4>
+                    <div className="flex gap-2">
+                      {(['percent', 'fixed'] as const).map(t => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, parceladoFeeType: t })); }}
+                          className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${(settings.parceladoFeeType ?? 'percent') === t ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-500'}`}
+                        >
+                          {t === 'percent' ? '% Porcentagem' : 'R$ Valor Fixo'}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">
+                        {(settings.parceladoFeeType ?? 'percent') === 'percent' ? '%' : 'R$'}
+                      </span>
+                      {(settings.parceladoFeeType ?? 'percent') === 'fixed' ? (
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          value={(settings.parceladoFeeValue ?? 0) > 0 ? (settings.parceladoFeeValue ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
+                          onChange={e => { const f = formatCurrencyInput(e.target.value); setIsDirty(true); setSettings(s => ({ ...s, parceladoFeeValue: parseCurrency(f) })); }}
+                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
+                          placeholder="0,00"
+                        />
+                      ) : (
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={settings.parceladoFeeValue ?? ''}
+                          onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, parceladoFeeValue: parseFloat(e.target.value) || 0 })); }}
+                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
+                          placeholder="0"
+                        />
+                      )}
+                    </div>
+                    {(settings.parceladoFeeValue ?? 0) > 0 && (
+                      <p className="text-xs text-purple-600 font-medium">
+                        Ex: venda de R$100 → taxa de{' '}
+                        {(settings.parceladoFeeType ?? 'percent') === 'percent'
+                          ? `R$ ${((settings.parceladoFeeValue ?? 0)).toFixed(2).replace('.', ',')} por R$100`
+                          : `R$ ${(settings.parceladoFeeValue ?? 0).toFixed(2).replace('.', ',')}`}
+                        {' '}= total R${(100 + ((settings.parceladoFeeType ?? 'percent') === 'percent' ? (settings.parceladoFeeValue ?? 0) : (settings.parceladoFeeValue ?? 0))).toFixed(2).replace('.', ',')}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
