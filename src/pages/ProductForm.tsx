@@ -682,66 +682,52 @@ export default function ProductForm() {
               <h2 className="text-sm font-black text-green-600 mb-3">2. Entrada de Estoque</h2>
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
-                {/* Type + Qty fields */}
-                <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr_1fr] gap-3 items-end">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Tipo de Entrada *</label>
-                    <div className="flex rounded-xl border border-gray-200 overflow-hidden h-10">
-                      {packages.map(pkg => (
-                        <button
-                          key={pkg.id}
-                          type="button"
-                          onClick={() => setEntryType(pkg.label)}
-                          className={`flex-1 text-xs font-bold transition-all ${
-                            entryType === pkg.label
-                              ? 'bg-blue-600 text-white'
-                              : 'text-gray-500 hover:bg-gray-50'
-                          }`}
-                        >
-                          {pkg.label}
-                        </button>
-                      ))}
-                    </div>
+                {/* Tipo de Entrada — linha própria, largura total */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Tipo de Entrada *</label>
+                  <div className="flex rounded-xl border border-gray-200 overflow-hidden h-10">
+                    {packages.map(pkg => (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() => setEntryType(pkg.label)}
+                        className={`flex-1 text-xs font-bold transition-all ${
+                          entryType === pkg.label
+                            ? 'bg-blue-600 text-white'
+                            : 'text-gray-500 hover:bg-gray-50'
+                        }`}
+                      >
+                        {pkg.label}
+                      </button>
+                    ))}
                   </div>
+                </div>
 
-                  {entryType !== 'Unidade' ? (
-                    <>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-500 mb-1">
-                          Quantidade de {entryType}s *
-                        </label>
-                        <Input
-                          value={entryQty}
-                          onChange={e => setEntryQty(e.target.value)}
-                          placeholder="1"
-                          type="number"
-                          min="1"
-                          className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                        />
+                {/* Campos numéricos — segunda linha */}
+                <div className={`grid gap-3 items-end ${entryType !== 'Unidade' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">
+                      {entryType !== 'Unidade' ? `Qtd de ${entryType}s *` : 'Quantidade *'}
+                    </label>
+                    <Input
+                      value={entryQty}
+                      onChange={e => setEntryQty(e.target.value)}
+                      placeholder="1"
+                      type="number"
+                      min="1"
+                      className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                    />
+                  </div>
+                  {entryType !== 'Unidade' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">
+                        Qtd por {entryType} *
+                      </label>
+                      <div className="h-10 px-3 flex items-center rounded-xl border border-gray-200 bg-gray-50 text-sm font-mono text-gray-700 font-bold">
+                        {entryUnitsPerPkg}
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-500 mb-1">
-                          Quantidade por {entryType} *
-                        </label>
-                        <div className="h-10 px-3 flex items-center rounded-xl border border-gray-200 bg-gray-50 text-sm font-mono text-gray-700 font-bold">
-                          {entryUnitsPerPkg}
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="sm:col-span-3">
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
-                      <Input
-                        value={entryQty}
-                        onChange={e => setEntryQty(e.target.value)}
-                        placeholder="1"
-                        type="number"
-                        min="1"
-                        className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                      />
                     </div>
                   )}
-
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
                       Custo por {entryType} (R$) *
