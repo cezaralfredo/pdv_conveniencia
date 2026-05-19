@@ -743,7 +743,7 @@ export default function Settings() {
                     <p className="text-xs text-purple-700">A taxa é adicionada ao total da venda automaticamente no PDV.</p>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {/* Débito */}
                   <div className="space-y-3">
                     <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
