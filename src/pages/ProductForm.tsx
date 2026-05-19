@@ -406,14 +406,13 @@ export default function ProductForm() {
 
   // ────────────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex -m-3 sm:-m-4 md:-m-6" style={{ minHeight: 'calc(100vh - 60px)' }}>
+    <div className="flex flex-col lg:flex-row -m-3 sm:-m-4 md:-m-6" style={{ minHeight: 'calc(100vh - 60px)' }}>
 
       {/* ════════════════════════════════════════
-          LEFT SIDEBAR
+          LEFT SIDEBAR (desktop only)
       ════════════════════════════════════════ */}
       <aside
-        className="w-52 flex-shrink-0 bg-white border-r border-gray-100 flex flex-col sticky top-0 self-start"
-        style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}
+        className="hidden lg:flex lg:w-52 flex-shrink-0 bg-white border-r border-gray-100 flex-col lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-60px)] lg:overflow-y-auto"
       >
         {/* Back */}
         <div className="px-4 pt-4 pb-3">
@@ -487,14 +486,35 @@ export default function ProductForm() {
       </aside>
 
       {/* ════════════════════════════════════════
-          MAIN + RIGHT
+          CONTENT AREA (mobile step bar + main + right)
       ════════════════════════════════════════ */}
-      <div className="flex-1 flex min-w-0">
+      <div className="flex-1 flex flex-col min-w-0">
+
+        {/* Mobile step indicator */}
+        <div className="lg:hidden flex overflow-x-auto border-b border-gray-100 bg-white px-3 py-2 gap-1.5 flex-shrink-0 no-scrollbar">
+          {STEPS.map(step => {
+            const active = activeStep === step.id;
+            return (
+              <button
+                key={step.id}
+                onClick={() => scrollTo(step.id)}
+                className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                  active ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-500 hover:bg-blue-50 hover:text-blue-600'
+                }`}
+              >
+                <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black flex-shrink-0 ${active ? 'bg-white/20' : 'bg-gray-300 text-gray-500'}`}>{step.num}</span>
+                {step.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Main + Right panel */}
+        <div className="flex-1 flex flex-col md:flex-row min-w-0">
 
         {/* ── Main Content ─────────────────── */}
         <div
-          className="flex-1 min-w-0 flex flex-col"
-          style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}
+          className="flex-1 min-w-0 flex flex-col lg:max-h-[calc(100vh-60px)] lg:overflow-y-auto"
         >
           {/* Page header */}
           <div className="bg-white border-b border-gray-100 px-6 py-5 flex-shrink-0">
@@ -510,7 +530,7 @@ export default function ProductForm() {
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
                 {/* Row 1: Nome, Categoria, Código de Barras */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Nome do Produto *</label>
                     <Input
@@ -544,7 +564,7 @@ export default function ProductForm() {
                 </div>
 
                 {/* Row 2: Unidade Base (fixed), Estoque Atual (highlighted), Código */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
                       Unidade Base do Estoque
@@ -577,8 +597,8 @@ export default function ProductForm() {
                 </div>
 
                 {/* Row 3: Imagem + Descrição */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="col-span-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Descrição / Observação</label>
                     <textarea
                       value={description}
@@ -638,8 +658,8 @@ export default function ProductForm() {
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
                 {/* Type + Qty fields */}
-                <div className="grid grid-cols-4 gap-3 items-end">
-                  <div className="col-span-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+                  <div className="col-span-2 sm:col-span-1">
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Tipo de Entrada *</label>
                     <div className="flex rounded-xl border border-gray-200 overflow-hidden h-10">
                       {packages.map(pkg => (
@@ -684,7 +704,7 @@ export default function ProductForm() {
                       </div>
                     </>
                   ) : (
-                    <div className="col-span-2">
+                    <div className="col-span-2 sm:col-span-2">
                       <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
                       <Input
                         value={entryQty}
@@ -745,7 +765,7 @@ export default function ProductForm() {
                 )}
 
                 {/* Date, Supplier, Notes */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Data da Entrada</label>
                     <Input
@@ -786,7 +806,7 @@ export default function ProductForm() {
                     <svg viewBox="0 0 24 24" className={`w-4 h-4 transition-transform ${showEntrySellPrices ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
                   </button>
                   {showEntrySellPrices && (
-                    <div className="px-4 pb-4 pt-1 grid grid-cols-3 gap-2">
+                    <div className="px-4 pb-4 pt-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {priceFields.filter(f => f.visible && f.key !== 'wholesaleMinQty').map(field => (
                         <div key={field.key}>
                           <label className="block text-[10px] font-semibold text-gray-400 mb-1">{field.label}</label>
@@ -1021,8 +1041,7 @@ export default function ProductForm() {
         ════════════════════════════════════════ */}
         <div
           ref={secRefs.precos}
-          className="w-72 flex-shrink-0 bg-white border-l border-gray-100 flex flex-col sticky top-0 self-start"
-          style={{ maxHeight: 'calc(100vh - 60px)', overflowY: 'auto' }}
+          className="w-full md:w-72 flex-shrink-0 bg-white border-t md:border-t-0 md:border-l border-gray-100 flex flex-col md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-60px)] md:overflow-y-auto"
         >
           {/* ── Preview de Conversão ── */}
           <div className="p-4 border-b border-gray-100">
@@ -1203,6 +1222,7 @@ export default function ProductForm() {
               Cancelar
             </Button>
           </div>
+        </div>
         </div>
       </div>
     </div>

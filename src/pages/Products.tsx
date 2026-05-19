@@ -1162,19 +1162,19 @@ export default function Products() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex justify-between items-center gap-4">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900">Produtos</h2>
-          <p className="text-gray-500 text-sm mt-1">Gerencie seu catálogo de bebidas e itens.</p>
+      <div className="flex justify-between items-center gap-3">
+        <div className="min-w-0">
+          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 truncate">Produtos</h2>
+          <p className="text-gray-500 text-sm mt-0.5 hidden sm:block">Gerencie seu catálogo de bebidas e itens.</p>
         </div>
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={handleOpenBulkStockModal}
-            className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 font-bold rounded-xl h-12 px-6"
+            className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 font-bold rounded-xl h-10 px-3 sm:px-6"
           >
-            <Package className="mr-2 h-5 w-5" /> Somar Estoque
+            <Package className="h-4 w-4 sm:mr-2" /> <span className="hidden sm:inline">Somar Estoque</span>
           </Button>
           <Button
             onClick={() => {
@@ -1189,9 +1189,9 @@ export default function Products() {
               }
               navigate('/produtos/novo');
             }}
-            className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-12 px-6"
+            className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-10 px-3 sm:px-6"
           >
-            <Plus className="mr-2 h-5 w-5" /> Novo Produto
+            <Plus className="h-4 w-4 sm:mr-2" /> <span className="hidden sm:inline">Novo Produto</span>
           </Button>
         </div>
       </div>
@@ -2520,8 +2520,8 @@ export default function Products() {
 
       <div key="list" className="animate-in fade-in duration-300">
         <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
-          <div className="p-4 border-b border-gray-100 bg-gray-50/50">
-                <div className="flex flex-wrap gap-2">
+          <div className="px-3 sm:p-4 pt-3 border-b border-gray-100 bg-gray-50/50">
+                <div className="flex overflow-x-auto gap-1.5 sm:gap-2 pb-1 no-scrollbar">
                   {([
                     { id: 'produtos', label: 'PRODUTOS' },
                     { id: 'categorias', label: 'CATEGORIAS' },
@@ -2531,7 +2531,7 @@ export default function Products() {
                     <button
                       key={t.id}
                       onClick={() => changeTab(t.id)}
-                      className={`px-4 py-2 rounded-xl text-xs font-black transition-all border ${
+                      className={`flex-shrink-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap ${
                         activeTab === t.id
                           ? 'bg-mr-red text-white border-mr-red shadow-sm'
                           : 'bg-white text-gray-600 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
@@ -2540,13 +2540,13 @@ export default function Products() {
                   ))}
                   <button
                     onClick={() => navigate('/estoque')}
-                    className="px-4 py-2 rounded-xl text-xs font-black transition-all border bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+                    className="flex-shrink-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
                   >ESTOQUE</button>
                 </div>
 
                 {activeTab === 'produtos' && (
                   <>
-                    <div className="relative max-w-md mt-4">
+                    <div className="relative w-full sm:max-w-md mt-3 sm:mt-4">
                       <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                       <Input 
                         placeholder="Buscar por nome, categoria ou código..." 
