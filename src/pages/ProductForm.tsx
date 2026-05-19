@@ -13,20 +13,20 @@ import {
 } from 'lucide-react';
 
 // ─── Price fields config ────────────────────────────────────────────────────
-type PriceFieldConfig = { key: string; label: string; visible: boolean };
+type PriceFieldConfig = { key: string; label: string; visible: boolean; required?: boolean };
 const DEFAULT_PRICE_FIELDS: PriceFieldConfig[] = [
   // VAREJO
-  { key: 'sellPrice',         label: 'Preço Varejo',      visible: true },
-  { key: 'promoPrice',        label: 'Promoção',           visible: true },
+  { key: 'sellPrice',         label: 'Preço Varejo',      visible: true,  required: true },
+  { key: 'promoPrice',        label: 'Promoção',           visible: true,  required: false },
   // ATACADO / CAIXA
-  { key: 'boxPrice',          label: 'Preço Caixa/Fardo',  visible: true },
-  { key: 'wholesalePrice',    label: 'Preço Atacado',      visible: true },
-  { key: 'wholesaleMinQty',   label: 'Mín. Atacado (UN)',  visible: true },
-  { key: 'wholesaleBoxPrice', label: 'Atacado Caixa',      visible: true },
-  { key: 'atacarejoPrice',    label: 'Preço Atacarejo',    visible: true },
+  { key: 'boxPrice',          label: 'Preço Caixa/Fardo',  visible: true,  required: false },
+  { key: 'wholesalePrice',    label: 'Preço Atacado',      visible: true,  required: false },
+  { key: 'wholesaleMinQty',   label: 'Mín. Atacado (UN)',  visible: true,  required: false },
+  { key: 'wholesaleBoxPrice', label: 'Atacado Caixa',      visible: true,  required: false },
+  { key: 'atacarejoPrice',    label: 'Preço Atacarejo',    visible: true,  required: false },
   // OUTROS
-  { key: 'ifoodPrice',        label: 'Preço iFood',        visible: true },
-  { key: 'repricePrice',      label: 'Reposição',          visible: true },
+  { key: 'ifoodPrice',        label: 'Preço iFood',        visible: true,  required: false },
+  { key: 'repricePrice',      label: 'Reposição',          visible: true,  required: false },
 ];
 type PriceSection = { key: string; label: string; bg: string; text: string; border: string; fields: string[] };
 const PRICE_SECTIONS: PriceSection[] = [
@@ -40,7 +40,7 @@ function parsePriceFields(json?: string | null): PriceFieldConfig[] {
       const parsed: PriceFieldConfig[] = JSON.parse(json);
       return DEFAULT_PRICE_FIELDS.map(d => {
         const s = parsed.find(p => p.key === d.key);
-        return s ? { ...d, label: s.label, visible: s.visible } : d;
+        return s ? { ...d, label: s.label, visible: s.visible, required: s.required ?? d.required } : d;
       });
     }
   } catch {}
@@ -360,7 +360,23 @@ export default function ProductForm() {
   const handleSave = async () => {
     if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
     if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
-    if (!sellPriceInput) { toast.warning('Informe o preço de venda.'); focusField(sellPriceRef, 'sellPrice'); return; }
+
+    // Validate required price fields dynamically
+    const priceInputMap: Record<string, string> = {
+      sellPrice: sellPriceInput, promoPrice: promoPriceInput,
+      boxPrice: boxPriceInput, wholesalePrice: wholesalePriceInput,
+      wholesaleMinQty: wholesaleMinQtyInput, wholesaleBoxPrice: wholesaleBoxPriceInput,
+      atacarejoPrice: atacarejoPriceInput, ifoodPrice: ifoodPriceInput, repricePrice: repricePriceInput,
+    };
+    for (const field of priceFields.filter(f => f.required && f.visible)) {
+      const val = priceInputMap[field.key];
+      if (!val || val === '0' || val === '0,00') {
+        toast.warning(`Informe o campo obrigatório: ${field.label}`);
+        setErrorField(field.key);
+        if (field.key === 'sellPrice') sellPriceRef.current?.focus();
+        return;
+      }
+    }
     setIsSaving(true);
 
     const primaryPkg = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo') || packages.find(p => p.editable);
@@ -1094,10 +1110,15 @@ export default function ProductForm() {
               </button>
             </div>
 
-            {/* Edit mode: configure labels and visibility */}
+            {/* Edit mode: configure labels, visibility and required */}
             {isPriceEditing && (
               <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 space-y-3">
-                <p className="text-[10px] font-bold text-orange-600 uppercase tracking-wider">Ativar / Renomear campos</p>
+                <p className="text-[10px] font-bold text-orange-600 uppercase tracking-wider">Ativar / Renomear / Obrigatório</p>
+                <div className="flex items-center gap-3 text-[9px] text-gray-400 font-bold uppercase tracking-wider px-0.5">
+                  <span className="w-8 shrink-0 text-center">Ativo</span>
+                  <span className="flex-1">Nome do campo</span>
+                  <span className="w-8 shrink-0 text-center text-red-400">Obrig.</span>
+                </div>
                 {PRICE_SECTIONS.map(section => (
                   <div key={section.key}>
                     <p className={`text-[9px] font-black uppercase tracking-wider mb-1.5 ${section.text}`}>{section.label}</p>
@@ -1107,6 +1128,7 @@ export default function ProductForm() {
                         if (!field) return null;
                         return (
                           <div key={key} className="flex items-center gap-2">
+                            {/* Toggle visível */}
                             <button
                               type="button"
                               onClick={() => {
@@ -1118,12 +1140,26 @@ export default function ProductForm() {
                             >
                               <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 shadow transition-all ${field.visible ? 'right-0.5' : 'left-0.5'}`} />
                             </button>
+                            {/* Nome do campo */}
                             <input
                               value={field.label}
                               onChange={e => setPriceFields(prev => prev.map(f => f.key === key ? { ...f, label: e.target.value } : f))}
                               onBlur={() => savePriceFields(priceFields)}
                               className="flex-1 h-7 px-2 text-xs rounded-lg border border-orange-200 bg-white focus:outline-none focus:ring-1 focus:ring-orange-400 text-gray-700"
                             />
+                            {/* Toggle obrigatório */}
+                            <button
+                              type="button"
+                              title={field.required ? 'Campo obrigatório (clique para tornar opcional)' : 'Campo opcional (clique para tornar obrigatório)'}
+                              onClick={() => {
+                                const updated = priceFields.map(f => f.key === key ? { ...f, required: !f.required } : f);
+                                setPriceFields(updated);
+                                savePriceFields(updated);
+                              }}
+                              className={`w-8 h-7 rounded-lg border-2 flex-shrink-0 flex items-center justify-center font-black text-sm transition-all ${field.required ? 'border-red-400 bg-red-50 text-red-500' : 'border-gray-200 bg-white text-gray-300 hover:border-red-300 hover:text-red-300'}`}
+                            >
+                              *
+                            </button>
                           </div>
                         );
                       })}
@@ -1161,16 +1197,16 @@ export default function ProductForm() {
 
             {/* ── Price sections ── */}
             {(() => {
-              const stateMap: Record<string, { value: string; onChange: (v: string) => void; isNum?: boolean; required?: boolean }> = {
-                sellPrice:         { value: sellPriceInput,         onChange: v => { setSellPriceInput(v); if (errorField === 'sellPrice') setErrorField(null); }, required: true },
+              const stateMap: Record<string, { value: string; onChange: (v: string) => void; isNum?: boolean }> = {
+                sellPrice:         { value: sellPriceInput,         onChange: v => { setSellPriceInput(v); if (errorField === 'sellPrice') setErrorField(null); } },
                 promoPrice:        { value: promoPriceInput,        onChange: v => setPromoPriceInput(v) },
-                boxPrice:          { value: boxPriceInput,          onChange: v => setBoxPriceInput(v) },
-                wholesalePrice:    { value: wholesalePriceInput,    onChange: v => setWholesalePriceInput(v) },
-                wholesaleMinQty:   { value: wholesaleMinQtyInput,   onChange: v => setWholesaleMinQtyInput(v), isNum: true },
-                wholesaleBoxPrice: { value: wholesaleBoxPriceInput, onChange: v => setWholesaleBoxPriceInput(v) },
-                atacarejoPrice:    { value: atacarejoPriceInput,    onChange: v => setAtacarejoPriceInput(v) },
-                ifoodPrice:        { value: ifoodPriceInput,        onChange: v => setIfoodPriceInput(v) },
-                repricePrice:      { value: repricePriceInput,      onChange: v => setRepricePriceInput(v) },
+                boxPrice:          { value: boxPriceInput,          onChange: v => { setBoxPriceInput(v); if (errorField === 'boxPrice') setErrorField(null); } },
+                wholesalePrice:    { value: wholesalePriceInput,    onChange: v => { setWholesalePriceInput(v); if (errorField === 'wholesalePrice') setErrorField(null); } },
+                wholesaleMinQty:   { value: wholesaleMinQtyInput,   onChange: v => { setWholesaleMinQtyInput(v); if (errorField === 'wholesaleMinQty') setErrorField(null); }, isNum: true },
+                wholesaleBoxPrice: { value: wholesaleBoxPriceInput, onChange: v => { setWholesaleBoxPriceInput(v); if (errorField === 'wholesaleBoxPrice') setErrorField(null); } },
+                atacarejoPrice:    { value: atacarejoPriceInput,    onChange: v => { setAtacarejoPriceInput(v); if (errorField === 'atacarejoPrice') setErrorField(null); } },
+                ifoodPrice:        { value: ifoodPriceInput,        onChange: v => { setIfoodPriceInput(v); if (errorField === 'ifoodPrice') setErrorField(null); } },
+                repricePrice:      { value: repricePriceInput,      onChange: v => { setRepricePriceInput(v); if (errorField === 'repricePrice') setErrorField(null); } },
               };
               return PRICE_SECTIONS.map(section => {
                 const sectionFields = section.fields
@@ -1185,12 +1221,13 @@ export default function ProductForm() {
                       {visibleFields.map(field => {
                         const s = stateMap[field.key];
                         if (!s) return null;
-                        const isErr = field.key === 'sellPrice' && errorField === 'sellPrice';
+                        const isRequired = !!field.required;
+                        const isErr = errorField === field.key;
                         const isFullWidth = field.key === 'boxPrice' || field.key === 'atacarejoPrice' || field.key === 'wholesaleBoxPrice';
                         return (
                           <div key={field.key} className={`${isFullWidth ? 'col-span-2' : ''} ${!field.visible && isPriceEditing ? 'opacity-40' : ''}`}>
                             <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                              {field.label}{!s.isNum ? ' (R$)' : ''}{s.required ? ' *' : ''}
+                              {field.label}{!s.isNum ? ' (R$)' : ''}{isRequired ? <span className="text-red-500 ml-0.5">*</span> : ''}
                             </label>
                             <Input
                               ref={field.key === 'sellPrice' ? sellPriceRef : undefined}
