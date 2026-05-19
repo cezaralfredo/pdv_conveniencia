@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ssh -o StrictHostKeyChecking=no -o BatchMode=yes root@217.216.89.245 \"docker exec mrbebidascumbuco_mebebidascumbuco.1.6f49yuekgibl9jyvkuuwobair env | grep DATABASE\")",
+      "Bash(node -e ' *)"
+    ]
+  }
+}
