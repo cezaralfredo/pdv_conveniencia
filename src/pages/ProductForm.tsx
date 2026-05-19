@@ -212,14 +212,18 @@ export default function ProductForm() {
       }
       setPackages(pkgs);
     }
-    // Restore entryType: find the package that matches saved boxType+boxQuantity exactly
+    // Restore entryType: only search for non-unit packages if boxQuantity > 1
     const savedPkgs: PackageRow[] = (() => {
       try { return p.packagesConfig ? JSON.parse(p.packagesConfig) : []; } catch { return []; }
     })();
-    const matchedPkg = savedPkgs.find((pk: PackageRow) => pk.qty === p.boxQuantity && pk.qty > 1)
-      || savedPkgs.find((pk: PackageRow) => p.boxType && pk.label.toLowerCase().includes(p.boxType.toLowerCase()) && pk.qty > 1)
-      || savedPkgs.find((pk: PackageRow) => pk.qty > 1);
-    setEntryType(matchedPkg ? matchedPkg.label : (p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa'));
+    let restoredEntryType = 'Unidade';
+    if (p.boxQuantity && p.boxQuantity > 1) {
+      const matchedPkg = savedPkgs.find((pk: PackageRow) => pk.qty === p.boxQuantity)
+        || savedPkgs.find((pk: PackageRow) => p.boxType && pk.label.toLowerCase().includes(p.boxType.toLowerCase()) && pk.qty > 1)
+        || savedPkgs.find((pk: PackageRow) => pk.qty > 1);
+      if (matchedPkg) restoredEntryType = matchedPkg.label;
+    }
+    setEntryType(restoredEntryType);
 
     setBuyPriceInput(p.buyPrice ? p.buyPrice.toFixed(2).replace('.', ',') : '');
     setSellPriceInput(p.sellPrice ? p.sellPrice.toFixed(2).replace('.', ',') : '');
