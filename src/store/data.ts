@@ -365,6 +365,8 @@ interface AppState {
 // --- SESSÃO EM MEMÓRIA ---
 let currentSessionId: string | null = typeof window !== 'undefined' ? localStorage.getItem('geladao_session_id') : null;
 let currentUserData: (User & { settings?: any }) | null = null;
+let _dataReady = false;
+export const isDataReady = () => _dataReady;
 
 if (typeof window !== 'undefined') {
   const savedUser = localStorage.getItem('geladao_user');
@@ -674,6 +676,10 @@ export const refreshAllData = async () => {
     console.error("Falha a puxar dados unificados: ", err);
   } finally {
     isRefreshingAllData = false;
+    if (!_dataReady) {
+      _dataReady = true;
+      window.dispatchEvent(new Event('dataReady'));
+    }
   }
 };
 
@@ -1019,8 +1025,10 @@ export const hasPermission = (permission: Permission): boolean => {
   if (user.roleId === 'admin') return true;
 
   const roles = getRoles();
-  const role = roles.find(r => r.id === user.roleId);
+  // Roles not loaded yet — user is authenticated, allow access until data is ready
+  if (roles.length === 0) return true;
 
+  const role = roles.find(r => r.id === user.roleId);
   return role?.permissions.includes(permission) || false;
 };
 

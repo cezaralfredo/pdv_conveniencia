@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
-import { initializeDataPolling, stopDataPolling, hasPermission, Permission, getCurrentUser, clearSession } from './store/data';
+import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession } from './store/data';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Products = React.lazy(() => import('./pages/Products'));
@@ -33,8 +33,17 @@ const PageLoader = () => (
   </div>
 );
 
-// Simple auth check (sem localStorage)
+// Auth check — waits for initial data load before applying permission checks
 const PrivateRoute = ({ children, permission }: { children: React.ReactNode, permission?: Permission }) => {
+  const [ready, setReady] = useState(isDataReady());
+
+  useEffect(() => {
+    if (ready) return;
+    const onReady = () => setReady(true);
+    window.addEventListener('dataReady', onReady);
+    return () => window.removeEventListener('dataReady', onReady);
+  }, [ready]);
+
   const user = getCurrentUser();
 
   if (!user) return <Navigate to="/login" />;
@@ -43,8 +52,10 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
     return <Navigate to="/login" />;
   }
 
+  // Show loading spinner while roles/permissions are still being fetched
+  if (!ready) return <PageLoader />;
+
   if (permission && !hasPermission(permission)) {
-    // Se não tiver permissão para a página inicial (dashboard), tenta redirecionar para o PDV ou outra página segura
     if (permission === 'dashboard') {
       if (hasPermission('pdv')) return <Navigate to="/pdv" />;
       if (hasPermission('pedidos')) return <Navigate to="/pedidos" />;
