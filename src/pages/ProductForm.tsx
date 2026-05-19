@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  getProducts, saveProduct, Product, getCategories, getUnits, getCompanySettings, apiFetch, Category, Unit
+  getProducts, saveProduct, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
@@ -98,12 +98,10 @@ export default function ProductForm() {
 
   const [products, setProducts] = useState<Product[]>(getProducts());
   const [categories, setCategories] = useState<Category[]>(getCategories());
-  const [units, setUnits] = useState<Unit[]>(getUnits());
 
   useDataSync(['productsUpdated', 'settingsUpdated'], useCallback(() => {
     setProducts(getProducts());
     setCategories(getCategories());
-    setUnits(getUnits());
   }, []));
 
   const existingProduct = useMemo(() => (id ? products.find(p => p.id === id) : null), [id, products]);
@@ -113,7 +111,6 @@ export default function ProductForm() {
   const [code, setCode] = useState('');
   const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState('');
-  const [unit, setUnit] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -185,7 +182,6 @@ export default function ProductForm() {
     setCode(p.code ? String(p.code) : '');
     setBarcode(p.barcode || '');
     setCategory(p.category || '');
-    setUnit(p.unit || '');
     setDescription(p.description || '');
     setImageUrl(p.imageUrl || '');
     setIsWeighted(!!p.isWeighted);
@@ -414,7 +410,9 @@ export default function ProductForm() {
       name: name.trim(),
       description: description.trim() || undefined,
       category,
-      unit,
+      unit: primaryPkg && primaryPkg.qty > 1
+        ? primaryPkg.label.toUpperCase().replace(/\s*\d+\s*$/g, '').trim().slice(0, 2)
+        : 'UN',
       buyPrice: parseCurrency(buyPriceInput),
       sellPrice: parseCurrency(sellPriceInput),
       isWeighted,
@@ -616,8 +614,8 @@ export default function ProductForm() {
                   </div>
                 </div>
 
-                {/* Row 2: Unidade Base (fixed), Estoque Atual (highlighted), Código */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Row 2: Unidade Base (fixed), Estoque Atual */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
                       Unidade Base do Estoque
@@ -635,17 +633,6 @@ export default function ProductForm() {
                       min="0"
                       className="h-10 rounded-xl border-blue-300 bg-blue-50 text-blue-700 font-bold text-sm"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Unidade de Medida</label>
-                    <select
-                      value={unit}
-                      onChange={e => setUnit(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
-                    >
-                      <option value="">— Nenhuma —</option>
-                      {units.map(u => <option key={u.id} value={u.abbreviation}>{u.name} ({u.abbreviation})</option>)}
-                    </select>
                   </div>
                 </div>
 
