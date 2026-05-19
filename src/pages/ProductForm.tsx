@@ -142,7 +142,6 @@ export default function ProductForm() {
   // ── Entrada state ──
   const [entryType, setEntryType] = useState('Caixa');
   const [entryQty, setEntryQty] = useState('1');
-  const [entryUnitsOverride, setEntryUnitsOverride] = useState<number | null>(null);
   const [entryTotalCost, setEntryTotalCost] = useState('');
   const [entryExtraUnits, setEntryExtraUnits] = useState('');
   const [entryWholesaleInput, setEntryWholesaleInput] = useState('');
@@ -252,7 +251,7 @@ export default function ProductForm() {
 
   // Entry
   const entryPkg = packages.find(p => p.label === entryType) || packages[0];
-  const entryUnitsPerPkg = entryUnitsOverride ?? entryPkg.qty;
+  const entryUnitsPerPkg = entryPkg.qty;
   const entryQtyNum = parseFloat(entryQty) || 0;
   const entryTotalUnits = entryType === 'Unidade'
     ? entryQtyNum
@@ -322,7 +321,6 @@ export default function ProductForm() {
     setEntryTotalCost('');
     setEntryExtraUnits('');
     setEntryWholesaleInput('');
-    setEntryUnitsOverride(null);
     setEntrySupplier('');
     setEntryNotes('');
     setEntrySellPrices({});
@@ -705,10 +703,7 @@ export default function ProductForm() {
                       <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem *</label>
                       <select
                         value={entryType}
-                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-                          setEntryType(e.target.value);
-                          setEntryUnitsOverride(null);
-                        }}
+                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
                         className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
                       >
                         {packages.map((pkg: PackageRow) => (
@@ -742,42 +737,6 @@ export default function ProductForm() {
                     </div>
                   </div>
 
-                  {/* Seleção rápida de tamanho da caixa/fardo */}
-                  {entryType !== 'Unidade' && (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-semibold text-gray-400 whitespace-nowrap">
-                        Unid. por {entryType}:
-                      </span>
-                      {[6, 12, 24, 30].map(n => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setEntryUnitsOverride(entryUnitsOverride === n ? null : n)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all ${
-                            entryUnitsPerPkg === n
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:text-blue-600'
-                          }`}
-                        >
-                          {n} UN
-                        </button>
-                      ))}
-                      {/* Campo manual para outros tamanhos */}
-                      <input
-                        type="number"
-                        min="1"
-                        value={entryUnitsOverride !== null && ![6,12,24,30].includes(entryUnitsOverride) ? entryUnitsOverride : ''}
-                        onChange={e => setEntryUnitsOverride(parseInt(e.target.value) || null)}
-                        placeholder="outro"
-                        className="w-16 h-7 px-2 rounded-lg border border-gray-200 text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
-                      />
-                      {entryUnitsPerPkg > 1 && (
-                        <span className="text-[11px] text-blue-600 font-bold ml-1">
-                          = {entryUnitsPerPkg} UN/{entryType.toLowerCase()}
-                        </span>
-                      )}
-                    </div>
-                  )}
 
                   {/* Preço de Venda Atacado — visível direto quando tipo é fardo/caixa */}
                   {entryType !== 'Unidade' && (

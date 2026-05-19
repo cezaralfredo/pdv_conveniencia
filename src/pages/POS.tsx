@@ -454,11 +454,32 @@ export default function POS() {
     if ((priceMode === 'box' || priceMode === 'wholesaleBox') && selectedProductForAdd.boxQuantity) {
       const boxQty = selectedProductForAdd.boxQuantity;
       const totalUnits = qty * boxQty;
-      // The price in the cart should be per unit
       price = price / boxQty;
       qty = totalUnits;
-    } else if (qty <= 0) {
+    }
+
+    if (qty <= 0) {
       showAlert('Quantidade inválida.');
+      return;
+    }
+
+    // Stock check — cannot sell more than available (including what's already in cart)
+    const alreadyInCart = cart
+      .filter(item => item.productId === selectedProductForAdd.id)
+      .reduce((sum, item) => sum + Number(item.quantity), 0);
+    const availableStock = getEffectiveStock(selectedProductForAdd);
+    const remaining = availableStock - alreadyInCart;
+    if (qty > remaining) {
+      if (remaining <= 0) {
+        showAlert(`Estoque esgotado. Não há mais unidades disponíveis de ${selectedProductForAdd.name}.`);
+      } else {
+        const boxQty = selectedProductForAdd.boxQuantity || 1;
+        const isBox = priceMode === 'box' || priceMode === 'wholesaleBox';
+        const remainingBoxes = isBox && boxQty > 1 ? Math.floor(remaining / boxQty) : null;
+        showAlert(
+          `Estoque insuficiente.\nDisponível: ${remaining} UN${remainingBoxes !== null ? ` (${remainingBoxes} ${selectedProductForAdd.boxType || 'caixa'}s)` : ''}.`
+        );
+      }
       return;
     }
     
