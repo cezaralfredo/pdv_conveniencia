@@ -682,32 +682,25 @@ export default function ProductForm() {
               <h2 className="text-sm font-black text-green-600 mb-3">2. Entrada de Estoque</h2>
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
-                {/* Tipo de Entrada — linha própria, largura total */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">Tipo de Entrada *</label>
-                  <div className="flex rounded-xl border border-gray-200 overflow-hidden h-10">
-                    {packages.map(pkg => (
-                      <button
-                        key={pkg.id}
-                        type="button"
-                        onClick={() => setEntryType(pkg.label)}
-                        className={`flex-1 text-xs font-bold transition-all ${
-                          entryType === pkg.label
-                            ? 'bg-blue-600 text-white'
-                            : 'text-gray-500 hover:bg-gray-50'
-                        }`}
-                      >
-                        {pkg.label}
-                      </button>
-                    ))}
+                {/* Embalagem + Quantidade + Custo — linha única */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem *</label>
+                    <select
+                      value={entryType}
+                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
+                    >
+                      {packages.map((pkg: PackageRow) => (
+                        <option key={pkg.id} value={pkg.label}>
+                          {pkg.label}{pkg.qty > 1 ? ` (${pkg.qty} UN)` : ''}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                </div>
-
-                {/* Campos numéricos — segunda linha */}
-                <div className={`grid gap-3 items-end ${entryType !== 'Unidade' ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
-                      {entryType !== 'Unidade' ? `Qtd de ${entryType}s *` : 'Quantidade *'}
+                      Quantidade *
                     </label>
                     <Input
                       value={entryQty}
@@ -718,16 +711,6 @@ export default function ProductForm() {
                       className="h-10 rounded-xl border-gray-200 font-mono text-sm"
                     />
                   </div>
-                  {entryType !== 'Unidade' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">
-                        Qtd por {entryType} *
-                      </label>
-                      <div className="h-10 px-3 flex items-center rounded-xl border border-gray-200 bg-gray-50 text-sm font-mono text-gray-700 font-bold">
-                        {entryUnitsPerPkg}
-                      </div>
-                    </div>
-                  )}
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
                       Custo por {entryType} (R$) *
@@ -735,7 +718,7 @@ export default function ProductForm() {
                     <Input
                       value={entryTotalCost}
                       onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
-                      placeholder="213,12"
+                      placeholder="0,00"
                       className="h-10 rounded-xl border-gray-200 font-mono text-sm"
                     />
                   </div>
@@ -846,16 +829,24 @@ export default function ProductForm() {
                 {purchaseHistory.length > 0 && (
                   <div className="space-y-2 pt-1">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de entradas</p>
-                    {purchaseHistory.slice(0, 3).map((rec: any) => (
-                      <div key={rec.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl">
-                        <div>
-                          <p className="text-xs font-semibold text-gray-700">{rec.supplier}</p>
+                    {purchaseHistory.map((rec: any) => (
+                      <div key={rec.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-gray-700 truncate">{rec.supplier}</p>
                           <p className="text-[10px] text-gray-400">{new Date(rec.date).toLocaleDateString('pt-BR')}</p>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           <p className="text-xs font-bold text-gray-800">{rec.quantity} UN</p>
                           <p className="text-[10px] text-gray-400">{formatCurrency(rec.unitCost)}/un</p>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setPurchaseHistory((prev: any[]) => prev.filter((r: any) => r.id !== rec.id))}
+                          className="shrink-0 p-1 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                          title="Excluir entrada"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     ))}
                   </div>
