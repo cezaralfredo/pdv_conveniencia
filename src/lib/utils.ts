@@ -90,7 +90,9 @@ export const formatStockDisplay = (stock: number, boxQuantity?: number, isWeight
 
   if (stock <= 0) return '0 em estoque';
 
-  const label = boxType ? (boxType.charAt(0).toUpperCase() + boxType.slice(1).toLowerCase()) : 'Caixa';
+  // Strip trailing numbers from boxType (e.g. "fardo 6" → "Fardo", "caixa24" → "Caixa")
+  const rawLabel = boxType ? (boxType.charAt(0).toUpperCase() + boxType.slice(1).toLowerCase()) : 'Caixa';
+  const label = rawLabel.replace(/\s*\d+\s*$/g, '').trim() || 'Caixa';
   const boxes = Math.floor(stock / boxQuantity);
   const units = stock % boxQuantity;
 

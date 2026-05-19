@@ -397,7 +397,12 @@ export default function ProductForm() {
     }
     setIsSaving(true);
 
-    const primaryPkg = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo') || packages.find(p => p.editable);
+    // Prefer the currently-selected entry type if it has qty > 1; else the highest-qty non-unit package
+    const entryPkgSelected = packages.find((p: PackageRow) => p.label === entryType && p.qty > 1);
+    const primaryPkg = entryPkgSelected
+      || packages.filter((p: PackageRow) => p.qty > 1).sort((a: PackageRow, b: PackageRow) => b.qty - a.qty)[0]
+      || packages.find((p: PackageRow) => p.editable)
+      || packages[0];
     const product: Product = {
       id: existingProduct?.id || Date.now().toString(),
       code: existingProduct?.code,
@@ -417,7 +422,7 @@ export default function ProductForm() {
       boxPrice: parseCurrency(boxPriceInput) || 0,
       wholesaleBoxPrice: parseCurrency(wholesaleBoxPriceInput) || 0,
       repricePrice: parseCurrency(repricePriceInput) || 0,
-      boxType: primaryPkg ? (primaryPkg.label.toLowerCase() as any) : 'fardo',
+      boxType: primaryPkg ? (primaryPkg.label.toLowerCase().replace(/\s*\d+\s*$/g, '').trim() as any) : 'fardo',
       boxQuantity: primaryPkg ? primaryPkg.qty : 1,
       packagesConfig: JSON.stringify(packages),
       ifoodPrice: parseCurrency(ifoodPriceInput),
