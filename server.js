@@ -377,6 +377,7 @@ app.post('/api/companySettings/sync', async (req, res) => {
       storeLatitude: body.storeLatitude != null ? body.storeLatitude : null,
       storeLongitude: body.storeLongitude != null ? body.storeLongitude : null,
       priceFieldsConfig: body.priceFieldsConfig || null,
+      packagesGlobalConfig: body.packagesGlobalConfig || null,
     };
 
     await prisma.companySettings.upsert({
@@ -1212,6 +1213,7 @@ async function applyMigrations() {
       `UPDATE "Product" SET "packagesConfig" = $1 WHERE "packagesConfig" IS NULL`, DEFAULT_PKG
     );
     console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "packagesGlobalConfig" TEXT`);
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);

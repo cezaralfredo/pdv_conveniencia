@@ -215,6 +215,7 @@ export type CompanySettings = {
   storeLatitude?: number;
   storeLongitude?: number;
   priceFieldsConfig?: string; // JSON: PriceFieldConfig[]
+  packagesGlobalConfig?: string;
 };
 
 export type ManagerAuthLog = {

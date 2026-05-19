@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getProducts, saveProducts, saveProduct, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, CompanySettings } from '@/store/data';
+import { getProducts, saveProducts, saveProduct, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -345,7 +345,26 @@ export default function Products() {
   const [showBulkStockModal, setShowBulkStockModal] = useState(false);
   const [bulkStockInput, setBulkStockInput] = useState('');
   const [isApplyingBulkStock, setIsApplyingBulkStock] = useState(false);
-  const [activeTab, setActiveTab] = useState<'produtos' | 'categorias' | 'unidades'>('produtos');
+  const [activeTab, setActiveTab] = useState<'produtos' | 'categorias' | 'unidades' | 'embalagens'>('produtos');
+
+  // --- Global packages state ---
+  type GlobalPkg = { id: string; label: string; qty: number };
+  const parseGlobalPkgs = (json?: string | null): GlobalPkg[] => {
+    try { if (json) return JSON.parse(json); } catch {}
+    return [
+      { id: 'un',    label: 'Unidade', qty: 1  },
+      { id: 'fardo', label: 'Fardo',   qty: 6  },
+      { id: 'caixa', label: 'Caixa',   qty: 24 },
+    ];
+  };
+  const [globalPkgs, setGlobalPkgs] = useState<GlobalPkg[]>(() =>
+    parseGlobalPkgs(getCompanySettings().packagesGlobalConfig)
+  );
+  const [newPkgLabel, setNewPkgLabel] = useState('');
+  const [newPkgQty, setNewPkgQty] = useState('6');
+  const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
+  const [isApplyingPkgs, setIsApplyingPkgs] = useState(false);
+
   const [formTab, setFormTab] = useState<'dados' | 'precos' | 'kit'>('dados');
   const [descriptionInput, setDescriptionInput] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -703,14 +722,14 @@ export default function Products() {
 
   useEffect(() => {
     const tab = new URLSearchParams(location.search).get('tab');
-    if (tab === 'categorias' || tab === 'unidades') {
+    if (tab === 'categorias' || tab === 'unidades' || tab === 'embalagens') {
       setActiveTab(tab);
     } else {
       setActiveTab('produtos');
     }
   }, [location.search]);
 
-  const changeTab = (tab: 'produtos' | 'categorias' | 'unidades') => {
+  const changeTab = (tab: 'produtos' | 'categorias' | 'unidades' | 'embalagens') => {
     setActiveTab(tab);
     navigate(`/produtos${tab === 'produtos' ? '' : `?tab=${tab}`}`, { replace: true });
   };
@@ -1037,6 +1056,49 @@ export default function Products() {
     setPendingAuthAction({ type: 'deleteUnit', id });
   };
 
+  const saveGlobalPkgs = async (pkgs: GlobalPkg[]) => {
+    const newSettings = { ...getCompanySettings(), packagesGlobalConfig: JSON.stringify(pkgs) };
+    setGlobalPkgs(pkgs);
+    await saveCompanySettings(newSettings);
+  };
+
+  const handleAddGlobalPkg = async () => {
+    const lbl = newPkgLabel.trim();
+    if (!lbl) return;
+    if (globalPkgs.some(p => p.label.toLowerCase() === lbl.toLowerCase())) {
+      toast.warning('Já existe uma embalagem com esse nome.');
+      return;
+    }
+    const qty = parseInt(newPkgQty) || 1;
+    const newPkg: GlobalPkg = { id: `pkg-${Date.now()}`, label: lbl, qty };
+    await saveGlobalPkgs([...globalPkgs, newPkg]);
+    setNewPkgLabel('');
+    setNewPkgQty('6');
+  };
+
+  const handleDeleteGlobalPkg = async (id: string) => {
+    if (id === 'un') { toast.warning('A embalagem "Unidade" não pode ser removida.'); return; }
+    await saveGlobalPkgs(globalPkgs.filter(p => p.id !== id));
+  };
+
+  const handleUpdateGlobalPkgQty = async (id: string, qty: number) => {
+    await saveGlobalPkgs(globalPkgs.map(p => p.id === id ? { ...p, qty } : p));
+  };
+
+  const handleApplyPkgsToAll = async () => {
+    setIsApplyingPkgs(true);
+    try {
+      const configJson = JSON.stringify(
+        globalPkgs.map(p => ({ id: p.id, label: p.label, qty: p.qty, editable: p.id !== 'un' }))
+      );
+      const updated = products.map(p => ({ ...p, packagesConfig: configJson }));
+      await saveProducts(updated);
+      setProducts(updated);
+      toast.success(`Embalagens aplicadas a ${updated.length} produto(s)!`);
+    } finally {
+      setIsApplyingPkgs(false);
+    }
+  };
 
   const handleExportCSV = () => {
     const headers = [
@@ -2459,6 +2521,7 @@ export default function Products() {
                     { id: 'produtos', label: 'PRODUTOS' },
                     { id: 'categorias', label: 'CATEGORIAS' },
                     { id: 'unidades', label: 'UNIDADES' },
+                    { id: 'embalagens', label: 'EMBALAGENS' },
                   ] as const).map(t => (
                     <button
                       key={t.id}
@@ -2705,6 +2768,96 @@ export default function Products() {
                           </ul>
                         ) : (
                           <div className="p-8 text-center text-gray-500">Nenhuma unidade cadastrada.</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'embalagens' && (
+                <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="md:col-span-1 space-y-4">
+                    <div className="rounded-2xl border border-gray-100 bg-white">
+                      <div className="p-5 border-b border-gray-100 bg-gray-50/50 rounded-t-2xl">
+                        <div className="font-black text-gray-800">Nova Embalagem</div>
+                      </div>
+                      <div className="p-5 space-y-4">
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-gray-700">Nome *</label>
+                          <Input
+                            className="h-12 rounded-xl bg-gray-50 border-gray-200"
+                            placeholder="Ex: Fardo, Caixa, Pack..."
+                            value={newPkgLabel}
+                            onChange={e => setNewPkgLabel(e.target.value)}
+                            onKeyDown={e => e.key === 'Enter' && handleAddGlobalPkg()}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-gray-700">Quantidade (UN)</label>
+                          <Input
+                            type="number" min="1"
+                            className="h-12 rounded-xl bg-gray-50 border-gray-200"
+                            value={newPkgQty}
+                            onChange={e => setNewPkgQty(e.target.value)}
+                            onKeyDown={e => e.key === 'Enter' && handleAddGlobalPkg()}
+                          />
+                        </div>
+                        <Button
+                          onClick={handleAddGlobalPkg}
+                          disabled={!newPkgLabel.trim()}
+                          className="w-full h-12 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white font-bold"
+                        >
+                          Adicionar
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-orange-100 bg-orange-50 p-5 space-y-3">
+                      <p className="text-sm font-bold text-orange-800">Aplicar a todos os produtos</p>
+                      <p className="text-xs text-orange-700">Substitui as embalagens de todos os produtos pelas embalagens globais definidas aqui.</p>
+                      <Button
+                        onClick={handleApplyPkgsToAll}
+                        disabled={isApplyingPkgs}
+                        className="w-full h-10 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm"
+                      >
+                        {isApplyingPkgs ? 'Aplicando...' : 'Aplicar a Todos'}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <div className="rounded-2xl border border-gray-100 bg-white overflow-hidden">
+                      <div className="p-5 border-b border-gray-100 bg-gray-50/50 font-black text-gray-800">
+                        Embalagens Globais
+                      </div>
+                      <div className="p-0">
+                        {globalPkgs.length > 0 ? (
+                          <ul className="divide-y divide-gray-100">
+                            {globalPkgs.map(pkg => (
+                              <li key={pkg.id} className="p-4 flex items-center gap-4">
+                                <div className="flex-1 font-semibold text-gray-900">{pkg.label}</div>
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    type="number" min="1"
+                                    className="h-9 w-20 rounded-xl text-center text-sm border-gray-200"
+                                    value={pkg.qty}
+                                    onChange={e => handleUpdateGlobalPkgQty(pkg.id, parseInt(e.target.value) || 1)}
+                                  />
+                                  <span className="text-sm text-gray-500">UN</span>
+                                </div>
+                                {pkg.id !== 'un' && (
+                                  <Button
+                                    variant="ghost" size="icon"
+                                    onClick={() => handleDeleteGlobalPkg(pkg.id)}
+                                    className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="w-5 h-5" />
+                                  </Button>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div className="p-8 text-center text-gray-500">Nenhuma embalagem cadastrada.</div>
                         )}
                       </div>
                     </div>
