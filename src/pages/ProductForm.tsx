@@ -163,7 +163,7 @@ export default function ProductForm() {
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
 
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving] = useState(false);
   const [activeStep, setActiveStep] = useState('cadastro');
 
   const secRefs = {
@@ -212,13 +212,13 @@ export default function ProductForm() {
       }
       setPackages(pkgs);
     }
-    // Match entryType to the actual package label that contains the boxType name, or fall back to first non-unit package
+    // Restore entryType: find the package that matches saved boxType+boxQuantity exactly
     const savedPkgs: PackageRow[] = (() => {
       try { return p.packagesConfig ? JSON.parse(p.packagesConfig) : []; } catch { return []; }
     })();
-    const matchedPkg = savedPkgs.find((pk: PackageRow) =>
-      p.boxType && pk.label.toLowerCase().includes(p.boxType.toLowerCase()) && pk.qty > 1
-    ) || savedPkgs.find((pk: PackageRow) => pk.qty > 1);
+    const matchedPkg = savedPkgs.find((pk: PackageRow) => pk.qty === p.boxQuantity && pk.qty > 1)
+      || savedPkgs.find((pk: PackageRow) => p.boxType && pk.label.toLowerCase().includes(p.boxType.toLowerCase()) && pk.qty > 1)
+      || savedPkgs.find((pk: PackageRow) => pk.qty > 1);
     setEntryType(matchedPkg ? matchedPkg.label : (p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa'));
 
     setBuyPriceInput(p.buyPrice ? p.buyPrice.toFixed(2).replace('.', ',') : '');
@@ -398,8 +398,6 @@ export default function ProductForm() {
         return;
       }
     }
-    setIsSaving(true);
-
     // The selected entry type IS the primary package — save exactly what the user chose
     const primaryPkg = packages.find((p: PackageRow) => p.label === entryType)
       || packages.find((p: PackageRow) => p.qty > 1)
@@ -444,8 +442,10 @@ export default function ProductForm() {
       product.code = maxCode + 1;
     }
 
-    const ok = await saveProduct(product);
-    if (!ok) { toast.error('Falha ao salvar. Verifique a conexão.'); setIsSaving(false); return; }
+    // Optimistic: navigate immediately — state is already updated, server sync runs in background
+    saveProduct(product).then(ok => {
+      if (!ok) toast.error('Erro ao sincronizar com servidor. Dados salvos localmente.');
+    });
     toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
     navigate('/produtos');
   };
