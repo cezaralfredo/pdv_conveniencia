@@ -68,202 +68,224 @@ const StockBadge = React.memo(({ product, productById }: { product: Product, pro
   return badge;
 });
 
-const ProductRowMobile = React.memo(({ 
-  product, 
-  productById, 
-  onEdit, 
-  onDelete, 
+const ProductRowMobile = React.memo(({
+  product,
+  productById,
+  onEdit,
+  onDelete,
   onPrintA4,
   style
-}: { 
-  product: Product, 
-  productById: Map<string, Product>, 
-  onEdit: (p: Product) => void, 
-  onDelete: (id: string) => void, 
+}: {
+  product: Product,
+  productById: Map<string, Product>,
+  onEdit: (p: Product) => void,
+  onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
   style?: React.CSSProperties
 }) => {
+  const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
-    <div className="p-4 flex items-start gap-3 border-b border-gray-50" onClick={() => onEdit(product)} style={style}>
-      <div className="w-14 h-14 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
+    <div className="px-3 py-3 flex items-start gap-3 border-b border-gray-50" onClick={() => onEdit(product)} style={style}>
+      <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
         <ProductAvatar product={product} size="md" />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-gray-900 text-sm">{product.name}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1 flex-wrap">
+              {product.code && <span className="text-[10px] font-black text-mr-red bg-mr-red/5 px-1.5 py-0.5 rounded shrink-0">{product.code}</span>}
+              <span className="font-bold text-gray-900 text-sm truncate">{product.name}</span>
               {product.isKit && (
-                <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase">Kit</span>
+                <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase shrink-0">Kit</span>
               )}
             </div>
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              {product.code && <span className="text-[10px] font-black text-mr-red bg-mr-red/5 px-1.5 py-0.5 rounded">{product.code}</span>}
-              <span className="text-[11px] text-gray-400">{product.category}</span>
+            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+              <span className="text-[10px] text-gray-400">{product.category}</span>
+              {product.unit && <span className="text-[10px] px-1 bg-gray-100 text-gray-500 rounded">{product.unit}</span>}
+            </div>
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+              <StockBadge product={product} productById={productById} />
             </div>
           </div>
-          <div className="flex gap-1.5 shrink-0">
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 rounded-lg border-green-200 text-green-600 hover:bg-green-50"
-              onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
-              title="Cartaz de Oferta A4"
-            >
-              <ImageIcon className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50"
-              onClick={(e) => { 
-                e.stopPropagation(); 
-                const user = getCurrentUser();
-                const roles = getRoles();
-                if (user) {
-                  const role = roles.find(r => r.id === user.roleId);
-                  if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-                    toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
-                    return;
-                  }
-                }
-                onEdit(product); 
-              }}
-            >
-              <Edit className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 rounded-lg border-red-200 text-red-600 hover:bg-red-50"
-              onClick={(e) => { 
-                e.stopPropagation(); 
-                const user = getCurrentUser();
-                const roles = getRoles();
-                if (user) {
-                  const role = roles.find(r => r.id === user.roleId);
-                  if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-                    toast.error('Você não tem permissão para excluir produtos. Peça a um gerente.');
-                    return;
-                  }
-                }
-                onDelete(product.id); 
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
+          <div className="shrink-0 text-right">
+            <p className="font-bold text-gray-900 text-sm whitespace-nowrap">{formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}</p>
+            {product.promoActive && product.promoPrice > 0 && (
+              <span className="text-[9px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase whitespace-nowrap">
+                PROMO {formatCurrency(product.promoPrice)}
+              </span>
+            )}
+            <p className="text-[10px] text-gray-400 mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
+            <div className="flex gap-1 mt-1 justify-end flex-wrap">
+              {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
+              {product.boxPrice > 0 && <span className="text-[8px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
+              {product.ifoodPrice > 0 && <span className="text-[8px] px-1 bg-red-50 text-red-600 rounded border border-red-100 font-bold uppercase">iFood</span>}
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 mt-2 flex-wrap">
-          <StockBadge product={product} productById={productById} />
-          <span className="font-bold text-gray-900 text-sm">{formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice)}{product.isWeighted ? '/kg' : ''}</span>
-          {product.promoActive && product.promoPrice > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase">
-              PROMO {formatCurrency(product.promoPrice)}
-            </span>
-          )}
-          {product.unit && (
-            <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded font-medium">{product.unit}</span>
-          )}
+        <div className="flex gap-1.5 mt-2 justify-end">
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-7 w-7 rounded-lg border-green-200 text-green-600 hover:bg-green-50"
+            onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
+            title="Cartaz de Oferta A4"
+          >
+            <ImageIcon className="h-3 w-3" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-7 w-7 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50"
+            onClick={(e) => {
+              e.stopPropagation();
+              const user = getCurrentUser();
+              const roles = getRoles();
+              if (user) {
+                const role = roles.find(r => r.id === user.roleId);
+                if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                  toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+                  return;
+                }
+              }
+              onEdit(product);
+            }}
+          >
+            <Edit className="h-3 w-3" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-7 w-7 rounded-lg border-red-200 text-red-600 hover:bg-red-50"
+            onClick={(e) => {
+              e.stopPropagation();
+              const user = getCurrentUser();
+              const roles = getRoles();
+              if (user) {
+                const role = roles.find(r => r.id === user.roleId);
+                if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                  toast.error('Você não tem permissão para excluir produtos. Peça a um gerente.');
+                  return;
+                }
+              }
+              onDelete(product.id);
+            }}
+          >
+            <Trash2 className="h-3 w-3" />
+          </Button>
         </div>
       </div>
     </div>
   );
 });
 
-const ProductRowDesktop = React.memo(({ 
-  product, 
-  productById, 
-  onEdit, 
-  onDelete, 
+const ProductRowDesktop = React.memo(({
+  product,
+  productById,
+  onEdit,
+  onDelete,
   onPrintA4,
   style
-}: { 
-  product: Product, 
-  productById: Map<string, Product>, 
-  onEdit: (p: Product) => void, 
-  onDelete: (id: string) => void, 
+}: {
+  product: Product,
+  productById: Map<string, Product>,
+  onEdit: (p: Product) => void,
+  onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
   style?: React.CSSProperties
 }) => {
+  const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
-    <div 
-      className="grid grid-cols-[80px_3fr_2fr_100px_150px_150px_120px] gap-4 items-center px-6 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50" 
+    <div
+      className="grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_140px_165px_80px] gap-3 items-center px-3 lg:px-5 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50"
       onClick={() => onEdit(product)}
       style={style}
     >
+      {/* CÓD */}
       <div>
         <span className="text-xs font-black text-mr-red bg-mr-red/5 px-2 py-1 rounded-lg">
           {product.code || '-'}
         </span>
       </div>
+
+      {/* PRODUTO */}
       <div>
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
             <ProductAvatar product={product} size="sm" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <p className="font-semibold text-gray-900 truncate">{product.name}</p>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <p className="font-semibold text-gray-900 text-sm truncate">{product.name}</p>
               {product.isKit && (
                 <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase shrink-0">Kit</span>
               )}
             </div>
-            {product.barcode && <p className="text-xs text-gray-400 mt-0.5 truncate">Cód: {product.barcode}</p>}
+            {/* Categoria + Unidade inline (hidden on lg, shown on compact) */}
+            <div className="lg:hidden flex items-center gap-1.5 mt-0.5 flex-wrap">
+              {product.category && <span className="text-[11px] text-gray-400 truncate">{product.category}</span>}
+              {product.unit && <span className="text-[10px] px-1.5 bg-gray-100 text-gray-600 rounded">{product.unit}</span>}
+            </div>
+            {/* Stock inline (hidden on lg) */}
+            <div className="lg:hidden mt-1">
+              <StockBadge product={product} productById={productById} />
+            </div>
           </div>
         </div>
       </div>
-      <div className="text-gray-600 truncate">{product.category}</div>
-      <div>
-        {product.unit ? (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 truncate">
-            {product.unit}
-          </span>
-        ) : (
-          <span className="text-gray-400 text-xs">-</span>
+
+      {/* CATEGORIA + UNIDADE (lg only) */}
+      <div className="hidden lg:block min-w-0">
+        <p className="text-sm text-gray-600 truncate">{product.category || '-'}</p>
+        {product.unit && (
+          <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded mt-0.5 inline-block">{product.unit}</span>
         )}
       </div>
-      <div>
+
+      {/* ESTOQUE (lg only) */}
+      <div className="hidden lg:block">
         <StockBadge product={product} productById={productById} />
       </div>
+
+      {/* PREÇO + CUSTO */}
       <div>
         <div className="flex flex-col">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-gray-900">{formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice)}{product.isWeighted ? '/kg' : ''}</span>
-            {product.promoActive && product.promoPrice > 0 && (
-              <span className="text-[10px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase">
-                PROMO {formatCurrency(product.promoPrice)}
-              </span>
-            )}
-          </div>
-          <p className="text-[10px] text-gray-400 font-normal">Custo: {formatCurrency(product.buyPrice)}</p>
-          <div className="flex gap-1 mt-1 flex-wrap">
-            {product.wholesalePrice > 0 && <span className="text-[9px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
-            {product.atacarejoPrice > 0 && <span className="text-[9px] px-1 bg-cyan-50 text-cyan-700 rounded border border-cyan-100 font-bold uppercase">Atcj</span>}
-            {product.boxPrice > 0 && <span className="text-[9px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
-            {product.kitPrice > 0 && <span className="text-[9px] px-1 bg-purple-50 text-purple-600 rounded border border-purple-100 font-bold uppercase">Kit</span>}
+          <span className="font-bold text-gray-900 text-sm whitespace-nowrap">
+            {formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}
+          </span>
+          {product.promoActive && product.promoPrice > 0 && (
+            <span className="text-[9px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase mt-0.5 self-start">
+              PROMO {formatCurrency(product.promoPrice)}
+            </span>
+          )}
+          <p className="text-[10px] text-gray-400 mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
+          <div className="flex gap-1 mt-0.5 flex-wrap">
+            {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
+            {product.atacarejoPrice > 0 && <span className="text-[8px] px-1 bg-cyan-50 text-cyan-700 rounded border border-cyan-100 font-bold uppercase">Atcj</span>}
+            {product.boxPrice > 0 && <span className="text-[8px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
             {product.ifoodPrice > 0 && (
-              <span className="text-[9px] px-1 bg-red-50 text-red-600 rounded border border-red-100 font-bold uppercase flex items-center gap-0.5">
+              <span className="text-[8px] px-1 bg-red-50 text-red-600 rounded border border-red-100 font-bold uppercase">
                 iFood: {formatCurrency(product.ifoodPrice)}
               </span>
             )}
           </div>
         </div>
       </div>
-      <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+
+      {/* AÇÕES */}
+      <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
         <Button
           variant="outline"
           size="icon"
-          className="h-9 w-9 rounded-lg border-green-200 text-green-600 hover:bg-green-50 hover:border-green-300"
+          className="h-8 w-8 rounded-lg border-green-200 text-green-600 hover:bg-green-50 hover:border-green-300"
           onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
           title="Cartaz de Oferta A4"
         >
-          <ImageIcon className="h-4 w-4" />
+          <ImageIcon className="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
           size="icon"
-          className="h-9 w-9 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300"
+          className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300"
           onClick={(e) => {
             e.stopPropagation();
             const user = getCurrentUser();
@@ -278,12 +300,12 @@ const ProductRowDesktop = React.memo(({
             onEdit(product);
           }}
         >
-          <Edit className="h-4 w-4" />
+          <Edit className="h-3.5 w-3.5" />
         </Button>
-        <Button 
-          variant="outline" 
-          size="icon" 
-          className="h-9 w-9 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300" 
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-8 w-8 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
           onClick={(e) => {
             e.stopPropagation();
             const user = getCurrentUser();
@@ -298,7 +320,7 @@ const ProductRowDesktop = React.memo(({
             onDelete(product.id);
           }}
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
     </div>
@@ -2597,13 +2619,12 @@ export default function Products() {
               {activeTab === 'produtos' && (
                 <>
                 {/* Headers and List Container */}
-                <div className="hidden sm:grid grid-cols-[80px_3fr_2fr_100px_150px_150px_120px] gap-4 px-6 py-4 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
+                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_140px_165px_80px] gap-3 px-3 lg:px-5 py-3 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
                   <div>Cód</div>
                   <div>Produto</div>
-                  <div>Categoria</div>
-                  <div>Unidade</div>
-                  <div>Estoque</div>
-                  <div>Preço Venda</div>
+                  <div className="hidden lg:block">Categoria</div>
+                  <div className="hidden lg:block">Estoque</div>
+                  <div>Preço / Custo</div>
                   <div className="text-right">Ações</div>
                 </div>
 
