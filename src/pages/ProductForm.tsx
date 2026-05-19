@@ -126,6 +126,8 @@ export default function ProductForm() {
   const [packages, setPackages] = useState<PackageRow[]>(DEFAULT_PACKAGES);
   const [isWeighted, setIsWeighted] = useState(false);
   const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
+  const [newPkgLabel, setNewPkgLabel] = useState('');
+  const [newPkgQty, setNewPkgQty] = useState('6');
 
   // ── Entrada state ──
   const [entryType, setEntryType] = useState('Caixa');
@@ -327,11 +329,17 @@ export default function ProductForm() {
     e.target.value = '';
   };
 
-  const addPackage = () => {
-    const existing = packages.map(p => p.label);
-    const opts = ['Fardo', 'Caixa', 'Maço', 'Pack', 'Bandeja', 'Pacote'];
-    const lbl = opts.find(o => !existing.includes(o)) || `Emb${packages.length + 1}`;
-    setPackages(prev => [...prev, { id: `pkg-${Date.now()}`, label: lbl, qty: 6, editable: true }]);
+  const confirmAddPackage = () => {
+    const lbl = newPkgLabel.trim();
+    if (!lbl) return;
+    if (packages.some(p => p.label.toLowerCase() === lbl.toLowerCase())) {
+      toast.warning('Já existe uma embalagem com esse nome.');
+      return;
+    }
+    const qty = parseInt(newPkgQty) || 1;
+    setPackages(prev => [...prev, { id: `pkg-${Date.now()}`, label: lbl, qty, editable: true }]);
+    setNewPkgLabel('');
+    setNewPkgQty('6');
   };
 
   const focusField = (ref: React.RefObject<HTMLInputElement | null>, field: string) => {
@@ -960,14 +968,39 @@ export default function ProductForm() {
                     ))}
                   </tbody>
                 </table>
-                <div className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={addPackage}
-                    className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-800 font-semibold transition-colors"
-                  >
-                    <Plus className="h-4 w-4" /> Adicionar Embalagem
-                  </button>
+                {/* ── Inline new-package form ── */}
+                <div className="border-t border-gray-100 px-4 py-3 bg-gray-50/60">
+                  <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Nova Embalagem</p>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1">
+                      <Input
+                        placeholder="Nome (ex: Fardo, Caixa, Pack…)"
+                        value={newPkgLabel}
+                        onChange={e => setNewPkgLabel(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && confirmAddPackage()}
+                        className="h-8 text-sm rounded-xl border-gray-200"
+                      />
+                    </div>
+                    <div className="w-20">
+                      <Input
+                        type="number"
+                        min="1"
+                        placeholder="UN"
+                        value={newPkgQty}
+                        onChange={e => setNewPkgQty(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && confirmAddPackage()}
+                        className="h-8 text-sm rounded-xl border-gray-200 text-center font-mono"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={confirmAddPackage}
+                      disabled={!newPkgLabel.trim()}
+                      className="h-8 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-sm font-bold transition-colors flex items-center gap-1"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Salvar
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
