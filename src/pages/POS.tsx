@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, saveProducts, saveSales, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, getCurrentUser, computeCardFee } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, getCurrentUser, computeCardFee } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId } from '@/lib/utils';
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
 import { toast } from 'sonner';
@@ -77,7 +77,7 @@ export default function POS() {
       const sale = location.state.tradeFromSale as Sale;
       setCart(sale.items.map(item => ({
         ...item,
-        id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7)
+        id: generateId()
       })));
       setTradeFromSaleId(sale.id);
       setTradeOriginalTotal(sale.total);
@@ -419,7 +419,7 @@ export default function POS() {
         });
 
         const weightedItem: SaleItem = {
-          id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7),
+          id: generateId(),
           productId: selectedProductForAdd.id,
           code: selectedProductForAdd.code,
           name: selectedProductForAdd.name,
@@ -499,7 +499,7 @@ export default function POS() {
       );
     } else {
       nextCart = [...cart, {
-        id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7),
+        id: generateId(),
         productId: selectedProductForAdd.id,
         code: selectedProductForAdd.code,
         name: selectedProductForAdd.name,
@@ -575,9 +575,9 @@ export default function POS() {
           : item
       );
     } else {
-      nextCart = [...cart, { 
-        id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7),
-        productId: product.id, 
+      nextCart = [...cart, {
+        id: generateId(),
+        productId: product.id,
         code: product.code,
         name: product.name, 
         price: product.sellPrice, 
@@ -647,9 +647,9 @@ export default function POS() {
     setCart(nextCart);
   };
 
-  const baseTotal = Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + (parseCurrency(deliveryFee) || 0) - (parseCurrency(discount) || 0));
+  const baseTotal = roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + (parseCurrency(deliveryFee) || 0) - (parseCurrency(discount) || 0)));
   const cardFee = !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0;
-  const total = Math.max(0, baseTotal + cardFee - usedCredit);
+  const total = roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit));
   const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
 
   const handleCheckout = () => {
@@ -730,13 +730,17 @@ export default function POS() {
     const updatedProducts = currentProducts.map(p => {
       const diff = stockChanges[p.id] || 0;
       if (diff !== 0) {
-        return { ...p, stock: p.stock - diff };
+        return { ...p, stock: Math.max(0, roundCurrency(p.stock - diff)) };
       }
       return p;
     });
 
-    saveProducts(updatedProducts);
+    // Atualiza estado local completo para UI imediata
     setProducts(updatedProducts);
+    // Persiste apenas os produtos afetados (evita race condition de bulk sync)
+    updatedProducts
+      .filter(p => stockChanges[p.id] !== undefined)
+      .forEach(p => saveProductFast(p));
 
     // Save sale
     const sales = getSales();
@@ -763,7 +767,7 @@ export default function POS() {
         customerId: selectedCustomer || (originalSale as any)?.customerId,
         customerName: customerName.trim() || (originalSale as any)?.customerName,
       };
-      saveSales(sales.map(s => s.id === tradeFromSaleId ? updatedSale as Sale : s));
+      saveSale(updatedSale as Sale);
 
       // Customer credit
       if (selectedCustomer) {
@@ -790,9 +794,9 @@ export default function POS() {
         const cashFlow = getCashFlow();
         const diff = roundCurrency(total - originalTotal);
         if (diff > 0.01) {
-          saveCashFlow([{ id: Date.now().toString() + '-trade', type: 'in', amount: diff, description: `Troca - ${effectivePaymentMethod} (complemento)`, date: new Date().toISOString(), registerId: activeRegisterTrade.id }, ...cashFlow]);
+          saveCashFlow([{ id: generateId(), type: 'in', amount: diff, description: `Troca - ${effectivePaymentMethod} (complemento)`, date: new Date().toISOString(), registerId: activeRegisterTrade.id }, ...cashFlow]);
         } else if (diff < -0.01) {
-          saveCashFlow([{ id: Date.now().toString() + '-trade', type: 'out', amount: Math.abs(diff), description: `Troca - devolução ao cliente`, date: new Date().toISOString(), registerId: activeRegisterTrade.id }, ...cashFlow]);
+          saveCashFlow([{ id: generateId(), type: 'out', amount: Math.abs(diff), description: `Troca - devolução ao cliente`, date: new Date().toISOString(), registerId: activeRegisterTrade.id }, ...cashFlow]);
         }
       }
 
@@ -803,7 +807,7 @@ export default function POS() {
 
     // === VENDA NORMAL ===
     const newSale: Sale = {
-      id: Date.now().toString(),
+      id: generateId(),
       date: new Date().toISOString(),
       items: cart,
       total,
@@ -841,7 +845,7 @@ export default function POS() {
     }
     if (customerName.trim()) newSale.customerName = customerName.trim();
 
-    saveSales([...sales, newSale]);
+    addSale(newSale);
 
     if (editingOrderId) {
       const orders = getOrders();
@@ -857,10 +861,10 @@ export default function POS() {
       if (isSplitPayment) {
         const amt1 = parseCurrency(splitAmount1);
         const amt2 = total - amt1;
-        if (amt1 > 0) newEntries.push({ id: Date.now().toString() + '-cf1', type: 'in', amount: amt1, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
-        if (amt2 > 0) newEntries.push({ id: Date.now().toString() + '-cf2', type: 'in', amount: amt2, description: `Venda - ${paymentMethod2}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        if (amt1 > 0) newEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt1), description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        if (amt2 > 0) newEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt2), description: `Venda - ${paymentMethod2}`, date: new Date().toISOString(), registerId: activeRegister.id });
       } else {
-        newEntries.push({ id: Date.now().toString() + '-cf', type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        newEntries.push({ id: generateId(), type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
       }
       if (newEntries.length > 0) saveCashFlow([...newEntries, ...cashFlow]);
     }
@@ -908,16 +912,18 @@ export default function POS() {
     const updatedProducts = currentProducts.map(p => {
       const diff = stockChanges[p.id] || 0;
       if (diff !== 0) {
-        return { ...p, stock: p.stock - diff };
+        return { ...p, stock: Math.max(0, roundCurrency(p.stock - diff)) };
       }
       return p;
     });
 
-    saveProducts(updatedProducts);
     setProducts(updatedProducts);
+    updatedProducts
+      .filter(p => stockChanges[p.id] !== undefined)
+      .forEach(p => saveProductFast(p));
 
     const newOrder: Order = {
-      id: editingOrderId || Date.now().toString(),
+      id: editingOrderId || generateId(),
       date: new Date().toISOString(),
       items: cart,
       total,

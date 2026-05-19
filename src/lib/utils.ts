@@ -2,6 +2,10 @@ import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { formatWeightedStock } from "./weight";
 
+// ID seguro: timestamp base-36 + 7 chars aleatórios — collision-safe em multi-terminal
+export const generateId = (): string =>
+  `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }

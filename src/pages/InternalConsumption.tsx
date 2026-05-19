@@ -8,7 +8,7 @@ import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { Search, Plus, Minus, Trash2, CheckCircle2, Package, X, Coffee, History, ArrowLeft, Edit, DollarSign } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { formatCurrency, formatProductDisplay, getDisplayPrice } from '@/lib/utils';
+import { formatCurrency, formatProductDisplay, getDisplayPrice, generateId } from '@/lib/utils';
 import { saveCashFlow, getCashFlow, getCurrentRegister, CashRegister } from '@/store/data';
 import { CreditCard, Wallet, Banknote, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -76,7 +76,7 @@ export default function InternalConsumptionPage() {
           ? product.promoPrice
           : product.buyPrice;
       setCart([...cart, {
-        id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7),
+        id: generateId(),
         productId: product.id,
         code: product.code,
         name: product.name,
@@ -166,7 +166,7 @@ export default function InternalConsumptionPage() {
     // Save consumption record
     const currentConsumptions = getInternalConsumptions();
     let updatedConsumptions;
-    const finalConsumptionId = editingConsumption ? editingConsumption.id : Date.now().toString();
+    const finalConsumptionId = editingConsumption ? editingConsumption.id : generateId();
 
     const newConsumption: InternalConsumption = {
       id: finalConsumptionId,
@@ -194,7 +194,7 @@ export default function InternalConsumptionPage() {
     if (paymentMethod !== 'Pendente') {
       const currentFlow = getCashFlow();
       const newCashEntry = {
-        id: Date.now().toString() + '-payment',
+        id: generateId(),
         date: new Date().toISOString(),
         type: 'in' as const,
         amount: activeTotal,

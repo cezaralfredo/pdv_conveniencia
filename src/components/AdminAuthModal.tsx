@@ -37,15 +37,15 @@ export function AdminAuthModal({
     }
   }, [isOpen]);
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    
+
     if (!password.trim()) {
       setError('Por favor, insira a senha');
       return;
     }
 
-    const result = validateManagerAuthorization(password);
+    const result = await validateManagerAuthorization(password);
     createManagerAuthLog({
       action: actionLabel,
       details: actionDetails || message,

@@ -4,6 +4,9 @@ declare global {
   }
 }
 
+const genId = (): string =>
+  `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+
 export type Category = {
   id: string;
   name: string;
@@ -309,6 +312,15 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   printMode: 'browser' as const,
   showBluetoothPrint: false,
   showUsbPrint: false,
+};
+
+// Mesma lógica de hash do server.js — permite comparação client-side (gerente auth)
+const APP_HASH_PREFIX = 'geladaosul_v1_';
+const hashPasswordClient = async (password: string): Promise<string> => {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(APP_HASH_PREFIX + password);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
 };
 
 export const computeCardFee = (baseAmount: number, method: string, settings: CompanySettings | null): number => {
@@ -798,6 +810,13 @@ export const saveSale = async (sale: Sale): Promise<boolean> => {
   return upsertOne('sale', sale);
 };
 
+// Adiciona UMA venda nova ao estado + persiste via PUT (não envia histórico todo)
+export const addSale = async (sale: Sale): Promise<boolean> => {
+  state.sales = [...state.sales, sale];
+  window.dispatchEvent(new Event('salesUpdated'));
+  return upsertOne('sale', sale);
+};
+
 export const saveSales = (sales: Sale[]) => {
   state.sales = sales;
   const promise = syncWithPrisma('sale', sales);
@@ -962,7 +981,19 @@ export const isManagerialRole = (roleId: string) => {
     roleName.includes('gerente');
 };
 
-export const validateManagerAuthorization = (password: string): ManagerAuthValidationResult => {
+// Verifica senha tanto em plaintext (legado) quanto em hash SHA-256 (novo)
+const passwordMatchesStored = async (plain: string, stored: string): Promise<boolean> => {
+  if (!plain || !stored) return false;
+  if (stored === plain) return true; // plaintext legado
+  try {
+    const hashed = await hashPasswordClient(plain);
+    return stored === hashed;
+  } catch {
+    return false;
+  }
+};
+
+export const validateManagerAuthorization = async (password: string): Promise<ManagerAuthValidationResult> => {
   const trimmedPassword = password.trim();
   if (!trimmedPassword) {
     return {
@@ -974,7 +1005,7 @@ export const validateManagerAuthorization = (password: string): ManagerAuthValid
   }
 
   const managerPassword = state.settings?.managerPassword?.trim() || '';
-  if (managerPassword && trimmedPassword === managerPassword) {
+  if (managerPassword && await passwordMatchesStored(trimmedPassword, managerPassword)) {
     return {
       ok: true,
       authorizerName: 'Senha Gerencial',
@@ -982,19 +1013,17 @@ export const validateManagerAuthorization = (password: string): ManagerAuthValid
     };
   }
 
-  const authorizedUser = state.users.find(user =>
-    user.active !== false &&
-    isManagerialRole(user.roleId) &&
-    user.password === trimmedPassword
-  );
-
-  if (authorizedUser) {
-    return {
-      ok: true,
-      authorizerId: authorizedUser.id,
-      authorizerName: authorizedUser.name || authorizedUser.username,
-      method: 'user_password'
-    };
+  for (const user of state.users) {
+    if (user.active !== false && isManagerialRole(user.roleId) && user.password) {
+      if (await passwordMatchesStored(trimmedPassword, user.password)) {
+        return {
+          ok: true,
+          authorizerId: user.id,
+          authorizerName: user.name || user.username,
+          method: 'user_password'
+        };
+      }
+    }
   }
 
   return {
@@ -1008,7 +1037,7 @@ export const validateManagerAuthorization = (password: string): ManagerAuthValid
 export const createManagerAuthLog = (log: Omit<ManagerAuthLog, 'id' | 'createdAt' | 'requesterId' | 'requesterName'>) => {
   const requester = getCurrentUser();
   const nextLog: ManagerAuthLog = {
-    id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
+    id: genId(),
     createdAt: new Date().toISOString(),
     requesterId: requester?.id,
     requesterName: requester?.name || requester?.username || 'Sistema',
@@ -1118,7 +1147,7 @@ export const importProducts = (newProducts: Product[]) => {
     if (existingIdx >= 0) {
       mergedProducts[existingIdx] = { ...mergedProducts[existingIdx], ...newP };
     } else {
-      mergedProducts.push({ ...newP, id: Date.now().toString() + Math.random().toString(36).substring(2, 7) });
+      mergedProducts.push({ ...newP, id: genId() });
     }
   });
   saveProducts(mergedProducts);

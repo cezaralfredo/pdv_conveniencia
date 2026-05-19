@@ -8,7 +8,7 @@ import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLef
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
 import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
@@ -102,8 +102,15 @@ export default function Cashier() {
 
   const handleOpenRegister = (e: React.FormEvent) => {
     e.preventDefault();
+    // Guard: impede dupla abertura (clique duplo ou abas simultâneas)
+    if (currentRegister) return;
+    const alreadyOpen = registers.find(r => r.status === 'open' && r.operatorId === currentUser?.id);
+    if (alreadyOpen) {
+      toast.error('Já existe um caixa aberto para este operador.');
+      return;
+    }
     const newRegister: CashRegister = {
-      id: Date.now().toString(),
+      id: generateId(),
       openedAt: new Date().toISOString(),
       openingBalance: parseCurrency(openingBalance) || 0,
       status: 'open',
@@ -255,7 +262,7 @@ export default function Cashier() {
     if (!description || !amount || !currentRegister) return;
 
     const newEntry: CashFlow = {
-      id: Date.now().toString(),
+      id: generateId(),
       type,
       amount: parseCurrency(amount),
       description,
@@ -291,7 +298,9 @@ export default function Cashier() {
     .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
     .reduce((acc, curr) => acc + curr.amount, 0);
   const totalOut = currentFlow
-    .filter(i => i.type === 'out' && !i.description.startsWith('Estorno Venda'))
+    .filter(i => i.type === 'out'
+      && !i.description.startsWith('Estorno Venda')
+      && !i.description.startsWith('Troca -')) // diferença de troca já refletida no total da venda
     .reduce((acc, curr) => acc + curr.amount, 0);
 
   const orderPaymentsTotal = orderPaymentFlow.reduce((acc, i) => acc + i.amount, 0);
@@ -388,7 +397,9 @@ export default function Cashier() {
       .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda'))
       .reduce((acc, cf) => acc + cf.amount, 0);
     const tOut = cashFlow
-      .filter(cf => cf.registerId === register.id && cf.type === 'out' && !cf.description.startsWith('Estorno Venda'))
+      .filter(cf => cf.registerId === register.id && cf.type === 'out'
+        && !cf.description.startsWith('Estorno Venda')
+        && !cf.description.startsWith('Troca -')) // diferença de troca já refletida no total da venda
       .reduce((acc, cf) => acc + cf.amount, 0);
 
     const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';

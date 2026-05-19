@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Search, Receipt, Calendar, User as UserIcon, CreditCard, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
-import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice } from '@/lib/utils';
+import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
 import { motion, AnimatePresence } from 'motion/react';
@@ -198,7 +198,7 @@ export default function Sales() {
         const entries: CashFlow[] = [];
         if (returnResolution === 'refund') {
           entries.push({
-            id: Date.now().toString() + '-dev',
+            id: generateId(),
             type: 'out',
             amount: returnedTotal,
             description: `Devolução Venda #${returnSale.id.slice(-6)} (${returnRefundMethod})`,
@@ -207,7 +207,7 @@ export default function Sales() {
           });
         } else if (returnResolution === 'exchange' && balance !== 0) {
           entries.push({
-            id: Date.now().toString() + '-troca',
+            id: generateId(),
             type: balance > 0 ? 'out' : 'in',
             amount: Math.abs(balance),
             description: `Troca Venda #${returnSale.id.slice(-6)} - ${balance > 0 ? 'diferença devolvida' : 'diferença cobrada'}`,
@@ -221,7 +221,7 @@ export default function Sales() {
 
     // 3. Save return record
     const returnRecord: ProductReturn = {
-      id: Date.now().toString() + '-return',
+      id: generateId(),
       date: new Date().toISOString(),
       originalSaleId: returnSale.id,
       customerId: returnSale.customerId,
@@ -819,7 +819,7 @@ export default function Sales() {
                               }
                               
                               const newItem = {
-                                id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 7),
+                                id: generateId(),
                                 productId: product.id,
                                 code: product.code,
                                 name: product.name,
@@ -1006,7 +1006,7 @@ export default function Sales() {
                       if (activeRegister) {
                         const cashFlow = getCashFlow();
                         const entry: CashFlow = {
-                          id: Date.now().toString() + '-edit-diff',
+                          id: generateId(),
                           type: difference > 0 ? 'in' : 'out',
                           amount: Math.abs(difference),
                           description: `Ajuste Venda ${editingSale.id.slice(-6)} (${difference > 0 ? 'Adição' : 'Troca/Remoção'})`,
@@ -1227,7 +1227,7 @@ export default function Sales() {
                                       setReturnExchangeItems(prev => {
                                         const existing = prev.findIndex(i => i.productId === product.id);
                                         if (existing > -1) return prev.map((i, n) => n === existing ? { ...i, quantity: i.quantity + 1 } : i);
-                                        return [...prev, { id: Date.now().toString() + '-exc', productId: product.id, code: product.code, name: product.name, quantity: 1, price: product.sellPrice, unit: product.unit, boxQuantity: product.boxQuantity }];
+                                        return [...prev, { id: generateId(), productId: product.id, code: product.code, name: product.name, quantity: 1, price: product.sellPrice, unit: product.unit, boxQuantity: product.boxQuantity }];
                                       });
                                       setReturnExchangeSearch('');
                                       setReturnShowExchangeResults(false);

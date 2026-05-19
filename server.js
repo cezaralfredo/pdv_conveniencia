@@ -6,6 +6,21 @@ import { fileURLToPath } from 'url';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import fs from 'fs';
+import crypto from 'crypto';
+
+// Hash SHA-256 com prefixo fixo de aplicação — pode ser replicado no frontend
+// Mais seguro que plaintext; compatível com validação client-side em data.ts
+const APP_HASH_PREFIX = 'geladaosul_v1_';
+const hashPassword = (password) =>
+  crypto.createHash('sha256').update(APP_HASH_PREFIX + password).digest('hex');
+
+// Compara senha: aceita hash novo OU plaintext legado (migra na primeira comparação bem-sucedida)
+const verifyPassword = (plain, stored) => {
+  if (!plain || !stored) return false;
+  if (stored === hashPassword(plain)) return true;  // hash novo
+  if (stored === plain) return true;                 // plaintext legado — migra no login
+  return false;
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,6 +69,17 @@ app.use((req, res, next) => {
   res.set('Surrogate-Control', 'no-store');
   next();
 });
+
+// --- AUTENTICAÇÃO MIDDLEWARE ---
+// Protege rotas financeiras sensíveis; leitura de dados não exige sessão (app LAN)
+const requireAuth = (req, res, next) => {
+  const sessionId = req.headers['x-session-id'];
+  if (!sessionId || !activeSessions.has(sessionId)) {
+    return res.status(401).json({ error: 'Autenticação necessária.' });
+  }
+  req.sessionData = activeSessions.get(sessionId);
+  next();
+};
 
 // --- HELPER FUNCTIONS ---
 const safeParseFloat = (value, defaultValue = 0) => {
@@ -537,13 +563,17 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(403).json({ error: 'Este usuário está inativo. Entre em contato com o administrador.' });
     }
 
-    // Verifica senha (comparando direto, assumindo que já está hasheada ou plain)
-    if (user.password !== password) {
+    // Verifica senha com compatibilidade retroativa (plaintext legado → aceita e migra para hash)
+    if (!verifyPassword(password, user.password)) {
       return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
     }
+    // Migração silenciosa: se a senha ainda está em plaintext, converte para hash
+    if (user.password === password) {
+      await prisma.user.update({ where: { id: user.id }, data: { password: hashPassword(password) } });
+    }
 
-    // Cria sessão
-    const sessionId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    // Cria sessão com ID único collision-safe
+    const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
     activeSessions.set(sessionId, { userId: user.id, username: user.username });
 
     const userResponse = {
@@ -666,7 +696,12 @@ app.delete('/api/returns/:id', async (req, res) => {
 const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings', 'integrations', 'managerAuthLog', 'productReturn', 'userSettings'];
 
 
+// Modelos financeiros que exigem sessão para gravar/excluir
+const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption']);
+
 models.forEach(modelName => {
+  const authIfFinancial = FINANCIAL_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
+
   // Get All
   app.get(`/api/${modelName}`, async (req, res) => {
     try {
@@ -904,7 +939,7 @@ models.forEach(modelName => {
   });
   
   // Fast single-record upsert (no deleteMany, much faster than bulk sync)
-  app.put(`/api/${modelName}/:id`, async (req, res) => {
+  app.put(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
     try {
       const id = req.params.id;
       const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
@@ -942,10 +977,28 @@ models.forEach(modelName => {
         if (cleanItem.totalCardFees != null) cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
       }
       else if (modelName === 'presale' || modelName === 'sale') {
-        cleanItem.total = safeParseFloat(cleanItem.total);
-        cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
+        cleanItem.total       = safeParseFloat(cleanItem.total);
+        cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
-        cleanItem.discount = safeParseFloat(cleanItem.discount);
+        cleanItem.discount    = safeParseFloat(cleanItem.discount);
+        cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
+
+        // Fix 4 — Recalcula total server-side quando itens estão presentes
+        // Impede manipulação de preço pelo frontend
+        if (modelName === 'sale' && subItems && Array.isArray(subItems) && subItems.length > 0) {
+          const recalcItems = subItems.reduce((s, i) => {
+            const p = safeParseFloat(i.price || i.unitPrice);
+            const q = safeParseFloat(i.quantity);
+            return s + Math.round(p * q * 100) / 100;
+          }, 0);
+          const recalcTotal = Math.round(
+            (recalcItems + cleanItem.deliveryFee - cleanItem.discount + cleanItem.cardFee) * 100
+          ) / 100;
+          if (Math.abs(recalcTotal - cleanItem.total) > 0.02) {
+            console.warn(`[AUDITORIA] Venda ${id}: total frontend=${cleanItem.total} recalculado=${recalcTotal} — corrigindo`);
+            cleanItem.total = recalcTotal;
+          }
+        }
       }
       else if (modelName === 'products') {
         cleanItem.buyPrice = safeParseFloat(cleanItem.buyPrice);
@@ -953,6 +1006,11 @@ models.forEach(modelName => {
         cleanItem.wholesalePrice = safeParseFloat(cleanItem.wholesalePrice);
         cleanItem.boxPrice = safeParseFloat(cleanItem.boxPrice);
         cleanItem.stock = safeParseFloat(cleanItem.stock);
+        // Fix 7 — Estoque nunca negativo via API
+        if (cleanItem.stock < 0) {
+          console.warn(`[AUDITORIA] Produto ${id}: stock negativo bloqueado (${cleanItem.stock})`);
+          cleanItem.stock = 0;
+        }
       }
 
       await prisma[modelName].upsert({
@@ -1007,7 +1065,7 @@ models.forEach(modelName => {
   });
 
   // Delete One
-  app.delete(`/api/${modelName}/:id`, async (req, res) => {
+  app.delete(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
     try {
       if (modelName === 'cashRegister') {
         await prisma.cashFlow.deleteMany({ where: { registerId: req.params.id } });
@@ -1023,7 +1081,7 @@ models.forEach(modelName => {
 });
 
 // ---------- ZERAR DADOS TRANSACIONAIS ----------
-app.delete('/api/transaction-data', async (req, res) => {
+app.delete('/api/transaction-data', requireAuth, async (req, res) => {
   try {
     // Delete children before parents to respect FK constraints
     await prisma.cashFlow.deleteMany({});
