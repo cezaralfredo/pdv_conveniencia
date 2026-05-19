@@ -22,7 +22,7 @@ export default function POS() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [cart, setCart] = useState<SaleItem[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado'>('Pix');
+  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Fiado'>('Pix');
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>('');
   const [deliveryFee, setDeliveryFee] = useState<string>('');
@@ -30,7 +30,7 @@ export default function POS() {
   const [amountReceived, setAmountReceived] = useState<string>('');
   const [isSplitPayment, setIsSplitPayment] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [paymentMethod2, setPaymentMethod2] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado'>('Dinheiro');
+  const [paymentMethod2, setPaymentMethod2] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Fiado'>('Dinheiro');
   const [splitAmount1, setSplitAmount1] = useState<string>('');
   const [isCompleted, setIsCompleted] = useState(false);
   const [btStatus, setBtStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
@@ -644,7 +644,7 @@ export default function POS() {
   const handleCheckout = () => {
     if (cart.length === 0) return;
     
-    if (!currentRegister) {
+    if (!currentRegister && paymentMethod !== 'Fiado') {
       showAlert('O caixa está FECHADO! Para finalizar esta venda, você deve primeiro abrir o caixa na aba lateral.');
       return;
     }
@@ -840,7 +840,7 @@ export default function POS() {
     // Fetch fresh register state just in case of multiple tabs
     const activeRegister = getCurrentRegister();
 
-    if (activeRegister) {
+    if (activeRegister && paymentMethod !== 'Fiado') {
       const cashFlow = getCashFlow();
       const newEntries: CashFlow[] = [];
       if (isSplitPayment) {
@@ -1393,11 +1393,15 @@ export default function POS() {
 
           {!isSplitPayment ? (
             <>
-              <div className="grid grid-cols-5 gap-2">
-                {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const).map((method) => (
+              <div className="grid grid-cols-3 gap-2">
+                {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Fiado'] as const).map((method) => (
                   <button
                     key={method}
-                    className={`py-2 px-1 text-xs font-medium rounded-lg border transition-all ${paymentMethod === method ? 'bg-mr-red border-mr-red text-white shadow-md' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
+                    className={`py-2 px-1 text-xs font-medium rounded-lg border transition-all ${
+                      method === 'Fiado'
+                        ? paymentMethod === 'Fiado' ? 'bg-orange-500 border-orange-500 text-white shadow-md' : 'bg-white border-orange-300 text-orange-600 hover:border-orange-400 hover:bg-orange-50'
+                        : paymentMethod === method ? 'bg-mr-red border-mr-red text-white shadow-md' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
+                    }`}
                     onClick={() => { setPaymentMethod(method); if (method !== 'Dinheiro') setAmountReceived(''); }}
                   >
                     {method === 'Crédito Parcelado' ? 'Parcelado' : method}
@@ -1427,8 +1431,8 @@ export default function POS() {
               {/* Forma 1 */}
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">1ª Forma</label>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const).map(m => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Fiado'] as const).map(m => (
                     <button key={m} onClick={() => setPaymentMethod(m)} className={`py-1.5 text-xs font-medium rounded-lg border transition-all ${paymentMethod === m ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                   ))}
                 </div>
@@ -1440,8 +1444,8 @@ export default function POS() {
               {/* Forma 2 */}
               <div className="space-y-1.5 border-t border-blue-200 pt-3">
                 <label className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">2ª Forma</label>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const).map(m => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Fiado'] as const).map(m => (
                     <button key={m} onClick={() => setPaymentMethod2(m)} className={`py-1.5 text-xs font-medium rounded-lg border transition-all ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-blue-400 hover:text-blue-600'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                   ))}
                 </div>
@@ -1471,16 +1475,18 @@ export default function POS() {
           </Button>
           <Button
             className={`flex-1 h-14 text-base sm:text-lg rounded-xl shadow-lg relative pr-10 transition-all ${
-              !currentRegister
-                ? 'bg-gray-400 hover:bg-gray-500 text-white cursor-not-allowed opacity-75'
-                : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/20'
+              paymentMethod === 'Fiado'
+                ? 'bg-orange-500 hover:bg-orange-600 text-white shadow-orange-500/20'
+                : !currentRegister
+                  ? 'bg-gray-400 hover:bg-gray-500 text-white cursor-not-allowed opacity-75'
+                  : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/20'
             }`}
             disabled={cart.length === 0}
             onClick={() => { if (!isCheckoutOpen) { setIsCheckoutOpen(true); return; } handleCheckout(); }}
           >
             <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="truncate">Finalizar Venda</span>
-              {!currentRegister && <span className="text-[9px] uppercase font-bold opacity-80">(Caixa Fechado)</span>}
+              <span className="truncate">{paymentMethod === 'Fiado' ? 'Registrar Fiado' : 'Finalizar Venda'}</span>
+              {!currentRegister && paymentMethod !== 'Fiado' && <span className="text-[9px] uppercase font-bold opacity-80">(Caixa Fechado)</span>}
             </div>
             <span className="absolute right-2 text-[10px] sm:text-xs bg-black/20 px-1.5 py-0.5 rounded">F8</span>
           </Button>
@@ -1843,10 +1849,14 @@ export default function POS() {
                 >Dividir</button>
               </div>
               {!isSplitPayment ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const).map((method) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Fiado'] as const).map((method) => (
                     <button key={method}
-                      className={`py-2.5 text-sm font-medium rounded-lg border transition-all ${method === 'Crédito Parcelado' ? 'col-span-2' : ''} ${paymentMethod === method ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
+                      className={`py-2.5 text-sm font-medium rounded-lg border transition-all ${
+                        method === 'Fiado'
+                          ? paymentMethod === 'Fiado' ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-orange-300 text-orange-600 hover:border-orange-400 hover:bg-orange-50'
+                          : paymentMethod === method ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
+                      }`}
                       onClick={() => { setPaymentMethod(method); if (method !== 'Dinheiro') setAmountReceived(''); }}
                     >{method === 'Crédito Parcelado' ? 'Parcelado' : method}</button>
                   ))}
@@ -1856,9 +1866,9 @@ export default function POS() {
                   <div>
                     <label className="text-[9px] font-bold text-blue-600 uppercase">1ª Forma</label>
                     <div className="grid grid-cols-3 gap-1 mt-1">
-                      {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado'] as const).map(m => (
+                      {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado','Fiado'] as const).map(m => (
                         <button key={m} onClick={() => setPaymentMethod(m)}
-                          className={`py-1 text-[10px] rounded border col-span-${m === 'Crédito Parcelado' ? '3' : '1'} ${paymentMethod === m ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600'}`}
+                          className={`py-1 text-[10px] rounded border ${paymentMethod === m ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600'}`}
                         >{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                       ))}
                     </div>
@@ -1867,9 +1877,9 @@ export default function POS() {
                   <div className="border-t border-blue-200 pt-2">
                     <label className="text-[9px] font-bold text-blue-600 uppercase">2ª Forma</label>
                     <div className="grid grid-cols-3 gap-1 mt-1">
-                      {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado'] as const).map(m => (
+                      {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado','Fiado'] as const).map(m => (
                         <button key={m} onClick={() => setPaymentMethod2(m)}
-                          className={`py-1 text-[10px] rounded border col-span-${m === 'Crédito Parcelado' ? '3' : '1'} ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600'}`}
+                          className={`py-1 text-[10px] rounded border ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600'}`}
                         >{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                       ))}
                     </div>
@@ -1952,12 +1962,18 @@ export default function POS() {
               onClick={handleSaveOrder}
             >SALVAR PEDIDO <span className="ml-1 text-xs bg-black/20 px-1.5 py-0.5 rounded">F7</span></Button>
             <Button
-              className={`w-full h-12 text-base font-bold rounded-xl ${!currentRegister ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-gray-800 hover:bg-gray-900 text-white'}`}
+              className={`w-full h-12 text-base font-bold rounded-xl ${
+                paymentMethod === 'Fiado'
+                  ? 'bg-orange-500 hover:bg-orange-600 text-white'
+                  : !currentRegister ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                  : 'bg-gray-800 hover:bg-gray-900 text-white'
+              }`}
               disabled={cart.length === 0}
               onClick={handleCheckout}
             >
-              {tradeFromSaleId ? 'CONCLUIR TROCA' : 'CONCLUIR VENDA'} <span className="ml-1 text-xs bg-black/20 px-1.5 py-0.5 rounded">F8</span>
-              {!currentRegister && <span className="block text-xs font-normal opacity-70">Caixa Fechado</span>}
+              {paymentMethod === 'Fiado' ? 'REGISTRAR FIADO' : tradeFromSaleId ? 'CONCLUIR TROCA' : 'CONCLUIR VENDA'} <span className="ml-1 text-xs bg-black/20 px-1.5 py-0.5 rounded">F8</span>
+              {!currentRegister && paymentMethod !== 'Fiado' && <span className="block text-xs font-normal opacity-70">Caixa Fechado</span>}
             </Button>
             <div className="flex justify-between items-center pt-1 px-1">
               <span className="text-sm text-gray-500 font-medium">Total{usedCredit > 0 ? ' a pagar' : ''}:</span>
