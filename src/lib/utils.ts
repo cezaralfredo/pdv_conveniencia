@@ -80,21 +80,22 @@ export const getDisplayPrice = (unitPrice: number, qty: number, boxQuantity?: nu
   return unitPrice;
 };
 
-export const formatStockDisplay = (stock: number, boxQuantity?: number, isWeighted?: boolean): string => {
+export const formatStockDisplay = (stock: number, boxQuantity?: number, isWeighted?: boolean, boxType?: string): string => {
   if (isWeighted) {
     return formatWeightedStock(stock);
   }
   if (!boxQuantity || boxQuantity <= 1) {
     return `${stock} Unid. em estoque`;
   }
-  
-  const fardos = Math.floor(stock / boxQuantity);
-  const units = stock % boxQuantity;
 
   if (stock <= 0) return '0 em estoque';
 
+  const label = boxType ? (boxType.charAt(0).toUpperCase() + boxType.slice(1).toLowerCase()) : 'Caixa';
+  const boxes = Math.floor(stock / boxQuantity);
+  const units = stock % boxQuantity;
+
   const parts = [`${stock} Unid.`];
-  if (fardos > 0) parts.push(`(${fardos} Fardo${fardos > 1 ? 's' : ''}${units > 0 ? ` + ${units} Unid.` : ''})`);
+  if (boxes > 0) parts.push(`(${boxes} ${label}${boxes > 1 ? 's' : ''}${units > 0 ? ` + ${units} Unid.` : ''})`);
 
   return `${parts.join(' ')} em estoque`;
 };

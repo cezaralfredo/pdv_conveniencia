@@ -1566,7 +1566,7 @@ export default function POS() {
                             {formatCurrency(product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice)}
                           </p>
                           <p className={`text-sm font-medium text-right ${isOutOfStock ? 'text-red-500' : 'text-green-600'}`}>
-                            {isOutOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted)}
+                            {isOutOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
                           </p>
                         </div>
                       );
@@ -2052,7 +2052,7 @@ export default function POS() {
                 <p className="font-bold text-gray-900 text-lg mb-1">{selectedProductForAdd.name}</p>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Estoque atual:</span>
-                  <span className="font-medium text-gray-900">{formatStockDisplay(selectedProductForAdd.stock, selectedProductForAdd.boxQuantity, selectedProductForAdd.isWeighted)}</span>
+                  <span className="font-medium text-gray-900">{formatStockDisplay(selectedProductForAdd.stock, selectedProductForAdd.boxQuantity, selectedProductForAdd.isWeighted, selectedProductForAdd.boxType)}</span>
                 </div>
                 {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
                   <div className="mt-2 flex items-center gap-2 bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg border border-amber-200">
