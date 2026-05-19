@@ -2874,6 +2874,7 @@ export default function Products() {
                                   <div className="flex-1 font-semibold text-gray-400">{pkg.label}</div>
                                 ) : (
                                   <input
+                                    key={pkg.id + '-' + pkg.label}
                                     defaultValue={pkg.label}
                                     onBlur={e => handleUpdateGlobalPkgLabel(pkg.id, e.target.value)}
                                     onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}

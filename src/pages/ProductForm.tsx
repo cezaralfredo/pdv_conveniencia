@@ -683,8 +683,8 @@ export default function ProductForm() {
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
                 {/* Type + Qty fields */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-                  <div className="col-span-2 sm:col-span-1">
+                <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr_1fr] gap-3 items-end">
+                  <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Tipo de Entrada *</label>
                     <div className="flex rounded-xl border border-gray-200 overflow-hidden h-10">
                       {packages.map(pkg => (
@@ -729,7 +729,7 @@ export default function ProductForm() {
                       </div>
                     </>
                   ) : (
-                    <div className="col-span-2 sm:col-span-2">
+                    <div className="sm:col-span-3">
                       <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
                       <Input
                         value={entryQty}
