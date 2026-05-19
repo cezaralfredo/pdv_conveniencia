@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import {
-  ChevronLeft, Package, Layers, Truck, DollarSign, Info, Upload, Plus, Edit2, Trash2
+  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, Truck, DollarSign, Info, Upload, Plus, Edit2, Trash2
 } from 'lucide-react';
 
 // ─── Price fields config ────────────────────────────────────────────────────
@@ -125,6 +125,8 @@ export default function ProductForm() {
     parsePriceFields(getCompanySettings().priceFieldsConfig)
   );
   const [isPriceEditing, setIsPriceEditing] = useState(false);
+  const [showConversaoPreview, setShowConversaoPreview] = useState(false);
+  const [showEmbalagens, setShowEmbalagens] = useState(false);
   const [entrySellPrices, setEntrySellPrices] = useState<Record<string, string>>({});
   const [showEntrySellPrices, setShowEntrySellPrices] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -905,8 +907,20 @@ export default function ProductForm() {
 
             {/* ─── Section 5: Embalagens ─── */}
             <div ref={secRefs.embalagens}>
-              <h2 className="text-sm font-black text-blue-600 mb-3">5. Embalagens do Produto</h2>
-              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowEmbalagens((v: boolean) => !v)}
+                className="w-full flex items-center justify-between mb-3"
+              >
+                <h2 className="text-sm font-black text-blue-600">5. Embalagens do Produto</h2>
+                {showEmbalagens ? <ChevronDown className="w-4 h-4 text-blue-400" /> : <ChevronRight className="w-4 h-4 text-blue-400" />}
+              </button>
+              {!showEmbalagens && (
+                <p className="text-xs text-gray-400 mb-3 -mt-2">
+                  {packages.length} embalagem{packages.length !== 1 ? 's' : ''} configurada{packages.length !== 1 ? 's' : ''} · clique para expandir
+                </p>
+              )}
+              {showEmbalagens && <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-gray-100 bg-gray-50">
@@ -1023,7 +1037,7 @@ export default function ProductForm() {
                     </button>
                   </div>
                 </div>
-              </div>
+              </div>}
             </div>
 
             <div className="h-2" />
@@ -1046,25 +1060,34 @@ export default function ProductForm() {
           className="w-full md:w-72 flex-shrink-0 bg-white border-t md:border-t-0 md:border-l border-gray-100 flex flex-col md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-60px)] md:overflow-y-auto"
         >
           {/* ── Preview de Conversão ── */}
-          <div className="p-4 border-b border-gray-100">
-            <p className="text-xs font-bold text-blue-700 uppercase tracking-wider mb-3">Preview de Conversão</p>
-            <div className="space-y-2">
-              {packages.map(pkg => (
-                <div key={pkg.id} className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600">1 {pkg.label.toLowerCase()}</span>
-                  <div className="flex items-center gap-2 text-gray-400">=</div>
-                  <span className="bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full text-xs">
-                    {pkg.qty} UN
-                  </span>
+          <div className="border-b border-gray-100">
+            <button
+              type="button"
+              onClick={() => setShowConversaoPreview((v: boolean) => !v)}
+              className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors"
+            >
+              <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">Preview de Conversão</p>
+              {showConversaoPreview ? <ChevronDown className="w-4 h-4 text-blue-400" /> : <ChevronRight className="w-4 h-4 text-blue-400" />}
+            </button>
+            {showConversaoPreview && (
+              <div className="px-4 pb-4 space-y-2">
+                {packages.map((pkg: PackageRow) => (
+                  <div key={pkg.id} className="flex items-center justify-between text-sm">
+                    <span className="text-gray-600">1 {pkg.label.toLowerCase()}</span>
+                    <div className="flex items-center gap-2 text-gray-400">=</div>
+                    <span className="bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full text-xs">
+                      {pkg.qty} UN
+                    </span>
+                  </div>
+                ))}
+                <div className="mt-2 bg-blue-50 rounded-xl p-3 flex gap-2">
+                  <div className="text-blue-500 mt-0.5 flex-shrink-0">ℹ</div>
+                  <p className="text-xs text-blue-600 leading-relaxed">
+                    Estoque sempre em <strong>UNIDADES (UN)</strong>. Fardo e caixa são apenas conversões.
+                  </p>
                 </div>
-              ))}
-            </div>
-            <div className="mt-3 bg-blue-50 rounded-xl p-3 flex gap-2">
-              <div className="text-blue-500 mt-0.5 flex-shrink-0">ℹ</div>
-              <p className="text-xs text-blue-600 leading-relaxed">
-                Estoque sempre em <strong>UNIDADES (UN)</strong>. Fardo e caixa são apenas conversões.
-              </p>
-            </div>
+              </div>
+            )}
           </div>
 
           {/* ── Preços de Venda ── */}
