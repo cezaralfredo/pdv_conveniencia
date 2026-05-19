@@ -164,7 +164,7 @@ export default function Cashier() {
       totalCredito,
       totalParcelado,
       totalCardFees,
-      totalPagar Depois,
+      totalPagarDepois,
       totalVarejo,
       totalAtacado,
       totalFardo: 0,
@@ -297,7 +297,7 @@ export default function Cashier() {
   const orderPaymentsTotal = orderPaymentFlow.reduce((acc, i) => acc + i.amount, 0);
 
   // Income derived from actual sales (excludes Pagar Depois — money not received yet)
-  const totalPagar Depois = currentRegisterSales
+  const totalPagarDepois = currentRegisterSales
     .filter(s => (s as any).paymentMethod === 'Pagar Depois')
     .reduce((acc, s) => acc + s.total, 0);
   const salesIn = currentRegisterSales
@@ -392,7 +392,7 @@ export default function Cashier() {
       .reduce((acc, cf) => acc + cf.amount, 0);
 
     const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
-    const tPagar Depois = registerSales.filter(s => (s as any).paymentMethod === 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
+    const tPagarDepois = registerSales.filter(s => (s as any).paymentMethod === 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
     const salesTotal = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
     const tIn = salesTotal + manualIn;
     const tPix = registerSales.filter(s => (s as any).paymentMethod === 'Pix').reduce((acc, s) => acc + s.total, 0);
@@ -431,7 +431,7 @@ export default function Cashier() {
       totalCredito: tCredito,
       totalParcelado: tParcelado,
       totalCardFees: tCardFees,
-      totalPagar Depois: tPagar Depois,
+      totalPagarDepois: tPagarDepois,
       totalVarejo: tVarejo,
       totalAtacado: tAtacado,
       totalFardo: 0,
@@ -663,7 +663,7 @@ export default function Cashier() {
                   <div className="col-span-2 sm:col-span-1 bg-red-600 p-2 sm:p-4 rounded-xl text-white shadow-md">
                     <p className="text-[10px] text-red-100 uppercase font-bold leading-tight">Total Geral</p>
                     <p className="text-base sm:text-xl font-bold mt-1">{formatCurrency(expectedTotal)}</p>
-                    {totalPagar Depois > 0 && <p className="text-[9px] text-red-200 mt-1">+ {formatCurrency(totalPagar Depois)} pagar depois</p>}
+                    {totalPagarDepois > 0 && <p className="text-[9px] text-red-200 mt-1">+ {formatCurrency(totalPagarDepois)} pagar depois</p>}
                   </div>
                 </div>
 
@@ -767,7 +767,7 @@ export default function Cashier() {
       )}
 
       {/* Formas de Pagamento */}
-      {(totalPix > 0 || totalCartao > 0 || totalDinheiroIn > 0 || totalPagar Depois > 0) && (
+      {(totalPix > 0 || totalCartao > 0 || totalDinheiroIn > 0 || totalPagarDepois > 0) && (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
           <Card className="border-0 shadow-sm rounded-2xl bg-white">
             <CardContent className="p-4 sm:p-5">
@@ -817,10 +817,10 @@ export default function Cashier() {
                   </div>
                 )}
                 {/* Pagar Depois */}
-                {totalPagar Depois > 0 && (
+                {totalPagarDepois > 0 && (
                   <div className="bg-orange-50 rounded-xl p-3 border border-orange-200">
                     <p className="text-[10px] text-orange-600 uppercase font-bold">Pagar Depois</p>
-                    <p className="text-base font-black text-orange-700 mt-1">{formatCurrency(totalPagar Depois)}</p>
+                    <p className="text-base font-black text-orange-700 mt-1">{formatCurrency(totalPagarDepois)}</p>
                     <p className="text-[9px] text-orange-500 mt-0.5">a receber</p>
                   </div>
                 )}
@@ -1204,10 +1204,10 @@ export default function Cashier() {
                       <span>{formatCurrency(lastClosedData.totalCardFees)}</span>
                     </div>
                   )}
-                  {(lastClosedData as any).totalPagar Depois > 0 && (
+                  {(lastClosedData as any).totalPagarDepois > 0 && (
                     <div className="flex justify-between text-[10px] font-bold">
                       <span>FIADO (A RECEBER):</span>
-                      <span>{formatCurrency((lastClosedData as any).totalPagar Depois)}</span>
+                      <span>{formatCurrency((lastClosedData as any).totalPagarDepois)}</span>
                     </div>
                   )}
                   <div className="flex justify-between font-black border-t border-black pt-1 mt-1 text-[13px]">
