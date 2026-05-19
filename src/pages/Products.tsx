@@ -745,6 +745,8 @@ export default function Products() {
       return next;
     });
 
+    setGlobalPkgs(parseGlobalPkgs(getCompanySettings().packagesGlobalConfig));
+
     // Só atualiza a lista se o usuário não estiver com a janela de edição aberta
     if (!isEditing) {
       setProducts(prev => {
