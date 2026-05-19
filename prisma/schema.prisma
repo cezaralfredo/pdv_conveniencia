@@ -281,7 +281,8 @@ model CompanySettings {
   deliveryTiers       String?
   storeLatitude       Float?
   storeLongitude      Float?
-  priceFieldsConfig   String?
+  priceFieldsConfig    String?
+  packagesGlobalConfig String?
 }
 
 model User {
