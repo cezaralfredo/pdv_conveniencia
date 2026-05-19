@@ -1202,6 +1202,16 @@ async function applyMigrations() {
     `);
     // Add taxas_cartao permission to admin and gerente roles if missing
     await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`);
+    // Fill default packagesConfig for products that have none yet
+    const DEFAULT_PKG = JSON.stringify([
+      {id:'un',   label:'Unidade', qty:1,  editable:false},
+      {id:'fardo',label:'Fardo',   qty:6,  editable:true},
+      {id:'caixa',label:'Caixa',   qty:24, editable:true}
+    ]);
+    const filled = await prisma.$executeRawUnsafe(
+      `UPDATE "Product" SET "packagesConfig" = $1 WHERE "packagesConfig" IS NULL`, DEFAULT_PKG
+    );
+    console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
