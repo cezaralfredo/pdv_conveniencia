@@ -1112,6 +1112,16 @@ export default function Products() {
     await saveGlobalPkgs(globalPkgs.map(p => p.id === id ? { ...p, qty } : p));
   };
 
+  const handleUpdateGlobalPkgLabel = async (id: string, label: string) => {
+    const lbl = label.trim();
+    if (!lbl) return;
+    if (globalPkgs.some(p => p.id !== id && p.label.toLowerCase() === lbl.toLowerCase())) {
+      toast.warning('Já existe uma embalagem com esse nome.');
+      return;
+    }
+    await saveGlobalPkgs(globalPkgs.map(p => p.id === id ? { ...p, label: lbl } : p));
+  };
+
   const handleApplyPkgsToAll = async () => {
     setIsApplyingPkgs(true);
     try {
@@ -2859,8 +2869,18 @@ export default function Products() {
                         {globalPkgs.length > 0 ? (
                           <ul className="divide-y divide-gray-100">
                             {globalPkgs.map(pkg => (
-                              <li key={pkg.id} className="p-4 flex items-center gap-4">
-                                <div className="flex-1 font-semibold text-gray-900">{pkg.label}</div>
+                              <li key={pkg.id} className="p-4 flex items-center gap-3">
+                                {pkg.id === 'un' ? (
+                                  <div className="flex-1 font-semibold text-gray-400">{pkg.label}</div>
+                                ) : (
+                                  <input
+                                    defaultValue={pkg.label}
+                                    onBlur={e => handleUpdateGlobalPkgLabel(pkg.id, e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                                    className="flex-1 h-9 px-2 rounded-xl border border-transparent hover:border-gray-200 focus:border-orange-400 focus:ring-1 focus:ring-orange-300 font-semibold text-gray-900 bg-transparent focus:bg-white outline-none transition-all text-sm"
+                                    title="Clique para renomear"
+                                  />
+                                )}
                                 <div className="flex items-center gap-2">
                                   <Input
                                     type="number" min="1"
