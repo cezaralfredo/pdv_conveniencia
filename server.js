@@ -108,6 +108,7 @@ app.post('/api/products/sync', async (req, res) => {
     ]);
 
     for (const item of data) {
+      console.log(`[SYNC] produto="${item.name}" packagesConfig=${JSON.stringify(item.packagesConfig ? item.packagesConfig.substring(0,80) : item.packagesConfig)}`);
       // Resolve Categoria por nome (usa mapa pré-carregado)
       let categoryId = categoryMap.get(item.category) ?? null;
       if (item.category && !categoryId) {
