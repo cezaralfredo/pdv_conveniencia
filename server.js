@@ -409,6 +409,19 @@ app.patch('/api/companySettings/packagesGlobalConfig', async (req, res) => {
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
+app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
+  try {
+    const { priceFieldsConfig } = req.body;
+    await prisma.companySettings.upsert({
+      where: { id: 'company' },
+      update: { priceFieldsConfig: priceFieldsConfig || null },
+      create: { id: 'company', name: 'MR Bebidas', priceFieldsConfig: priceFieldsConfig || null }
+    });
+    io.emit('data:changed', { model: 'companySettings' });
+    res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
 // --- ROTA MESTRA DE SINCRONIZAÇÃO (BUSCA TUDO DE UMA VEZ) ---
 app.get('/api/sync/all', async (req, res) => {
   try {

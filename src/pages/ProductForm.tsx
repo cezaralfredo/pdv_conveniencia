@@ -222,14 +222,13 @@ export default function ProductForm() {
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
   }, [existingProduct]);
 
-  useEffect(() => {
-    const settings = getCompanySettings();
-    apiFetch('/api/companySettings/sync', {
-      method: 'POST',
+  const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
+    apiFetch('/api/companySettings/priceFieldsConfig', {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...settings, priceFieldsConfig: JSON.stringify(priceFields) }),
+      body: JSON.stringify({ priceFieldsConfig: JSON.stringify(fields) }),
     }).catch(() => {});
-  }, [priceFields]);
+  }, []);
 
   // ── Derived values ──
   const buyPrice = parseCurrency(buyPriceInput) || 0;
@@ -1054,24 +1053,32 @@ export default function ProductForm() {
               <button
                 type="button"
                 onClick={() => setIsPriceEditing(v => !v)}
-                title={isPriceEditing ? 'Fechar configuração' : 'Configurar campos'}
-                className={`w-6 h-6 flex items-center justify-center rounded-lg transition-colors ${isPriceEditing ? 'bg-orange-100 text-orange-600' : 'text-gray-300 hover:text-gray-600 hover:bg-gray-100'}`}
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                  isPriceEditing
+                    ? 'bg-orange-100 text-orange-600 border border-orange-300'
+                    : 'bg-gray-100 text-gray-500 hover:bg-orange-50 hover:text-orange-600 border border-gray-200'
+                }`}
               >
-                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
                 </svg>
+                {isPriceEditing ? 'Fechar' : 'Configurar'}
               </button>
             </div>
 
             {/* Edit mode: configure labels and visibility */}
             {isPriceEditing && (
               <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 space-y-2">
-                <p className="text-[10px] font-bold text-orange-600 uppercase tracking-wider mb-1">Configurar campos</p>
+                <p className="text-[10px] font-bold text-orange-600 uppercase tracking-wider mb-1">Ativar / Renomear campos</p>
                 {priceFields.map(field => (
                   <div key={field.key} className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setPriceFields(prev => prev.map(f => f.key === field.key ? { ...f, visible: !f.visible } : f))}
+                      onClick={() => {
+                        const updated = priceFields.map(f => f.key === field.key ? { ...f, visible: !f.visible } : f);
+                        setPriceFields(updated);
+                        savePriceFields(updated);
+                      }}
                       className={`w-8 h-5 rounded-full relative flex-shrink-0 transition-colors ${field.visible ? 'bg-orange-500' : 'bg-gray-300'}`}
                     >
                       <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 shadow transition-all ${field.visible ? 'right-0.5' : 'left-0.5'}`} />
@@ -1079,13 +1086,18 @@ export default function ProductForm() {
                     <input
                       value={field.label}
                       onChange={e => setPriceFields(prev => prev.map(f => f.key === field.key ? { ...f, label: e.target.value } : f))}
+                      onBlur={() => savePriceFields(priceFields)}
                       className="flex-1 h-7 px-2 text-xs rounded-lg border border-orange-200 bg-white focus:outline-none focus:ring-1 focus:ring-orange-400 text-gray-700"
                     />
                   </div>
                 ))}
                 <button
                   type="button"
-                  onClick={() => setPriceFields(DEFAULT_PRICE_FIELDS.map(d => ({ ...d })))}
+                  onClick={() => {
+                    const reset = DEFAULT_PRICE_FIELDS.map(d => ({ ...d }));
+                    setPriceFields(reset);
+                    savePriceFields(reset);
+                  }}
                   className="w-full text-[10px] text-orange-500 hover:text-orange-700 font-semibold mt-1 transition-colors"
                 >
                   Restaurar nomes padrão
