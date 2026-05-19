@@ -1057,9 +1057,12 @@ export default function Products() {
   };
 
   const saveGlobalPkgs = async (pkgs: GlobalPkg[]) => {
-    const newSettings = { ...getCompanySettings(), packagesGlobalConfig: JSON.stringify(pkgs) };
     setGlobalPkgs(pkgs);
-    await saveCompanySettings(newSettings);
+    await fetch('/api/companySettings/packagesGlobalConfig', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packagesGlobalConfig: JSON.stringify(pkgs) }),
+    });
   };
 
   const handleAddGlobalPkg = async () => {

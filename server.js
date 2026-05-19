@@ -391,6 +391,20 @@ app.post('/api/companySettings/sync', async (req, res) => {
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
+// Atualiza apenas packagesGlobalConfig — evita sobrescrever outros campos das configurações
+app.patch('/api/companySettings/packagesGlobalConfig', async (req, res) => {
+  try {
+    const { packagesGlobalConfig } = req.body;
+    await prisma.companySettings.upsert({
+      where: { id: 'company' },
+      update: { packagesGlobalConfig: packagesGlobalConfig || null },
+      create: { id: 'company', name: 'MR Bebidas', packagesGlobalConfig: packagesGlobalConfig || null }
+    });
+    io.emit('data:changed', { model: 'companySettings' });
+    res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
 // --- ROTA MESTRA DE SINCRONIZAÇÃO (BUSCA TUDO DE UMA VEZ) ---
 app.get('/api/sync/all', async (req, res) => {
   try {
