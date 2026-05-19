@@ -70,8 +70,9 @@ export default function Layout() {
         const role = roles.find(r => r.id === user.roleId);
         setUserRoleName(role?.name || 'Sem Perfil');
         // Carrega preferências do sidebar apenas na primeira vez
+        // Sidebar sempre inicia expandido — usuário recolhe manualmente se quiser
         if (!sidebarPrefsLoaded.current && user.settings) {
-          setIsSidebarCollapsed(user.settings.sidebarCollapsed || false);
+          setIsSidebarCollapsed(false);
           setExpandedMenus(user.settings.sidebarExpandedMenus || []);
         }
         sidebarPrefsLoaded.current = true;
