@@ -342,42 +342,47 @@ app.get('/api/companySettings', async (req, res) => {
 app.post('/api/companySettings/sync', async (req, res) => {
   try {
     const body = Array.isArray(req.body) ? req.body[0] : req.body;
-    
-    // Extrai APENAS os campos que existem no modelo CompanySettings
+
+    // Lê valores existentes para não sobrescrever dados reais com vazios/nulos acidentais
+    const existing = await prisma.companySettings.findUnique({ where: { id: 'company' } }) || {};
+
+    // Função auxiliar: usa o valor do body se vier preenchido, senão mantém o que já está no banco
+    const keep = (field, fallback = null) => body[field] != null && body[field] !== '' ? body[field] : (existing[field] ?? fallback);
+
     const settingsData = {
-      name: body.name || 'MR Bebidas',
-      subtitle: body.subtitle || null,
-      cnpj: body.cnpj || null,
-      phone: body.phone || null,
-      address: body.address || null,
-      logoUrl: body.logoUrl || null,
-      managerPassword: body.managerPassword || null,
-      retailSectionLabel: body.retailSectionLabel || null,
-      wholesaleSectionLabel: body.wholesaleSectionLabel || null,
-      costPriceLabel: body.costPriceLabel || null,
-      retailPriceLabel: body.retailPriceLabel || null,
-      wholesalePriceLabel: body.wholesalePriceLabel || null,
-      atacarejoPriceLabel: body.atacarejoPriceLabel || null,
-      repricePriceLabel: body.repricePriceLabel || null,
-      debitoFeeType: body.debitoFeeType || 'percent',
-      debitoFeeValue: body.debitoFeeValue != null ? body.debitoFeeValue : 0,
-      creditoFeeType: body.creditoFeeType || 'percent',
-      creditoFeeValue: body.creditoFeeValue != null ? body.creditoFeeValue : 0,
-      parceladoFeeType: body.parceladoFeeType || 'percent',
-      parceladoFeeValue: body.parceladoFeeValue != null ? body.parceladoFeeValue : 0,
-      businessDescription: body.businessDescription || null,
-      businessHours: body.businessHours || null,
-      acceptedPayments: body.acceptedPayments || null,
-      autoPrint: body.autoPrint ?? false,
-      printMode: body.printMode ?? 'browser',
-      showBluetoothPrint: body.showBluetoothPrint ?? false,
-      showUsbPrint: body.showUsbPrint ?? false,
-      deliveryEnabled: body.deliveryEnabled ?? false,
-      deliveryTiers: body.deliveryTiers || null,
-      storeLatitude: body.storeLatitude != null ? body.storeLatitude : null,
-      storeLongitude: body.storeLongitude != null ? body.storeLongitude : null,
-      priceFieldsConfig: body.priceFieldsConfig || null,
-      packagesGlobalConfig: body.packagesGlobalConfig || null,
+      name:                  body.name || existing.name || 'MR Bebidas',
+      subtitle:              keep('subtitle'),
+      cnpj:                  keep('cnpj'),
+      phone:                 keep('phone'),
+      address:               keep('address'),
+      logoUrl:               keep('logoUrl'),
+      managerPassword:       keep('managerPassword'),
+      retailSectionLabel:    keep('retailSectionLabel'),
+      wholesaleSectionLabel: keep('wholesaleSectionLabel'),
+      costPriceLabel:        keep('costPriceLabel'),
+      retailPriceLabel:      keep('retailPriceLabel'),
+      wholesalePriceLabel:   keep('wholesalePriceLabel'),
+      atacarejoPriceLabel:   keep('atacarejoPriceLabel'),
+      repricePriceLabel:     keep('repricePriceLabel'),
+      debitoFeeType:         body.debitoFeeType  || existing.debitoFeeType  || 'percent',
+      debitoFeeValue:        body.debitoFeeValue  != null ? body.debitoFeeValue  : (existing.debitoFeeValue  ?? 0),
+      creditoFeeType:        body.creditoFeeType  || existing.creditoFeeType  || 'percent',
+      creditoFeeValue:       body.creditoFeeValue != null ? body.creditoFeeValue : (existing.creditoFeeValue ?? 0),
+      parceladoFeeType:      body.parceladoFeeType || existing.parceladoFeeType || 'percent',
+      parceladoFeeValue:     body.parceladoFeeValue != null ? body.parceladoFeeValue : (existing.parceladoFeeValue ?? 0),
+      businessDescription:   keep('businessDescription'),
+      businessHours:         keep('businessHours'),
+      acceptedPayments:      keep('acceptedPayments'),
+      autoPrint:             body.autoPrint ?? existing.autoPrint ?? false,
+      printMode:             body.printMode ?? existing.printMode ?? 'browser',
+      showBluetoothPrint:    body.showBluetoothPrint ?? existing.showBluetoothPrint ?? false,
+      showUsbPrint:          body.showUsbPrint ?? existing.showUsbPrint ?? false,
+      deliveryEnabled:       body.deliveryEnabled ?? existing.deliveryEnabled ?? false,
+      deliveryTiers:         keep('deliveryTiers'),
+      storeLatitude:         body.storeLatitude  != null ? body.storeLatitude  : (existing.storeLatitude  ?? null),
+      storeLongitude:        body.storeLongitude != null ? body.storeLongitude : (existing.storeLongitude ?? null),
+      priceFieldsConfig:     keep('priceFieldsConfig'),
+      packagesGlobalConfig:  keep('packagesGlobalConfig'),
     };
 
     await prisma.companySettings.upsert({
