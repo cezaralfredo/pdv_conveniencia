@@ -196,7 +196,7 @@ const ProductRowDesktop = React.memo(({
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
     <div
-      className="grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_140px_165px_80px] gap-3 items-center px-3 lg:px-5 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50"
+      className="grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_90px_140px_165px_80px] gap-3 items-center px-3 lg:px-5 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50"
       onClick={() => onEdit(product)}
       style={style}
     >
@@ -233,11 +233,21 @@ const ProductRowDesktop = React.memo(({
         </div>
       </div>
 
-      {/* CATEGORIA + UNIDADE (lg only) */}
+      {/* CATEGORIA (lg only) */}
       <div className="hidden lg:block min-w-0">
         <p className="text-sm text-gray-600 truncate">{product.category || '-'}</p>
-        {product.unit && (
-          <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded mt-0.5 inline-block">{product.unit}</span>
+      </div>
+
+      {/* EMBALAGEM (lg only) */}
+      <div className="hidden lg:flex items-center">
+        {product.boxQuantity && product.boxQuantity > 1 ? (
+          <span className="text-[10px] px-2 py-1 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg font-black uppercase whitespace-nowrap">
+            {product.boxType ? product.boxType.replace(/\s*\d+\s*$/g, '').trim().toUpperCase() : 'CX'} {product.boxQuantity}
+          </span>
+        ) : (
+          <span className="text-[10px] px-2 py-1 bg-gray-100 text-gray-500 border border-gray-200 rounded-lg font-black uppercase">
+            UN
+          </span>
         )}
       </div>
 
@@ -2629,10 +2639,11 @@ export default function Products() {
               {activeTab === 'produtos' && (
                 <>
                 {/* Headers and List Container */}
-                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_140px_165px_80px] gap-3 px-3 lg:px-5 py-3 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
+                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_90px_140px_165px_80px] gap-3 px-3 lg:px-5 py-3 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
                   <div>Cód</div>
                   <div>Produto</div>
                   <div className="hidden lg:block">Categoria</div>
+                  <div className="hidden lg:block">Embalagem</div>
                   <div className="hidden lg:block">Estoque</div>
                   <div>Preço / Custo</div>
                   <div className="text-right">Ações</div>
