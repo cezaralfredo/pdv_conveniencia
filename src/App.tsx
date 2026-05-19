@@ -25,6 +25,7 @@ const Orders = React.lazy(() => import('./pages/Orders'));
 const Catalog = React.lazy(() => import('./pages/Catalog'));
 const Stock = React.lazy(() => import('./pages/Stock'));
 const ProductForm = React.lazy(() => import('./pages/ProductForm'));
+const GoodsReceipt = React.lazy(() => import('./pages/GoodsReceipt'));
 
 const PageLoader = () => (
   <div className="flex items-center justify-center h-64">
@@ -84,6 +85,7 @@ export default function App() {
           <Route path="produtos/novo" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></PrivateRoute>} />
           <Route path="produtos/editar/:id" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></PrivateRoute>} />
           <Route path="estoque" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><Stock /></Suspense></PrivateRoute>} />
+          <Route path="recebimento" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><GoodsReceipt /></Suspense></PrivateRoute>} />
           <Route path="clientes" element={<PrivateRoute permission="clientes"><Suspense fallback={<PageLoader />}><Customers /></Suspense></PrivateRoute>} />
           <Route path="pedidos" element={<PrivateRoute permission="pedidos"><Suspense fallback={<PageLoader />}><Orders /></Suspense></PrivateRoute>} />
           <Route path="caixa" element={<PrivateRoute permission="caixa"><Suspense fallback={<PageLoader />}><Cashier /></Suspense></PrivateRoute>} />

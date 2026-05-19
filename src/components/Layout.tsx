@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Package, ShoppingCart, ShoppingBag, Users, Wallet, FileText, LogOut, X, Beer, Coffee, Settings as SettingsIcon, Receipt, ExternalLink, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Lock, CreditCard } from "lucide-react";
+import { LayoutDashboard, Package, ShoppingCart, ShoppingBag, Users, Wallet, FileText, LogOut, X, Beer, Coffee, Settings as SettingsIcon, Receipt, ExternalLink, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Lock, CreditCard, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { getCompanySettings, CompanySettings, hasPermission, getRoles, getCurrentUser, clearSession, apiFetch } from "@/store/data";
@@ -98,6 +98,7 @@ export default function Layout() {
     { name: "Pedidos", path: "/pedidos", icon: ShoppingBag, permission: 'pedidos' },
     { name: "Vendas", path: "/vendas", icon: Receipt, permission: 'vendas' },
     { name: "Produtos", path: "/produtos", icon: Package, permission: 'produtos' },
+    { name: "Recebimento", path: "/recebimento", icon: Truck, permission: 'produtos' },
     { name: "Clientes", path: "/clientes", icon: Users, permission: 'clientes' },
     { name: "Caixa", path: "/caixa", icon: Wallet, permission: 'caixa' },
     { name: "Taxas de Cartão", path: "/taxas-cartao", icon: CreditCard, permission: 'taxas_cartao' },
