@@ -454,28 +454,17 @@ export default function POS() {
     if ((priceMode === 'box' || priceMode === 'wholesaleBox') && selectedProductForAdd.boxQuantity) {
       const boxQty = selectedProductForAdd.boxQuantity;
       const totalUnits = qty * boxQty;
-
-      if (totalUnits > selectedProductForAdd.stock) {
-        toast.warning('Estoque pode ser insuficiente para esta quantidade.');
-      }
-
       // The price in the cart should be per unit
       price = price / boxQty;
       qty = totalUnits;
     } else if (qty <= 0) {
       showAlert('Quantidade inválida.');
       return;
-    } else if (qty > selectedProductForAdd.stock) {
-      toast.warning('Quantidade maior que o estoque atual.');
     }
     
     const existing = cart.find(item => item.productId === selectedProductForAdd.id && item.price === price);
     let nextCart: SaleItem[];
     if (existing) {
-      if (existing.quantity + qty > selectedProductForAdd.stock) {
-        showAlert('Quantidade máxima em estoque atingida!');
-        return;
-      }
       nextCart = cart.map(item => 
         item.productId === selectedProductForAdd.id && item.price === price
           ? { 
