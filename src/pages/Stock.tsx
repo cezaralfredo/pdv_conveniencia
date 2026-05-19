@@ -115,7 +115,7 @@ export default function Stock() {
                           ? 'bg-red-100 text-red-700 border border-red-200'
                           : 'bg-orange-100 text-orange-700 border border-orange-200'
                       }`}>
-                        {product.stock <= 0 ? 'Esgotado: 0' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted).replace(' em estoque', '')}
+                        {product.stock <= 0 ? 'Esgotado: 0' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '')}
                       </span>
                     </td>
                   </tr>

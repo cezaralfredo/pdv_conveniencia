@@ -216,7 +216,14 @@ export default function ProductForm() {
       }
       setPackages(pkgs);
     }
-    setEntryType(p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa');
+    // Match entryType to the actual package label that contains the boxType name, or fall back to first non-unit package
+    const savedPkgs: PackageRow[] = (() => {
+      try { return p.packagesConfig ? JSON.parse(p.packagesConfig) : []; } catch { return []; }
+    })();
+    const matchedPkg = savedPkgs.find((pk: PackageRow) =>
+      p.boxType && pk.label.toLowerCase().includes(p.boxType.toLowerCase()) && pk.qty > 1
+    ) || savedPkgs.find((pk: PackageRow) => pk.qty > 1);
+    setEntryType(matchedPkg ? matchedPkg.label : (p.boxType ? p.boxType.charAt(0).toUpperCase() + p.boxType.slice(1) : 'Caixa'));
 
     setBuyPriceInput(p.buyPrice ? p.buyPrice.toFixed(2).replace('.', ',') : '');
     setSellPriceInput(p.sellPrice ? p.sellPrice.toFixed(2).replace('.', ',') : '');
@@ -397,11 +404,9 @@ export default function ProductForm() {
     }
     setIsSaving(true);
 
-    // Prefer the currently-selected entry type if it has qty > 1; else the highest-qty non-unit package
-    const entryPkgSelected = packages.find((p: PackageRow) => p.label === entryType && p.qty > 1);
-    const primaryPkg = entryPkgSelected
-      || packages.filter((p: PackageRow) => p.qty > 1).sort((a: PackageRow, b: PackageRow) => b.qty - a.qty)[0]
-      || packages.find((p: PackageRow) => p.editable)
+    // The selected entry type IS the primary package — save exactly what the user chose
+    const primaryPkg = packages.find((p: PackageRow) => p.label === entryType)
+      || packages.find((p: PackageRow) => p.qty > 1)
       || packages[0];
     const product: Product = {
       id: existingProduct?.id || Date.now().toString(),

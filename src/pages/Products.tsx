@@ -61,8 +61,8 @@ const StockBadge = React.memo(({ product, productById }: { product: Product, pro
     }
     const stock = product.stock;
     if (stock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-700 border-red-200`}>Esgotado: 0</span>;
-    if (stock < 10) return <span className={`${baseClasses} bg-orange-100 text-orange-700 border-orange-200`}>Baixo: {formatStockDisplay(stock, product.boxQuantity, product.isWeighted).replace(' em estoque', '')}</span>;
-    return <span className={`${baseClasses} bg-green-100 text-green-700 border-green-200`}>{formatStockDisplay(stock, product.boxQuantity, product.isWeighted).replace(' em estoque', '')}</span>;
+    if (stock < 10) return <span className={`${baseClasses} bg-orange-100 text-orange-700 border-orange-200`}>Baixo: {formatStockDisplay(stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '')}</span>;
+    return <span className={`${baseClasses} bg-green-100 text-green-700 border-green-200`}>{formatStockDisplay(stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '')}</span>;
   }, [product, productById]);
 
   return badge;

@@ -592,7 +592,7 @@ export default function Catalog() {
                           </div>
                           {!outOfStock && (
                             <span className={`text-[10px] font-medium text-right ${product.stock <= 5 ? 'text-amber-500' : 'text-emerald-500'}`}>
-                              {formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted)}
+                              {formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
                             </span>
                           )}
                         </div>
