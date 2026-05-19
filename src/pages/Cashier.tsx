@@ -4,7 +4,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLeft, Lock, Unlock, AlertCircle, Printer, CheckCircle2, X, FileText, Trash2, CreditCard, Ban, ChevronDown } from 'lucide-react';
+import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLeft, Lock, Unlock, AlertCircle, Printer, CheckCircle2, X, FileText, Trash2, CreditCard, Ban, ChevronDown, Eye, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
@@ -496,6 +496,63 @@ export default function Cashier() {
             </Button>
           </div>
         </div>
+
+        {/* Outros caixas abertos — visível para gerentes/admins */}
+        {(() => {
+          const currentUser = getCurrentUser();
+          const otherOpen = registers.filter(
+            r => r.status === 'open' && r.operatorId && r.operatorId !== currentUser?.id
+          );
+          if (otherOpen.length === 0) return null;
+          return (
+            <div className="max-w-lg mx-auto w-full">
+              <div className="flex items-center gap-2 mb-3">
+                <Users className="w-4 h-4 text-gray-400" />
+                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                  Outros Caixas Abertos ({otherOpen.length})
+                </p>
+              </div>
+              <div className="space-y-3">
+                {otherOpen.map(reg => {
+                  const regSales = sales.filter(s => {
+                    if ((s as any).registerId) return (s as any).registerId === reg.id;
+                    const openDate = new Date(reg.openedAt).getTime();
+                    return new Date(s.date).getTime() >= openDate;
+                  }).filter(s => (s as any).status !== 'cancelled' && (s as any).paymentMethod !== 'Pagar Depois');
+                  const totalVendas = regSales.reduce((a, s) => a + s.total, 0);
+                  const qtdVendas = regSales.length;
+                  return (
+                    <button
+                      key={reg.id}
+                      type="button"
+                      onClick={() => setViewingRegister(reg)}
+                      className="w-full flex items-center justify-between bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:border-blue-200 hover:shadow-md transition-all text-left"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center shrink-0">
+                          <Unlock className="w-5 h-5 text-green-600" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-gray-900">
+                            {reg.operatorName || 'Operador'}
+                          </p>
+                          <p className="text-xs text-gray-400">
+                            Aberto {format(new Date(reg.openedAt), "dd/MM 'às' HH:mm", { locale: ptBR })}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-black text-green-700">{formatCurrency(totalVendas)}</p>
+                        <p className="text-xs text-gray-400">{qtdVendas} venda{qtdVendas !== 1 ? 's' : ''}</p>
+                      </div>
+                      <Eye className="w-4 h-4 text-gray-300 ml-3 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Common Modals and Receipts */}
         {renderReceiptAndModals()}
