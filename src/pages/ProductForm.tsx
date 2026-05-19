@@ -144,6 +144,7 @@ export default function ProductForm() {
   const [entryType, setEntryType] = useState('Caixa');
   const [entryQty, setEntryQty] = useState('1');
   const [entryTotalCost, setEntryTotalCost] = useState('');
+  const [entryExtraUnits, setEntryExtraUnits] = useState('');
   const [entrySupplier, setEntrySupplier] = useState('');
   const [entryNotes, setEntryNotes] = useState('');
   const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
@@ -260,6 +261,9 @@ export default function ProductForm() {
   const entryCostPerPkg = parseCurrency(entryTotalCost) || 0;
   const entryTotalCostVal = entryType === 'Unidade' ? entryCostPerPkg : entryQtyNum * entryCostPerPkg;
   const entryUnitCost = entryTotalUnits > 0 && entryTotalCostVal > 0 ? entryTotalCostVal / entryTotalUnits : 0;
+  const entryExtraUnitsNum = parseInt(entryExtraUnits) || 0;
+  const entryGrandTotalUnits = entryTotalUnits + entryExtraUnitsNum;
+  const entryGrandTotalCost = entryTotalCostVal + entryExtraUnitsNum * entryUnitCost;
 
   // Lucro/margem na caixa (uses boxPrice and the biggest non-unidade package)
   const boxPkgForCalc = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo');
@@ -275,17 +279,20 @@ export default function ProductForm() {
       toast.warning('Preencha a quantidade e o custo total.');
       return;
     }
+    const finalUnits = entryGrandTotalUnits;
+    const finalCost = entryGrandTotalCost;
+    const finalUnitCost = finalUnits > 0 ? finalCost / finalUnits : entryUnitCost;
     const record = {
       id: Date.now().toString(),
       date: entryDate,
       supplier: entrySupplier || 'Fornecedor não informado',
-      quantity: entryTotalUnits,
-      totalValue: entryTotalCostVal,
-      unitCost: entryUnitCost,
+      quantity: finalUnits,
+      totalValue: finalCost,
+      unitCost: finalUnitCost,
     };
-    setCurrentStock(prev => prev + entryTotalUnits);
+    setCurrentStock(prev => prev + finalUnits);
     setPurchaseHistory(prev => [record, ...prev]);
-    setBuyPriceInput(entryUnitCost.toFixed(2).replace('.', ','));
+    setBuyPriceInput(finalUnitCost.toFixed(2).replace('.', ','));
 
     // Apply any sell prices filled during entry
     const priceSetterMap: Record<string, (v: string) => void> = {
@@ -305,10 +312,11 @@ export default function ProductForm() {
 
     setEntryQty('1');
     setEntryTotalCost('');
+    setEntryExtraUnits('');
     setEntrySupplier('');
     setEntryNotes('');
     setEntrySellPrices({});
-    toast.success(`+${entryTotalUnits} UN adicionadas. Custo unitário: ${formatCurrency(entryUnitCost)}`);
+    toast.success(`+${finalUnits} UN adicionadas. Custo unitário: ${formatCurrency(finalUnitCost)}`);
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -726,36 +734,56 @@ export default function ProductForm() {
                   </div>
                 </div>
 
+                {/* Unidades avulsas — só aparece quando embalagem não é Unidade */}
+                {entryType !== 'Unidade' && entryTotalCostVal > 0 && (
+                  <div className="flex items-center gap-3">
+                    <div className="w-48">
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">
+                        + Unidades avulsas (opcional)
+                      </label>
+                      <Input
+                        type="number"
+                        min="0"
+                        value={entryExtraUnits}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryExtraUnits(e.target.value)}
+                        placeholder="0"
+                        className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                      />
+                    </div>
+                    {entryExtraUnitsNum > 0 && (
+                      <p className="text-xs text-gray-400 mt-5">
+                        +{entryExtraUnitsNum} unidade{entryExtraUnitsNum !== 1 ? 's' : ''} soltas ao total
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Preview card */}
                 {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
                   <div className="grid grid-cols-2 gap-3">
                     <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-                      <p className="text-xs font-semibold text-green-600 mb-1">Total de unidades que entrará no estoque</p>
+                      <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará no estoque</p>
                       <p className="text-3xl font-black text-green-700 tracking-tight">
-                        {entryTotalUnits} <span className="text-lg font-black text-green-600">UNIDADES</span>
+                        {entryGrandTotalUnits} <span className="text-lg font-black text-green-600">UNIDADES</span>
                       </p>
                       {entryType !== 'Unidade' && (
                         <p className="text-xs text-green-500 mt-1">
-                          {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} un = {entryTotalUnits} UN
+                          {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} UN
+                          {entryExtraUnitsNum > 0 ? ` + ${entryExtraUnitsNum} avulsa${entryExtraUnitsNum !== 1 ? 's' : ''}` : ''}
+                          {' '}= {entryGrandTotalUnits} UN
                         </p>
                       )}
                     </div>
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                       <p className="text-xs font-semibold text-amber-700 mb-1">
-                        Custo unitário <span className="text-amber-500">(calculado automaticamente)</span>
+                        Custo unitário <span className="text-amber-500">(automático)</span>
                       </p>
                       <p className="text-2xl font-black text-amber-700">
                         {formatCurrency(entryUnitCost)} <span className="text-base font-bold">por unidade</span>
                       </p>
-                      {entryType !== 'Unidade' ? (
-                        <p className="text-xs text-amber-500 mt-1">
-                          {entryQtyNum} × {entryCostPerPkg.toFixed(2).replace('.', ',')} = {formatCurrency(entryTotalCostVal)} ÷ {entryTotalUnits} = {entryUnitCost.toFixed(2).replace('.', ',')}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-amber-500 mt-1">
-                          {formatCurrency(entryTotalCostVal)} ÷ {entryTotalUnits} = {entryUnitCost.toFixed(2).replace('.', ',')}
-                        </p>
-                      )}
+                      <p className="text-xs text-amber-500 mt-1">
+                        {formatCurrency(entryGrandTotalCost)} ÷ {entryGrandTotalUnits} UN
+                      </p>
                     </div>
                   </div>
                 )}
