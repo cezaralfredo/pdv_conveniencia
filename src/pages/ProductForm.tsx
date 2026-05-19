@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import {
-  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, Truck, DollarSign, Info, Upload, Plus, Edit2, Trash2
+  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2
 } from 'lucide-react';
 
 // ─── Price fields config ────────────────────────────────────────────────────
@@ -63,10 +63,9 @@ const DEFAULT_PACKAGES: PackageRow[] = [
 
 const STEPS = [
   { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',              Icon: Package,    num: 1 },
-  { id: 'entrada',   label: 'Entrada de Estoque',    sub: 'Adicionar estoque ao produto',  Icon: Truck,      num: 2 },
-  { id: 'precos',    label: 'Preços de Venda',       sub: 'Definir preços de venda',       Icon: DollarSign, num: 3 },
-  { id: 'info',      label: 'Informações Adicionais',sub: 'Outras configurações',          Icon: Info,       num: 4 },
-  { id: 'embalagens',label: 'Embalagens',            sub: 'Unidades, fardos e caixas',     Icon: Layers,     num: 5 },
+  { id: 'precos',    label: 'Preços de Venda',       sub: 'Definir preços de venda',       Icon: DollarSign, num: 2 },
+  { id: 'info',      label: 'Informações Adicionais',sub: 'Outras configurações',          Icon: Info,       num: 3 },
+  { id: 'embalagens',label: 'Embalagens',            sub: 'Unidades, fardos e caixas',     Icon: Layers,     num: 4 },
 ];
 
 const PKG_ICON: Record<string, React.ReactNode> = {
@@ -172,7 +171,6 @@ export default function ProductForm() {
   const secRefs = {
     cadastro:   useRef<HTMLDivElement>(null),
     embalagens: useRef<HTMLDivElement>(null),
-    entrada:    useRef<HTMLDivElement>(null),
     precos:     useRef<HTMLDivElement>(null),
     info:       useRef<HTMLDivElement>(null),
   };
@@ -684,209 +682,198 @@ export default function ProductForm() {
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            {/* ─── Section 2: Entrada de Estoque ─── */}
-            <div ref={secRefs.entrada}>
-              <h2 className="text-sm font-black text-green-600 mb-3">2. Entrada de Estoque</h2>
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
+                {/* ── Entrada de Estoque (integrada ao cadastro) ── */}
+                <div className="border-t border-gray-100 pt-4 space-y-3">
+                  <p className="text-xs font-black text-green-600 uppercase tracking-wider">Entrada de Estoque</p>
 
-                {/* Embalagem + Quantidade + Custo — linha única */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem *</label>
-                    <select
-                      value={entryType}
-                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
-                    >
-                      {packages.map((pkg: PackageRow) => (
-                        <option key={pkg.id} value={pkg.label}>
-                          {pkg.label}{pkg.qty > 1 ? ` (${pkg.qty} UN)` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">
-                      Quantidade *
-                    </label>
-                    <Input
-                      value={entryQty}
-                      onChange={e => setEntryQty(e.target.value)}
-                      placeholder="1"
-                      type="number"
-                      min="1"
-                      className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">
-                      Custo por {entryType} (R$) *
-                    </label>
-                    <Input
-                      value={entryTotalCost}
-                      onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
-                      placeholder="0,00"
-                      className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                    />
-                  </div>
-                </div>
-
-                {/* Unidades avulsas — só aparece quando embalagem não é Unidade */}
-                {entryType !== 'Unidade' && entryTotalCostVal > 0 && (
-                  <div className="flex items-center gap-3">
-                    <div className="w-48">
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">
-                        + Unidades avulsas (opcional)
-                      </label>
+                  {/* Embalagem + Quantidade + Custo */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem *</label>
+                      <select
+                        value={entryType}
+                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
+                        className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
+                      >
+                        {packages.map((pkg: PackageRow) => (
+                          <option key={pkg.id} value={pkg.label}>
+                            {pkg.label}{pkg.qty > 1 ? ` (${pkg.qty} UN)` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
                       <Input
+                        value={entryQty}
+                        onChange={e => setEntryQty(e.target.value)}
+                        placeholder="1"
                         type="number"
-                        min="0"
-                        value={entryExtraUnits}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryExtraUnits(e.target.value)}
-                        placeholder="0"
+                        min="1"
                         className="h-10 rounded-xl border-gray-200 font-mono text-sm"
                       />
                     </div>
-                    {entryExtraUnitsNum > 0 && (
-                      <p className="text-xs text-gray-400 mt-5">
-                        +{entryExtraUnitsNum} unidade{entryExtraUnitsNum !== 1 ? 's' : ''} soltas ao total
-                      </p>
-                    )}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">
+                        Custo por {entryType} (R$) *
+                      </label>
+                      <Input
+                        value={entryTotalCost}
+                        onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
+                        placeholder="0,00"
+                        className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                      />
+                    </div>
                   </div>
-                )}
 
-                {/* Preview card */}
-                {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-                      <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará no estoque</p>
-                      <p className="text-3xl font-black text-green-700 tracking-tight">
-                        {entryGrandTotalUnits} <span className="text-lg font-black text-green-600">UNIDADES</span>
-                      </p>
-                      {entryType !== 'Unidade' && (
-                        <p className="text-xs text-green-500 mt-1">
-                          {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} UN
-                          {entryExtraUnitsNum > 0 ? ` + ${entryExtraUnitsNum} avulsa${entryExtraUnitsNum !== 1 ? 's' : ''}` : ''}
-                          {' '}= {entryGrandTotalUnits} UN
+                  {/* Unidades avulsas */}
+                  {entryType !== 'Unidade' && entryTotalCostVal > 0 && (
+                    <div className="flex items-center gap-3">
+                      <div className="w-48">
+                        <label className="block text-xs font-semibold text-gray-500 mb-1">+ Unidades avulsas (opcional)</label>
+                        <Input
+                          type="number"
+                          min="0"
+                          value={entryExtraUnits}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryExtraUnits(e.target.value)}
+                          placeholder="0"
+                          className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                        />
+                      </div>
+                      {entryExtraUnitsNum > 0 && (
+                        <p className="text-xs text-gray-400 mt-5">
+                          +{entryExtraUnitsNum} unidade{entryExtraUnitsNum !== 1 ? 's' : ''} soltas ao total
                         </p>
                       )}
                     </div>
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                      <p className="text-xs font-semibold text-amber-700 mb-1">
-                        Custo unitário <span className="text-amber-500">(automático)</span>
-                      </p>
-                      <p className="text-2xl font-black text-amber-700">
-                        {formatCurrency(entryUnitCost)} <span className="text-base font-bold">por unidade</span>
-                      </p>
-                      <p className="text-xs text-amber-500 mt-1">
-                        {formatCurrency(entryGrandTotalCost)} ÷ {entryGrandTotalUnits} UN
-                      </p>
+                  )}
+
+                  {/* Preview */}
+                  {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-green-50 border border-green-200 rounded-xl p-3">
+                        <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará</p>
+                        <p className="text-2xl font-black text-green-700">
+                          {entryGrandTotalUnits} <span className="text-sm font-black text-green-600">UN</span>
+                        </p>
+                        {entryType !== 'Unidade' && (
+                          <p className="text-[10px] text-green-500 mt-0.5">
+                            {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} UN
+                            {entryExtraUnitsNum > 0 ? ` + ${entryExtraUnitsNum} avulsa${entryExtraUnitsNum !== 1 ? 's' : ''}` : ''}
+                          </p>
+                        )}
+                      </div>
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        <p className="text-xs font-semibold text-amber-700 mb-1">Custo unitário</p>
+                        <p className="text-xl font-black text-amber-700">{formatCurrency(entryUnitCost)}</p>
+                        <p className="text-[10px] text-amber-500 mt-0.5">
+                          {formatCurrency(entryGrandTotalCost)} ÷ {entryGrandTotalUnits} UN
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Data, Fornecedor, Observação */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Data da Entrada</label>
+                      <Input
+                        value={entryDate}
+                        onChange={e => setEntryDate(e.target.value)}
+                        type="date"
+                        className="h-10 rounded-xl border-gray-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Fornecedor</label>
+                      <Input
+                        value={entrySupplier}
+                        onChange={e => setEntrySupplier(e.target.value)}
+                        placeholder="Distribuidora Exemplo"
+                        className="h-10 rounded-xl border-gray-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Observação (opcional)</label>
+                      <Input
+                        value={entryNotes}
+                        onChange={e => setEntryNotes(e.target.value)}
+                        placeholder="Ex: Compra de cerveja Skol"
+                        className="h-10 rounded-xl border-gray-200 text-sm"
+                      />
                     </div>
                   </div>
-                )}
 
-                {/* Date, Supplier, Notes */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Data da Entrada</label>
-                    <Input
-                      value={entryDate}
-                      onChange={e => setEntryDate(e.target.value)}
-                      type="date"
-                      className="h-10 rounded-xl border-gray-200 text-sm"
-                    />
+                  {/* Definir Preços de Venda */}
+                  <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowEntrySellPrices(v => !v)}
+                      className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
+                    >
+                      <span>Definir Preços de Venda (opcional)</span>
+                      <svg viewBox="0 0 24 24" className={`w-4 h-4 transition-transform ${showEntrySellPrices ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    {showEntrySellPrices && (
+                      <div className="px-4 pb-4 pt-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {priceFields.filter(f => f.visible && f.key !== 'wholesaleMinQty').map(field => (
+                          <div key={field.key}>
+                            <label className="block text-[10px] font-semibold text-gray-400 mb-1">{field.label}</label>
+                            <Input
+                              value={entrySellPrices[field.key] || ''}
+                              onChange={e => setEntrySellPrices(prev => ({ ...prev, [field.key]: formatCurrencyInput(e.target.value) }))}
+                              placeholder="0,00"
+                              className="h-8 rounded-lg border-gray-200 font-mono text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Fornecedor</label>
-                    <Input
-                      value={entrySupplier}
-                      onChange={e => setEntrySupplier(e.target.value)}
-                      placeholder="Distribuidora Exemplo"
-                      className="h-10 rounded-xl border-gray-200 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Observação (opcional)</label>
-                    <Input
-                      value={entryNotes}
-                      onChange={e => setEntryNotes(e.target.value)}
-                      placeholder="Ex: Compra de cerveja Skol"
-                      className="h-10 rounded-xl border-gray-200 text-sm"
-                    />
-                  </div>
-                </div>
 
-                {/* Optional sell prices accordion */}
-                <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => setShowEntrySellPrices(v => !v)}
-                    className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
+                    onClick={handleAddStock}
+                    disabled={entryTotalUnits <= 0 || entryTotalCostVal <= 0}
+                    className="w-full h-12 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors"
                   >
-                    <span>Definir Preços de Venda (opcional)</span>
-                    <svg viewBox="0 0 24 24" className={`w-4 h-4 transition-transform ${showEntrySellPrices ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+                    <Plus className="h-5 w-5" />
+                    Adicionar ao Estoque
                   </button>
-                  {showEntrySellPrices && (
-                    <div className="px-4 pb-4 pt-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {priceFields.filter(f => f.visible && f.key !== 'wholesaleMinQty').map(field => (
-                        <div key={field.key}>
-                          <label className="block text-[10px] font-semibold text-gray-400 mb-1">{field.label}</label>
-                          <Input
-                            value={entrySellPrices[field.key] || ''}
-                            onChange={e => setEntrySellPrices(prev => ({ ...prev, [field.key]: formatCurrencyInput(e.target.value) }))}
-                            placeholder="0,00"
-                            className="h-8 rounded-lg border-gray-200 font-mono text-xs"
-                          />
+
+                  {purchaseHistory.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de entradas</p>
+                      {purchaseHistory.map((rec: any) => (
+                        <div key={rec.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl gap-2">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-gray-700 truncate">{rec.supplier}</p>
+                            <p className="text-[10px] text-gray-400">{new Date(rec.date).toLocaleDateString('pt-BR')}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-xs font-bold text-gray-800">{rec.quantity} UN</p>
+                            <p className="text-[10px] text-gray-400">{formatCurrency(rec.unitCost)}/un</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPurchaseHistory((prev: any[]) => prev.filter((r: any) => r.id !== rec.id))}
+                            className="shrink-0 p-1 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            title="Excluir entrada"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleAddStock}
-                  disabled={entryTotalUnits <= 0 || entryTotalCostVal <= 0}
-                  className="w-full h-12 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Plus className="h-5 w-5" />
-                  Adicionar ao Estoque
-                </button>
-
-                {purchaseHistory.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de entradas</p>
-                    {purchaseHistory.map((rec: any) => (
-                      <div key={rec.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl gap-2">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold text-gray-700 truncate">{rec.supplier}</p>
-                          <p className="text-[10px] text-gray-400">{new Date(rec.date).toLocaleDateString('pt-BR')}</p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-xs font-bold text-gray-800">{rec.quantity} UN</p>
-                          <p className="text-[10px] text-gray-400">{formatCurrency(rec.unitCost)}/un</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setPurchaseHistory((prev: any[]) => prev.filter((r: any) => r.id !== rec.id))}
-                          className="shrink-0 p-1 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
-                          title="Excluir entrada"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
 
             {/* ─── Section 4: Informações ─── */}
             <div ref={secRefs.info}>
-              <h2 className="text-sm font-black text-purple-600 mb-3">4. Informações Adicionais</h2>
+              <h2 className="text-sm font-black text-purple-600 mb-3">3. Informações Adicionais</h2>
               <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
                 {/* Produto pesável */}
@@ -940,7 +927,7 @@ export default function ProductForm() {
                 onClick={() => setShowEmbalagens((v: boolean) => !v)}
                 className="w-full flex items-center justify-between mb-3"
               >
-                <h2 className="text-sm font-black text-blue-600">5. Embalagens do Produto</h2>
+                <h2 className="text-sm font-black text-blue-600">4. Embalagens do Produto</h2>
                 {showEmbalagens ? <ChevronDown className="w-4 h-4 text-blue-400" /> : <ChevronRight className="w-4 h-4 text-blue-400" />}
               </button>
               {!showEmbalagens && (
@@ -1121,7 +1108,7 @@ export default function ProductForm() {
           {/* ── Preços de Venda ── */}
           <div className="p-4 flex-1 space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-bold text-orange-600 uppercase tracking-wider">4. Preços de Venda</p>
+              <p className="text-xs font-bold text-orange-600 uppercase tracking-wider">2. Preços de Venda</p>
               <button
                 type="button"
                 onClick={() => setIsPriceEditing(v => !v)}
