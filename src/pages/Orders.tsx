@@ -453,7 +453,7 @@ export default function Orders() {
                   <div>
                     <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Forma de Pagamento</label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Cartão', 'Fiado'].map(m => (
+                      {['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Cartão', 'Pagar Depois'].map(m => (
                         <button
                           key={m}
                           onClick={() => setPaymentMethod(m)}

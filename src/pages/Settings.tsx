@@ -35,7 +35,7 @@ const DAYS_CFG = [
   { key: 'sex', label: 'Sexta' },
   { key: 'sab', label: 'Sábado' },
 ];
-const PAYMENT_OPTIONS = ['Dinheiro', 'Pix', 'Crédito', 'Crédito Parcelado', 'Débito', 'Fiado'];
+const PAYMENT_OPTIONS = ['Dinheiro', 'Pix', 'Crédito', 'Crédito Parcelado', 'Débito', 'Pagar Depois'];
 
 export default function Settings() {
   const [searchParams] = useSearchParams();

@@ -164,6 +164,7 @@ export default function Cashier() {
       totalCredito,
       totalParcelado,
       totalCardFees,
+      totalPagar Depois,
       totalVarejo,
       totalAtacado,
       totalFardo: 0,
@@ -295,8 +296,13 @@ export default function Cashier() {
 
   const orderPaymentsTotal = orderPaymentFlow.reduce((acc, i) => acc + i.amount, 0);
 
-  // Income derived from actual sales (reliable even when cashFlow entries are missing)
-  const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total, 0);
+  // Income derived from actual sales (excludes Pagar Depois — money not received yet)
+  const totalPagar Depois = currentRegisterSales
+    .filter(s => (s as any).paymentMethod === 'Pagar Depois')
+    .reduce((acc, s) => acc + s.total, 0);
+  const salesIn = currentRegisterSales
+    .filter(s => (s as any).paymentMethod !== 'Pagar Depois')
+    .reduce((acc, s) => acc + s.total, 0);
   const totalIn = salesIn + manualFlowIn + orderPaymentsTotal;
 
   // Payment breakdown from sales + order payments
@@ -327,7 +333,7 @@ export default function Cashier() {
     .filter(i => (i as any).paymentMethod !== 'Pix' && !isCardPayment((i as any).paymentMethod || ''))
     .reduce((acc, i) => acc + i.amount, 0);
   const totalDinheiroIn = currentRegisterSales
-    .filter(s => !['Pix', 'Fiado'].includes((s as any).paymentMethod || '') && !isCardPayment((s as any).paymentMethod || ''))
+    .filter(s => !['Pix', 'Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPayment((s as any).paymentMethod || ''))
     .reduce((acc, s) => acc + s.total, 0) + manualFlowIn + orderPaymentDinheiro;
 
   const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalOut;
@@ -385,17 +391,18 @@ export default function Cashier() {
       .filter(cf => cf.registerId === register.id && cf.type === 'out' && !cf.description.startsWith('Estorno Venda'))
       .reduce((acc, cf) => acc + cf.amount, 0);
 
-    const salesTotal = registerSales.reduce((acc, s) => acc + s.total, 0);
+    const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
+    const tPagar Depois = registerSales.filter(s => (s as any).paymentMethod === 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
+    const salesTotal = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
     const tIn = salesTotal + manualIn;
     const tPix = registerSales.filter(s => (s as any).paymentMethod === 'Pix').reduce((acc, s) => acc + s.total, 0);
-    const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
     const tCard = registerSales.filter(s => isCardPm((s as any).paymentMethod || '')).reduce((acc, s) => acc + s.total, 0);
     const tDebito = registerSales.filter(s => (s as any).paymentMethod === 'Débito').reduce((acc, s) => acc + s.total, 0);
     const tCredito = registerSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((acc, s) => acc + s.total, 0);
     const tParcelado = registerSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((acc, s) => acc + s.total, 0);
-    const tCardFees = registerSales.reduce((acc, s) => acc + ((s as any).cardFee || 0), 0);
+    const tCardFees = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + ((s as any).cardFee || 0), 0);
     const tInCash = registerSales
-      .filter(s => (s as any).paymentMethod !== 'Pix' && !isCardPm((s as any).paymentMethod || ''))
+      .filter(s => !['Pix', 'Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || ''))
       .reduce((acc, s) => acc + s.total, 0) + manualIn;
 
     // Calculate profit analysis for historical report
@@ -424,6 +431,7 @@ export default function Cashier() {
       totalCredito: tCredito,
       totalParcelado: tParcelado,
       totalCardFees: tCardFees,
+      totalPagar Depois: tPagar Depois,
       totalVarejo: tVarejo,
       totalAtacado: tAtacado,
       totalFardo: 0,
@@ -620,15 +628,21 @@ export default function Cashier() {
                   </div>
                 </div>
 
-                {/* Cards financeiros — 2 cols mobile, 5 cols sm+ */}
+                {/* Cards financeiros */}
+                {expectedDinheiro < 0 && (
+                  <div className="flex items-center gap-2 bg-red-100 border border-red-300 rounded-xl px-3 py-2 mb-3 text-xs text-red-700 font-semibold">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    Saldo em dinheiro negativo ({formatCurrency(expectedDinheiro)}). Verifique as saídas manuais.
+                  </div>
+                )}
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-4">
                   <div className="bg-amber-50 p-2 sm:p-4 rounded-xl border border-amber-200">
                     <p className="text-[10px] text-amber-700 uppercase font-bold leading-tight">Troco Inicial</p>
                     <p className="text-sm sm:text-lg font-bold text-amber-800 mt-1">{formatCurrency(currentRegister?.openingBalance || 0)}</p>
                   </div>
-                  <div className="bg-white p-2 sm:p-4 rounded-xl border border-red-100">
+                  <div className={`bg-white p-2 sm:p-4 rounded-xl border ${expectedDinheiro < 0 ? 'border-red-400 bg-red-50' : 'border-red-100'}`}>
                     <p className="text-[10px] text-gray-500 uppercase font-bold leading-tight">Dinheiro</p>
-                    <p className="text-sm sm:text-lg font-bold text-gray-900 mt-1">{formatCurrency(expectedDinheiro)}</p>
+                    <p className={`text-sm sm:text-lg font-bold mt-1 ${expectedDinheiro < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(expectedDinheiro)}</p>
                   </div>
                   <div className="bg-white p-2 sm:p-4 rounded-xl border border-red-100">
                     <p className="text-[10px] text-gray-500 uppercase font-bold leading-tight">Pix</p>
@@ -649,6 +663,7 @@ export default function Cashier() {
                   <div className="col-span-2 sm:col-span-1 bg-red-600 p-2 sm:p-4 rounded-xl text-white shadow-md">
                     <p className="text-[10px] text-red-100 uppercase font-bold leading-tight">Total Geral</p>
                     <p className="text-base sm:text-xl font-bold mt-1">{formatCurrency(expectedTotal)}</p>
+                    {totalPagar Depois > 0 && <p className="text-[9px] text-red-200 mt-1">+ {formatCurrency(totalPagar Depois)} pagar depois</p>}
                   </div>
                 </div>
 
@@ -740,8 +755,19 @@ export default function Cashier() {
         </motion.div>
       </div>
 
+      {/* Aviso saldo negativo */}
+      {expectedDinheiro < 0 && (
+        <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-2xl px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-500" />
+          <div>
+            <p className="font-bold">Saldo em dinheiro negativo: {formatCurrency(expectedDinheiro)}</p>
+            <p className="text-xs text-red-600 mt-0.5">As saídas registradas superam as entradas em dinheiro. Verifique as movimentações manuais.</p>
+          </div>
+        </div>
+      )}
+
       {/* Formas de Pagamento */}
-      {(totalPix > 0 || totalCartao > 0 || totalDinheiroIn > 0) && (
+      {(totalPix > 0 || totalCartao > 0 || totalDinheiroIn > 0 || totalPagar Depois > 0) && (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
           <Card className="border-0 shadow-sm rounded-2xl bg-white">
             <CardContent className="p-4 sm:p-5">
@@ -788,6 +814,14 @@ export default function Cashier() {
                         )}
                       </div>
                     )}
+                  </div>
+                )}
+                {/* Pagar Depois */}
+                {totalPagar Depois > 0 && (
+                  <div className="bg-orange-50 rounded-xl p-3 border border-orange-200">
+                    <p className="text-[10px] text-orange-600 uppercase font-bold">Pagar Depois</p>
+                    <p className="text-base font-black text-orange-700 mt-1">{formatCurrency(totalPagar Depois)}</p>
+                    <p className="text-[9px] text-orange-500 mt-0.5">a receber</p>
                   </div>
                 )}
                 {/* Taxa Cartão */}
@@ -1170,6 +1204,12 @@ export default function Cashier() {
                       <span>{formatCurrency(lastClosedData.totalCardFees)}</span>
                     </div>
                   )}
+                  {(lastClosedData as any).totalPagar Depois > 0 && (
+                    <div className="flex justify-between text-[10px] font-bold">
+                      <span>FIADO (A RECEBER):</span>
+                      <span>{formatCurrency((lastClosedData as any).totalPagar Depois)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between font-black border-t border-black pt-1 mt-1 text-[13px]">
                     <span>TOTAL GERAL:</span>
                     <span>{formatCurrency(lastClosedData.totalInCash + lastClosedData.totalPix + lastClosedData.totalCard)}</span>
@@ -1474,7 +1514,7 @@ export default function Cashier() {
           const vrCredito = vrSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((a, s) => a + s.total, 0);
           const vrParcelado = vrSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((a, s) => a + s.total, 0);
           const vrCardFees = vrSales.reduce((a, s) => a + ((s as any).cardFee || 0), 0);
-          const vrDinheiro = vrSales.filter(s => !['Pix','Fiado'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || '')).reduce((a, s) => a + s.total, 0) + vrManualIn + vrOrderIn;
+          const vrDinheiro = vrSales.filter(s => !['Pix','Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || '')).reduce((a, s) => a + s.total, 0) + vrManualIn + vrOrderIn;
           const vrManualFlow = vrFlow.filter(i => !i.description.startsWith('Venda ') && !i.description.startsWith('Estorno Venda')).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
           return (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}

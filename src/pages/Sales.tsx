@@ -1001,7 +1001,7 @@ export default function Sales() {
 
                     // 2. Handle Cash Flow difference
                     const difference = editingSale.total - originalSale.total;
-                    if (difference !== 0 && editingSale.paymentMethod !== 'Fiado') {
+                    if (difference !== 0 && editingSale.paymentMethod !== 'Pagar Depois') {
                       const activeRegister = getCurrentRegister();
                       if (activeRegister) {
                         const cashFlow = getCashFlow();

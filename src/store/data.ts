@@ -99,7 +99,7 @@ export type Sale = {
   date: string;
   items: SaleItem[];
   total: number;
-  paymentMethod: 'Pix' | 'Dinheiro' | 'Cartão' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Fiado';
+  paymentMethod: 'Pix' | 'Dinheiro' | 'Cartão' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Pagar Depois';
   customerId?: string;
   customerName?: string;
   deliveryFee?: number;
@@ -853,16 +853,12 @@ export const getCurrentRegister = (): CashRegister | null => {
 
   const managerial = isManagerialRole(user.roleId);
 
-  if (managerial) {
-    return (
-      state.registers.find((r: any) => r.status === 'open' && r.operatorId === user.id) ||
-      state.registers.find((r: any) => r.status === 'open') ||
-      null
-    );
-  }
+  // Every user (including managers) sees only their own register.
+  // Managers can view other open registers via the UI panel, but they don't "inherit" them.
+  // Fallback to unassigned registers only for backward compat (legacy registers without operatorId).
   return (
     state.registers.find((r: any) => r.status === 'open' && r.operatorId === user.id) ||
-    state.registers.find((r: any) => r.status === 'open' && !r.operatorId) ||
+    (managerial ? null : state.registers.find((r: any) => r.status === 'open' && !r.operatorId)) ||
     null
   );
 };
