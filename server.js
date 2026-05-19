@@ -151,9 +151,12 @@ app.post('/api/products/sync', async (req, res) => {
         unitId
       };
 
+      const updateData = { ...productData };
+      if (!item.packagesConfig) delete updateData.packagesConfig;
+
       await prisma.product.upsert({
         where: { id: item.id.toString() },
-        update: productData,
+        update: updateData,
         create: {
           id: item.id.toString(),
           ...productData
@@ -262,9 +265,12 @@ app.put('/api/products/:id', async (req, res) => {
       unitId,
     };
 
+    const putUpdateData = { ...productData };
+    if (!item.packagesConfig) delete putUpdateData.packagesConfig;
+
     await prisma.product.upsert({
       where: { id },
-      update: productData,
+      update: putUpdateData,
       create: { id, ...productData },
     });
 

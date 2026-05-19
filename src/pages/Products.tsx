@@ -840,7 +840,7 @@ export default function Products() {
 
   const handleAddNew = () => {
     setImageUrlError(false);
-    setCurrentProduct({ id: '', name: '', category: '', buyPrice: 0, sellPrice: 0, stock: 0, isWeighted: false, pricePerKg: 0, packageWeightGrams: 0 });
+    setCurrentProduct({ id: '', name: '', category: '', buyPrice: 0, sellPrice: 0, stock: 0, isWeighted: false, pricePerKg: 0, packageWeightGrams: 0, packagesConfig: JSON.stringify([{id:'un',label:'Unidade',qty:1,editable:false},{id:'fardo',label:'Fardo',qty:6,editable:true},{id:'caixa',label:'Caixa',qty:24,editable:true}]) });
     setBuyPriceInput('');
     setSellPriceInput('');
     setWholesalePriceInput('');
