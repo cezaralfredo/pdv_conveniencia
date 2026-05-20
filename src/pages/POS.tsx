@@ -52,7 +52,7 @@ export default function POS() {
   const [tradeFromSaleId, setTradeFromSaleId] = useState<string | null>(null);
   const [tradeOriginalTotal, setTradeOriginalTotal] = useState<number>(0);
   const [alertMessage, setAlertMessage] = useState('');
-  const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | {type: 'remove', productId: string, price: number} | null>(null);
+  const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | null>(null);
 
   useEffect(() => {
     setProducts(getProducts());
@@ -596,7 +596,7 @@ export default function POS() {
   };
 
   const requestRemoveItem = (productId: string, price: number) => {
-    setPendingAuthAction({ type: 'remove', productId, price });
+    removeFromCart(productId, price);
   };
 
   const updateQuantity = (productId: string, delta: number, price: number) => {
@@ -2318,24 +2318,15 @@ export default function POS() {
             setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
           }}
           onSuccess={() => {
-            if (pendingAuthAction?.type === 'cancel') {
-              setCart([]);
-              setSearch('');
-            } else if (pendingAuthAction?.type === 'remove') {
-              removeFromCart(pendingAuthAction.productId, pendingAuthAction.price);
-            }
+            setCart([]);
+            setSearch('');
             setPendingAuthAction(null);
             setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
           }}
-          title={pendingAuthAction?.type === 'cancel' ? 'Cancelar Venda' : 'Remover Item'}
-          message={pendingAuthAction?.type === 'cancel' 
-            ? 'Para cancelar esta venda, digite a senha do Gerente/Admin.'
-            : 'Para excluir este item do carrinho, digite a senha do Gerente/Admin.'
-          }
-          actionLabel={pendingAuthAction?.type === 'cancel' ? 'Cancelar Venda no PDV' : 'Remover Item do Carrinho'}
-          actionDetails={pendingAuthAction?.type === 'cancel'
-            ? `Cancelamento da venda atual com ${cart.length} item(ns).`
-            : `Remocao de item do carrinho no PDV.`}
+          title="Cancelar Venda"
+          message="Para cancelar esta venda, digite a senha do Gerente/Admin."
+          actionLabel="Cancelar Venda no PDV"
+          actionDetails={`Cancelamento da venda atual com ${cart.length} item(ns).`}
           actionLocation="PDV"
         />
       </React.Suspense>
