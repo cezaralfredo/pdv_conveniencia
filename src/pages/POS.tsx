@@ -592,47 +592,7 @@ export default function POS() {
   };
 
   const addToCart = (product: Product) => {
-    if (product.isWeighted) {
-      handleSelectProduct(product);
-      return;
-    }
-    if (product.stock <= 0) {
-      showAlert('Produto sem estoque!');
-      return;
-    }
-    
-    const existing = cart.find(item => item.productId === product.id && item.price === product.sellPrice);
-    let nextCart: SaleItem[];
-    if (existing) {
-      if (existing.quantity >= product.stock) {
-        showAlert('Quantidade máxima em estoque atingida!');
-        return;
-      }
-      nextCart = cart.map(item => 
-        item.productId === product.id && item.price === product.sellPrice
-          ? { ...item, quantity: item.quantity + 1 } 
-          : item
-      );
-    } else {
-      nextCart = [...cart, {
-        id: generateId(),
-        productId: product.id,
-        code: product.code,
-        name: product.name, 
-        price: product.sellPrice, 
-        quantity: 1, 
-        imageUrl: product.imageUrl,
-        unit: product.unit,
-        boxQuantity: product.boxQuantity,
-        isWholesale: false,
-        isAtacarejo: false,
-        isBox: false,
-        isKit: !!product.isKit
-      }];
-    }
-
-    nextCart = applyUnitPriceRules(nextCart, product);
-    setCart(nextCart);
+    handleSelectProduct(product);
   };
 
   const requestRemoveItem = (productId: string, price: number) => {
