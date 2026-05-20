@@ -2649,9 +2649,10 @@ export default function Products() {
                   <div className="text-right">Ações</div>
                 </div>
 
-                <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+                <div key={deferredSearch} className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
                   {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                     const product = filteredProducts[virtualRow.index];
+                    if (!product) return null;
                     return (
                       <div
                         key={virtualRow.key}
