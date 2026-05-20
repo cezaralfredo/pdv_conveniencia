@@ -1373,16 +1373,29 @@ models.forEach(modelName => {
         if (cleanItem.countedCash != null) cleanItem.countedCash = safeParseFloat(cleanItem.countedCash);
         if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
       }
-      else if (modelName === 'presale' || modelName === 'sale') {
+      else if (modelName === 'presale') {
+        cleanItem.total       = safeParseFloat(cleanItem.total);
+        cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
+        cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+        cleanItem.discount    = safeParseFloat(cleanItem.discount);
+        // cardFee não existe no schema Presale — deletar para evitar erro Prisma
+        delete cleanItem.cardFee;
+        delete cleanItem.amountReceived;
+        if (cleanItem.payments !== undefined) {
+          cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
+        }
+      }
+      else if (modelName === 'sale') {
         cleanItem.total       = safeParseFloat(cleanItem.total);
         cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
         cleanItem.discount    = safeParseFloat(cleanItem.discount);
         cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
+        if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
+        else delete cleanItem.amountReceived;
 
-        // Fix 4 — Recalcula total server-side quando itens estão presentes
-        // Impede manipulação de preço pelo frontend
-        if (modelName === 'sale' && subItems && Array.isArray(subItems) && subItems.length > 0) {
+        // Recalcula total server-side quando itens estão presentes (impede manipulação de preço)
+        if (subItems && Array.isArray(subItems) && subItems.length > 0) {
           const recalcItems = subItems.reduce((s, i) => {
             const p = safeParseFloat(i.price || i.unitPrice);
             const q = safeParseFloat(i.quantity);
