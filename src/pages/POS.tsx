@@ -1538,16 +1538,16 @@ export default function POS() {
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-gray-950">
+    <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-gray-50">
 
       {/* ── BARRA SUPERIOR: BUSCA ── */}
-      <div className="shrink-0 flex gap-2 items-center px-3 py-2 bg-gray-900 border-b border-gray-800">
+      <div className="shrink-0 flex gap-2 items-center px-3 py-2 bg-white border-b border-gray-200">
         <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 z-10 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 z-10 pointer-events-none" />
           <Input
             id="pos-search-input"
             placeholder="Buscar produto por nome ou código... (F2)"
-            className="pl-9 h-10 text-sm bg-gray-800 border-gray-700 text-white placeholder:text-gray-500 focus:border-mr-yellow focus:ring-0 rounded-lg"
+            className="pl-9 h-10 text-sm bg-white border-gray-300 text-gray-900 placeholder:text-gray-400 focus:border-mr-yellow focus:ring-0 rounded-lg"
             value={search || ''}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleSearchKeyDown}
@@ -1555,7 +1555,7 @@ export default function POS() {
             autoComplete="off"
           />
           {search.length > 0 && (
-            <button className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 z-10" onClick={() => setSearch('')}>
+            <button className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 z-10" onClick={() => setSearch('')}>
               <X className="w-4 h-4" />
             </button>
           )}
@@ -1572,13 +1572,13 @@ export default function POS() {
       <div className="flex flex-1 overflow-hidden min-h-0">
 
         {/* PAINEL ESQUERDO: Grade de produtos */}
-        <div className="hidden md:flex w-[300px] xl:w-[360px] shrink-0 flex-col bg-gray-900 border-r border-gray-800">
+        <div className="hidden md:flex w-[300px] xl:w-[360px] shrink-0 flex-col bg-white border-r border-gray-200">
           {/* Filtro de categorias */}
-          <div className="shrink-0 flex gap-1.5 px-3 py-2.5 overflow-x-auto border-b border-gray-800" style={{ scrollbarWidth: 'none' }}>
+          <div className="shrink-0 flex gap-1.5 px-3 py-2.5 overflow-x-auto border-b border-gray-200" style={{ scrollbarWidth: 'none' }}>
             {categories.map(cat => (
               <button key={cat} onClick={() => setSelectedCategory(cat)}
                 className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                  selectedCategory === cat ? 'bg-mr-red text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-white'
+                  selectedCategory === cat ? 'bg-mr-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800'
                 }`}>
                 {cat}
               </button>
@@ -1586,11 +1586,11 @@ export default function POS() {
           </div>
 
           {/* Grade de produtos */}
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="flex-1 overflow-y-auto p-2 bg-gray-50">
             {filteredProducts.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-40 py-8">
-                <Package className="w-10 h-10 mb-2 opacity-20 text-gray-600" />
-                <p className="text-sm text-gray-600">Nenhum produto encontrado</p>
+                <Package className="w-10 h-10 mb-2 opacity-40 text-gray-400" />
+                <p className="text-sm text-gray-400">Nenhum produto encontrado</p>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2">
@@ -1605,22 +1605,22 @@ export default function POS() {
                       disabled={outOfStock}
                       className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
                         outOfStock
-                          ? 'bg-gray-800/40 border-gray-800 opacity-40 cursor-not-allowed'
+                          ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
                           : index === selectedIndex && search.trim().length > 0
-                            ? 'bg-gray-700 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
-                            : 'bg-gray-800 border-gray-700 hover:bg-gray-700 hover:border-gray-600 active:scale-95 cursor-pointer'
+                            ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
+                            : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer shadow-sm'
                       }`}
                     >
                       {product.imageUrl ? (
                         <img src={product.imageUrl} alt="" className="w-8 h-8 rounded object-cover mb-2" loading="lazy" />
                       ) : (
-                        <div className="w-8 h-8 rounded bg-gray-700 flex items-center justify-center mb-2 shrink-0">
-                          <span className="text-[9px] font-bold text-gray-500">
+                        <div className="w-8 h-8 rounded bg-gray-100 flex items-center justify-center mb-2 shrink-0">
+                          <span className="text-[9px] font-bold text-gray-400">
                             {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                           </span>
                         </div>
                       )}
-                      <p className="text-xs font-semibold text-gray-200 line-clamp-2 leading-tight w-full">{product.name}</p>
+                      <p className="text-xs font-semibold text-gray-800 line-clamp-2 leading-tight w-full">{product.name}</p>
                       <p className="text-mr-red font-bold text-sm mt-1.5 tabular-nums">{formatCurrency(displayPrice)}</p>
                       <p className={`text-[10px] mt-0.5 ${outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
                         {outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}

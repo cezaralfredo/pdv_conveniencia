@@ -1089,6 +1089,20 @@ export const validateManagerAuthorization = async (password: string): Promise<Ma
   for (const user of state.users) {
     if (user.active !== false && isManagerialRole(user.roleId) && user.password) {
       if (await passwordMatchesStored(trimmedPassword, user.password)) {
+        // Refresh session so subsequent API calls (e.g. fechar caixa) don't get 401
+        try {
+          const loginRes = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: user.username, password: trimmedPassword }),
+          });
+          if (loginRes.ok) {
+            const { sessionId, user: freshUser } = await loginRes.json();
+            setSession(sessionId, freshUser);
+          }
+        } catch {
+          // Falha silenciosa — segue sem refrescar sessão
+        }
         return {
           ok: true,
           authorizerId: user.id,
