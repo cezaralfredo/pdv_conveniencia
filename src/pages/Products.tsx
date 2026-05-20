@@ -726,8 +726,8 @@ export default function Products() {
     if (!cost || cost <= 0) return null;
     const sell = parseCurrency(sellInput);
     if (!sell || sell <= 0) return null;
-    const profit = sell - cost;
-    const margin = (profit / cost) * 100;
+    const profit = Math.round((sell - cost) * 100) / 100;
+    const margin = (profit / sell) * 100;
     return (
       <div className="flex gap-2 items-center text-[11px] font-medium mt-1.5 px-1 pb-1">
         <span className="text-gray-500">Lucro:</span>

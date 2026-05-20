@@ -277,12 +277,19 @@ export default function ProductForm() {
     : 0;
   const entryWholesaleLucro = entryWholesaleVal - entryCostPerPkg;
 
-  // Lucro/margem na caixa (uses boxPrice and the biggest non-unidade package)
-  const boxPkgForCalc = packages.find(p => p.label === 'Caixa') || packages.find(p => p.label === 'Fardo');
-  const boxQtyCalc = boxPkgForCalc?.qty || 1;
-  const boxLabelCalc = boxPkgForCalc?.label || 'Caixa';
-  const boxCostTotal = buyPrice * boxQtyCalc;
-  const boxLucro = boxPrice - boxCostTotal;
+  // Lucro/margem na caixa — usa o pacote do produto (boxType) ou entryType, nunca força 'Caixa'
+  const boxPkgForCalc = (existingProduct?.boxType
+      ? packages.find(p => p.label.toLowerCase() === existingProduct.boxType!.toLowerCase() && p.qty > 1)
+      : null)
+    || packages.find(p => p.label === entryType && p.qty > 1)
+    || packages.find(p => p.qty > 1);
+  const boxQtyCalc = boxPkgForCalc?.qty || existingProduct?.boxQuantity || 1;
+  const boxLabelCalc = boxPkgForCalc?.label
+    || (existingProduct?.boxType
+        ? existingProduct.boxType.charAt(0).toUpperCase() + existingProduct.boxType.slice(1)
+        : 'Embalagem');
+  const boxCostTotal = Math.round(buyPrice * boxQtyCalc * 100) / 100;
+  const boxLucro = Math.round((boxPrice - boxCostTotal) * 100) / 100;
   const boxMargem = boxPrice > 0 ? (boxLucro / boxPrice) * 100 : 0;
 
   // ── Handlers ──
