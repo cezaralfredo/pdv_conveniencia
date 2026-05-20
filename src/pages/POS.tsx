@@ -163,6 +163,46 @@ export default function POS() {
           document.getElementById('pos-search-input')?.focus();
         }
       }
+
+      // F4: Focar valor recebido
+      if (e.key === 'F4') {
+        e.preventDefault();
+        const el = document.getElementById('pos-amount-received') as HTMLInputElement | null;
+        el?.focus();
+        el?.select();
+      }
+
+      // F5: Limpar busca e focar
+      if (e.key === 'F5') {
+        e.preventDefault();
+        setSearch('');
+        document.getElementById('pos-search-input')?.focus();
+      }
+
+      // Ctrl+D: Focar campo de desconto
+      if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
+        e.preventDefault();
+        setIsCheckoutOpen(true);
+        setTimeout(() => document.getElementById('pos-discount-input')?.focus(), 120);
+      }
+
+      // Ctrl+Enter: Confirmar modal de produto
+      if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        if (selectedProductForAdd) confirmAddToCart();
+      }
+
+      // + / =: Incrementa último item do carrinho
+      if ((e.key === '+' || e.key === '=') && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, 1, last.price); }
+      }
+
+      // -: Decrementa último item do carrinho
+      if (e.key === '-' && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, -1, last.price); }
+      }
     };
 
     window.addEventListener('keydown', handleGlobalKeyDown);
@@ -259,10 +299,9 @@ export default function POS() {
 
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
-    if (!q) return [];
     return products
       .filter(p => {
-        const matchesSearch =
+        const matchesSearch = !q ||
           (p.name || '').toLowerCase().includes(q) ||
           p.barcode?.includes(deferredSearch) ||
           p.code?.toString() === deferredSearch;
@@ -544,7 +583,7 @@ export default function POS() {
       e.preventDefault();
       const selectedProduct = filteredProducts[selectedIndex];
       if (selectedProduct && selectedProduct.stock > 0) {
-        handleSelectProduct(selectedProduct);
+        addToCart(selectedProduct);
         setSearch('');
       }
     } else if (e.key === 'Escape') {
@@ -1499,16 +1538,16 @@ export default function POS() {
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] gap-3 relative">
+    <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-gray-950">
 
-      {/* ── BUSCA COM DROPDOWN ── */}
-      <div className="shrink-0 flex gap-3 items-center">
-        <div className="relative w-full max-w-[1000px]">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10" />
+      {/* ── BARRA SUPERIOR: BUSCA ── */}
+      <div className="shrink-0 flex gap-2 items-center px-3 py-2 bg-gray-900 border-b border-gray-800">
+        <div className="flex-1 relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 z-10 pointer-events-none" />
           <Input
             id="pos-search-input"
-            placeholder="Buscar produto por nome ou código..."
-            className="pl-12 h-12 text-base rounded-xl border-2 border-gray-200 shadow-sm focus:border-mr-yellow bg-white outline-none transition-all"
+            placeholder="Buscar produto por nome ou código... (F2)"
+            className="pl-9 h-10 text-sm bg-gray-800 border-gray-700 text-white placeholder:text-gray-500 focus:border-mr-yellow focus:ring-0 rounded-lg"
             value={search || ''}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleSearchKeyDown}
@@ -1516,265 +1555,223 @@ export default function POS() {
             autoComplete="off"
           />
           {search.length > 0 && (
-            <button
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500 z-10"
-              onClick={() => setSearch('')}
-            ><X className="w-5 h-5" /></button>
+            <button className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 z-10" onClick={() => setSearch('')}>
+              <X className="w-4 h-4" />
+            </button>
           )}
-          {/* Dropdown — mesma largura do input */}
-          <AnimatePresence>
-            {search.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.12 }}
-                className="absolute top-full left-0 right-0 z-50 bg-white border border-gray-200 rounded-xl shadow-2xl mt-1 overflow-hidden"
-              >
-                <div className="grid grid-cols-[3.5rem_5rem_1fr_7rem_7rem] gap-3 px-4 py-2.5 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide">
-                  <span></span>
-                  <span>Código</span>
-                  <span>Descrição</span>
-                  <span className="text-right">Preço</span>
-                  <span className="text-right">Estoque</span>
-                </div>
-                <div className="max-h-80 overflow-y-auto">
-                  {filteredProducts.length === 0 ? (
-                    <div className="p-5 text-center text-base text-gray-400">Nenhum produto encontrado</div>
-                  ) : (
-                    filteredProducts.map((product, index) => {
-                      const isOutOfStock = product.stock <= 0;
-                      const initials = product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
-                      return (
-                        <div
-                          key={product.id}
-                          id={`search-item-${index}`}
-                          onClick={() => { if (!isOutOfStock) { handleSelectProduct(product); setSearch(''); } }}
-                          className={`grid grid-cols-[3.5rem_5rem_1fr_7rem_7rem] gap-3 px-4 py-3 border-b border-gray-50 transition-colors items-center ${
-                            isOutOfStock ? 'opacity-40 cursor-not-allowed' :
-                            index === selectedIndex ? 'bg-mr-yellow/20 cursor-pointer border-l-4 border-l-mr-yellow' : 'hover:bg-gray-50 cursor-pointer border-l-4 border-l-transparent'
-                          }`}
-                        >
-                          {/* Miniatura */}
-                          <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-gray-100 flex items-center justify-center">
-                            {product.imageUrl ? (
-                              <img src={product.imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-                            ) : (
-                              <span className="text-xs font-bold text-gray-400">{initials}</span>
-                            )}
-                          </div>
-                          <span className="text-sm text-mr-red font-bold truncate">{product.code || '-'}</span>
-                          <div className="min-w-0">
-                            <p className="text-base font-semibold text-gray-900 truncate">{product.name}</p>
-                            {product.promoActive && product.promoPrice > 0 && (
-                              <span className="text-[10px] font-black text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">PROMO</span>
-                            )}
-                          </div>
-                          <p className="text-base font-bold text-mr-red text-right tabular-nums">
-                            {formatCurrency(product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice)}
-                          </p>
-                          <p className={`text-sm font-medium text-right ${isOutOfStock ? 'text-red-500' : 'text-green-600'}`}>
-                            {isOutOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
-                          </p>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
-
         {!currentRegister && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate('/caixa')}
-            className="h-12 border-amber-500 text-amber-700 hover:bg-amber-500 hover:text-white whitespace-nowrap shrink-0"
-          >
-            <Lock className="w-4 h-4 mr-1" /> Abrir Caixa
+          <Button variant="outline" size="sm" onClick={() => navigate('/caixa')}
+            className="h-10 shrink-0 border-amber-500 text-amber-400 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent">
+            <Lock className="w-4 h-4 mr-1.5" /> Abrir Caixa
           </Button>
         )}
       </div>
 
-      {/* ── LINHA PRINCIPAL: TABELA + PAINEL DIREITO ── */}
-      <div className="flex gap-4 flex-1 overflow-hidden min-h-0">
+      {/* ── LAYOUT PRINCIPAL ── */}
+      <div className="flex flex-1 overflow-hidden min-h-0">
 
-        {/* Tabela de itens */}
-        <div className="flex-1 flex flex-col min-w-0 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          {/* Cabeçalho */}
-          <div className="grid grid-cols-[3rem_6rem_1fr_9rem_3rem] gap-2 px-5 py-3 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide shrink-0">
-            <span>N°</span>
+        {/* PAINEL ESQUERDO: Grade de produtos */}
+        <div className="hidden md:flex w-[300px] xl:w-[360px] shrink-0 flex-col bg-gray-900 border-r border-gray-800">
+          {/* Filtro de categorias */}
+          <div className="shrink-0 flex gap-1.5 px-3 py-2.5 overflow-x-auto border-b border-gray-800" style={{ scrollbarWidth: 'none' }}>
+            {categories.map(cat => (
+              <button key={cat} onClick={() => setSelectedCategory(cat)}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  selectedCategory === cat ? 'bg-mr-red text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-white'
+                }`}>
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {/* Grade de produtos */}
+          <div className="flex-1 overflow-y-auto p-2">
+            {filteredProducts.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-40 py-8">
+                <Package className="w-10 h-10 mb-2 opacity-20 text-gray-600" />
+                <p className="text-sm text-gray-600">Nenhum produto encontrado</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {filteredProducts.map((product, index) => {
+                  const outOfStock = getEffectiveStock(product) <= 0;
+                  const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
+                  return (
+                    <button
+                      key={product.id}
+                      id={`search-item-${index}`}
+                      onClick={() => { if (!outOfStock) addToCart(product); }}
+                      disabled={outOfStock}
+                      className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
+                        outOfStock
+                          ? 'bg-gray-800/40 border-gray-800 opacity-40 cursor-not-allowed'
+                          : index === selectedIndex && search.trim().length > 0
+                            ? 'bg-gray-700 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
+                            : 'bg-gray-800 border-gray-700 hover:bg-gray-700 hover:border-gray-600 active:scale-95 cursor-pointer'
+                      }`}
+                    >
+                      {product.imageUrl ? (
+                        <img src={product.imageUrl} alt="" className="w-8 h-8 rounded object-cover mb-2" loading="lazy" />
+                      ) : (
+                        <div className="w-8 h-8 rounded bg-gray-700 flex items-center justify-center mb-2 shrink-0">
+                          <span className="text-[9px] font-bold text-gray-500">
+                            {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                          </span>
+                        </div>
+                      )}
+                      <p className="text-xs font-semibold text-gray-200 line-clamp-2 leading-tight w-full">{product.name}</p>
+                      <p className="text-mr-red font-bold text-sm mt-1.5 tabular-nums">{formatCurrency(displayPrice)}</p>
+                      <p className={`text-[10px] mt-0.5 ${outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
+                        {outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
+                      </p>
+                      {product.promoActive && product.promoPrice > 0 && (
+                        <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* PAINEL DIREITO: Carrinho + Pagamento */}
+        <div className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden">
+
+          {/* Banner modo troca */}
+          {tradeFromSaleId && (
+            <div className="shrink-0 mx-3 mt-3 p-3 bg-amber-50 border border-amber-300 rounded-xl">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-black text-amber-800 uppercase tracking-wide">⟳ Modo Troca</span>
+                <button onClick={() => navigate('/vendas')} className="text-[10px] font-bold text-amber-600 hover:underline">Cancelar</button>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-amber-600">Original: <strong className="text-amber-800">{formatCurrency(tradeOriginalTotal)}</strong></span>
+                <span className="text-amber-600">Nova: <strong className="text-amber-800">{formatCurrency(total)}</strong></span>
+                {Math.abs(roundCurrency(total - tradeOriginalTotal)) >= 0.01 && (
+                  <span className={`font-black ${total > tradeOriginalTotal ? 'text-red-600' : 'text-green-600'}`}>
+                    {total > tradeOriginalTotal ? '▲' : '▼'} {formatCurrency(Math.abs(roundCurrency(total - tradeOriginalTotal)))}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Cabeçalho tabela carrinho */}
+          <div className="shrink-0 grid grid-cols-[2.5rem_5.5rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-2.5 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide">
+            <span>#</span>
             <span>Qtd</span>
             <span>Produto</span>
-            <span className="text-right">Preço</span>
+            <span className="text-right">Total</span>
             <span></span>
           </div>
-          {/* Itens */}
-          <div className="flex-1 overflow-y-auto">
+
+          {/* Itens do carrinho */}
+          <div className="flex-1 overflow-y-auto min-h-0">
             <AnimatePresence>
               {cart.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                  className="h-full flex flex-col items-center justify-center text-gray-300 py-16"
-                >
-                  <ShoppingCart className="w-20 h-20 mb-4 opacity-20" />
-                  <p className="text-gray-400 font-semibold text-lg">Carrinho vazio</p>
-                  <p className="text-base text-gray-300">Busque um produto acima</p>
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                  className="flex flex-col items-center justify-center h-full py-16 text-gray-300">
+                  <ShoppingCart className="w-16 h-16 mb-4 opacity-20" />
+                  <p className="text-gray-400 font-semibold">Carrinho vazio</p>
+                  <p className="text-sm text-gray-300 mt-1">Clique num produto para adicionar</p>
                 </motion.div>
               ) : (
                 cart.map((item, idx) => (
                   <motion.div
                     key={item.id || `${item.productId}-${item.price}`}
                     layout
-                    initial={{ opacity: 0, x: -10 }}
+                    initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    className="grid grid-cols-[3rem_6rem_1fr_9rem_3rem] gap-2 px-5 py-3.5 border-b border-gray-50 hover:bg-gray-50/50 items-center"
+                    data-cart-item="true"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Delete' || e.key === 'Backspace') requestRemoveItem(item.productId, item.price);
+                      else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
+                      else if (e.key === 'ArrowUp') { e.preventDefault(); const prev = e.currentTarget.previousElementSibling as HTMLElement; if (prev) prev.focus(); else document.getElementById('pos-search-input')?.focus(); }
+                    }}
+                    className="grid grid-cols-[2.5rem_5.5rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-3 border-b border-gray-50 hover:bg-gray-50/70 items-center focus:outline-none focus:bg-mr-red/5"
                   >
                     <span className="text-sm text-gray-400 font-medium">{idx + 1}</span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5">
                       <button
-                        className="w-7 h-7 flex items-center justify-center rounded bg-gray-100 hover:bg-gray-200 text-gray-600"
+                        className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-red-50 hover:text-mr-red text-gray-600 transition-colors"
                         onClick={() => updateQuantity(item.productId, -1, item.price)}
                       ><Minus className="w-3.5 h-3.5" /></button>
-                      <span className="text-sm font-bold text-center w-8 tabular-nums">{getItemQuantityLabel(item)}</span>
+                      <span className={`text-sm font-bold text-center tabular-nums ${item.isWeighted ? 'w-12 text-xs' : 'w-7'}`}>{getItemQuantityLabel(item)}</span>
                       <button
-                        className="w-6 h-6 flex items-center justify-center rounded bg-gray-100 hover:bg-gray-200 text-gray-600"
+                        className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-green-50 hover:text-green-600 text-gray-600 transition-colors"
                         onClick={() => updateQuantity(item.productId, 1, item.price)}
                       ><Plus className="w-3.5 h-3.5" /></button>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-base font-semibold text-gray-900 truncate">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
-                      <p className="text-sm text-gray-400">{formatCurrency(item.price)}/un{item.isAtacarejo ? ` · ${priceLabels.atacarejo}` : item.isWholesale ? ` · ${priceLabels.wholesale}` : ''}</p>
+                      <p className="text-sm font-semibold text-gray-900 truncate">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
+                      <p className="text-xs text-gray-400">{formatCurrency(item.price)}/un{item.isAtacarejo ? ` · ${priceLabels.atacarejo}` : item.isWholesale ? ` · ${priceLabels.wholesale}` : ''}</p>
                     </div>
-                    <p className="text-base font-bold text-mr-red text-right tabular-nums">{formatCurrency(getItemLineTotal(item))}</p>
+                    <p className="text-sm font-bold text-mr-red text-right tabular-nums">{formatCurrency(getItemLineTotal(item))}</p>
                     <button
-                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-red-50 text-gray-300 hover:text-mr-red transition-colors"
+                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 text-gray-300 hover:text-mr-red transition-colors"
                       onClick={() => requestRemoveItem(item.productId, item.price)}
-                    ><Trash2 className="w-4 h-4" /></button>
+                    ><Trash2 className="w-3.5 h-3.5" /></button>
                   </motion.div>
                 ))
               )}
             </AnimatePresence>
           </div>
-          {/* Rodapé total */}
-          <div className="px-6 py-3 border-t bg-white flex justify-between items-center shrink-0">
-            <span className="text-sm text-gray-500">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
-            <span className="text-2xl font-black text-mr-red tabular-nums">{formatCurrency(total)}</span>
-          </div>
-        </div>
 
-        {/* Painel direito — checkout */}
-        <div className="w-80 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm shrink-0 overflow-hidden">
-          {/* MODO TROCA banner */}
-          {tradeFromSaleId && (
-            <div className="mx-3 mt-3 p-3 bg-amber-50 border border-amber-300 rounded-xl">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-amber-800 uppercase tracking-wider">⟳ Modo Troca</span>
-                <button
-                  onClick={() => navigate('/vendas')}
-                  className="text-[10px] font-bold text-amber-600 hover:text-amber-800 hover:underline"
-                >
-                  Cancelar
-                </button>
-              </div>
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-amber-600">Venda original:</span>
-                  <span className="font-bold text-amber-800">{formatCurrency(tradeOriginalTotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-amber-600">Nova venda:</span>
-                  <span className="font-bold text-amber-800">{formatCurrency(total)}</span>
-                </div>
-                {(() => {
-                  const diff = roundCurrency(total - tradeOriginalTotal);
-                  if (Math.abs(diff) < 0.01) return (
-                    <div className="pt-1 border-t border-amber-200 text-center text-amber-600 font-bold">Sem diferença</div>
-                  );
-                  return (
-                    <div className="flex justify-between pt-1 border-t border-amber-200">
-                      <span className="font-bold text-amber-700">{diff > 0 ? 'Cliente paga:' : 'Loja devolve:'}</span>
-                      <span className={`font-black ${diff > 0 ? 'text-red-600' : 'text-green-600'}`}>{formatCurrency(Math.abs(diff))}</span>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          )}
+          {/* ── SEÇÃO DE PAGAMENTO — sempre visível ── */}
+          <div className="shrink-0 border-t border-gray-200 bg-gray-50">
 
-          {/* Resumo */}
-          <div className="p-5 border-b bg-gray-50">
-            <p className="font-bold text-lg text-gray-800">{cart.length === 0 ? 'Nenhum item' : `${cart.length} produto(s)`}</p>
-            <p className="text-sm text-gray-400 mt-0.5">Quantidade: {totalItems}</p>
-          </div>
-
-          {/* Campos expansíveis */}
-          <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
-            {/* Cliente */}
-            <button
-              className="w-full px-5 py-4 flex justify-between items-center hover:bg-gray-50 transition-colors text-left"
-              onClick={() => setIsCheckoutOpen(v => !v)}
-            >
-              <div className="min-w-0 flex-1">
+            {/* Cliente / Entrega / Desconto (expansível) */}
+            <button className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-gray-100 transition-colors"
+              onClick={() => setIsCheckoutOpen(v => !v)}>
+              <div className="flex items-center gap-2 min-w-0">
+                {isCheckoutOpen ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" />}
                 {customerName
-                  ? <span className="text-mr-red font-bold truncate block max-w-[200px] text-base">{customerName}</span>
-                  : <span className="text-base font-medium text-gray-700">Cliente</span>
-                }
-                {(() => {
-                  const c = customers.find(cu => cu.id === selectedCustomer);
-                  return c && (c.credit || 0) > 0
-                    ? <span className="text-[11px] font-bold text-green-600 block">Crédito: {formatCurrency(c.credit!)}</span>
-                    : null;
-                })()}
+                  ? <span className="text-sm font-bold text-mr-red truncate">{customerName}</span>
+                  : <span className="text-sm text-gray-500">Cliente / Entrega / Desconto</span>}
               </div>
-              <span className="text-xs font-bold text-gray-300 bg-gray-100 px-2 py-0.5 rounded ml-2">F5</span>
+              <div className="flex items-center gap-2 shrink-0 ml-2">
+                {(parseCurrency(deliveryFee) > 0 || parseCurrency(discount) > 0) && (
+                  <span className="text-xs text-gray-400">
+                    {parseCurrency(deliveryFee) > 0 ? `+${formatCurrency(parseCurrency(deliveryFee))}` : ''}
+                    {parseCurrency(discount) > 0 ? ` -${formatCurrency(parseCurrency(discount))}` : ''}
+                  </span>
+                )}
+                <span className="text-[10px] font-bold bg-gray-200 text-gray-500 px-1.5 py-0.5 rounded">F5</span>
+              </div>
             </button>
+
             <AnimatePresence initial={false}>
               {isCheckoutOpen && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }}
-                  className="overflow-hidden bg-gray-50"
-                >
-                  <div className="px-4 py-3 space-y-3">
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                  <div className="px-4 pb-3 pt-2 space-y-2 bg-white border-t border-gray-100">
                     <div className="relative">
-                      <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                      <Input
-                        type="text"
-                        className={`w-full h-9 pl-8 rounded-lg border-gray-200 text-sm ${selectedCustomer ? 'border-mr-red bg-mr-red/5 font-bold' : ''}`}
+                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                      <Input type="text"
+                        className={`w-full h-8 pl-8 text-sm rounded-lg border-gray-200 ${selectedCustomer ? 'border-mr-red bg-mr-red/5 font-bold' : ''}`}
                         value={customerName || ''}
                         onChange={(e) => { setCustomerName(e.target.value); if (selectedCustomer) setSelectedCustomer(''); setShowCustomerDropdown(true); }}
                         onFocus={() => setShowCustomerDropdown(true)}
                         onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
-                        placeholder="Buscar cliente..."
-                      />
-                      {selectedCustomer && (
-                        <CheckCircle2 size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mr-red" />
-                      )}
+                        placeholder="Buscar cliente..." />
+                      {selectedCustomer && <CheckCircle2 size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mr-red" />}
                       <AnimatePresence>
                         {showCustomerDropdown && filteredCustomers.length > 0 && (
-                          <motion.div
-                            initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-                            className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-48 overflow-y-auto"
-                          >
-                            {!customerName.trim() && (
-                              <div className="px-3 py-1.5 bg-gray-50 border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase">
-                                Clientes Cadastrados
-                              </div>
-                            )}
-                            {filteredCustomers.map(customer => (
-                              <button key={customer.id} onClick={() => handleSelectRegisteredCustomer(customer)}
-                                className="w-full px-3 py-2.5 text-left hover:bg-mr-red/5 flex items-center gap-2.5 text-xs border-b border-gray-50 last:border-0 group"
-                              >
-                                <div className="w-7 h-7 rounded-full bg-mr-red/10 flex items-center justify-center shrink-0 text-[10px] font-black text-mr-red">
-                                  {customer.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                            className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-40 overflow-y-auto">
+                            {filteredCustomers.map(c => (
+                              <button key={c.id} onClick={() => handleSelectRegisteredCustomer(c)}
+                                className="w-full px-3 py-2 text-left hover:bg-mr-red/5 flex items-center gap-2 text-xs border-b border-gray-50 last:border-0">
+                                <div className="w-6 h-6 rounded-full bg-mr-red/10 flex items-center justify-center shrink-0 text-[9px] font-black text-mr-red">
+                                  {c.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="font-bold text-gray-800 group-hover:text-mr-red truncate">{customer.name}</p>
-                                  {customer.phone && <p className="text-gray-400 text-[10px]">{customer.phone}</p>}
+                                  <p className="font-bold text-gray-800 truncate text-xs">{c.name}</p>
+                                  {c.phone && <p className="text-gray-400 text-[10px]">{c.phone}</p>}
                                 </div>
                               </button>
                             ))}
@@ -1784,215 +1781,190 @@ export default function POS() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[10px] font-semibold text-gray-400 uppercase">Entrega</label>
-                        <Input type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
+                        <label className="text-[9px] font-semibold text-gray-400 uppercase">Entrega</label>
+                        <Input id="pos-delivery-input" type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
                           value={deliveryFee || ''} onChange={(e) => setDeliveryFee(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                       </div>
                       <div>
-                        <label className="text-[10px] font-semibold text-gray-400 uppercase">Desconto</label>
-                        <Input type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
+                        <label className="text-[9px] font-semibold text-gray-400 uppercase">Desconto</label>
+                        <Input id="pos-discount-input" type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
                           value={discount || ''} onChange={(e) => setDiscount(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                       </div>
                     </div>
+                    {(() => {
+                      const c = customers.find(cu => cu.id === selectedCustomer);
+                      const avail = c ? (c.credit || 0) : 0;
+                      if (!c || avail <= 0) return null;
+                      return usedCredit > 0 ? (
+                        <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                          <span className="text-xs font-bold text-green-700">Crédito: -{formatCurrency(usedCredit)}</span>
+                          <button onClick={() => setUsedCredit(0)} className="text-green-600 hover:text-green-800"><X size={13} /></button>
+                        </div>
+                      ) : (
+                        <button onClick={() => setUsedCredit(roundCurrency(Math.min(avail, baseTotal + cardFee)))}
+                          className="w-full flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 hover:bg-amber-100 transition-colors">
+                          <span className="text-xs font-bold text-amber-700">Crédito disponível: {formatCurrency(avail)}</span>
+                          <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded">Usar</span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Crédito do cliente */}
-            {(() => {
-              const c = customers.find(cu => cu.id === selectedCustomer);
-              const availableCredit = c ? (c.credit || 0) : 0;
-              if (!c || availableCredit <= 0) return null;
-              return (
-                <div className="px-5 pb-1">
-                  {usedCredit > 0 ? (
-                    <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">
-                      <div>
-                        <p className="text-[10px] font-bold text-green-700 uppercase">Crédito aplicado</p>
-                        <p className="text-sm font-black text-green-700">- {formatCurrency(usedCredit)}</p>
-                      </div>
-                      <button onClick={() => setUsedCredit(0)} className="text-green-600 hover:text-green-800 p-1">
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => {
-                        const apply = roundCurrency(Math.min(availableCredit, baseTotal + cardFee));
-                        setUsedCredit(apply);
-                      }}
-                      className="w-full flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 hover:bg-amber-100 transition-colors group"
-                    >
-                      <div className="text-left">
-                        <p className="text-[10px] font-bold text-amber-700 uppercase">Crédito disponível</p>
-                        <p className="text-sm font-black text-amber-700">{formatCurrency(availableCredit)}</p>
-                      </div>
-                      <span className="text-[11px] font-bold text-amber-600 group-hover:text-amber-800 bg-amber-100 group-hover:bg-amber-200 px-2 py-1 rounded-lg transition-colors">
-                        Usar crédito
-                      </span>
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* Pagamento */}
-            <div className="px-5 py-4 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-bold text-gray-500 uppercase">Pagamento</span>
-                <button
-                  onClick={() => { setIsSplitPayment(v => !v); setSplitAmount1(''); }}
-                  className={`text-xs font-bold px-3 py-1 rounded-full border transition-all ${isSplitPayment ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 text-gray-400 hover:text-blue-500'}`}
-                >Dividir</button>
+            {/* Métodos de pagamento */}
+            <div className="px-4 pt-2.5 pb-2 bg-white border-t border-gray-100">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-gray-500 uppercase tracking-wide">Pagamento</span>
+                <button onClick={() => { setIsSplitPayment(v => !v); setSplitAmount1(''); }}
+                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full border transition-all ${isSplitPayment ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 text-gray-400 hover:text-blue-500'}`}>
+                  Dividir
+                </button>
               </div>
               {!isSplitPayment ? (
-                <div className="grid grid-cols-3 gap-2">
-                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'] as const).map((method) => (
-                    <button key={method}
-                      className={`py-2.5 text-sm font-medium rounded-lg border transition-all ${
-                        method === 'Pagar Depois'
-                          ? paymentMethod === 'Pagar Depois' ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-orange-300 text-orange-600 hover:border-orange-400 hover:bg-orange-50'
-                          : paymentMethod === method ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
-                      }`}
-                      onClick={() => { setPaymentMethod(method); if (method !== 'Dinheiro') setAmountReceived(''); }}
-                    >{method === 'Crédito Parcelado' ? 'Parcelado' : method}</button>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'] as const).map((m) => (
+                    <button key={m} onClick={() => { setPaymentMethod(m); if (m !== 'Dinheiro' && m !== 'Pix') setAmountReceived(''); }}
+                      className={`py-2.5 text-xs font-semibold rounded-xl border transition-all ${
+                        m === 'Pagar Depois'
+                          ? paymentMethod === m ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-orange-200 text-orange-600 hover:border-orange-400'
+                          : paymentMethod === m ? 'bg-mr-red border-mr-red text-white shadow-sm' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
+                      }`}>
+                      {m === 'Crédito Parcelado' ? 'Parcelado' : m}
+                    </button>
                   ))}
                 </div>
               ) : (
-                <div className="space-y-2 bg-blue-50 p-2 rounded-lg border border-blue-100">
+                <div className="space-y-2 p-2.5 bg-blue-50 rounded-xl border border-blue-100">
                   <div>
                     <label className="text-[9px] font-bold text-blue-600 uppercase">1ª Forma</label>
                     <div className="grid grid-cols-3 gap-1 mt-1">
                       {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado','Pagar Depois'] as const).map(m => (
-                        <button key={m} onClick={() => setPaymentMethod(m)}
-                          className={`py-1 text-[10px] rounded border ${paymentMethod === m ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600'}`}
-                        >{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
+                        <button key={m} onClick={() => setPaymentMethod(m)} className={`py-1 text-[10px] rounded-lg border transition-colors ${paymentMethod === m ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                       ))}
                     </div>
-                    <Input type="text" inputMode="numeric" className="h-8 mt-1 text-sm" value={splitAmount1 || ''} onChange={(e) => setSplitAmount1(formatCurrencyInput(e.target.value))} placeholder="0,00" />
+                    <Input type="text" inputMode="numeric" className="h-8 mt-1.5 text-sm bg-white" value={splitAmount1 || ''} onChange={(e) => setSplitAmount1(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                   </div>
                   <div className="border-t border-blue-200 pt-2">
                     <label className="text-[9px] font-bold text-blue-600 uppercase">2ª Forma</label>
                     <div className="grid grid-cols-3 gap-1 mt-1">
                       {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado','Pagar Depois'] as const).map(m => (
-                        <button key={m} onClick={() => setPaymentMethod2(m)}
-                          className={`py-1 text-[10px] rounded border ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600'}`}
-                        >{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
+                        <button key={m} onClick={() => setPaymentMethod2(m)} className={`py-1 text-[10px] rounded-lg border transition-colors ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                       ))}
                     </div>
-                    <div className="flex justify-between items-center mt-1 px-2 py-1 bg-white rounded border border-gray-200 text-xs">
+                    <div className="flex justify-between items-center px-2 py-1.5 bg-white rounded-lg border border-gray-200 mt-1.5 text-xs">
                       <span className="text-gray-500">Restante</span>
                       <span className="font-bold text-blue-700">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1)))}</span>
                     </div>
                   </div>
                 </div>
               )}
-              {(paymentMethod === 'Dinheiro' || paymentMethod === 'Pix') && !isSplitPayment && (
-                <div className="bg-gray-50 rounded-lg p-3 border border-gray-100 space-y-2">
-                  <label className="text-xs font-semibold text-gray-400 uppercase">Valor Recebido</label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">R$</span>
-                    <Input type="text" inputMode="numeric" className="h-10 pl-9 text-base font-bold" value={amountReceived || ''} onChange={(e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); }} placeholder="0,00" />
+            </div>
+
+            {/* Valor recebido com atalhos rápidos */}
+            {(paymentMethod === 'Dinheiro' || paymentMethod === 'Pix') && !isSplitPayment && (
+              <div className="px-4 pb-2 bg-white">
+                <label className="text-[9px] font-bold text-gray-400 uppercase">Valor Recebido (F4)</label>
+                <div className="flex gap-1.5 items-center mt-1">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-medium pointer-events-none">R$</span>
+                    <Input
+                      id="pos-amount-received"
+                      type="text"
+                      inputMode="numeric"
+                      className="h-10 pl-9 text-base font-bold border-gray-200"
+                      value={amountReceived || ''}
+                      onChange={(e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); }}
+                      placeholder="0,00"
+                    />
                   </div>
-                  {parseCurrency(amountReceived) > 0 && (() => {
-                    const received = parseCurrency(amountReceived);
-                    const change = roundCurrency(received - total);
-                    const customer = customers.find(c => c.id === selectedCustomer);
-                    return (
-                      <>
-                        <div className="flex justify-between text-sm font-bold">
-                          <span className="text-gray-500">{paymentMethod === 'Dinheiro' ? 'Troco' : 'Diferença'}</span>
-                          <span className={change >= 0 ? 'text-green-600' : 'text-red-600'}>{formatCurrency(change)}</span>
-                        </div>
-                        {change > 0 && customer && (
-                          <button
-                            onClick={() => setAddChangeAsCredit(v => !v)}
-                            className={`w-full text-left px-3 py-2 rounded-lg border text-xs font-bold transition-all flex items-center gap-2 ${addChangeAsCredit ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-green-500 hover:text-green-700'}`}
-                          >
-                            <span className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${addChangeAsCredit ? 'border-white bg-white' : 'border-gray-400'}`}>
-                              {addChangeAsCredit && <span className="text-green-600 text-[10px] font-black">✓</span>}
-                            </span>
-                            Adicionar {formatCurrency(change)} como crédito para {customer.name.split(' ')[0]}
-                          </button>
-                        )}
-                        {change > 0 && !customer && (
-                          <p className="text-[10px] text-gray-400">Selecione um cliente para adicionar o troco como crédito.</p>
-                        )}
-                      </>
-                    );
-                  })()}
+                  {[10, 20, 50, 100].map(amt => (
+                    <button key={amt}
+                      onClick={() => { setAmountReceived(`${amt},00`); setAddChangeAsCredit(false); }}
+                      className="h-10 px-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-lg transition-colors shrink-0 border border-gray-200">
+                      R${amt}
+                    </button>
+                  ))}
                 </div>
-              )}
-            </div>
-
-            {/* Atalhos */}
-            <div className="px-5 py-4">
-              <p className="text-xs font-bold text-gray-400 uppercase mb-2">Atalhos</p>
-              <div className="space-y-1.5">
-                {[['F7','Salvar Pedido'],['F8','Finalizar Venda'],['F9','Cancelar'],['F2','Buscar']].map(([k,v]) => (
-                  <div key={k} className="flex items-center gap-2">
-                    <span className="text-xs font-bold bg-gray-100 text-gray-500 px-2 py-0.5 rounded">{k}</span>
-                    <span className="text-sm text-gray-500">{v}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Botões de ação */}
-          <div className="p-4 border-t space-y-2.5 shrink-0">
-            {cardFee > 0 && (
-              <div className="flex justify-between text-sm px-1">
-                <span className="text-purple-600">Taxa {paymentMethod}</span>
-                <span className="font-bold text-purple-600">+ {formatCurrency(cardFee)}</span>
-              </div>
-            )}
-            {usedCredit > 0 && (
-              <div className="flex justify-between text-sm px-1">
-                <span className="text-green-600 font-medium">Crédito aplicado</span>
-                <span className="font-bold text-green-600">- {formatCurrency(usedCredit)}</span>
+                {parseCurrency(amountReceived) > 0 && (() => {
+                  const change = roundCurrency(parseCurrency(amountReceived) - total);
+                  const c = customers.find(cu => cu.id === selectedCustomer);
+                  return (
+                    <div className="mt-1.5 space-y-1.5">
+                      <div className="flex justify-between text-sm font-bold">
+                        <span className="text-gray-500">{paymentMethod === 'Dinheiro' ? 'Troco' : 'Diferença'}</span>
+                        <span className={change >= 0 ? 'text-green-600' : 'text-red-600'}>{formatCurrency(change)}</span>
+                      </div>
+                      {change > 0 && c && (
+                        <button onClick={() => setAddChangeAsCredit(v => !v)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-2 transition-all ${addChangeAsCredit ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-green-500 hover:text-green-700'}`}>
+                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${addChangeAsCredit ? 'border-white' : 'border-gray-400'}`}>
+                            {addChangeAsCredit && <span className="text-green-600 text-[8px] font-black">✓</span>}
+                          </span>
+                          +{formatCurrency(change)} crédito → {c.name.split(' ')[0]}
+                        </button>
+                      )}
+                      {change > 0 && !c && (
+                        <p className="text-[10px] text-gray-400">Selecione um cliente para adicionar o troco como crédito.</p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
-            <Button
-              className="w-full h-12 text-base font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white"
-              disabled={cart.length === 0}
-              onClick={handleSaveOrder}
-            >SALVAR PEDIDO <span className="ml-1 text-xs bg-black/20 px-1.5 py-0.5 rounded">F7</span></Button>
-            <Button
-              className={`w-full h-12 text-base font-bold rounded-xl ${
-                paymentMethod === 'Pagar Depois'
-                  ? 'bg-orange-500 hover:bg-orange-600 text-white'
-                  : !currentRegister ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                  : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                  : 'bg-gray-800 hover:bg-gray-900 text-white'
-              }`}
-              disabled={cart.length === 0}
-              onClick={handleCheckout}
-            >
-              {paymentMethod === 'Pagar Depois' ? 'PAGAR DEPOIS' : tradeFromSaleId ? 'CONCLUIR TROCA' : 'CONCLUIR VENDA'} <span className="ml-1 text-xs bg-black/20 px-1.5 py-0.5 rounded">F8</span>
-              {!currentRegister && paymentMethod !== 'Pagar Depois' && <span className="block text-xs font-normal opacity-70">Caixa Fechado</span>}
-            </Button>
-            <div className="flex justify-between items-center pt-1 px-1">
-              <span className="text-sm text-gray-500 font-medium">Total{usedCredit > 0 ? ' a pagar' : ''}:</span>
-              <span className="text-xl font-black text-mr-red tabular-nums">{formatCurrency(total)}</span>
+
+            {/* Taxas e crédito aplicado */}
+            {(cardFee > 0 || usedCredit > 0) && (
+              <div className="px-4 pb-1.5 bg-white space-y-0.5">
+                {cardFee > 0 && <div className="flex justify-between text-xs"><span className="text-purple-600">Taxa {paymentMethod}</span><span className="font-bold text-purple-600">+{formatCurrency(cardFee)}</span></div>}
+                {usedCredit > 0 && <div className="flex justify-between text-xs"><span className="text-green-600">Crédito aplicado</span><span className="font-bold text-green-600">-{formatCurrency(usedCredit)}</span></div>}
+              </div>
+            )}
+
+            {/* Total + botões de ação */}
+            <div className="px-4 pt-2.5 pb-3 bg-white border-t border-gray-100">
+              <div className="flex justify-between items-center mb-3">
+                <span className="text-sm text-gray-500">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
+                <span className="text-3xl font-black text-gray-900 tabular-nums">{formatCurrency(total)}</span>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  className="h-12 px-4 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+                  disabled={cart.length === 0}
+                  onClick={handleSaveOrder}
+                >
+                  Pedido <span className="ml-1 text-[9px] bg-black/20 px-1 py-0.5 rounded">F7</span>
+                </Button>
+                <Button
+                  className={`flex-1 h-12 text-sm font-bold rounded-xl transition-all ${
+                    paymentMethod === 'Pagar Depois' ? 'bg-orange-500 hover:bg-orange-600 text-white'
+                    : !currentRegister ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                    : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                    : 'bg-gray-900 hover:bg-black text-white'
+                  }`}
+                  disabled={cart.length === 0}
+                  onClick={handleCheckout}
+                >
+                  <span className="flex flex-col items-center leading-tight">
+                    <span>{paymentMethod === 'Pagar Depois' ? 'Pagar Depois' : tradeFromSaleId ? 'Concluir Troca' : 'Finalizar Venda'} <span className="text-[9px] bg-white/20 px-1.5 py-0.5 rounded ml-1">F8</span></span>
+                    {!currentRegister && paymentMethod !== 'Pagar Depois' && <span className="text-[9px] font-normal opacity-60">Caixa Fechado</span>}
+                  </span>
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Mobile floating cart button */}
-      <div className="xl:hidden fixed bottom-20 left-0 right-0 px-4 z-40">
-        <button
-          onClick={() => setIsMobileCartOpen(true)}
-          className="w-full bg-mr-red text-white rounded-2xl p-4 shadow-xl flex items-center justify-between"
-        >
+      {/* Mobile: botão flutuante do carrinho */}
+      <div className="md:hidden fixed bottom-20 left-0 right-0 px-4 z-40">
+        <button onClick={() => setIsMobileCartOpen(true)}
+          className="w-full bg-mr-red text-white rounded-2xl p-4 shadow-xl flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="relative">
               <ShoppingCart className="w-6 h-6 text-mr-yellow" />
-              {totalItems > 0 && (
-                <span className="absolute -top-2 -right-2 bg-white text-mr-red text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">{totalItems}</span>
-              )}
+              {totalItems > 0 && <span className="absolute -top-2 -right-2 bg-white text-mr-red text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">{totalItems}</span>}
             </div>
             <span className="font-semibold">Ver Carrinho</span>
           </div>
@@ -2004,11 +1976,10 @@ export default function POS() {
         {isMobileCartOpen && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="lg:hidden fixed inset-0 bg-black/60 z-50" onClick={() => setIsMobileCartOpen(false)} />
+              className="md:hidden fixed inset-0 bg-black/60 z-50" onClick={() => setIsMobileCartOpen(false)} />
             <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="lg:hidden fixed bottom-0 left-0 right-0 h-[85vh] bg-mr-bg rounded-t-3xl z-50 flex flex-col overflow-hidden shadow-2xl"
-            >
+              className="md:hidden fixed bottom-0 left-0 right-0 h-[85vh] bg-mr-bg rounded-t-3xl z-50 flex flex-col overflow-hidden shadow-2xl">
               <div className="bg-white p-4 flex items-center justify-between border-b shrink-0 rounded-t-3xl">
                 <div className="flex items-center gap-2">
                   <ShoppingCart className="w-5 h-5 text-mr-red" />
