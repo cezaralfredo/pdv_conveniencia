@@ -26,6 +26,7 @@ export default function POS() {
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>('');
   const [deliveryFee, setDeliveryFee] = useState<string>('');
+  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [discount, setDiscount] = useState<string>('');
   const [amountReceived, setAmountReceived] = useState<string>('');
   const [isSplitPayment, setIsSplitPayment] = useState(false);
@@ -66,6 +67,7 @@ export default function POS() {
       setSelectedCustomer(order.customerId || '');
       setCustomerName(order.customerName || '');
       setDeliveryFee(order.deliveryFee != null ? Number(order.deliveryFee).toFixed(2).replace('.', ',') : '');
+      setDeliveryAddress(order.customerAddress || '');
       setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
       setEditingOrderId(order.id);
       // Clear state
@@ -237,6 +239,7 @@ export default function POS() {
   const handleSelectRegisteredCustomer = (customer: Customer) => {
     setSelectedCustomer(customer.id);
     setCustomerName(customer.name);
+    if (customer.address) setDeliveryAddress(customer.address);
     setAddChangeAsCredit(false);
     setUsedCredit(0);
     setShowCustomerDropdown(false);
@@ -759,6 +762,7 @@ export default function POS() {
         status: 'completed', source: 'trade',
         customerId: selectedCustomer || (originalSale as any)?.customerId,
         customerName: customerName.trim() || (originalSale as any)?.customerName,
+        ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
       };
       saveSale(updatedSale as Sale);
 
@@ -807,6 +811,7 @@ export default function POS() {
       registerId: activeRegister?.id,
       ...(selectedCustomer ? { customerId: selectedCustomer } : {}),
       ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
+      ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
     } as any;
 
     // Monta lançamentos de caixa que entram na mesma transação
@@ -917,10 +922,10 @@ export default function POS() {
       const customer = customers.find(c => c.id === selectedCustomer);
       if (customer) {
         newOrder.customerPhone = customer.phone;
-        newOrder.customerAddress = customer.address;
       }
     }
     if (customerName.trim()) newOrder.customerName = customerName.trim();
+    if (deliveryAddress.trim()) newOrder.customerAddress = deliveryAddress.trim();
     
     if (editingOrderId) {
       saveOrders(orders.map(o => o.id === editingOrderId ? newOrder : o));
@@ -938,6 +943,7 @@ export default function POS() {
     setSelectedCustomer('');
     setCustomerName('');
     setDeliveryFee('');
+    setDeliveryAddress('');
     setDiscount('');
     setPaymentMethod('Pix');
     setIsCompleted(false);
@@ -960,6 +966,7 @@ export default function POS() {
         companyName: companySettings?.name || 'Geladão Sul',
         date: new Date().toLocaleString('pt-BR'),
         customerName: customerName || (customers.find(c => c.id === selectedCustomer)?.name),
+        deliveryAddress: deliveryAddress.trim() || undefined,
         items: cart.map(item => ({
           name: `${item.name || (item as any).productName || ''}${item.isWeighted ? ` (${getItemQuantityLabel(item)})` : ''}`,
           quantity: item.isWeighted ? 1 : item.quantity,
@@ -987,6 +994,7 @@ export default function POS() {
         companyName: companySettings?.name || 'Geladão Sul',
         date: new Date().toLocaleString('pt-BR'),
         customerName: customerName || (customers.find(c => c.id === selectedCustomer)?.name),
+        deliveryAddress: deliveryAddress.trim() || undefined,
         items: cart.map(item => ({
           name: `${item.name || (item as any).productName || ''}${item.isWeighted ? ` (${getItemQuantityLabel(item)})` : ''}`,
           quantity: item.isWeighted ? 1 : item.quantity,
@@ -1074,6 +1082,7 @@ export default function POS() {
             <p>Data: {new Date().toLocaleDateString('pt-BR')} {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
             <p>Pag: {isSplitPayment ? `${paymentMethod} + ${paymentMethod2}` : paymentMethod}</p>
             <p className="truncate">Cli: {selectedCustomer ? (customers.find(c => c.id === selectedCustomer)?.name || customerName || selectedCustomer).toUpperCase() : 'CONSUMIDOR'}</p>
+            {deliveryAddress.trim() && <p className="truncate">End: {deliveryAddress.trim().toUpperCase()}</p>}
           </div>
 
             <div className="border-t border-black mt-1 pt-1">
@@ -1352,6 +1361,16 @@ export default function POS() {
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">Endereço de Entrega</label>
+            <Input
+              type="text"
+              className="w-full h-10 rounded-lg border-gray-200 bg-white text-sm focus:ring-2 focus:ring-mr-red focus:border-transparent"
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              placeholder="Rua, número, bairro..."
+            />
           </div>
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">Taxa de Entrega (R$)</label>
@@ -1739,9 +1758,14 @@ export default function POS() {
                         )}
                       </AnimatePresence>
                     </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-gray-400 uppercase">Endereço de Entrega</label>
+                      <Input type="text" className="h-8 text-sm rounded-lg border-gray-200"
+                        value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Rua, número, bairro..." />
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[9px] font-semibold text-gray-400 uppercase">Entrega</label>
+                        <label className="text-[9px] font-semibold text-gray-400 uppercase">Entrega (R$)</label>
                         <Input id="pos-delivery-input" type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
                           value={deliveryFee || ''} onChange={(e) => setDeliveryFee(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                       </div>

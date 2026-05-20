@@ -403,6 +403,7 @@ export const buildReceiptLines = (data: {
   companyName: string;
   date: string;
   customerName?: string;
+  deliveryAddress?: string;
   items: { name: string; quantity: number; price: number }[];
   total: number;
   paymentMethod: string;
@@ -418,6 +419,7 @@ export const buildReceiptLines = (data: {
   lines.push((data.companyName || 'GELADAO SUL').toUpperCase().slice(0, width));
   lines.push(data.date);
   if (data.customerName) lines.push(`CLI: ${String(data.customerName).toUpperCase().slice(0, width - 5)}`);
+  if (data.deliveryAddress) lines.push(`END: ${String(data.deliveryAddress).toUpperCase().slice(0, width - 5)}`);
   lines.push(sep);
 
   data.items.forEach((item) => {

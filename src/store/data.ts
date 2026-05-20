@@ -105,6 +105,7 @@ export type Sale = {
   paymentMethod: 'Pix' | 'Dinheiro' | 'Cartão' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Pagar Depois';
   customerId?: string;
   customerName?: string;
+  deliveryAddress?: string;
   deliveryFee?: number;
   discount?: number;
   cardFee?: number;
