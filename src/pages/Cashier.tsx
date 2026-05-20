@@ -205,6 +205,7 @@ export default function Cashier() {
     const receiptData = {
       openedAt: currentRegister.openedAt,
       closedAt,
+      operatorName: currentRegister.operatorName || null,
       openingBalance: currentRegister.openingBalance,
       totalInCash: expectedDinheiro,
       totalPix,
@@ -477,6 +478,7 @@ export default function Cashier() {
     setLastClosedData({
       openedAt: register.openedAt,
       closedAt: register.closedAt || new Date().toISOString(),
+      operatorName: register.operatorName || null,
       openingBalance: register.openingBalance,
       totalInCash: tInCash,
       totalPix: tPix,
@@ -1262,6 +1264,12 @@ export default function Cashier() {
               </div>
 
               <div className="space-y-1 mb-3 text-[11px] font-bold">
+                {lastClosedData.operatorName && (
+                  <div className="flex justify-between">
+                    <span>OPERADOR:</span>
+                    <span>{String(lastClosedData.operatorName).toUpperCase()}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>ABERTURA:</span>
                   <span>{new Date(lastClosedData.openedAt).toLocaleString('pt-BR')}</span>
