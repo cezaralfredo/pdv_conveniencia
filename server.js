@@ -1518,7 +1518,20 @@ models.forEach(modelName => {
         }
         await prisma.cashFlow.deleteMany({ where: { registerId: req.params.id } });
       }
-      await prisma[modelName].delete({ where: { id: req.params.id } });
+      if (modelName === 'presale') {
+        // Deleta itens filhos antes do pai (garante funcionamento mesmo sem cascade no DB)
+        await prisma.presaleItem.deleteMany({ where: { presaleId: req.params.id } });
+      }
+      if (modelName === 'sale') {
+        await prisma.saleItem.deleteMany({ where: { saleId: req.params.id } });
+      }
+      try {
+        await prisma[modelName].delete({ where: { id: req.params.id } });
+      } catch (e) {
+        // P2025 = record not found — already deleted, treat as success (idempotent)
+        if (e.code === 'P2025') return res.json({ success: true });
+        throw e;
+      }
 
       auditLog({
         userId: req.sessionData?.userId, username: req.sessionData?.username,
