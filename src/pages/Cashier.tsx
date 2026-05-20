@@ -161,7 +161,7 @@ export default function Cashier() {
   };
 
   const handleCloseRegister = async () => {
-    if (!currentRegister) return;
+    if (!currentRegister || isClosingRef.current) return;
     isClosingRef.current = true;
 
     const closedAt = new Date().toISOString();
