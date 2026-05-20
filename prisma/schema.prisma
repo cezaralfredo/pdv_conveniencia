@@ -209,6 +209,11 @@ model CashRegister {
   totalCardFees  Float?
   operatorId     String?
   operatorName   String?
+  // Snapshot JSON do fechamento (totais por pagamento, diferença informada x esperada)
+  closingSnapshot Json?
+  // Diferença informada pelo operador (gaveta física vs calculado)
+  countedCash     Float?
+  cashDifference  Float?
   flows          CashFlow[]
 }
 
@@ -221,6 +226,15 @@ model CashFlow {
   registerId    String?
   paymentMethod String?
   orderId       String?
+  // cashType: identifica o tipo físico do dinheiro para conciliação
+  // cash | pix | debit | credit | installment | credit_usage | other
+  cashType      String?  @default("other")
+  // Imutabilidade: nunca deletar, apenas anular
+  voided        Boolean  @default(false)
+  voidedAt      DateTime?
+  voidedBy      String?
+  voidedReason  String?
+  reversalOf    String?  // ID do lançamento original que este estorna
   register      CashRegister? @relation(fields: [registerId], references: [id])
 }
 
@@ -367,4 +381,52 @@ model ExchangeItem {
   name            String
   quantity        Float
   price           Float
+}
+
+// Tabela imutável de auditoria — nunca deletar, apenas inserir
+model AuditLog {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  userId      String?
+  username    String?
+  action      String   // SALE_CREATED, SALE_EDITED, SALE_VOIDED, CASHFLOW_CREATED, CASHFLOW_VOIDED,
+                       // REGISTER_OPENED, REGISTER_CLOSED, LOGIN, LOGOUT, LOGIN_FAILED,
+                       // STOCK_CHANGED, DISCOUNT_APPLIED, PRICE_CHANGED, PRODUCT_EDITED,
+                       // UNAUTHORIZED_ACCESS, MANAGER_AUTH_APPROVED, MANAGER_AUTH_DENIED
+  entityType  String?  // sale, cashFlow, cashRegister, product, user
+  entityId    String?
+  oldValue    Json?
+  newValue    Json?
+  meta        Json?    // dados extras: método de pagamento, terminal, motivo etc.
+  ip          String?
+  sessionId   String?
+}
+
+// Sessões persistentes — substituem o Map em memória
+model Session {
+  id        String   @id
+  userId    String
+  username  String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  lastSeen  DateTime @default(now())
+  ip        String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Campos extras de imutabilidade em CashFlow
+// Adicionados via migration abaixo
+// voided, voidedAt, voidedReason, voidedBy, cashType já existem logicamente
+
+model CashFlowVoid {
+  id              String   @id @default(uuid())
+  originalEntryId String   @unique
+  voidedAt        DateTime @default(now())
+  voidedBy        String?
+  voidedByName    String?
+  reason          String
+  reversalEntryId String?  // ID do lançamento inverso criado
 }

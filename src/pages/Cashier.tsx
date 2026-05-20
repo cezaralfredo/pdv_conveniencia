@@ -24,6 +24,8 @@ export default function Cashier() {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [type, setType] = useState<'in' | 'out'>('in');
+  // cashType: 'cash' = dinheiro físico (afeta gaveta), 'pix'/'debit'/'credit' = digital (não afeta gaveta)
+  const [entryCashType, setEntryCashType] = useState<'cash' | 'pix' | 'debit' | 'credit' | 'other'>('cash');
   
   const [openingBalance, setOpeningBalance] = useState('');
   const [isClosing, setIsClosing] = useState(false);
@@ -38,6 +40,8 @@ export default function Cashier() {
   const [pendingClearHistoryAuth, setPendingClearHistoryAuth] = useState(false);
   const [viewingRegister, setViewingRegister] = useState<CashRegister | null>(null);
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
+  // Contagem física de dinheiro informada pelo operador no fechamento
+  const [countedCash, setCountedCash] = useState<string>('');
 
   useEffect(() => {
     setCashFlow(getCashFlow());
@@ -160,9 +164,47 @@ export default function Cashier() {
     if (!currentRegister) return;
     isClosingRef.current = true;
 
+    const closedAt = new Date().toISOString();
+    const countedCashValue = parseCurrency(countedCash) || expectedDinheiro;
+    const cashDifferenceValue = countedCashValue - expectedDinheiro;
+
+    // Snapshot completo do fechamento (imutável após salvo)
+    const closingSnapshot = {
+      // Totais por forma de pagamento
+      byPaymentMethod: {
+        dinheiro:      expectedDinheiro,
+        pix:           totalPix,
+        debito:        totalDebito,
+        credito:       totalCredito,
+        parcelado:     totalParcelado,
+        pagarDepois:   totalPagarDepois,
+        cartaoTotal:   totalCartao,
+      },
+      // Contagem física vs. calculado
+      countedCash:     countedCashValue,
+      expectedCash:    expectedDinheiro,
+      cashDifference:  cashDifferenceValue,
+      // Totais gerais
+      totalIn,
+      totalOut,
+      netTotal:        totalIn - totalOut,
+      openingBalance:  currentRegister.openingBalance,
+      closingBalance:  expectedTotal,
+      // Taxas e categorias
+      totalCardFees,
+      totalVarejo,
+      totalAtacado,
+      profitVarejo,
+      profitAtacado,
+      // Metadados
+      closedAt,
+      closedBy:        currentUser?.username || currentUser?.name || 'desconhecido',
+      salesCount:      currentRegisterSales.length,
+    };
+
     const receiptData = {
       openedAt: currentRegister.openedAt,
-      closedAt: new Date().toISOString(),
+      closedAt,
       openingBalance: currentRegister.openingBalance,
       totalInCash: expectedDinheiro,
       totalPix,
@@ -188,22 +230,18 @@ export default function Cashier() {
         ? {
             ...r,
             status: 'closed' as const,
-            closedAt: receiptData.closedAt,
+            closedAt,
             closingBalance: expectedTotal,
+            closingSnapshot,
+            countedCash: countedCashValue,
+            cashDifference: cashDifferenceValue,
             ...receiptData
           }
         : r
     );
 
     setLastClosedData(receiptData);
-
-    // Filter sales for this register
-    const currentRegisterSales = sales.filter(s => {
-      if ((s as any).registerId) return (s as any).registerId === currentRegister.id;
-      const saleDate = new Date(s.date).getTime();
-      const openDate = new Date(currentRegister.openedAt).getTime();
-      return saleDate >= openDate;
-    });
+    // Usa currentRegisterSales do render body (closure capture) — mesma lógica
     setLastClosedSales(currentRegisterSales);
 
     const closedRegister = newRegisters.find(r => r.id === currentRegister.id)!;
@@ -267,8 +305,13 @@ export default function Cashier() {
       amount: parseCurrency(amount),
       description,
       date: new Date().toISOString(),
-      registerId: currentRegister.id
-    };
+      registerId: currentRegister.id,
+      // cashType distingue sangria de dinheiro físico vs. ajuste digital
+      // Sangria em dinheiro afeta a gaveta; PIX/cartão não afeta
+      ...(entryCashType !== 'cash' && type === 'out'
+        ? { paymentMethod: entryCashType === 'pix' ? 'Pix' : entryCashType === 'debit' ? 'Débito' : 'Crédito' }
+        : {}),
+    } as CashFlow;
 
     const newCashFlow = [newEntry, ...cashFlow];
     setCashFlow(newCashFlow);

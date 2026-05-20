@@ -8,3 +8,6 @@ coverage/
 !.env.example
 dist-electron/
 .git-rewrite/
+
+# Migrations ERP v2 — aguardando backup confirmado antes de aplicar
+prisma/migrations/20260519000000_erp_audit_session_immutable/

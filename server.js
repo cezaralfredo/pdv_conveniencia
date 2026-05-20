@@ -71,14 +71,41 @@ app.use((req, res, next) => {
 });
 
 // --- AUTENTICAÇÃO MIDDLEWARE ---
-// Protege rotas financeiras sensíveis; leitura de dados não exige sessão (app LAN)
-const requireAuth = (req, res, next) => {
+// Verifica memória primeiro (rápido); fallback DB para sobreviver a restarts do servidor
+const requireAuth = async (req, res, next) => {
   const sessionId = req.headers['x-session-id'];
-  if (!sessionId || !activeSessions.has(sessionId)) {
+  if (!sessionId) {
+    auditLog({ action: 'UNAUTHORIZED_ACCESS', meta: { path: req.path, method: req.method }, ip: req.ip });
     return res.status(401).json({ error: 'Autenticação necessária.' });
   }
-  req.sessionData = activeSessions.get(sessionId);
-  next();
+  const inMem = activeSessions.get(sessionId);
+  if (inMem) {
+    if (inMem.expiresAt && Date.now() > inMem.expiresAt) {
+      activeSessions.delete(sessionId);
+    } else {
+      req.sessionData = inMem;
+      return next();
+    }
+  }
+  // Fallback: consulta DB (handles server restart sem perder sessões ativas)
+  try {
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT "id", "userId", "username", "expiresAt" FROM "Session" WHERE "id" = $1 LIMIT 1`,
+      sessionId
+    );
+    const session = Array.isArray(rows) ? rows[0] : null;
+    if (!session || new Date(session.expiresAt) < new Date()) {
+      return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
+    }
+    const data = { userId: session.userId, username: session.username, expiresAt: new Date(session.expiresAt).getTime() };
+    activeSessions.set(sessionId, data);
+    req.sessionData = data;
+    prisma.$executeRawUnsafe(`UPDATE "Session" SET "lastSeen" = NOW() WHERE "id" = $1`, sessionId).catch(() => {});
+    next();
+  } catch {
+    // Tabela Session ainda não existe (migration pendente) — comportamento legado
+    return res.status(401).json({ error: 'Autenticação necessária.' });
+  }
 };
 
 // --- HELPER FUNCTIONS ---
@@ -90,6 +117,104 @@ const safeParseFloat = (value, defaultValue = 0) => {
 const safeParseInt = (value, defaultValue = 0) => {
   const parsed = parseInt(value);
   return isNaN(parsed) ? defaultValue : parsed;
+};
+
+// --- AUDITORIA ---
+// Registra eventos financeiros/segurança na tabela AuditLog (imutável — nunca deleta)
+// Graceful: nunca quebra a operação principal em caso de falha
+const auditLog = async ({ userId, username, action, entityType, entityId, oldValue, newValue, meta, ip, sessionId } = {}) => {
+  try {
+    const id = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "AuditLog" ("id","userId","username","action","entityType","entityId","oldValue","newValue","meta","ip","sessionId")
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11)`,
+      id, userId || null, username || null, action,
+      entityType || null, entityId || null,
+      oldValue ? JSON.stringify(oldValue) : null,
+      newValue ? JSON.stringify(newValue) : null,
+      meta ? JSON.stringify(meta) : null,
+      ip || null, sessionId || null
+    );
+  } catch (e) {
+    if (!e.message?.includes('does not exist') && !e.message?.includes('relation')) {
+      console.warn('[AUDIT]', action, e.message);
+    }
+  }
+};
+
+// --- SESSÕES PERSISTENTES ---
+const SESSION_TTL_HOURS = 12;
+
+const createSession = async (userId, username, ip) => {
+  const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
+  const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
+  activeSessions.set(sessionId, { userId, username, expiresAt: expiresAt.getTime() });
+  try {
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "Session" ("id","userId","username","expiresAt","ip") VALUES ($1,$2,$3,$4,$5)`,
+      sessionId, userId, username, expiresAt, ip || null
+    );
+  } catch { /* migration ainda não aplicada — sessão fica só em memória */ }
+  return sessionId;
+};
+
+const destroySession = async (sessionId) => {
+  activeSessions.delete(sessionId);
+  try {
+    await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "id" = $1`, sessionId);
+  } catch { /* migration pendente */ }
+};
+
+// Limpa sessões expiradas (roda periodicamente)
+const cleanExpiredSessions = async () => {
+  try {
+    await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "expiresAt" < NOW()`);
+    // Limpa memória também
+    const now = Date.now();
+    for (const [id, data] of activeSessions.entries()) {
+      if (data.expiresAt && now > data.expiresAt) activeSessions.delete(id);
+    }
+  } catch { /* migration pendente */ }
+};
+setInterval(cleanExpiredSessions, 30 * 60 * 1000); // a cada 30 min
+
+// --- RATE LIMITING (LOGIN) ---
+const loginAttempts = new Map(); // Map<username, { count, lockUntil }>
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCK_MS = 5 * 60 * 1000; // 5 minutos
+
+const checkLoginRateLimit = (username) => {
+  const rec = loginAttempts.get(username);
+  if (!rec) return { allowed: true };
+  if (rec.lockUntil && Date.now() < rec.lockUntil) {
+    return { allowed: false, remaining: Math.ceil((rec.lockUntil - Date.now()) / 1000) };
+  }
+  return { allowed: true };
+};
+
+const registerLoginFailure = (username) => {
+  const rec = loginAttempts.get(username) || { count: 0 };
+  rec.count += 1;
+  if (rec.count >= MAX_LOGIN_ATTEMPTS) {
+    rec.lockUntil = Date.now() + LOGIN_LOCK_MS;
+    rec.count = 0;
+  }
+  loginAttempts.set(username, rec);
+};
+
+const clearLoginAttempts = (username) => loginAttempts.delete(username);
+
+// --- MAPA cashType POR FORMA DE PAGAMENTO ---
+const paymentToCashType = (method) => {
+  if (!method) return 'other';
+  const m = method.toLowerCase();
+  if (m.includes('dinheiro')) return 'cash';
+  if (m.includes('pix')) return 'pix';
+  if (m.includes('débito') || m.includes('debito')) return 'debit';
+  if (m.includes('parcelado')) return 'installment';
+  if (m.includes('crédito') || m.includes('credito')) return 'credit';
+  if (m.includes('pagar depois') || m.includes('fiado')) return 'credit_usage';
+  return 'other';
 };
 
 // --- HELPER PARA TRANSFORMAR MODELOS ---
@@ -525,37 +650,39 @@ app.get('/api/sync/all', async (req, res) => {
 const activeSessions = new Map();
 
 app.post('/api/auth/login', async (req, res) => {
-  try {
-    const { username, password } = req.body;
+  const { username, password } = req.body;
+  const ip = req.ip || req.headers['x-forwarded-for'];
 
-    // Verifica se há usuários cadastrados
+  // Rate limiting: bloqueia após 5 tentativas por 5 minutos
+  const rateCheck = checkLoginRateLimit(username);
+  if (!rateCheck.allowed) {
+    auditLog({ username, action: 'LOGIN_BLOCKED', meta: { remaining: rateCheck.remaining }, ip });
+    return res.status(429).json({
+      error: `Muitas tentativas. Aguarde ${rateCheck.remaining}s antes de tentar novamente.`
+    });
+  }
+
+  try {
     const userCount = await prisma.user.count();
 
-    // Login default admin se não houver usuários
     if (userCount === 0) {
       if (username === 'admin' && password === 'admin') {
-        const defaultAdmin = {
-          id: 'admin',
-          name: 'Administrador',
-          username: 'admin',
-          role: { name: 'admin', permissions: ['all'] },
-          active: true
-        };
-        const sessionId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-        activeSessions.set(sessionId, { userId: defaultAdmin.id, username: defaultAdmin.username });
+        const sessionId = await createSession('admin', 'admin', ip);
+        auditLog({ userId: 'admin', username: 'admin', action: 'LOGIN', sessionId, meta: { default: true }, ip });
+        const defaultAdmin = { id: 'admin', name: 'Administrador', username: 'admin', role: { name: 'admin', permissions: ['all'] }, active: true };
         res.setHeader('X-Session-Id', sessionId);
         return res.json({ user: defaultAdmin, sessionId });
       }
+      registerLoginFailure(username);
+      auditLog({ username, action: 'LOGIN_FAILED', meta: { reason: 'no_users_or_wrong_default' }, ip });
       return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
     }
 
-    // Busca usuário no banco
-    const user = await prisma.user.findUnique({
-      where: { username },
-      include: { role: true, settings: true }
-    });
+    const user = await prisma.user.findUnique({ where: { username }, include: { role: true, settings: true } });
 
     if (!user) {
+      registerLoginFailure(username);
+      auditLog({ username, action: 'LOGIN_FAILED', meta: { reason: 'user_not_found' }, ip });
       return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
     }
 
@@ -563,24 +690,26 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(403).json({ error: 'Este usuário está inativo. Entre em contato com o administrador.' });
     }
 
-    // Verifica senha com compatibilidade retroativa (plaintext legado → aceita e migra para hash)
     if (!verifyPassword(password, user.password)) {
+      registerLoginFailure(username);
+      auditLog({ userId: user.id, username, action: 'LOGIN_FAILED', meta: { reason: 'wrong_password' }, ip });
       return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
     }
+
     // Migração silenciosa: se a senha ainda está em plaintext, converte para hash
     if (user.password === password) {
       await prisma.user.update({ where: { id: user.id }, data: { password: hashPassword(password) } });
     }
 
-    // Cria sessão com ID único collision-safe
-    const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
-    activeSessions.set(sessionId, { userId: user.id, username: user.username });
+    clearLoginAttempts(username);
+    const sessionId = await createSession(user.id, user.username, ip);
+    auditLog({ userId: user.id, username: user.username, action: 'LOGIN', sessionId, ip });
 
     const userResponse = {
       id: user.id,
       name: user.name,
       username: user.username,
-      roleId: user.roleId, // Incluído roleId para compatibilidade
+      roleId: user.roleId,
       role: user.role,
       active: user.active,
       settings: user.settings
@@ -594,9 +723,13 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.post('/api/auth/logout', (req, res) => {
+app.post('/api/auth/logout', async (req, res) => {
   const sessionId = req.headers['x-session-id'];
-  if (sessionId) activeSessions.delete(sessionId);
+  if (sessionId) {
+    const data = activeSessions.get(sessionId);
+    await destroySession(sessionId);
+    if (data) auditLog({ userId: data.userId, username: data.username, action: 'LOGOUT', sessionId, ip: req.ip });
+  }
   res.json({ success: true });
 });
 
@@ -686,6 +819,262 @@ app.delete('/api/returns/:id', async (req, res) => {
   try {
     await prisma.productReturn.delete({ where: { id: req.params.id } });
     io.emit('data:changed', { model: 'returns' });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================================
+// ENDPOINT ATÔMICO: CHECKOUT (venda + baixa de estoque)
+// Usa Prisma $transaction com isolamento Serializable para
+// prevenir race conditions em múltiplos terminais simultâneos
+// ============================================================
+app.post('/api/checkout', requireAuth, async (req, res) => {
+  const { sale, stockChanges = [], cashFlowEntries = [] } = req.body;
+  const session = req.sessionData;
+
+  if (!sale?.id) return res.status(400).json({ error: 'ID da venda é obrigatório.' });
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. Valida e decrementa estoque de cada produto (atômico)
+      for (const { productId, delta } of stockChanges) {
+        if (!delta || delta <= 0) continue;
+        const product = await tx.product.findUnique({ where: { id: productId } });
+        if (!product) throw new Error(`Produto não encontrado: ${productId}`);
+        if (product.stock < delta) {
+          throw new Error(`Estoque insuficiente: ${product.name} (disponível: ${product.stock}, necessário: ${delta})`);
+        }
+        await tx.product.update({
+          where: { id: productId },
+          data: { stock: Math.max(0, product.stock - delta) }
+        });
+      }
+
+      // 2. Prepara dados da venda (recálculo server-side obrigatório)
+      const { items: saleItems = [], ...saleData } = sale;
+      const id = sale.id.toString();
+
+      const cleanSale = {
+        total:         safeParseFloat(saleData.total),
+        subtotal:      safeParseFloat(saleData.subtotal),
+        deliveryFee:   safeParseFloat(saleData.deliveryFee),
+        discount:      safeParseFloat(saleData.discount),
+        cardFee:       safeParseFloat(saleData.cardFee),
+        usedCredit:    safeParseFloat(saleData.usedCredit),
+        amountReceived: saleData.amountReceived != null ? safeParseFloat(saleData.amountReceived) : null,
+        paymentMethod: saleData.paymentMethod || null,
+        customerName:  saleData.customerName || null,
+        customerId:    saleData.customerId || null,
+        status:        saleData.status || 'completed',
+        registerId:    saleData.registerId || null,
+        createdBy:     saleData.createdBy || session?.username || null,
+        source:        saleData.source || 'pos',
+        date:          saleData.date ? new Date(saleData.date) : new Date(),
+      };
+
+      // Recalculo server-side contra manipulação do frontend
+      if (saleItems.length > 0) {
+        const recalcItems = saleItems.reduce((s, i) => {
+          return s + Math.round(safeParseFloat(i.price || i.unitPrice) * safeParseFloat(i.quantity) * 100) / 100;
+        }, 0);
+        const recalcTotal = Math.round(
+          (recalcItems + cleanSale.deliveryFee - cleanSale.discount + cleanSale.cardFee) * 100
+        ) / 100;
+        if (Math.abs(recalcTotal - cleanSale.total) > 0.02) {
+          console.warn(`[CHECKOUT] Venda ${id}: total frontend=${cleanSale.total} recalculado=${recalcTotal} — corrigindo`);
+          cleanSale.total = recalcTotal;
+        }
+      }
+
+      // 3. Upsert da venda
+      await tx.sale.upsert({
+        where: { id },
+        update: cleanSale,
+        create: { id, ...cleanSale }
+      });
+
+      // 4. Substitui itens da venda (delete + insert dentro da mesma transação)
+      if (saleItems.length > 0) {
+        await tx.saleItem.deleteMany({ where: { saleId: id } });
+        await tx.saleItem.createMany({
+          data: saleItems.map(si => {
+            const subId = si.id?.toString() || `${id}_${si.productId}_${crypto.randomBytes(3).toString('hex')}`;
+            const unitPrice = safeParseFloat(si.price || si.unitPrice);
+            const qty       = safeParseFloat(si.quantity);
+            return {
+              id: subId, saleId: id,
+              productId:    si.productId || null,
+              productName:  si.name || si.productName || '',
+              quantity:     qty, unitPrice,
+              total:        Math.round(unitPrice * qty * 100) / 100,
+              code:         si.code ? parseInt(si.code) : null,
+              imageUrl:     si.imageUrl || null,
+              isWholesale:  !!si.isWholesale,
+              isBox:        !!si.isBox,
+              isAtacarejo:  !!si.isAtacarejo,
+              isCold:       !!si.isCold,
+              isWeighted:   !!si.isWeighted,
+              weightGrams:              safeParseFloat(si.weightGrams),
+              weightIncrementGrams:     safeParseFloat(si.weightIncrementGrams),
+              packageCount:             safeParseFloat(si.packageCount),
+              packageWeightGrams:       safeParseFloat(si.packageWeightGrams),
+              unit:         si.unit || null,
+            };
+          })
+        });
+      }
+
+      // 5. Insere lançamentos de caixa (cashFlow) na mesma transação
+      for (const entry of cashFlowEntries) {
+        if (!entry.id) continue;
+        await tx.cashFlow.upsert({
+          where: { id: entry.id.toString() },
+          update: {},
+          create: {
+            id:            entry.id.toString(),
+            type:          entry.type || 'in',
+            amount:        safeParseFloat(entry.amount),
+            description:   entry.description || '',
+            registerId:    entry.registerId || null,
+            paymentMethod: entry.paymentMethod || null,
+            cashType:      paymentToCashType(entry.paymentMethod),
+            date:          entry.date ? new Date(entry.date) : new Date(),
+          }
+        });
+      }
+
+      return { id, total: cleanSale.total };
+    }, { isolationLevel: 'Serializable', timeout: 15000 });
+
+    auditLog({
+      userId: session?.userId, username: session?.username,
+      action: 'SALE_CREATED', entityType: 'sale', entityId: result.id,
+      newValue: { total: result.total, items: sale.items?.length, stockChanges: stockChanges.length },
+      ip: req.ip
+    });
+
+    io.emit('data:changed', { model: 'sale' });
+    io.emit('data:changed', { model: 'product' });
+    io.emit('data:changed', { model: 'cashFlow' });
+
+    res.json({ success: true, saleId: result.id, total: result.total });
+  } catch (error) {
+    console.error('[CHECKOUT]', error.message);
+    auditLog({
+      userId: session?.userId, username: session?.username,
+      action: 'SALE_FAILED', meta: { error: error.message }, ip: req.ip
+    });
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// ============================================================
+// LIVRO-CAIXA IMUTÁVEL
+// DELETE de cashFlow é bloqueado — use o endpoint de estorno
+// ============================================================
+app.delete('/api/cashFlow/:id', requireAuth, (req, res) => {
+  return res.status(400).json({
+    error: 'Lançamentos financeiros não podem ser excluídos diretamente.',
+    hint: 'Use POST /api/cashFlow/:id/void com { reason: "motivo" } para criar um estorno.'
+  });
+});
+
+// Estorno de lançamento: marca como anulado + cria lançamento inverso
+app.post('/api/cashFlow/:id/void', requireAuth, async (req, res) => {
+  const { reason } = req.body;
+  const session = req.sessionData;
+
+  if (!reason?.trim()) {
+    return res.status(400).json({ error: 'Motivo do estorno é obrigatório.' });
+  }
+
+  try {
+    const original = await prisma.cashFlow.findUnique({ where: { id: req.params.id } });
+    if (!original) return res.status(404).json({ error: 'Lançamento não encontrado.' });
+    if (original.voided) return res.status(400).json({ error: 'Lançamento já foi estornado.' });
+
+    const reversalId = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    const voidId     = `void_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+
+    await prisma.$transaction([
+      // Marca o original como anulado (imutabilidade — apenas flag, nunca delete)
+      prisma.$executeRawUnsafe(
+        `UPDATE "CashFlow" SET "voided"=true, "voidedAt"=NOW(), "voidedBy"=$1, "voidedReason"=$2 WHERE "id"=$3`,
+        session?.username || null, reason, original.id
+      ),
+      // Lançamento inverso (entry de reversão no livro-caixa)
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "CashFlow" ("id","type","amount","description","registerId","paymentMethod","cashType","reversalOf","date")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())`,
+        reversalId,
+        original.type === 'in' ? 'out' : 'in',
+        original.amount,
+        `ESTORNO: ${original.description} — ${reason}`,
+        original.registerId,
+        original.paymentMethod,
+        original.cashType || 'other',
+        original.id
+      ),
+      // Registro de auditoria de void
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "CashFlowVoid" ("id","originalEntryId","voidedBy","reason","reversalEntryId")
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT ("originalEntryId") DO NOTHING`,
+        voidId, original.id, session?.username || null, reason, reversalId
+      ),
+    ]);
+
+    auditLog({
+      userId: session?.userId, username: session?.username,
+      action: 'CASHFLOW_VOIDED', entityType: 'cashFlow', entityId: original.id,
+      meta: { reason, reversalId, amount: original.amount, type: original.type },
+      ip: req.ip
+    });
+
+    io.emit('data:changed', { model: 'cashFlow' });
+    res.json({ success: true, reversalId });
+  } catch (error) {
+    console.error('[VOID CASHFLOW]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Bloqueia DELETE de venda após fechamento do caixa (exige autorização gerencial)
+app.delete('/api/sale/:id', requireAuth, async (req, res) => {
+  try {
+    const sale = await prisma.sale.findUnique({ where: { id: req.params.id } });
+    if (!sale) return res.status(404).json({ error: 'Venda não encontrada.' });
+
+    if (sale.registerId) {
+      const register = await prisma.cashRegister.findUnique({ where: { id: sale.registerId } });
+      if (register?.status === 'closed') {
+        auditLog({
+          userId: req.sessionData?.userId, username: req.sessionData?.username,
+          action: 'SALE_DELETE_BLOCKED', entityType: 'sale', entityId: req.params.id,
+          meta: { reason: 'register_closed', registerId: sale.registerId }, ip: req.ip
+        });
+        return res.status(403).json({
+          error: 'Não é possível excluir vendas de um caixa fechado.',
+          hint: 'Use o módulo de Estorno ou reabra o caixa com autorização gerencial.'
+        });
+      }
+    }
+
+    // Registra exclusão com dado histórico antes de deletar
+    const items = await prisma.saleItem.findMany({ where: { saleId: req.params.id } });
+    await prisma.saleItem.deleteMany({ where: { saleId: req.params.id } });
+    await prisma.sale.delete({ where: { id: req.params.id } });
+
+    auditLog({
+      userId: req.sessionData?.userId, username: req.sessionData?.username,
+      action: 'SALE_DELETED', entityType: 'sale', entityId: req.params.id,
+      oldValue: { ...sale, items },
+      ip: req.ip
+    });
+
+    io.emit('data:changed', { model: 'sale' });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -1059,18 +1448,63 @@ models.forEach(modelName => {
         ]);
       }
 
+      // Audit log para eventos financeiros e de segurança
+      const session = req.sessionData;
+      if (modelName === 'cashFlow') {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'CASHFLOW_CREATED', entityType: 'cashFlow', entityId: id,
+          newValue: { type: cleanItem.type, amount: cleanItem.amount, description: cleanItem.description },
+          ip: req.ip
+        });
+      } else if (modelName === 'cashRegister') {
+        const regAction = cleanItem.status === 'closed' ? 'REGISTER_CLOSED' : 'REGISTER_OPENED';
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: regAction, entityType: 'cashRegister', entityId: id,
+          newValue: { status: cleanItem.status, operatorId: cleanItem.operatorId },
+          ip: req.ip
+        });
+      } else if (modelName === 'product' && (cleanItem.sellPrice !== undefined || cleanItem.buyPrice !== undefined)) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'PRICE_CHANGED', entityType: 'product', entityId: id,
+          newValue: { sellPrice: cleanItem.sellPrice, buyPrice: cleanItem.buyPrice },
+          ip: req.ip
+        });
+      } else if (modelName === 'sale' && subItems) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'SALE_EDITED', entityType: 'sale', entityId: id,
+          newValue: { total: cleanItem.total, items: subItems?.length },
+          ip: req.ip
+        });
+      }
+
       io.emit('data:changed', { model: modelName });
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 
-  // Delete One
+  // Delete One — cashFlow e sale têm rotas específicas registradas ANTES desta
   app.delete(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
     try {
       if (modelName === 'cashRegister') {
+        // Impede exclusão de caixa que já foi fechado
+        const reg = await prisma.cashRegister.findUnique({ where: { id: req.params.id } });
+        if (reg?.status === 'closed') {
+          return res.status(403).json({ error: 'Caixa fechado não pode ser excluído.' });
+        }
         await prisma.cashFlow.deleteMany({ where: { registerId: req.params.id } });
       }
       await prisma[modelName].delete({ where: { id: req.params.id } });
+
+      auditLog({
+        userId: req.sessionData?.userId, username: req.sessionData?.username,
+        action: `${modelName.toUpperCase()}_DELETED`, entityType: modelName, entityId: req.params.id,
+        ip: req.ip
+      });
+
       io.emit('data:changed', { model: modelName });
       res.json({ success: true });
     } catch (error) {
@@ -1078,6 +1512,74 @@ models.forEach(modelName => {
       res.status(500).json({ error: error.message });
     }
   });
+});
+
+// ---------- BACKUP COMPLETO VIA API ----------
+// Endpoint seguro para exportar todos os dados antes de migrations
+// Requer autenticação. Acesse: GET /api/backup
+app.get('/api/backup', requireAuth, async (req, res) => {
+  try {
+    const [
+      products, customers, sales, registers, cashflows,
+      users, settings, categories, units, returns,
+      consumptions, presales, roles, authLogs,
+    ] = await Promise.all([
+      prisma.product.findMany({ include: { purchaseHistory: true } }),
+      prisma.customer.findMany(),
+      prisma.sale.findMany({ include: { items: true } }),
+      prisma.cashRegister.findMany({ include: { flows: true } }),
+      prisma.cashFlow.findMany(),
+      prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true, createdAt: true } }),
+      prisma.companySettings.findFirst(),
+      prisma.category.findMany(),
+      prisma.unit.findMany(),
+      prisma.productReturn.findMany({ include: { returnItems: true, exchangeItems: true } }),
+      prisma.internalConsumption.findMany({ include: { items: true } }),
+      prisma.presale.findMany({ include: { items: true } }),
+      prisma.role.findMany(),
+      prisma.managerAuthLog.findMany().catch(() => []),
+    ]);
+
+    const backup = {
+      version: '2.0',
+      timestamp: new Date().toISOString(),
+      server: process.env.DATABASE_URL?.split('@')[1] || 'unknown',
+      counts: {
+        products: products.length,
+        customers: customers.length,
+        sales: sales.length,
+        registers: registers.length,
+        cashflows: cashflows.length,
+        users: users.length,
+      },
+      data: {
+        products,
+        customers,
+        sales,
+        cashRegisters: registers,
+        cashFlows: cashflows,
+        users,
+        companySettings: settings,
+        categories,
+        units,
+        productReturns: returns,
+        internalConsumptions: consumptions,
+        presales,
+        roles,
+        managerAuthLogs: authLogs,
+      },
+    };
+
+    const filename = `backup_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.json(backup);
+
+    console.log(`[BACKUP] Exportação completa gerada por ${req.sessionData?.username || 'desconhecido'}: ${products.length} produtos, ${sales.length} vendas`);
+  } catch (error) {
+    console.error('[BACKUP] Erro:', error.message);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // ---------- ZERAR DADOS TRANSACIONAIS ----------
@@ -1304,6 +1806,14 @@ async function applyMigrations() {
     console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "packagesGlobalConfig" TEXT`);
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
+
+    // ── ERP v2: AuditLog, Session, Livro-Caixa Imutável ──────────────────────
+    // AGUARDANDO AUTORIZAÇÃO DO OPERADOR — não aplicar sem backup confirmado
+    // Para aplicar: descomente o bloco abaixo e reinicie o servidor
+    /*
+    ERP_V2_MIGRATIONS_PENDING — ver scripts/backup.sh e scripts/backup-api.js
+    */
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

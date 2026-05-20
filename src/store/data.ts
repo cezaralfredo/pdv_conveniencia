@@ -700,7 +700,7 @@ export const refreshAllData = async () => {
 // Fast single-record upsert — calls PUT /api/:model/:id (1 DB query, no bulk)
 const upsertOne = async (collection: string, record: any): Promise<boolean> => {
   try {
-    const res = await fetch(`/api/${collection}/${record.id}`, {
+    const res = await apiFetch(`/api/${collection}/${record.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(record),
@@ -822,6 +822,79 @@ export const saveSales = (sales: Sale[]) => {
   const promise = syncWithPrisma('sale', sales);
   window.dispatchEvent(new Event('salesUpdated'));
   return promise;
+};
+
+// ──────────────────────────────────────────────────────────────
+// CHECKOUT ATÔMICO — venda + estoque + cashflow em 1 transação
+// Substitui saveProductFast() + addSale() separados
+// ──────────────────────────────────────────────────────────────
+export interface CheckoutStockChange {
+  productId: string;
+  delta: number; // quantidade a descontar (positivo = decrementa estoque)
+}
+
+export const submitCheckout = async (
+  sale: Sale,
+  stockChanges: CheckoutStockChange[],
+  cashFlowEntries: CashFlow[] = []
+): Promise<{ ok: boolean; error?: string; total?: number }> => {
+  try {
+    const res = await apiFetch('/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sale, stockChanges, cashFlowEntries }),
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro desconhecido no checkout' };
+    }
+
+    const body = await res.json();
+
+    // Atualiza estado local otimisticamente
+    const saleFinal = { ...sale, total: body.total ?? sale.total };
+    state.sales = [...state.sales.filter((s: any) => s.id !== sale.id), saleFinal];
+    window.dispatchEvent(new Event('salesUpdated'));
+
+    // Atualiza estoque local
+    for (const { productId, delta } of stockChanges) {
+      state.products = state.products.map((p: any) =>
+        p.id === productId ? { ...p, stock: Math.max(0, p.stock - delta) } : p
+      );
+    }
+    window.dispatchEvent(new Event('productsUpdated'));
+
+    // Atualiza cashflow local
+    if (cashFlowEntries.length > 0) {
+      state.cashflow = [...cashFlowEntries, ...state.cashflow];
+      window.dispatchEvent(new Event('cashflowUpdated'));
+    }
+
+    return { ok: true, total: body.total };
+  } catch (err) {
+    console.error('submitCheckout:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
+// Estorna um lançamento de caixa (livro-caixa imutável)
+export const voidCashFlowEntry = async (
+  entryId: string,
+  reason: string
+): Promise<{ ok: boolean; error?: string; reversalId?: string }> => {
+  try {
+    const res = await apiFetch(`/api/cashFlow/${entryId}/void`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || 'Erro ao estornar lançamento' };
+    return { ok: true, reversalId: body.reversalId };
+  } catch (err) {
+    return { ok: false, error: 'Erro de conexão' };
+  }
 };
 
 export const deleteSale = async (id: string) => {

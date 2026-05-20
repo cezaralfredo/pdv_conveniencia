@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, getCurrentUser, computeCardFee } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, getCurrentUser, computeCardFee } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -652,7 +652,7 @@ export default function POS() {
   const total = roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit));
   const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (cart.length === 0) return;
     
     if (!currentRegister && paymentMethod !== 'Pagar Depois') {
@@ -727,68 +727,55 @@ export default function POS() {
       }
     }
 
-    const updatedProducts = currentProducts.map(p => {
-      const diff = stockChanges[p.id] || 0;
-      if (diff !== 0) {
-        return { ...p, stock: Math.max(0, roundCurrency(p.stock - diff)) };
-      }
-      return p;
-    });
-
-    // Atualiza estado local completo para UI imediata
-    setProducts(updatedProducts);
-    // Persiste apenas os produtos afetados (evita race condition de bulk sync)
-    updatedProducts
-      .filter(p => stockChanges[p.id] !== undefined)
-      .forEach(p => saveProductFast(p));
-
-    // Save sale
     const sales = getSales();
     const effectivePaymentMethod = isSplitPayment
       ? `${paymentMethod} + ${paymentMethod2}` as any
       : paymentMethod;
 
-    // === MODO TROCA: atualiza a venda original no lugar ===
+    // Converte Record<productId, delta> → array para o endpoint atômico
+    const stockChangesArray: CheckoutStockChange[] = Object.entries(stockChanges)
+      .filter(([, delta]) => delta > 0)
+      .map(([productId, delta]) => ({ productId, delta }));
+
+    // === MODO TROCA: atualiza a venda original no lugar (estoque pode ser negativo temporariamente) ===
     if (tradeFromSaleId) {
+      // Para troca, atualiza estado local de estoque de forma otimista
+      const updatedProducts = currentProducts.map(p => {
+        const diff = stockChanges[p.id] || 0;
+        return diff !== 0 ? { ...p, stock: Math.max(0, roundCurrency(p.stock - diff)) } : p;
+      });
+      setProducts(updatedProducts);
+      updatedProducts.filter(p => stockChanges[p.id] !== undefined).forEach(p => saveProductFast(p));
+
       const originalSale = sales.find(s => s.id === tradeFromSaleId);
       const originalTotal = tradeOriginalTotal;
-
       const updatedSale = {
         ...(originalSale || {}),
-        items: cart,
-        total,
+        items: cart, total,
         paymentMethod: effectivePaymentMethod,
         deliveryFee: parseCurrency(deliveryFee) || 0,
         discount: parseCurrency(discount) || 0,
         cardFee: cardFee > 0 ? cardFee : undefined,
         usedCredit: usedCredit > 0 ? usedCredit : undefined,
-        status: 'completed',
-        source: 'trade',
+        status: 'completed', source: 'trade',
         customerId: selectedCustomer || (originalSale as any)?.customerId,
         customerName: customerName.trim() || (originalSale as any)?.customerName,
       };
       saveSale(updatedSale as Sale);
 
-      // Customer credit
       if (selectedCustomer) {
         const currentCustomers = getCustomers();
-        const pixChange = paymentMethod === 'Pix' && !isSplitPayment
-          ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
-        const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment
-          ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
+        const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
+        const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
         const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange) : 0;
         const previousUsedCredit = (originalSale as any)?.usedCredit || 0;
-        const updatedCustomers = currentCustomers.map(c => {
-          if (c.id === selectedCustomer) {
-            return { ...c, credit: Math.max(0, roundCurrency((c.credit || 0) + previousUsedCredit - usedCredit + creditToAdd)) };
-          }
-          return c;
-        });
+        const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
+          ? { ...c, credit: Math.max(0, roundCurrency((c.credit || 0) + previousUsedCredit - usedCredit + creditToAdd)) }
+          : c);
         saveCustomers(updatedCustomers);
         setCustomers(updatedCustomers);
       }
 
-      // Caixa: apenas a diferença entra/sai
       const activeRegisterTrade = getCurrentRegister();
       if (activeRegisterTrade) {
         const cashFlow = getCashFlow();
@@ -805,7 +792,9 @@ export default function POS() {
       return;
     }
 
-    // === VENDA NORMAL ===
+    // === VENDA NORMAL — checkout atômico (estoque + venda + cashflow em 1 transação) ===
+    const activeRegister = getCurrentRegister();
+
     const newSale: Sale = {
       id: generateId(),
       date: new Date().toISOString(),
@@ -816,57 +805,49 @@ export default function POS() {
       discount: parseCurrency(discount) || 0,
       cardFee: cardFee > 0 ? cardFee : undefined,
       usedCredit: usedCredit > 0 ? usedCredit : undefined,
-      registerId: currentRegister?.id
+      registerId: activeRegister?.id,
+      ...(selectedCustomer ? { customerId: selectedCustomer } : {}),
+      ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
     } as any;
 
+    // Monta lançamentos de caixa que entram na mesma transação
+    const cashFlowEntries: CashFlow[] = [];
+    if (activeRegister && paymentMethod !== 'Pagar Depois') {
+      if (isSplitPayment) {
+        const amt1 = parseCurrency(splitAmount1);
+        const amt2 = roundCurrency(total - amt1);
+        if (amt1 > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt1), description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        if (amt2 > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: amt2, description: `Venda - ${paymentMethod2}`, date: new Date().toISOString(), registerId: activeRegister.id });
+      } else {
+        cashFlowEntries.push({ id: generateId(), type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+      }
+    }
+
+    const checkoutResult = await submitCheckout(newSale, stockChangesArray, cashFlowEntries);
+    if (!checkoutResult.ok) {
+      toast.error(checkoutResult.error || 'Erro ao finalizar venda');
+      return;
+    }
+
+    // Atualiza UI local com estado retornado pela função (já atualizado dentro de submitCheckout)
+    setProducts(getProducts());
+
+    // Crédito do cliente (não faz parte da transação do caixa, mas é seguro por ser idempotente)
     if (selectedCustomer) {
-      newSale.customerId = selectedCustomer;
       const currentCustomers = getCustomers();
-      const pixChange = paymentMethod === 'Pix' && !isSplitPayment
-        ? Math.max(0, parseCurrency(amountReceived) - total)
-        : 0;
-      const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment
-        ? Math.max(0, parseCurrency(amountReceived) - total)
-        : 0;
+      const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
+      const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
       const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange) : 0;
-      const updatedCustomers = currentCustomers.map(c => {
-        if (c.id === selectedCustomer) {
-          const newCredit = roundCurrency((c.credit || 0) - usedCredit + creditToAdd);
-          return {
-            ...c,
-            purchases: (c.purchases || 0) + 1,
-            credit: Math.max(0, newCredit)
-          };
-        }
-        return c;
-      });
+      const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
+        ? { ...c, purchases: (c.purchases || 0) + 1, credit: Math.max(0, roundCurrency((c.credit || 0) - usedCredit + creditToAdd)) }
+        : c);
       saveCustomers(updatedCustomers);
       setCustomers(updatedCustomers);
     }
-    if (customerName.trim()) newSale.customerName = customerName.trim();
-
-    addSale(newSale);
 
     if (editingOrderId) {
       const orders = getOrders();
       saveOrders(orders.filter(o => o.id !== editingOrderId));
-    }
-
-    // Fetch fresh register state just in case of multiple tabs
-    const activeRegister = getCurrentRegister();
-
-    if (activeRegister && paymentMethod !== 'Pagar Depois') {
-      const cashFlow = getCashFlow();
-      const newEntries: CashFlow[] = [];
-      if (isSplitPayment) {
-        const amt1 = parseCurrency(splitAmount1);
-        const amt2 = total - amt1;
-        if (amt1 > 0) newEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt1), description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
-        if (amt2 > 0) newEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt2), description: `Venda - ${paymentMethod2}`, date: new Date().toISOString(), registerId: activeRegister.id });
-      } else {
-        newEntries.push({ id: generateId(), type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
-      }
-      if (newEntries.length > 0) saveCashFlow([...newEntries, ...cashFlow]);
     }
 
     setIsCompleted(true);
