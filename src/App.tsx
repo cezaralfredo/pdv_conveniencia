@@ -5,7 +5,7 @@
 
 import React, { useEffect, useState, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession } from './store/data';
@@ -68,13 +68,17 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
 
 export default function App() {
   useEffect(() => {
-    // Inicia a sincronização e polling em tempo real com o PostgreSQL
     initializeDataPolling();
+    return () => { stopDataPolling(); };
+  }, []);
 
-    // Cleanup quando o componente desmonta
-    return () => {
-      stopDataPolling();
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      toast.error('Sessão expirada. Faça login novamente.');
+      window.location.href = '/login';
     };
+    window.addEventListener('session:expired', handleSessionExpired);
+    return () => window.removeEventListener('session:expired', handleSessionExpired);
   }, []);
 
   return (

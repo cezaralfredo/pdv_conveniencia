@@ -418,7 +418,15 @@ export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {})
   if (currentSessionId) {
     headers['X-Session-Id'] = currentSessionId;
   }
-  return fetch(input, { ...init, headers });
+  const response = await fetch(input, { ...init, headers });
+  if (response.status === 401) {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+    if (!url.includes('/api/auth')) {
+      clearSession();
+      window.dispatchEvent(new CustomEvent('session:expired'));
+    }
+  }
+  return response;
 };
 
 // --- ESTADO GLOBAL EM MEMÓRIA ---

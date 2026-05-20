@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, saveRegister, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, saveRegister, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -149,7 +149,7 @@ export default function Cashier() {
     try {
       // Apagar no banco primeiro — só atualiza UI se tudo der certo
       await Promise.all(closedRegisters.map(r =>
-        fetch(`/api/cashRegister/${r.id}`, { method: 'DELETE' })
+        apiFetch(`/api/cashRegister/${r.id}`, { method: 'DELETE' })
       ));
       setRegisters(openRegisters);
       setShowHistory(false);
@@ -270,7 +270,7 @@ export default function Cashier() {
         const affectedProducts = getProducts().filter(p => stockMap[p.id]);
         await Promise.all([
           ...affectedProducts.map(p => saveProductFast({ ...p, stock: p.stock + stockMap[p.id] })),
-          ...pendingOrders.map(o => fetch(`/api/presale/${o.id}`, { method: 'DELETE' })),
+          ...pendingOrders.map(o => apiFetch(`/api/presale/${o.id}`, { method: 'DELETE' })),
         ]);
         toast.info(
           `${pendingOrders.length} pedido${pendingOrders.length > 1 ? 's pendentes foram excluídos' : ' pendente foi excluído'} ao fechar o caixa.`
