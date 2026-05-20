@@ -61,6 +61,23 @@ const DEFAULT_PACKAGES: PackageRow[] = [
   { id: 'caixa', label: 'Caixa', qty: 24, editable: true },
 ];
 
+function parseGlobalPackages(json?: string | null): PackageRow[] {
+  try {
+    if (json) {
+      const parsed = JSON.parse(json);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((p: { id: string; label: string; qty: number }) => ({
+          id: p.id,
+          label: p.label,
+          qty: p.qty,
+          editable: p.id !== 'un',
+        }));
+      }
+    }
+  } catch {}
+  return DEFAULT_PACKAGES.map(d => ({ ...d }));
+}
+
 const STEPS = [
   { id: 'cadastro',  label: 'Cadastro',              sub: 'Dados do produto',              Icon: Package,    num: 1 },
   { id: 'precos',    label: 'Preços de Venda',       sub: 'Definir preços de venda',       Icon: DollarSign, num: 2 },
@@ -130,7 +147,9 @@ export default function ProductForm() {
   const sellPriceRef = useRef<HTMLInputElement>(null);
 
   // ── Embalagens state ──
-  const [packages, setPackages] = useState<PackageRow[]>(DEFAULT_PACKAGES);
+  const [packages, setPackages] = useState<PackageRow[]>(() =>
+    parseGlobalPackages(getCompanySettings().packagesGlobalConfig)
+  );
   const [isWeighted, setIsWeighted] = useState(false);
   const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
   const [newPkgLabel, setNewPkgLabel] = useState('');
@@ -188,20 +207,21 @@ export default function ProductForm() {
     setCurrentStock(p.stock || 0);
     setPurchaseHistory(p.purchaseHistory || []);
 
-    // Restore packages: prefer full packagesConfig JSON, fall back to boxType/boxQuantity
+    // Restore packages: prefer full packagesConfig JSON, fall back to global config + boxType/boxQuantity
+    const globalPkgFallback = parseGlobalPackages(getCompanySettings().packagesGlobalConfig);
     if (p.packagesConfig) {
       try {
         const saved: PackageRow[] = JSON.parse(p.packagesConfig);
         if (Array.isArray(saved) && saved.length > 0) {
           setPackages(saved);
         } else {
-          setPackages(DEFAULT_PACKAGES.map(d => ({ ...d })));
+          setPackages(globalPkgFallback);
         }
       } catch {
-        setPackages(DEFAULT_PACKAGES.map(d => ({ ...d })));
+        setPackages(globalPkgFallback);
       }
     } else {
-      const pkgs: PackageRow[] = DEFAULT_PACKAGES.map(d => ({ ...d }));
+      const pkgs: PackageRow[] = globalPkgFallback;
       if (p.boxType && p.boxQuantity && p.boxQuantity > 1) {
         const idx = pkgs.findIndex(d => d.label.toLowerCase() === p.boxType!.toLowerCase());
         if (idx >= 0) {
