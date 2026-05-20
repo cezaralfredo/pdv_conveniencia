@@ -1808,12 +1808,72 @@ async function applyMigrations() {
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
 
     // ── ERP v2: AuditLog, Session, Livro-Caixa Imutável ──────────────────────
-    // AGUARDANDO AUTORIZAÇÃO DO OPERADOR — não aplicar sem backup confirmado
-    // Para aplicar: descomente o bloco abaixo e reinicie o servidor
-    /*
-    ERP_V2_MIGRATIONS_PENDING — ver scripts/backup.sh e scripts/backup-api.js
-    */
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "AuditLog" (
+        "id"         TEXT NOT NULL PRIMARY KEY,
+        "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "userId"     TEXT,
+        "username"   TEXT,
+        "action"     TEXT NOT NULL,
+        "entityType" TEXT,
+        "entityId"   TEXT,
+        "oldValue"   JSONB,
+        "newValue"   JSONB,
+        "meta"       JSONB,
+        "ip"         TEXT,
+        "sessionId"  TEXT
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AuditLog_action_idx"     ON "AuditLog"("action")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AuditLog_createdAt_idx"  ON "AuditLog"("createdAt")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AuditLog_entityId_idx"   ON "AuditLog"("entityId")`);
 
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Session" (
+        "id"        TEXT NOT NULL PRIMARY KEY,
+        "userId"    TEXT NOT NULL,
+        "username"  TEXT NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "expiresAt" TIMESTAMP(3) NOT NULL,
+        "lastSeen"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "ip"        TEXT,
+        "userAgent" TEXT
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Session_expiresAt_idx" ON "Session"("expiresAt")`);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "CashFlowVoid" (
+        "id"              TEXT NOT NULL PRIMARY KEY,
+        "originalEntryId" TEXT NOT NULL UNIQUE,
+        "voidedAt"        TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "voidedBy"        TEXT,
+        "voidedByName"    TEXT,
+        "reason"          TEXT NOT NULL,
+        "reversalEntryId" TEXT
+      )
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CashFlow"
+        ADD COLUMN IF NOT EXISTS "cashType"     TEXT DEFAULT 'other',
+        ADD COLUMN IF NOT EXISTS "voided"       BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "voidedAt"     TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "voidedBy"     TEXT,
+        ADD COLUMN IF NOT EXISTS "voidedReason" TEXT,
+        ADD COLUMN IF NOT EXISTS "reversalOf"   TEXT
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CashRegister"
+        ADD COLUMN IF NOT EXISTS "closingSnapshot" JSONB,
+        ADD COLUMN IF NOT EXISTS "countedCash"     DOUBLE PRECISION,
+        ADD COLUMN IF NOT EXISTS "cashDifference"  DOUBLE PRECISION
+    `);
+
+    await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "expiresAt" < NOW()`).catch(() => {});
+
+    console.log('✅ ERP v2: AuditLog, Session, CashFlowVoid e campos de imutabilidade aplicados.');
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }
