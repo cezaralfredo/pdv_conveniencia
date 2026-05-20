@@ -553,8 +553,8 @@ export default function Cashier() {
           </div>
         </div>
 
-        {/* Outros caixas abertos — visível para gerentes/admins */}
-        {(() => {
+        {/* Outros caixas abertos — visível apenas para gerentes/admins */}
+        {isManagerialUser && (() => {
           const currentUser = getCurrentUser();
           const otherOpen = registers.filter(
             r => r.status === 'open' && r.operatorId && r.operatorId !== currentUser?.id
