@@ -143,7 +143,7 @@ const auditLog = async ({ userId, username, action, entityType, entityId, oldVal
 };
 
 // --- SESSÕES PERSISTENTES ---
-const SESSION_TTL_HOURS = 12;
+const SESSION_TTL_HOURS = 24;
 
 const createSession = async (userId, username, ip) => {
   const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
@@ -1183,7 +1183,9 @@ models.forEach(modelName => {
           }
         }
         else if (modelName === 'cashRegister') {
-          delete cleanItem.netTotal; // Field only for receipt calculation, not in schema
+          delete cleanItem.netTotal;          // receipt calculation only, not in schema
+          delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
+          delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
           cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
           cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
           cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
@@ -1201,6 +1203,8 @@ models.forEach(modelName => {
           cleanItem.totalCredito = safeParseFloat(cleanItem.totalCredito);
           cleanItem.totalParcelado = safeParseFloat(cleanItem.totalParcelado);
           cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
+          if (cleanItem.countedCash != null) cleanItem.countedCash = safeParseFloat(cleanItem.countedCash);
+          if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
         }
         else if (modelName === 'cashFlow') {
           cleanItem.amount = safeParseFloat(cleanItem.amount);
@@ -1346,7 +1350,9 @@ models.forEach(modelName => {
       else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
       else if (modelName === 'user') { delete cleanItem.role; delete cleanItem.settings; delete cleanItem.status; delete cleanItem.lastLogin; }
       else if (modelName === 'cashRegister') {
-        delete cleanItem.netTotal;
+        delete cleanItem.netTotal;          // receipt calc only
+        delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
+        delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
         cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
         if (cleanItem.closingBalance != null) cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
         if (cleanItem.totalInCash != null) cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
@@ -1364,6 +1370,8 @@ models.forEach(modelName => {
         if (cleanItem.totalCredito != null) cleanItem.totalCredito = safeParseFloat(cleanItem.totalCredito);
         if (cleanItem.totalParcelado != null) cleanItem.totalParcelado = safeParseFloat(cleanItem.totalParcelado);
         if (cleanItem.totalCardFees != null) cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
+        if (cleanItem.countedCash != null) cleanItem.countedCash = safeParseFloat(cleanItem.countedCash);
+        if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
       }
       else if (modelName === 'presale' || modelName === 'sale') {
         cleanItem.total       = safeParseFloat(cleanItem.total);
