@@ -8,6 +8,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession } from './store/data';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
@@ -81,38 +82,44 @@ export default function App() {
     return () => window.removeEventListener('session:expired', handleSessionExpired);
   }, []);
 
+  const wrap = (node: React.ReactNode) => (
+    <ErrorBoundary pageLevel>
+      {node}
+    </ErrorBoundary>
+  );
+
   return (
-    <>
+    <ErrorBoundary>
     <Toaster position="top-right" richColors duration={3500} />
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
-        
+
         <Route path="/" element={
           <PrivateRoute>
             <Layout />
           </PrivateRoute>
         }>
-          <Route index element={<PrivateRoute permission="dashboard"><Suspense fallback={<PageLoader />}><Dashboard /></Suspense></PrivateRoute>} />
-          <Route path="pdv" element={<PrivateRoute permission="pdv"><Suspense fallback={<PageLoader />}><POS /></Suspense></PrivateRoute>} />
-          <Route path="produtos" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><Products /></Suspense></PrivateRoute>} />
-          <Route path="produtos/novo" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></PrivateRoute>} />
-          <Route path="produtos/editar/:id" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></PrivateRoute>} />
-          <Route path="estoque" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><Stock /></Suspense></PrivateRoute>} />
-          <Route path="recebimento" element={<PrivateRoute permission="produtos"><Suspense fallback={<PageLoader />}><GoodsReceipt /></Suspense></PrivateRoute>} />
-          <Route path="clientes" element={<PrivateRoute permission="clientes"><Suspense fallback={<PageLoader />}><Customers /></Suspense></PrivateRoute>} />
-          <Route path="pedidos" element={<PrivateRoute permission="pedidos"><Suspense fallback={<PageLoader />}><Orders /></Suspense></PrivateRoute>} />
-          <Route path="caixa" element={<PrivateRoute permission="caixa"><Suspense fallback={<PageLoader />}><Cashier /></Suspense></PrivateRoute>} />
-          <Route path="relatorios" element={<PrivateRoute permission="relatorios"><Suspense fallback={<PageLoader />}><Reports /></Suspense></PrivateRoute>} />
-          <Route path="consumo" element={<PrivateRoute permission="consumo"><Suspense fallback={<PageLoader />}><InternalConsumption /></Suspense></PrivateRoute>} />
-          <Route path="vendas" element={<PrivateRoute permission="vendas"><Suspense fallback={<PageLoader />}><Sales /></Suspense></PrivateRoute>} />
-          <Route path="configuracoes" element={<PrivateRoute permission="configuracoes"><Suspense fallback={<PageLoader />}><Settings /></Suspense></PrivateRoute>} />
-          <Route path="autorizacoes" element={<PrivateRoute permission="configuracoes"><Suspense fallback={<PageLoader />}><ManagerAuthLogs /></Suspense></PrivateRoute>} />
-          <Route path="taxas-cartao" element={<PrivateRoute permission="taxas_cartao"><Suspense fallback={<PageLoader />}><CardFees /></Suspense></PrivateRoute>} />
+          <Route index element={<PrivateRoute permission="dashboard">{wrap(<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>)}</PrivateRoute>} />
+          <Route path="pdv" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS /></Suspense>)}</PrivateRoute>} />
+          <Route path="produtos" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><Products /></Suspense>)}</PrivateRoute>} />
+          <Route path="produtos/novo" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><ProductForm /></Suspense>)}</PrivateRoute>} />
+          <Route path="produtos/editar/:id" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><ProductForm /></Suspense>)}</PrivateRoute>} />
+          <Route path="estoque" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><Stock /></Suspense>)}</PrivateRoute>} />
+          <Route path="recebimento" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><GoodsReceipt /></Suspense>)}</PrivateRoute>} />
+          <Route path="clientes" element={<PrivateRoute permission="clientes">{wrap(<Suspense fallback={<PageLoader />}><Customers /></Suspense>)}</PrivateRoute>} />
+          <Route path="pedidos" element={<PrivateRoute permission="pedidos">{wrap(<Suspense fallback={<PageLoader />}><Orders /></Suspense>)}</PrivateRoute>} />
+          <Route path="caixa" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Cashier /></Suspense>)}</PrivateRoute>} />
+          <Route path="relatorios" element={<PrivateRoute permission="relatorios">{wrap(<Suspense fallback={<PageLoader />}><Reports /></Suspense>)}</PrivateRoute>} />
+          <Route path="consumo" element={<PrivateRoute permission="consumo">{wrap(<Suspense fallback={<PageLoader />}><InternalConsumption /></Suspense>)}</PrivateRoute>} />
+          <Route path="vendas" element={<PrivateRoute permission="vendas">{wrap(<Suspense fallback={<PageLoader />}><Sales /></Suspense>)}</PrivateRoute>} />
+          <Route path="configuracoes" element={<PrivateRoute permission="configuracoes">{wrap(<Suspense fallback={<PageLoader />}><Settings /></Suspense>)}</PrivateRoute>} />
+          <Route path="autorizacoes" element={<PrivateRoute permission="configuracoes">{wrap(<Suspense fallback={<PageLoader />}><ManagerAuthLogs /></Suspense>)}</PrivateRoute>} />
+          <Route path="taxas-cartao" element={<PrivateRoute permission="taxas_cartao">{wrap(<Suspense fallback={<PageLoader />}><CardFees /></Suspense>)}</PrivateRoute>} />
         </Route>
       </Routes>
     </Router>
-    </>
+    </ErrorBoundary>
   );
 }
