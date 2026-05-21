@@ -1354,27 +1354,38 @@ export default function ProductForm() {
               });
             })()}
 
-            {/* Lucro / Margem na Caixa */}
-            {buyPrice > 0 && boxPrice > 0 && (
-              <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 space-y-1">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <p className="text-[10px] font-bold text-orange-600 uppercase">Lucro n{boxLabelCalc === 'Caixa' ? 'a' : 'o'} {boxLabelCalc}</p>
-                    <p className="text-xl font-black text-orange-600">{formatCurrency(boxLucro)}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-bold text-orange-600 uppercase">Margem n{boxLabelCalc === 'Caixa' ? 'a' : 'o'} {boxLabelCalc}</p>
-                    <p className={`text-xl font-black ${boxMargem >= 0 ? 'text-orange-600' : 'text-red-600'}`}>{boxMargem.toFixed(2)}%</p>
-                  </div>
+            {/* Lucro / Margem — todas as modalidades com preço definido */}
+            {buyPrice > 0 && (sellPrice > 0 || boxPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || atacarejoPrice > 0) && (() => {
+              const wPrice = parseCurrency(wholesalePriceInput) || 0;
+              const rows: { label: string; sell: number; cost: number }[] = [];
+              if (sellPrice > 0)    rows.push({ label: 'Varejo (UN)',                  sell: sellPrice,    cost: buyPrice });
+              if (wPrice > 0)       rows.push({ label: 'Atacado (UN)',                 sell: wPrice,       cost: buyPrice });
+              if (boxPrice > 0)     rows.push({ label: `${boxLabelCalc} (emb.)`,       sell: boxPrice,     cost: boxCostTotal });
+              if (atacarejoPrice > 0) rows.push({ label: 'Atacarejo (UN)',             sell: atacarejoPrice, cost: buyPrice });
+              return (
+                <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 space-y-2">
+                  <p className="text-[10px] font-black text-orange-600 uppercase tracking-wider">Lucro / Margem</p>
+                  {rows.map(r => {
+                    const lucro = Math.round((r.sell - r.cost) * 100) / 100;
+                    const margem = r.sell > 0 ? (lucro / r.sell) * 100 : 0;
+                    const pos = lucro >= 0;
+                    return (
+                      <div key={r.label} className="flex items-center justify-between">
+                        <span className="text-[11px] text-orange-700 font-semibold">{r.label}</span>
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[12px] font-black ${pos ? 'text-orange-600' : 'text-red-600'}`}>
+                            {pos ? '+' : ''}{formatCurrency(lucro)}
+                          </span>
+                          <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-lg ${pos ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-600'}`}>
+                            {pos ? '+' : ''}{margem.toFixed(1)}%
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <p className="text-[10px] text-orange-400">
-                  Cálculo: Preço {boxLabelCalc} ({boxPrice.toFixed(2).replace('.', ',')}) - Custo {boxLabelCalc} ({boxCostTotal.toFixed(2).replace('.', ',')})
-                </p>
-                <p className="text-[10px] text-orange-400">
-                  Margem: ({boxLucro.toFixed(2).replace('.', ',')} ÷ {boxPrice.toFixed(2).replace('.', ',')}) × 100
-                </p>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* ── Buttons ── */}
