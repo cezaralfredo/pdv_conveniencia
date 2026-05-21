@@ -178,6 +178,7 @@ export default function ProductForm() {
   const [wholesaleBoxPriceInput, setWholesaleBoxPriceInput] = useState('');
   const [repricePriceInput, setRepricePriceInput] = useState('');
   const [pricePerKgInput, setPricePerKgInput] = useState('');
+  const [packageWeightGramsInput, setPackageWeightGramsInput] = useState('');
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
@@ -258,6 +259,7 @@ export default function ProductForm() {
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     setPromoActive(!!p.promoActive);
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
+    setPackageWeightGramsInput(p.packageWeightGrams ? String(Math.round(p.packageWeightGrams)) : '');
   }, [existingProduct]);
 
   const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
@@ -296,6 +298,16 @@ export default function ProductForm() {
     ? ((entryWholesaleVal - entryCostPerPkg) / entryWholesaleVal) * 100
     : 0;
   const entryWholesaleLucro = entryWholesaleVal - entryCostPerPkg;
+
+  // ── Weighted entry derived values ──
+  const weightedEntryPkgCount = parseFloat(entryQty) || 0;
+  const weightedEntryGramsPerPkg = parseFloat(packageWeightGramsInput) || 0;
+  const weightedEntryTotalGrams = weightedEntryPkgCount * weightedEntryGramsPerPkg;
+  const weightedEntryTotalKg = weightedEntryTotalGrams / 1000;
+  const weightedEntryCostPerPkg = parseCurrency(entryTotalCost) || 0;
+  const weightedEntryTotalCost = weightedEntryPkgCount * weightedEntryCostPerPkg;
+  const weightedEntryCostPerKg = weightedEntryTotalKg > 0 ? weightedEntryTotalCost / weightedEntryTotalKg : 0;
+
 
   // Lucro/margem na caixa — usa o pacote do produto (boxType) ou entryType, nunca força 'Caixa'
   const boxPkgForCalc = (existingProduct?.boxType
@@ -359,6 +371,29 @@ export default function ProductForm() {
     setEntryNotes('');
     setEntrySellPrices({});
     toast.success(`+${finalUnits} UN adicionadas. Custo unitário: ${formatCurrency(finalUnitCost)}`);
+  };
+
+  const handleAddStockWeighted = () => {
+    if (weightedEntryPkgCount <= 0 || weightedEntryGramsPerPkg <= 0 || weightedEntryCostPerPkg <= 0) {
+      toast.warning('Preencha nº de pacotes, peso por pacote e o custo.');
+      return;
+    }
+    const record = {
+      id: Date.now().toString(),
+      date: entryDate,
+      supplier: entrySupplier || 'Fornecedor não informado',
+      quantity: weightedEntryTotalKg,
+      totalValue: weightedEntryTotalCost,
+      unitCost: weightedEntryCostPerKg,
+    };
+    setCurrentStock(prev => Math.round((prev + weightedEntryTotalKg) * 1000) / 1000);
+    setBuyPriceInput(weightedEntryCostPerKg.toFixed(2).replace('.', ','));
+    setPurchaseHistory(prev => [record, ...prev]);
+    setEntryQty('1');
+    setEntryTotalCost('');
+    setEntrySupplier('');
+    setEntryNotes('');
+    toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg adicionados. Custo: ${formatCurrency(weightedEntryCostPerKg)}/kg`);
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -446,7 +481,7 @@ export default function ProductForm() {
       sellPrice: parseCurrency(sellPriceInput),
       isWeighted,
       pricePerKg: isWeighted ? (parseCurrency(pricePerKgInput) || 0) : 0,
-      packageWeightGrams: existingProduct?.packageWeightGrams ?? 0,
+      packageWeightGrams: parseFloat(packageWeightGramsInput) || 0,
       wholesalePrice: parseCurrency(wholesalePriceInput),
       wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
       atacarejoPrice: parseCurrency(atacarejoPriceInput),
@@ -725,130 +760,224 @@ export default function ProductForm() {
                 <div className="border-t border-gray-100 pt-4 space-y-3">
                   <p className="text-xs font-black text-green-600 uppercase tracking-wider">Entrada de Estoque</p>
 
-                  {/* Embalagem + Quantidade + Custo */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem *</label>
-                      <select
-                        value={entryType}
-                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
-                      >
-                        {packages.map((pkg: PackageRow) => (
-                          <option key={pkg.id} value={pkg.label}>
-                            {pkg.label}{pkg.qty > 1 ? ` (${pkg.qty} UN)` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
-                      <Input
-                        value={entryQty}
-                        onChange={e => setEntryQty(e.target.value)}
-                        placeholder="1"
-                        type="number"
-                        min="1"
-                        className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">
-                        Custo por {entryType} (R$) *
-                      </label>
-                      <Input
-                        value={entryTotalCost}
-                        onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
-                        placeholder="0,00"
-                        className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                      />
-                    </div>
-                  </div>
-
-
-                  {/* Preço de Venda Atacado — visível direto quando tipo é fardo/caixa */}
-                  {entryType !== 'Unidade' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                      <div>
-                        <label className="block text-xs font-semibold text-amber-600 mb-1">
-                          Preço de Venda Atacado por {entryType} (R$)
-                        </label>
-                        <Input
-                          value={entryWholesaleInput}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryWholesaleInput(formatCurrencyInput(e.target.value))}
-                          placeholder="0,00"
-                          className="h-10 rounded-xl border-amber-300 bg-amber-50 font-mono text-sm focus:ring-amber-300"
-                        />
+                  {isWeighted ? (
+                    <>
+                      {/* Pesável: Nº Pacotes + Peso por Pacote + Custo por Pacote */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">Nº de Pacotes *</label>
+                          <Input
+                            value={entryQty}
+                            onChange={e => setEntryQty(e.target.value)}
+                            placeholder="1"
+                            type="number"
+                            min="1"
+                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">Peso por Pacote (g) *</label>
+                          <Input
+                            value={packageWeightGramsInput}
+                            onChange={e => setPackageWeightGramsInput(e.target.value.replace(/\D/g, ''))}
+                            placeholder="ex: 5000"
+                            type="number"
+                            min="1"
+                            className="h-10 rounded-xl border-blue-200 font-mono text-sm"
+                          />
+                          {packageWeightGramsInput && Number(packageWeightGramsInput) > 0 && (
+                            <p className="text-[10px] text-blue-400 mt-0.5">
+                              = {(Number(packageWeightGramsInput) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">Custo por Pacote (R$) *</label>
+                          <Input
+                            value={entryTotalCost}
+                            onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
+                            placeholder="0,00"
+                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                          />
+                        </div>
                       </div>
-                      {entryWholesaleVal > 0 && entryCostPerPkg > 0 && (
-                        <div className={`h-10 flex items-center px-3 rounded-xl text-sm font-bold ${entryWholesaleMargem >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
-                          {entryWholesaleMargem >= 0 ? '+' : ''}{entryWholesaleMargem.toFixed(1)}% margem
-                          <span className="ml-2 font-normal text-xs opacity-70">
-                            ({entryWholesaleLucro >= 0 ? '+' : ''}{formatCurrency(entryWholesaleLucro)})
-                          </span>
+
+                      {/* Preview pesável */}
+                      {weightedEntryPkgCount > 0 && weightedEntryGramsPerPkg > 0 && weightedEntryCostPerPkg > 0 && (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="bg-green-50 border border-green-200 rounded-xl p-3">
+                            <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará</p>
+                            <p className="text-2xl font-black text-green-700">
+                              {weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="text-sm font-black text-green-600">kg</span>
+                            </p>
+                            <p className="text-[10px] text-green-500 mt-0.5">
+                              {weightedEntryPkgCount} pacote{weightedEntryPkgCount !== 1 ? 's' : ''} × {(weightedEntryGramsPerPkg / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg
+                            </p>
+                          </div>
+                          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                            <p className="text-xs font-semibold text-amber-700 mb-1">Custo por kg</p>
+                            <p className="text-xl font-black text-amber-700">{formatCurrency(weightedEntryCostPerKg)}</p>
+                            <p className="text-[10px] text-amber-500 mt-0.5">
+                              {formatCurrency(weightedEntryTotalCost)} ÷ {weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg
+                            </p>
+                          </div>
                         </div>
                       )}
-                    </div>
-                  )}
-
-                  {/* Unidades avulsas */}
-                  {entryType !== 'Unidade' && entryTotalCostVal > 0 && (
-                    <div className="flex items-center gap-3">
-                      <div className="w-48">
-                        <label className="block text-xs font-semibold text-gray-500 mb-1">+ Unidades avulsas (opcional)</label>
-                        <Input
-                          type="number"
-                          min="0"
-                          value={entryExtraUnits}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryExtraUnits(e.target.value)}
-                          placeholder="0"
-                          className="h-10 rounded-xl border-gray-200 font-mono text-sm"
-                        />
+                    </>
+                  ) : (
+                    <>
+                      {/* Embalagem + Quantidade + Custo */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem *</label>
+                          <select
+                            value={entryType}
+                            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
+                            className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
+                          >
+                            {packages.map((pkg: PackageRow) => (
+                              <option key={pkg.id} value={pkg.label}>
+                                {pkg.label}{pkg.qty > 1 ? ` (${pkg.qty} UN)` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade *</label>
+                          <Input
+                            value={entryQty}
+                            onChange={e => setEntryQty(e.target.value)}
+                            placeholder="1"
+                            type="number"
+                            min="1"
+                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 mb-1">
+                            Custo por {entryType} (R$) *
+                          </label>
+                          <Input
+                            value={entryTotalCost}
+                            onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
+                            placeholder="0,00"
+                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                          />
+                        </div>
                       </div>
-                      {entryExtraUnitsNum > 0 && (
-                        <p className="text-xs text-gray-400 mt-5">
-                          +{entryExtraUnitsNum} unidade{entryExtraUnitsNum !== 1 ? 's' : ''} soltas ao total
-                        </p>
-                      )}
-                    </div>
-                  )}
 
-                  {/* Preview */}
-                  {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
-                    <div className={`grid gap-3 ${entryType !== 'Unidade' && entryWholesaleVal > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                      <div className="bg-green-50 border border-green-200 rounded-xl p-3">
-                        <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará</p>
-                        <p className="text-2xl font-black text-green-700">
-                          {entryGrandTotalUnits} <span className="text-sm font-black text-green-600">UN</span>
-                        </p>
-                        {entryType !== 'Unidade' && (
-                          <p className="text-[10px] text-green-500 mt-0.5">
-                            {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} UN
-                            {entryExtraUnitsNum > 0 ? ` + ${entryExtraUnitsNum} avulsa${entryExtraUnitsNum !== 1 ? 's' : ''}` : ''}
-                          </p>
+                      {/* Preço de Venda Atacado — visível direto quando tipo é fardo/caixa */}
+                      {entryType !== 'Unidade' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                          <div>
+                            <label className="block text-xs font-semibold text-amber-600 mb-1">
+                              Preço de Venda Atacado por {entryType} (R$)
+                            </label>
+                            <Input
+                              value={entryWholesaleInput}
+                              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryWholesaleInput(formatCurrencyInput(e.target.value))}
+                              placeholder="0,00"
+                              className="h-10 rounded-xl border-amber-300 bg-amber-50 font-mono text-sm focus:ring-amber-300"
+                            />
+                          </div>
+                          {entryWholesaleVal > 0 && entryCostPerPkg > 0 && (
+                            <div className={`h-10 flex items-center px-3 rounded-xl text-sm font-bold ${entryWholesaleMargem >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
+                              {entryWholesaleMargem >= 0 ? '+' : ''}{entryWholesaleMargem.toFixed(1)}% margem
+                              <span className="ml-2 font-normal text-xs opacity-70">
+                                ({entryWholesaleLucro >= 0 ? '+' : ''}{formatCurrency(entryWholesaleLucro)})
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Unidades avulsas */}
+                      {entryType !== 'Unidade' && entryTotalCostVal > 0 && (
+                        <div className="flex items-center gap-3">
+                          <div className="w-48">
+                            <label className="block text-xs font-semibold text-gray-500 mb-1">+ Unidades avulsas (opcional)</label>
+                            <Input
+                              type="number"
+                              min="0"
+                              value={entryExtraUnits}
+                              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEntryExtraUnits(e.target.value)}
+                              placeholder="0"
+                              className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                            />
+                          </div>
+                          {entryExtraUnitsNum > 0 && (
+                            <p className="text-xs text-gray-400 mt-5">
+                              +{entryExtraUnitsNum} unidade{entryExtraUnitsNum !== 1 ? 's' : ''} soltas ao total
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Preview unidade */}
+                      {entryTotalUnits > 0 && entryTotalCostVal > 0 && (
+                        <div className={`grid gap-3 ${entryType !== 'Unidade' && entryWholesaleVal > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                          <div className="bg-green-50 border border-green-200 rounded-xl p-3">
+                            <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará</p>
+                            <p className="text-2xl font-black text-green-700">
+                              {entryGrandTotalUnits} <span className="text-sm font-black text-green-600">UN</span>
+                            </p>
+                            {entryType !== 'Unidade' && (
+                              <p className="text-[10px] text-green-500 mt-0.5">
+                                {entryQtyNum} {entryType.toLowerCase()}s × {entryUnitsPerPkg} UN
+                                {entryExtraUnitsNum > 0 ? ` + ${entryExtraUnitsNum} avulsa${entryExtraUnitsNum !== 1 ? 's' : ''}` : ''}
+                              </p>
+                            )}
+                          </div>
+                          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                            <p className="text-xs font-semibold text-amber-700 mb-1">Custo unitário</p>
+                            <p className="text-xl font-black text-amber-700">{formatCurrency(entryUnitCost)}</p>
+                            <p className="text-[10px] text-amber-500 mt-0.5">
+                              {formatCurrency(entryGrandTotalCost)} ÷ {entryGrandTotalUnits} UN
+                            </p>
+                          </div>
+                          {entryType !== 'Unidade' && entryWholesaleVal > 0 && (
+                            <div className={`border rounded-xl p-3 ${entryWholesaleMargem >= 0 ? 'bg-blue-50 border-blue-200' : 'bg-red-50 border-red-200'}`}>
+                              <p className={`text-xs font-semibold mb-1 ${entryWholesaleMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
+                                Margem atacado
+                              </p>
+                              <p className={`text-xl font-black ${entryWholesaleMargem >= 0 ? 'text-blue-700' : 'text-red-600'}`}>
+                                {entryWholesaleMargem.toFixed(1)}%
+                              </p>
+                              <p className="text-[10px] text-blue-500 mt-0.5">
+                                lucro {formatCurrency(entryWholesaleLucro)} / {entryType.toLowerCase()}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Definir Preços de Venda */}
+                      <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setShowEntrySellPrices(v => !v)}
+                          className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
+                        >
+                          <span>Definir Preços de Venda (opcional)</span>
+                          <svg viewBox="0 0 24 24" className={`w-4 h-4 transition-transform ${showEntrySellPrices ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </button>
+                        {showEntrySellPrices && (
+                          <div className="px-4 pb-4 pt-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {priceFields.filter(f => f.visible && f.key !== 'wholesaleMinQty').map(field => (
+                              <div key={field.key}>
+                                <label className="block text-[10px] font-semibold text-gray-400 mb-1">{field.label}</label>
+                                <Input
+                                  value={entrySellPrices[field.key] || ''}
+                                  onChange={e => setEntrySellPrices(prev => ({ ...prev, [field.key]: formatCurrencyInput(e.target.value) }))}
+                                  placeholder="0,00"
+                                  className="h-8 rounded-lg border-gray-200 font-mono text-xs"
+                                />
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </div>
-                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-                        <p className="text-xs font-semibold text-amber-700 mb-1">Custo unitário</p>
-                        <p className="text-xl font-black text-amber-700">{formatCurrency(entryUnitCost)}</p>
-                        <p className="text-[10px] text-amber-500 mt-0.5">
-                          {formatCurrency(entryGrandTotalCost)} ÷ {entryGrandTotalUnits} UN
-                        </p>
-                      </div>
-                      {entryType !== 'Unidade' && entryWholesaleVal > 0 && (
-                        <div className={`border rounded-xl p-3 ${entryWholesaleMargem >= 0 ? 'bg-blue-50 border-blue-200' : 'bg-red-50 border-red-200'}`}>
-                          <p className={`text-xs font-semibold mb-1 ${entryWholesaleMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
-                            Margem atacado
-                          </p>
-                          <p className={`text-xl font-black ${entryWholesaleMargem >= 0 ? 'text-blue-700' : 'text-red-600'}`}>
-                            {entryWholesaleMargem.toFixed(1)}%
-                          </p>
-                          <p className="text-[10px] text-blue-500 mt-0.5">
-                            lucro {formatCurrency(entryWholesaleLucro)} / {entryType.toLowerCase()}
-                          </p>
-                        </div>
-                      )}
-                    </div>
+                    </>
                   )}
 
                   {/* Data, Fornecedor, Observação */}
@@ -882,37 +1011,13 @@ export default function ProductForm() {
                     </div>
                   </div>
 
-                  {/* Definir Preços de Venda */}
-                  <div className="border border-dashed border-gray-200 rounded-xl overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setShowEntrySellPrices(v => !v)}
-                      className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
-                    >
-                      <span>Definir Preços de Venda (opcional)</span>
-                      <svg viewBox="0 0 24 24" className={`w-4 h-4 transition-transform ${showEntrySellPrices ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
-                    </button>
-                    {showEntrySellPrices && (
-                      <div className="px-4 pb-4 pt-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {priceFields.filter(f => f.visible && f.key !== 'wholesaleMinQty').map(field => (
-                          <div key={field.key}>
-                            <label className="block text-[10px] font-semibold text-gray-400 mb-1">{field.label}</label>
-                            <Input
-                              value={entrySellPrices[field.key] || ''}
-                              onChange={e => setEntrySellPrices(prev => ({ ...prev, [field.key]: formatCurrencyInput(e.target.value) }))}
-                              placeholder="0,00"
-                              className="h-8 rounded-lg border-gray-200 font-mono text-xs"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
                   <button
                     type="button"
-                    onClick={handleAddStock}
-                    disabled={entryTotalUnits <= 0 || entryTotalCostVal <= 0}
+                    onClick={isWeighted ? handleAddStockWeighted : handleAddStock}
+                    disabled={isWeighted
+                      ? (weightedEntryPkgCount <= 0 || weightedEntryGramsPerPkg <= 0 || weightedEntryCostPerPkg <= 0)
+                      : (entryTotalUnits <= 0 || entryTotalCostVal <= 0)
+                    }
                     className="w-full h-12 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors"
                   >
                     <Plus className="h-5 w-5" />
@@ -968,9 +1073,27 @@ export default function ProductForm() {
                   </button>
                 </div>
                 {isWeighted && (
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Preço por Kg (R$)</label>
-                    <Input value={pricePerKgInput} onChange={e => setPricePerKgInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-10 rounded-xl border-blue-200 font-mono" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Preço por Kg (R$)</label>
+                      <Input value={pricePerKgInput} onChange={e => setPricePerKgInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-10 rounded-xl border-blue-200 font-mono" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Peso do Pacote (g)</label>
+                      <Input
+                        value={packageWeightGramsInput}
+                        onChange={e => setPackageWeightGramsInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="ex: 5000 (= 5 kg)"
+                        type="number"
+                        min="1"
+                        className="h-10 rounded-xl border-blue-200 font-mono"
+                      />
+                      {packageWeightGramsInput && Number(packageWeightGramsInput) > 0 && (
+                        <p className="text-xs text-blue-500 mt-1">
+                          = {(Number(packageWeightGramsInput) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg por pacote
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
 
