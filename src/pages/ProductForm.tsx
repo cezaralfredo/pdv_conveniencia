@@ -1355,12 +1355,14 @@ export default function ProductForm() {
             })()}
 
             {/* Lucro / Margem — todas as modalidades com preço definido */}
-            {buyPrice > 0 && (sellPrice > 0 || boxPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || atacarejoPrice > 0) && (() => {
+            {buyPrice > 0 && (sellPrice > 0 || boxPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(wholesaleBoxPriceInput) > 0 || atacarejoPrice > 0) && (() => {
               const wPrice = parseCurrency(wholesalePriceInput) || 0;
+              const wBoxPrice = parseCurrency(wholesaleBoxPriceInput) || 0;
               const rows: { label: string; sell: number; cost: number }[] = [];
               if (sellPrice > 0)    rows.push({ label: 'Varejo (UN)',                  sell: sellPrice,    cost: buyPrice });
               if (wPrice > 0)       rows.push({ label: 'Atacado (UN)',                 sell: wPrice,       cost: buyPrice });
-              if (boxPrice > 0)     rows.push({ label: `${boxLabelCalc} (emb.)`,       sell: boxPrice,     cost: boxCostTotal });
+              if (boxPrice > 0)     rows.push({ label: `${boxLabelCalc} Varejo (emb.)`, sell: boxPrice,   cost: boxCostTotal });
+              if (wBoxPrice > 0)    rows.push({ label: `${boxLabelCalc} Atacado (emb.)`, sell: wBoxPrice, cost: boxCostTotal });
               if (atacarejoPrice > 0) rows.push({ label: 'Atacarejo (UN)',             sell: atacarejoPrice, cost: buyPrice });
               return (
                 <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 space-y-2">

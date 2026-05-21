@@ -3,45 +3,34 @@ import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 
 interface Props {
   children: React.ReactNode;
-  /** Se true, mostra botão "Início" em vez de "Recarregar página" */
   pageLevel?: boolean;
 }
 
 interface State {
   hasError: boolean;
-  error: Error | null;
+  errorMessage: string;
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
+  state: State = { hasError: false, errorMessage: '' };
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+    return { hasError: true, errorMessage: error?.message || '' };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('[ErrorBoundary]', error, info.componentStack);
   }
 
-  handleReload = () => {
-    window.location.reload();
-  };
-
-  handleHome = () => {
-    window.location.href = '/';
-  };
-
   handleRetry = () => {
-    this.setState({ hasError: false, error: null });
+    this.setState({ hasError: false, errorMessage: '' });
   };
+
+  handleHome = () => { window.location.href = '/'; };
+  handleReload = () => { window.location.reload(); };
 
   render() {
     if (!this.state.hasError) return this.props.children;
-
-    const { pageLevel } = this.props;
 
     return (
       <div className="min-h-[60vh] flex items-center justify-center p-6">
@@ -55,9 +44,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <p className="text-sm text-gray-500">
               Ocorreu um erro inesperado nesta tela. Seus dados estão seguros.
             </p>
-            {this.state.error?.message && (
+            {this.state.errorMessage && (
               <p className="mt-2 text-xs font-mono bg-gray-50 text-gray-400 rounded-lg px-3 py-2 break-all">
-                {this.state.error.message.slice(0, 200)}
+                {this.state.errorMessage.slice(0, 200)}
               </p>
             )}
           </div>
@@ -70,7 +59,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               <RefreshCw className="w-4 h-4" />
               Tentar novamente
             </button>
-            {pageLevel ? (
+            {this.props.pageLevel ? (
               <button
                 onClick={this.handleHome}
                 className="w-full flex items-center justify-center gap-2 border border-gray-200 text-gray-600 hover:bg-gray-50 font-bold py-2.5 rounded-xl transition-colors"
