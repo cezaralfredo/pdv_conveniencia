@@ -636,7 +636,7 @@ export default function ProductForm() {
         </div>
 
         {/* Main + Right panel */}
-        <div className="flex-1 flex flex-col md:flex-row min-w-0">
+        <div className="flex-1 flex flex-col xl:flex-row min-w-0">
 
         {/* ── Main Content ─────────────────── */}
         <div
@@ -1281,7 +1281,7 @@ export default function ProductForm() {
         ════════════════════════════════════════ */}
         <div
           ref={secRefs.precos}
-          className="w-full md:w-72 flex-shrink-0 bg-white border-t md:border-t-0 md:border-l border-gray-100 flex flex-col md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-60px)] md:overflow-y-auto"
+          className="w-full xl:w-72 flex-shrink-0 bg-white border-t xl:border-t-0 xl:border-l border-gray-100 flex flex-col xl:sticky xl:top-0 xl:self-start xl:max-h-[calc(100vh-60px)] xl:overflow-y-auto"
         >
           {/* ── Preview de Conversão ── */}
           <div className="border-b border-gray-100">

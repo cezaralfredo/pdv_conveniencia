@@ -410,7 +410,7 @@ export default function Layout() {
         {/* Desktop Topbar */}
         <header className="hidden md:flex h-16 bg-white border-b border-gray-200 items-center justify-between px-8 shrink-0 z-10">
           <h2 className="text-xl font-semibold text-gray-800">
-            {navItems.find(item => item.path === location.pathname)?.name || 'MR Bebidas'}
+            {navItems.find(item => location.pathname === item.path || location.pathname.startsWith(item.path + '/'))?.name || 'MR Bebidas'}
           </h2>
           <div className="flex items-center gap-4">
             <div className="relative">
