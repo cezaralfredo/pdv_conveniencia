@@ -276,7 +276,12 @@ export default function CatalogAtacado() {
             {filtered.map(product => {
               const cartItem = cart.find(i => i.productId === product.id);
               const minQty = product.wholesaleMinQty || 1;
-              const hasBox = product.wholesaleBoxPrice && product.wholesaleBoxPrice > 0 && product.boxQuantity && product.boxQuantity > 1;
+              // Usa preço de caixa atacado; se não tiver, usa preço de caixa varejo como referência
+              const boxDisplayPrice = (product.wholesaleBoxPrice && product.wholesaleBoxPrice > 0)
+                ? product.wholesaleBoxPrice
+                : (product.boxPrice && product.boxPrice > 0 ? product.boxPrice : 0);
+              const hasBox = boxDisplayPrice > 0 && product.boxQuantity && product.boxQuantity > 1;
+              const boxIsWholesale = !!(product.wholesaleBoxPrice && product.wholesaleBoxPrice > 0);
               const discount = product.sellPrice > 0
                 ? Math.round((1 - product.wholesalePrice! / product.sellPrice) * 100)
                 : 0;
@@ -348,11 +353,12 @@ export default function CatalogAtacado() {
                             <div>
                               <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
                                 {product.boxType ? product.boxType.charAt(0).toUpperCase() + product.boxType.slice(1) : 'Caixa'} c/ {product.boxQuantity} UN
+                                {!boxIsWholesale && <span className="ml-1 text-zinc-400 normal-case font-normal">(ref.)</span>}
                               </p>
-                              <p className="text-base font-black text-zinc-700">{formatCurrency(product.wholesaleBoxPrice!)}</p>
+                              <p className="text-base font-black text-zinc-700">{formatCurrency(boxDisplayPrice)}</p>
                             </div>
                             <p className="text-[10px] text-zinc-400">
-                              {formatCurrency(product.wholesaleBoxPrice! / product.boxQuantity!)}/un
+                              {formatCurrency(boxDisplayPrice / product.boxQuantity!)}/un
                             </p>
                           </div>
                         )}
