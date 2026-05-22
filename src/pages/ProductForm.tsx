@@ -119,6 +119,10 @@ export default function ProductForm() {
   useDataSync(['productsUpdated', 'settingsUpdated'], useCallback(() => {
     setProducts(getProducts());
     setCategories(getCategories());
+    // Atualiza embalagens globais se o produto ainda não foi populado (novo produto ou dados ainda carregando)
+    if (!hasPopulated.current) {
+      setPackages(parseGlobalPackages(getCompanySettings().packagesGlobalConfig));
+    }
   }, []));
 
   const existingProduct = useMemo(() => (id ? products.find(p => p.id === id) : null), [id, products]);
@@ -208,13 +212,18 @@ export default function ProductForm() {
     setCurrentStock(p.stock || 0);
     setPurchaseHistory(p.purchaseHistory || []);
 
-    // Restore packages: prefer full packagesConfig JSON, fall back to global config + boxType/boxQuantity
+    // Restore packages: merge saved config with global config so new global packages appear
     const globalPkgFallback = parseGlobalPackages(getCompanySettings().packagesGlobalConfig);
     if (p.packagesConfig) {
       try {
         const saved: PackageRow[] = JSON.parse(p.packagesConfig);
         if (Array.isArray(saved) && saved.length > 0) {
-          setPackages(saved);
+          // Merge: keep saved packages, append any global packages not yet present
+          const merged = [...saved];
+          globalPkgFallback.forEach(gp => {
+            if (!merged.some(sp => sp.id === gp.id)) merged.push(gp);
+          });
+          setPackages(merged);
         } else {
           setPackages(globalPkgFallback);
         }
