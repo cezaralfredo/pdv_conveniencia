@@ -285,9 +285,9 @@ export default function CatalogAtacado() {
                 <div key={product.id} className="atc-card">
                   <div className="bg-white rounded-2xl overflow-hidden flex flex-col h-full hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 border border-amber-100/60">
                     {/* Image */}
-                    <div className="aspect-[4/3] bg-zinc-50 relative overflow-hidden">
+                    <div className="aspect-square bg-white relative overflow-hidden">
                       {product.imageUrl ? (
-                        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" loading="lazy" />
+                        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain p-3" loading="lazy" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-zinc-50 to-zinc-100">
                           <Package className="w-10 h-10 text-zinc-200" />
