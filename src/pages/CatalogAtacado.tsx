@@ -280,8 +280,24 @@ export default function CatalogAtacado() {
               const boxDisplayPrice = (product.wholesaleBoxPrice && product.wholesaleBoxPrice > 0)
                 ? product.wholesaleBoxPrice
                 : (product.boxPrice && product.boxPrice > 0 ? product.boxPrice : 0);
-              const hasBox = boxDisplayPrice > 0 && product.boxQuantity && product.boxQuantity > 1;
               const boxIsWholesale = !!(product.wholesaleBoxPrice && product.wholesaleBoxPrice > 0);
+              // boxQuantity pode ser 1 (default do banco) — tenta recuperar do packagesConfig
+              let boxQty = (product.boxQuantity && product.boxQuantity > 1) ? product.boxQuantity : 0;
+              let boxLabel = product.boxType
+                ? product.boxType.charAt(0).toUpperCase() + product.boxType.slice(1)
+                : 'Caixa';
+              if (!boxQty && product.packagesConfig) {
+                try {
+                  const pkgs: Array<{ label: string; qty: number }> = JSON.parse(product.packagesConfig);
+                  const pkg = pkgs.find(p => p.qty > 1);
+                  if (pkg) {
+                    boxQty = pkg.qty;
+                    const lbl = pkg.label.replace(/\s*\d+\s*$/, '').trim();
+                    boxLabel = lbl.charAt(0).toUpperCase() + lbl.slice(1);
+                  }
+                } catch { /* ignore */ }
+              }
+              const hasBox = boxDisplayPrice > 0;
               const discount = product.sellPrice > 0
                 ? Math.round((1 - product.wholesalePrice! / product.sellPrice) * 100)
                 : 0;
@@ -352,14 +368,16 @@ export default function CatalogAtacado() {
                           <div className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2">
                             <div>
                               <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                                {product.boxType ? product.boxType.charAt(0).toUpperCase() + product.boxType.slice(1) : 'Caixa'} c/ {product.boxQuantity} UN
+                                {boxLabel}{boxQty > 1 ? ` c/ ${boxQty} UN` : ''}
                                 {!boxIsWholesale && <span className="ml-1 text-zinc-400 normal-case font-normal">(ref.)</span>}
                               </p>
                               <p className="text-base font-black text-zinc-700">{formatCurrency(boxDisplayPrice)}</p>
                             </div>
-                            <p className="text-[10px] text-zinc-400">
-                              {formatCurrency(boxDisplayPrice / product.boxQuantity!)}/un
-                            </p>
+                            {boxQty > 1 && (
+                              <p className="text-[10px] text-zinc-400">
+                                {formatCurrency(boxDisplayPrice / boxQty)}/un
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>
