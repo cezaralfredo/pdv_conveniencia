@@ -108,6 +108,7 @@ export default function Layout() {
     { name: "Configurações", path: "/configuracoes", icon: SettingsIcon, permission: 'configuracoes' },
     { name: "Autorizações", path: "/autorizacoes", icon: Lock, permission: 'configuracoes' },
     { name: "Catálogo", path: "/catalogo", icon: ExternalLink, permission: 'dashboard', external: true },
+    { name: "Atacado", path: "/atacado", icon: ExternalLink, permission: 'dashboard', external: true },
   ];
 
   const filteredNavItems = navItems.filter(item => hasPermission(item.permission));
