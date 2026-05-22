@@ -272,7 +272,7 @@ export default function CatalogAtacado() {
 
         {/* ── Product Grid ── */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-3 pb-32">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-4">
             {filtered.map(product => {
               const cartItem = cart.find(i => i.productId === product.id);
               const minQty = product.wholesaleMinQty || 1;
@@ -285,9 +285,9 @@ export default function CatalogAtacado() {
                 <div key={product.id} className="atc-card">
                   <div className="bg-white rounded-2xl overflow-hidden flex flex-col h-full hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 border border-amber-100/60">
                     {/* Image */}
-                    <div className="aspect-square bg-white relative overflow-hidden">
+                    <div className="aspect-square bg-white relative overflow-hidden border-b border-zinc-100">
                       {product.imageUrl ? (
-                        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain p-3" loading="lazy" />
+                        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain p-2 sm:p-3" loading="lazy" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-zinc-50 to-zinc-100">
                           <Package className="w-10 h-10 text-zinc-200" />
@@ -311,7 +311,7 @@ export default function CatalogAtacado() {
                     </div>
 
                     {/* Info */}
-                    <div className="p-3 sm:p-4 flex flex-col flex-1 gap-2">
+                    <div className="p-2 sm:p-4 flex flex-col flex-1 gap-1.5 sm:gap-2">
                       {product.code && (
                         <span className="text-[10px] text-zinc-300 font-medium">#{product.code}</span>
                       )}
