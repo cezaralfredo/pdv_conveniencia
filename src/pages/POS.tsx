@@ -1704,22 +1704,24 @@ export default function POS() {
           <div className="shrink-0 border-t border-gray-200 bg-gray-50">
 
             {/* Cliente / Entrega / Desconto (expansível) */}
-            <button className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-gray-100 transition-colors"
+            <button className={`w-full flex items-center justify-between px-4 py-2.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
               onClick={() => setIsCheckoutOpen(v => !v)}>
               <div className="flex items-center gap-2 min-w-0">
-                {isCheckoutOpen ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" />}
+                {isCheckoutOpen
+                  ? <ChevronDown className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />
+                  : <ChevronUp className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />}
                 {customerName
                   ? <span className="text-sm font-bold text-mr-red truncate">{customerName}</span>
-                  : <span className="text-sm text-gray-500">Cliente / Entrega / Desconto</span>}
+                  : <span className="text-sm font-semibold text-blue-600">Cliente / Entrega / Desconto</span>}
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-2">
                 {(parseCurrency(deliveryFee) > 0 || parseCurrency(discount) > 0) && (
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-blue-500 font-semibold">
                     {parseCurrency(deliveryFee) > 0 ? `+${formatCurrency(parseCurrency(deliveryFee))}` : ''}
                     {parseCurrency(discount) > 0 ? ` -${formatCurrency(parseCurrency(discount))}` : ''}
                   </span>
                 )}
-                <span className="text-[10px] font-bold bg-gray-200 text-gray-500 px-1.5 py-0.5 rounded">F5</span>
+                <span className="text-[10px] font-bold bg-blue-200 text-blue-600 px-1.5 py-0.5 rounded">F5</span>
               </div>
             </button>
 
