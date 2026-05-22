@@ -1491,11 +1491,11 @@ export default function ProductForm() {
               const wPrice = parseCurrency(wholesalePriceInput) || 0;
               const wBoxPrice = parseCurrency(wholesaleBoxPriceInput) || 0;
               const rows: { label: string; sell: number; cost: number }[] = [];
-              if (sellPrice > 0)    rows.push({ label: 'Varejo (UN)',                  sell: sellPrice,    cost: buyPrice });
-              if (wPrice > 0)       rows.push({ label: 'Atacado (UN)',                 sell: wPrice,       cost: buyPrice });
-              if (boxPrice > 0)     rows.push({ label: `${boxLabelCalc} Varejo (emb.)`, sell: boxPrice,   cost: boxCostTotal });
-              if (wBoxPrice > 0)    rows.push({ label: `${boxLabelCalc} Atacado (emb.)`, sell: wBoxPrice, cost: boxCostTotal });
-              if (atacarejoPrice > 0) rows.push({ label: 'Atacarejo (UN)',             sell: atacarejoPrice, cost: buyPrice });
+              if (sellPrice > 0)    rows.push({ label: 'Varejo / unidade',                         sell: sellPrice,      cost: buyPrice });
+              if (wPrice > 0)       rows.push({ label: 'Atacado / unidade',                        sell: wPrice,         cost: buyPrice });
+              if (atacarejoPrice > 0) rows.push({ label: 'Atacarejo / unidade',                    sell: atacarejoPrice, cost: buyPrice });
+              if (boxPrice > 0)     rows.push({ label: `Varejo — ${boxLabelCalc} c/ ${boxQtyCalc} UN`,   sell: boxPrice,   cost: boxCostTotal });
+              if (wBoxPrice > 0)    rows.push({ label: `Atacado — ${boxLabelCalc} c/ ${boxQtyCalc} UN`,  sell: wBoxPrice,  cost: boxCostTotal });
               return (
                 <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 space-y-2">
                   <p className="text-[10px] font-black text-orange-600 uppercase tracking-wider">Lucro / Margem</p>
