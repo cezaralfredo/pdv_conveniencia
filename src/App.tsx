@@ -24,6 +24,7 @@ const ManagerAuthLogs = React.lazy(() => import('./pages/ManagerAuthLogs'));
 const CardFees = React.lazy(() => import('./pages/CardFees'));
 const Orders = React.lazy(() => import('./pages/Orders'));
 const Catalog = React.lazy(() => import('./pages/Catalog'));
+const CatalogAtacado = React.lazy(() => import('./pages/CatalogAtacado'));
 const Stock = React.lazy(() => import('./pages/Stock'));
 const ProductForm = React.lazy(() => import('./pages/ProductForm'));
 const GoodsReceipt = React.lazy(() => import('./pages/GoodsReceipt'));
@@ -95,6 +96,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
+        <Route path="/atacado" element={<Suspense fallback={<PageLoader />}><CatalogAtacado /></Suspense>} />
 
         <Route path="/" element={
           <PrivateRoute>
