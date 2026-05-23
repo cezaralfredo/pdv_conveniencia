@@ -174,6 +174,7 @@ export default function ProductForm() {
   // ── Preços state ──
   const [buyPriceInput, setBuyPriceInput] = useState('');
   const [sellPriceInput, setSellPriceInput] = useState('');
+  const [simPriceInput, setSimPriceInput] = useState('');
   const [wholesalePriceInput, setWholesalePriceInput] = useState('');
   const [wholesaleMinQtyInput, setWholesaleMinQtyInput] = useState('');
   const [atacarejoPriceInput, setAtacarejoPriceInput] = useState('');
@@ -1433,6 +1434,40 @@ export default function ProductForm() {
                   />
                 </div>
               </div>
+
+              {/* ── Simulador de Preço ── */}
+              {buyPrice > 0 && (
+                <div className="bg-white rounded-xl border border-blue-100 p-2.5 space-y-1.5">
+                  <p className="text-[10px] font-bold text-blue-500 uppercase tracking-wider">Simulador de Preço</p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={simPriceInput}
+                      onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
+                      placeholder="Digite um preço…"
+                      className="h-8 rounded-lg font-mono text-sm border-blue-200 flex-1"
+                    />
+                    {(() => {
+                      const simVal = parseCurrency(simPriceInput);
+                      if (!simVal || simVal <= 0) return (
+                        <span className="text-[11px] text-gray-300 shrink-0 whitespace-nowrap">→ lucro?</span>
+                      );
+                      const lucro = Math.round((simVal - buyPrice) * 100) / 100;
+                      const margem = (lucro / simVal) * 100;
+                      const pos = lucro >= 0;
+                      return (
+                        <div className="text-right shrink-0">
+                          <span className={`text-sm font-black ${pos ? 'text-green-600' : 'text-red-500'}`}>
+                            {pos ? '+' : ''}{margem.toFixed(1)}%
+                          </span>
+                          <span className="text-[10px] text-gray-400 ml-1 whitespace-nowrap">
+                            ({pos ? '+' : ''}{formatCurrency(lucro)})
+                          </span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* ── Price sections ── */}
