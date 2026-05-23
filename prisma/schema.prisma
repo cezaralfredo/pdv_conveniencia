@@ -105,6 +105,7 @@ model Presale {
   externalId      String?  // E.g., Order ID from Zé or iFood
   createdBy       String?
   payments        Json?
+  pinned          Boolean  @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

@@ -1127,11 +1127,13 @@ models.forEach(modelName => {
       // Mirroring strategy: delete records not in the current sync payload
       // EXCEPTION: historyModels (Sales, Registers, Flows) are append/upsert only during bulk sync
       // to prevent accidental data loss if the frontend state is incomplete.
+      // EXCEPTION: presale with pinned=true are never deleted by sync.
       if (!historyModels.includes(modelName)) {
+        const pinnedFilter = modelName === 'presale' ? { pinned: { not: true } } : {};
         if (itemIds.length > 0) {
-          await prisma[modelName].deleteMany({ where: { id: { notIn: itemIds } } });
+          await prisma[modelName].deleteMany({ where: { id: { notIn: itemIds }, ...pinnedFilter } });
         } else if (Array.isArray(req.body)) {
-          await prisma[modelName].deleteMany({});
+          await prisma[modelName].deleteMany({ where: { ...pinnedFilter } });
         }
       }
 

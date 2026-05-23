@@ -136,6 +136,7 @@ export type Order = {
   source?: 'local' | 'ifood' | 'ze';
   externalId?: string;
   payments?: OrderPayment[];
+  pinned?: boolean;
 };
 
 export type IntegrationSettings = {
