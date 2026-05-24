@@ -998,71 +998,122 @@ export default function ProductForm() {
                     </div>
                   </div>
 
-                  {/* Row 2: Custo mode toggle + value */}
+                  {/* Row 2: Cost input with mode toggle */}
                   <div className="space-y-2">
-                    {/* Toggle */}
-                    <div className="flex rounded-xl overflow-hidden border border-gray-200 w-fit">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-gray-500">Como você quer informar o custo? *</label>
+                    </div>
+                    {/* Mode toggle */}
+                    <div className="flex rounded-xl overflow-hidden border border-gray-200 w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={() => setEntryCostMode('per_pkg')}
-                        className={`px-3 py-1.5 text-xs font-bold transition-colors ${
+                        className={`flex-1 sm:flex-none px-4 py-2 text-xs font-bold transition-colors border-r border-gray-200 ${
                           entryCostMode === 'per_pkg'
                             ? 'bg-blue-600 text-white'
-                            : 'bg-white text-gray-500 hover:bg-gray-50'
+                            : 'bg-white text-gray-500 hover:bg-blue-50 hover:text-blue-600'
                         }`}
                       >
-                        Custo por {entryType}
+                        Custo por embalagem
                       </button>
                       <button
                         type="button"
                         onClick={() => setEntryCostMode('total')}
-                        className={`px-3 py-1.5 text-xs font-bold transition-colors ${
+                        className={`flex-1 sm:flex-none px-4 py-2 text-xs font-bold transition-colors ${
                           entryCostMode === 'total'
                             ? 'bg-blue-600 text-white'
-                            : 'bg-white text-gray-500 hover:bg-gray-50'
+                            : 'bg-white text-gray-500 hover:bg-blue-50 hover:text-blue-600'
                         }`}
                       >
                         Custo total da compra
                       </button>
                     </div>
-                    <Input
-                      value={entryTotalCost}
-                      onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
-                      placeholder="R$ 0,00"
-                      className="h-10 rounded-xl border-gray-200 font-mono text-sm max-w-xs"
-                    />
-                    {entryCostMode === 'per_pkg' && entryQtyNum > 1 && entryCostRaw > 0 && (
-                      <p className="text-[11px] text-gray-400">
-                        Total implícito: {entryQtyNum} × {formatCurrency(entryCostRaw)} = <strong className="text-gray-600">{formatCurrency(entryTotalCostVal)}</strong>
-                      </p>
-                    )}
-                    {entryCostMode === 'total' && entryQtyNum > 1 && entryCostRaw > 0 && (
-                      <p className="text-[11px] text-gray-400">
-                        Por embalagem: {formatCurrency(entryCostRaw)} ÷ {entryQtyNum} = <strong className="text-gray-600">{formatCurrency(entryCostPerPkg)}</strong>
-                      </p>
-                    )}
+
+                    {/* Mode description */}
+                    <p className={`text-xs px-1 ${entryCostMode === 'per_pkg' ? 'text-blue-600' : 'text-green-600'}`}>
+                      {entryCostMode === 'per_pkg'
+                        ? `Você está informando o custo de 1 ${entryType.toLowerCase()}.`
+                        : 'Você está informando o valor total pago nesta entrada.'}
+                    </p>
+
+                    {/* Value input */}
+                    <div className="flex items-center gap-3">
+                      <Input
+                        value={entryTotalCost}
+                        onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
+                        placeholder="0,00"
+                        className="h-11 rounded-xl border-gray-200 font-mono text-base font-bold max-w-48"
+                      />
+                      <span className="text-sm text-gray-400 font-medium">
+                        {entryCostMode === 'per_pkg' ? `por ${entryType.toLowerCase()}` : 'total'}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Auto preview card */}
+                  {/* Full preview — all 4 values */}
                   {entryQtyNum > 0 && entryCostRaw > 0 && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-green-50 border border-green-200 rounded-xl p-3">
-                        <p className="text-xs font-semibold text-green-600 mb-1">Total que entrará</p>
-                        <p className="text-2xl font-black text-green-700">
-                          {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="text-sm font-black text-green-600">{baseUnit}</span>
+                    <div className="rounded-xl border border-blue-200 bg-blue-50 overflow-hidden">
+                      <div className="px-4 py-2 bg-blue-100 border-b border-blue-200">
+                        <p className="text-[10px] font-black text-blue-700 uppercase tracking-wider">
+                          Resumo desta entrada
                         </p>
-                        {entryPkg.qty > 1 && (
-                          <p className="text-[10px] text-green-500 mt-0.5">
-                            {entryQtyNum} × {entryPkg.qty} {baseUnit}/{entryType.toLowerCase()}
-                          </p>
-                        )}
                       </div>
-                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-                        <p className="text-xs font-semibold text-amber-700 mb-1">Custo por {baseUnit}</p>
-                        <p className="text-xl font-black text-amber-700">{formatCurrency(unifiedCostPerBase)}</p>
-                        <p className="text-[10px] text-amber-500 mt-0.5">
-                          {formatCurrency(entryTotalCostVal)} ÷ {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
-                        </p>
+                      <div className="divide-y divide-blue-100">
+                        {/* Row: Total no estoque */}
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <span className="text-xs text-blue-700 font-semibold">Total no estoque ({baseUnit})</span>
+                          <span className="text-sm font-black text-blue-900 font-mono">
+                            {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                          </span>
+                        </div>
+                        {entryPkg.qty > 1 && (
+                          <div className="flex items-center justify-between px-4 py-1.5 bg-blue-50/60">
+                            <span className="text-[11px] text-blue-400">Cálculo</span>
+                            <span className="text-[11px] text-blue-500 font-mono">
+                              {entryQtyNum} {entryType.toLowerCase()}{entryQtyNum > 1 ? 's' : ''} × {entryPkg.qty} {baseUnit}
+                            </span>
+                          </div>
+                        )}
+                        {/* Row: Custo por embalagem */}
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <span className="text-xs text-blue-700 font-semibold">Custo por {entryType.toLowerCase()}</span>
+                          <span className="text-sm font-black text-blue-900 font-mono">
+                            {formatCurrency(entryCostPerPkg)}
+                          </span>
+                        </div>
+                        {/* Row: Custo total */}
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <span className="text-xs text-blue-700 font-semibold">Custo total da compra</span>
+                          <span className="text-sm font-black text-blue-900 font-mono">
+                            {formatCurrency(entryTotalCostVal)}
+                          </span>
+                        </div>
+                        {/* Row: Custo por base unit — highlighted */}
+                        <div className="flex items-center justify-between px-4 py-3 bg-amber-50 border-t border-amber-200">
+                          <span className="text-xs text-amber-700 font-bold">Custo por {baseUnit}</span>
+                          <div className="text-right">
+                            <span className="text-base font-black text-amber-800 font-mono">
+                              {formatCurrency(unifiedCostPerBase)}
+                            </span>
+                            <span className="text-xs text-amber-500 ml-1">/{baseUnit}</span>
+                          </div>
+                        </div>
+                        {entryCostMode === 'per_pkg' && entryPkg.qty > 1 && (
+                          <div className="flex items-center justify-between px-4 py-1.5 bg-amber-50/60">
+                            <span className="text-[11px] text-amber-400">Cálculo</span>
+                            <span className="text-[11px] text-amber-500 font-mono">
+                              {formatCurrency(entryTotalCostVal)} ÷ {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                            </span>
+                          </div>
+                        )}
+                        {entryCostMode === 'total' && (
+                          <div className="flex items-center justify-between px-4 py-1.5 bg-amber-50/60">
+                            <span className="text-[11px] text-amber-400">Cálculo</span>
+                            <span className="text-[11px] text-amber-500 font-mono">
+                              {formatCurrency(entryCostRaw)} ÷ {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
