@@ -889,17 +889,26 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Valida e decrementa estoque de cada produto (atômico)
+      // 1. Valida e decrementa estoque de cada produto
       for (const { productId, delta } of stockChanges) {
         if (!delta || delta <= 0) continue;
-        const product = await tx.product.findUnique({ where: { id: productId } });
+
+        // Lê apenas os campos necessários para a validação pré-decremento
+        const product = await tx.product.findUnique({
+          where: { id: productId },
+          select: { id: true, name: true, stock: true },
+        });
         if (!product) throw new Error(`Produto não encontrado: ${productId}`);
         if (product.stock < delta) {
-          throw new Error(`Estoque insuficiente: ${product.name} (disponível: ${product.stock}, necessário: ${delta})`);
+          // Mensagem amigável — não expõe valores internos ao frontend
+          throw new Error('Estoque insuficiente para finalizar a venda.');
         }
+
+        // Decremento atômico via SQL: UPDATE "Product" SET stock = stock - delta
+        // O constraint stock >= 0 é a última barreira caso dois terminais vendam o mesmo item
         await tx.product.update({
           where: { id: productId },
-          data: { stock: Math.max(0, product.stock - delta) }
+          data: { stock: { decrement: delta } },
         });
       }
 
@@ -1017,7 +1026,17 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
       userId: session?.userId, username: session?.username,
       action: 'SALE_FAILED', meta: { error: error.message }, ip: req.ip
     });
-    res.status(400).json({ error: error.message });
+
+    // Converte erros de constraint do banco em mensagem amigável para o operador
+    const isStockConstraint =
+      error.message?.includes('Product_stock_non_negative') ||
+      error.message?.includes('stock_non_negative') ||
+      error.message?.includes('violates check constraint');
+    const clientMessage = isStockConstraint
+      ? 'Estoque insuficiente para finalizar a venda.'
+      : error.message;
+
+    res.status(400).json({ error: clientMessage });
   }
 });
 
