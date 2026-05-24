@@ -54,6 +54,7 @@ export default function POS() {
   const [tradeOriginalTotal, setTradeOriginalTotal] = useState<number>(0);
   const [alertMessage, setAlertMessage] = useState('');
   const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | null>(null);
+  const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
 
   useEffect(() => {
     setProducts(getProducts());
@@ -655,8 +656,8 @@ export default function POS() {
   const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
 
   const handleCheckout = async () => {
-    if (cart.length === 0) return;
-    
+    if (cart.length === 0 || isCheckoutProcessing) return;
+
     if (!currentRegister && paymentMethod !== 'Pagar Depois') {
       showAlert('O caixa está FECHADO! Para finalizar esta venda, você deve primeiro abrir o caixa na aba lateral.');
       return;
@@ -827,7 +828,13 @@ export default function POS() {
       }
     }
 
-    const checkoutResult = await submitCheckout(newSale, stockChangesArray, cashFlowEntries);
+    setIsCheckoutProcessing(true);
+    let checkoutResult: Awaited<ReturnType<typeof submitCheckout>>;
+    try {
+      checkoutResult = await submitCheckout(newSale, stockChangesArray, cashFlowEntries);
+    } finally {
+      setIsCheckoutProcessing(false);
+    }
     if (!checkoutResult.ok) {
       toast.error(checkoutResult.error || 'Erro ao finalizar venda');
       return;
@@ -1929,11 +1936,14 @@ export default function POS() {
                     : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700 text-white'
                     : 'bg-gray-900 hover:bg-black text-white'
                   }`}
-                  disabled={cart.length === 0}
+                  disabled={cart.length === 0 || isCheckoutProcessing}
                   onClick={handleCheckout}
                 >
                   <span className="flex flex-col items-center leading-tight">
-                    <span>{paymentMethod === 'Pagar Depois' ? 'Pagar Depois' : tradeFromSaleId ? 'Concluir Troca' : 'Finalizar Venda'} <span className="text-[9px] bg-white/20 px-1.5 py-0.5 rounded ml-1">F8</span></span>
+                    <span>
+                      {isCheckoutProcessing ? 'Processando…' : paymentMethod === 'Pagar Depois' ? 'Pagar Depois' : tradeFromSaleId ? 'Concluir Troca' : 'Finalizar Venda'}
+                      {!isCheckoutProcessing && <span className="text-[9px] bg-white/20 px-1.5 py-0.5 rounded ml-1">F8</span>}
+                    </span>
                     {!currentRegister && paymentMethod !== 'Pagar Depois' && <span className="text-[9px] font-normal opacity-60">Caixa Fechado</span>}
                   </span>
                 </Button>

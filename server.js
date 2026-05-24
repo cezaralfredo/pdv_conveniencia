@@ -7,6 +7,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import fs from 'fs';
 import crypto from 'crypto';
+import { z } from 'zod';
 
 // Hash SHA-256 com prefixo fixo de aplicação — pode ser replicado no frontend
 // Mais seguro que plaintext; compatível com validação client-side em data.ts
@@ -365,6 +366,10 @@ app.delete('/api/products/:id', async (req, res) => {
 
 // Fast single-record PUT for products (needs category/unit name→id resolution)
 app.put('/api/products/:id', async (req, res) => {
+  const parsedProduct = ProductPutSchema.safeParse(req.body);
+  if (!parsedProduct.success) {
+    return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsedProduct.error) });
+  }
   try {
     const id = req.params.id;
     const item = req.body;
@@ -645,12 +650,56 @@ app.get('/api/sync/all', async (req, res) => {
   }
 });
 
+// ─── Zod validation schemas ──────────────────────────────────────────────────
+const LoginSchema = z.object({
+  username: z.string().min(1, 'Username obrigatório').max(100),
+  password: z.string().min(1, 'Senha obrigatória').max(200),
+});
+
+const StockChangeSchema = z.object({
+  productId: z.string().min(1, 'productId obrigatório'),
+  delta: z.number().positive('delta deve ser positivo'),
+});
+
+const CashFlowEntrySchema = z.object({
+  id: z.string().min(1),
+  type: z.enum(['in', 'out']),
+  amount: z.number().positive(),
+  description: z.string(),
+}).passthrough();
+
+const CheckoutSchema = z.object({
+  sale: z.object({
+    id: z.string().min(1, 'ID da venda obrigatório'),
+    total: z.number().min(0),
+    items: z.array(z.object({
+      productId: z.string().optional().nullable(),
+      quantity: z.number().min(0),
+      price: z.union([z.number().min(0), z.undefined()]).optional(),
+      unitPrice: z.union([z.number().min(0), z.undefined()]).optional(),
+    }).passthrough()).optional().default([]),
+  }).passthrough(),
+  stockChanges: z.array(StockChangeSchema).default([]),
+  cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
+});
+
+const ProductPutSchema = z.object({
+  name: z.string().min(1).max(500),
+}).passthrough(); // todos os outros campos passam sem validação estrita
+
+// Helper: formata erros Zod em mensagem legível
+const zodError = (err) => err.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
+
 // --- AUTENTICAÇÃO (SEM LOCALSTORAGE) ---
 // Mapa em memória para sessões ativas (simples, sem localStorage)
 const activeSessions = new Map();
 
 app.post('/api/auth/login', async (req, res) => {
-  const { username, password } = req.body;
+  const parsed = LoginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsed.error) });
+  }
+  const { username, password } = parsed.data;
   const ip = req.ip || req.headers['x-forwarded-for'];
 
   // Rate limiting: bloqueia após 5 tentativas por 5 minutos
@@ -831,10 +880,12 @@ app.delete('/api/returns/:id', async (req, res) => {
 // prevenir race conditions em múltiplos terminais simultâneos
 // ============================================================
 app.post('/api/checkout', requireAuth, async (req, res) => {
-  const { sale, stockChanges = [], cashFlowEntries = [] } = req.body;
+  const parsed = CheckoutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
+  }
+  const { sale, stockChanges, cashFlowEntries } = parsed.data;
   const session = req.sessionData;
-
-  if (!sale?.id) return res.status(400).json({ error: 'ID da venda é obrigatório.' });
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -1907,6 +1958,20 @@ async function applyMigrations() {
     `);
 
     await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "expiresAt" < NOW()`).catch(() => {});
+
+    // Constraint: impede que stock fique negativo no banco (segunda linha de defesa após a validação no checkout)
+    await prisma.$executeRawUnsafe(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'Product_stock_non_negative'
+            AND conrelid = '"Product"'::regclass
+        ) THEN
+          ALTER TABLE "Product"
+            ADD CONSTRAINT "Product_stock_non_negative" CHECK (stock >= 0);
+        END IF;
+      END $$;
+    `).catch(err => console.warn('⚠️ Stock constraint (ignorar se já existe):', err.message));
 
     console.log('✅ ERP v2: AuditLog, Session, CashFlowVoid e campos de imutabilidade aplicados.');
   } catch (e) {

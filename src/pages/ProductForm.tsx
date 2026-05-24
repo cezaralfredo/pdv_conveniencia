@@ -175,7 +175,7 @@ export default function ProductForm() {
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
 
-  const [isSaving] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [activeStep, setActiveStep] = useState('dados');
   const [showPriceModal, setShowPriceModal] = useState(false);
   const [activePriceTab, setActivePriceTab] = useState('varejo');
@@ -476,6 +476,7 @@ export default function ProductForm() {
   };
 
   const handleSave = async () => {
+    if (isSaving) return;
     if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
     if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
 
@@ -535,11 +536,15 @@ export default function ProductForm() {
       product.code = maxCode + 1;
     }
 
-    saveProduct(product).then(ok => {
+    setIsSaving(true);
+    try {
+      const ok = await saveProduct(product);
       if (!ok) toast.error('Erro ao sincronizar com servidor. Dados salvos localmente.');
-    });
-    toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
-    navigate('/produtos');
+      toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
+      navigate('/produtos');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const scrollTo = (sectionId: string) => {
