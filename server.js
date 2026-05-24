@@ -1120,20 +1120,19 @@ models.forEach(modelName => {
   // Sync / Upsert All
   app.post(`/api/${modelName}/sync`, async (req, res) => {
     try {
-      const historyModels = ['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'purchaseRecord'];
+      // presale é append-only igual a sale: pedidos só são removidos por cancelamento explícito (PUT status=cancelled),
+      // nunca pelo sync. Isso evita apagar pedidos quando o estado do frontend está incompleto.
+      const historyModels = ['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'purchaseRecord', 'presale'];
       const items = Array.isArray(req.body) ? req.body : [req.body];
       const itemIds = items.filter(item => item && item.id).map(item => item.id.toString());
-      
+
       // Mirroring strategy: delete records not in the current sync payload
-      // EXCEPTION: historyModels (Sales, Registers, Flows) are append/upsert only during bulk sync
-      // to prevent accidental data loss if the frontend state is incomplete.
-      // EXCEPTION: presale with pinned=true are never deleted by sync.
+      // EXCEPTION: historyModels are append/upsert only — no deleteMany during bulk sync.
       if (!historyModels.includes(modelName)) {
-        const pinnedFilter = modelName === 'presale' ? { pinned: { not: true } } : {};
         if (itemIds.length > 0) {
-          await prisma[modelName].deleteMany({ where: { id: { notIn: itemIds }, ...pinnedFilter } });
+          await prisma[modelName].deleteMany({ where: { id: { notIn: itemIds } } });
         } else if (Array.isArray(req.body)) {
-          await prisma[modelName].deleteMany({ where: { ...pinnedFilter } });
+          await prisma[modelName].deleteMany({});
         }
       }
 
