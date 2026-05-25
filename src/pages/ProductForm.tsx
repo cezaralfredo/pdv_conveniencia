@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import {
-  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2
+  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X
 } from 'lucide-react';
 
 // ─── Price fields config ────────────────────────────────────────────────────
@@ -180,6 +180,7 @@ export default function ProductForm() {
   const [activeStep, setActiveStep] = useState('dados');
   const [showPriceModal, setShowPriceModal] = useState(false);
   const [activePriceTab, setActivePriceTab] = useState('varejo');
+  const [expandedPriceSections, setExpandedPriceSections] = useState<string[]>([]);
 
   // ── Base unit ──
   const [baseUnit, setBaseUnit] = useState<'UN' | 'KG' | 'G' | 'L' | 'ML'>('UN');
@@ -275,6 +276,16 @@ export default function ProductForm() {
       body: JSON.stringify({ priceFieldsConfig: JSON.stringify(fields) }),
     }).catch(() => {});
   }, []);
+
+  // Open relevant price sections when the modal is first shown
+  useEffect(() => {
+    if (!showPriceModal) return;
+    const open: string[] = [];
+    if (wholesalePriceInput || atacarejoPriceInput) open.push('atacado');
+    if (boxPriceInput || wholesaleBoxPriceInput) open.push('caixa');
+    if (ifoodPriceInput || repricePriceInput) open.push('extras');
+    setExpandedPriceSections(open);
+  }, [showPriceModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Derived values ──
   const buyPrice = parseCurrency(buyPriceInput) || 0;
@@ -1393,424 +1404,458 @@ export default function ProductForm() {
           PRICE CONFIG MODAL
       ════════════════════════════════════════ */}
       {showPriceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
-            {/* Modal header */}
-            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col">
+
+            {/* ── Header ── */}
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-base font-black text-gray-900">Configurar Preços</h2>
-                {buyPrice > 0 && (
-                  <p className="text-xs text-gray-400 mt-0.5">Custo unitário: <span className="font-mono font-bold text-gray-600">{formatCurrency(buyPrice)}</span></p>
-                )}
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {name || 'Produto'}
+                  {buyPrice > 0 && (
+                    <> · Custo médio: <span className="font-mono font-bold text-gray-600">{formatCurrency(buyPrice)}/{baseUnit}</span></>
+                  )}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPriceModal(false)}
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
               >
-                ✕
+                <X size={16} />
               </button>
             </div>
 
-            {/* Tab bar */}
-            <div className="flex border-b border-gray-100 flex-shrink-0">
-              {([
-                { id: 'custo',   label: 'Custo / Estoque', active: 'border-blue-500 text-blue-700 bg-blue-50' },
-                { id: 'varejo',  label: 'Venda Normal',    active: 'border-green-500 text-green-700 bg-green-50' },
-                { id: 'atacado', label: 'Atacado / Caixa', active: 'border-amber-500 text-amber-700 bg-amber-50' },
-                { id: 'outros',  label: 'iFood / Outros',  active: 'border-purple-500 text-purple-700 bg-purple-50' },
-              ] as { id: string; label: string; active: string }[]).map(tab => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActivePriceTab(tab.id)}
-                  className={`flex-1 py-3 text-[11px] font-bold transition-colors border-b-2 ${
-                    activePriceTab === tab.id ? tab.active : 'border-transparent text-gray-400 hover:text-gray-600'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {/* ── Body: 2 cols on md+ ── */}
+            <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
 
-            {/* Tab content */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Left: scrollable form */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-3 min-h-0">
 
-              {/* ── CUSTO / ESTOQUE tab ── */}
-              {activePriceTab === 'custo' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
-                    <p className="text-[10px] font-black text-blue-700 uppercase tracking-wider">Ajuste Direto</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                          Estoque ({baseUnit})
-                        </label>
-                        <Input
-                          value={String(currentStock)}
-                          onChange={e => {
-                            const raw = parseFloat(e.target.value) || 0;
-                            // Rule 1: UN cannot have decimals
-                            setCurrentStock(baseUnit === 'UN' ? Math.round(raw) : Math.round(raw * 1000) / 1000);
-                          }}
-                          type="number"
-                          min="0"
-                          step={baseUnit === 'UN' ? '1' : '0.001'}
-                          placeholder="0"
-                          className="h-10 rounded-xl font-mono text-sm border-blue-200 bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                          Custo/{baseUnit} (R$)
-                        </label>
-                        <Input
-                          ref={buyPriceRef}
-                          value={buyPriceInput}
-                          onChange={e => { setBuyPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'buyPrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm transition-colors ${errorField === 'buyPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-blue-200 bg-white'}`}
-                        />
-                      </div>
-                    </div>
+                {/* ────────────── 1. PREÇO PRINCIPAL ────────────── */}
+                <div className="rounded-xl border border-emerald-200 overflow-hidden">
+                  <div className="flex items-center gap-2.5 px-4 py-2.5 bg-emerald-50">
+                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Preço Principal</span>
                   </div>
-
-                  {/* Simulador de preço */}
-                  {buyPrice > 0 && (
-                    <div className="rounded-xl border border-blue-100 bg-white p-4 space-y-2">
-                      <p className="text-[10px] font-bold text-blue-500 uppercase tracking-wider">Simulador de Preço</p>
-                      <div className="flex items-center gap-3">
-                        <Input
-                          value={simPriceInput}
-                          onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
-                          placeholder="Digite um preço…"
-                          className="h-10 rounded-xl font-mono text-sm border-blue-200 flex-1"
-                        />
-                        {(() => {
-                          const simVal = parseCurrency(simPriceInput);
-                          if (!simVal || simVal <= 0) return <span className="text-sm text-gray-300 shrink-0">→ lucro?</span>;
-                          const lucro = Math.round((simVal - buyPrice) * 100) / 100;
-                          const margem = (lucro / simVal) * 100;
-                          const pos = lucro >= 0;
-                          return (
-                            <div className="text-right shrink-0">
-                              <div className={`text-base font-black ${pos ? 'text-green-600' : 'text-red-500'}`}>{pos ? '+' : ''}{margem.toFixed(1)}%</div>
-                              <div className="text-xs text-gray-400 font-mono">{pos ? '+' : ''}{formatCurrency(lucro)}</div>
-                            </div>
-                          );
-                        })()}
+                  <div className="p-4">
+                    {baseUnit !== 'UN' ? (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço por {baseUnit} (R$)</label>
+                          <Input
+                            value={pricePerKgInput}
+                            onChange={e => setPricePerKgInput(formatCurrencyInput(e.target.value))}
+                            placeholder="0,00"
+                            className="h-10 rounded-xl font-mono text-sm border-emerald-200"
+                          />
+                          {buyPrice > 0 && parseCurrency(pricePerKgInput) > 0 && (() => {
+                            const pk = parseCurrency(pricePerKgInput);
+                            const lucro = pk - buyPrice;
+                            const margem = (lucro / pk) * 100;
+                            const pos = lucro >= 0;
+                            return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)}/{baseUnit} · {pos?'+':''}{margem.toFixed(1)}% margem</p>;
+                          })()}
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">Peso do Pacote (g)</label>
+                          <Input
+                            value={packageWeightGramsInput}
+                            onChange={e => setPackageWeightGramsInput(e.target.value.replace(/\D/g, ''))}
+                            placeholder="ex: 5000 (= 5 kg)"
+                            type="number"
+                            min="1"
+                            className="h-10 rounded-xl border-emerald-200 font-mono"
+                          />
+                          {packageWeightGramsInput && Number(packageWeightGramsInput) > 0 && (
+                            <p className="text-xs text-emerald-600 mt-1">= {(Number(packageWeightGramsInput)/1000).toLocaleString('pt-BR', {maximumFractionDigits:3})} kg por pacote</p>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* ── VENDA NORMAL tab ── */}
-              {activePriceTab === 'varejo' && (
-                <div className="space-y-3">
-                  {baseUnit !== 'UN' ? (
-                    <div className="rounded-xl border border-green-200 bg-green-50 p-4 space-y-3">
-                      <p className="text-[10px] font-black text-green-700 uppercase tracking-wider">Produto por {baseUnit}</p>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço por {baseUnit} (R$)</label>
-                        <Input
-                          value={pricePerKgInput}
-                          onChange={e => setPricePerKgInput(formatCurrencyInput(e.target.value))}
-                          placeholder="0,00"
-                          className="h-10 rounded-xl font-mono text-sm border-green-200 bg-white"
-                        />
-                        {buyPrice > 0 && parseCurrency(pricePerKgInput) > 0 && (() => {
-                          const priceKg = parseCurrency(pricePerKgInput);
-                          const lucro = priceKg - buyPrice;
-                          const margem = (lucro / priceKg) * 100;
-                          const pos = lucro >= 0;
-                          return (
-                            <p className={`text-xs mt-1.5 font-semibold ${pos ? 'text-green-600' : 'text-red-500'}`}>
-                              {pos ? '+' : ''}{formatCurrency(lucro)}/{baseUnit} · {pos ? '+' : ''}{margem.toFixed(1)}% margem
-                            </p>
-                          );
-                        })()}
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Peso do Pacote (g)</label>
-                        <Input
-                          value={packageWeightGramsInput}
-                          onChange={e => setPackageWeightGramsInput(e.target.value.replace(/\D/g, ''))}
-                          placeholder="ex: 5000 (= 5 kg)"
-                          type="number"
-                          min="1"
-                          className="h-10 rounded-xl border-green-200 font-mono bg-white"
-                        />
-                        {packageWeightGramsInput && Number(packageWeightGramsInput) > 0 && (
-                          <p className="text-xs text-green-600 mt-1">= {(Number(packageWeightGramsInput)/1000).toLocaleString('pt-BR', {maximumFractionDigits:3})} kg por pacote</p>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-green-200 bg-green-50 p-4 space-y-3">
-                      <p className="text-[10px] font-black text-green-700 uppercase tracking-wider">Varejo</p>
+                    ) : (
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                            Preço Varejo (R$){priceFields.find(f=>f.key==='sellPrice')?.required && <span className="text-red-500 ml-0.5">*</span>}
+                            Preço de Venda (R$){priceFields.find(f=>f.key==='sellPrice')?.required && <span className="text-red-500 ml-0.5">*</span>}
                           </label>
                           <Input
                             ref={sellPriceRef}
                             value={sellPriceInput}
                             onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
                             placeholder="0,00"
-                            className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-green-200'}`}
+                            className={`h-10 rounded-xl font-mono text-sm ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-emerald-200'}`}
                           />
                           {buyPrice > 0 && sellPrice > 0 && (() => {
                             const lucro = sellPrice - buyPrice;
                             const margem = (lucro / sellPrice) * 100;
                             const pos = lucro >= 0;
-                            return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-green-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)} · {pos?'+':''}{margem.toFixed(1)}%</p>;
+                            return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)} · {pos?'+':''}{margem.toFixed(1)}%</p>;
                           })()}
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">Promoção (R$)</label>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço Promocional (R$)</label>
                           <div className="flex gap-1.5">
                             <Input
                               value={promoPriceInput}
                               onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
                               placeholder="0,00"
-                              className="h-10 rounded-xl font-mono text-sm border-green-200 bg-white flex-1"
+                              className="h-10 rounded-xl font-mono text-sm border-emerald-200 flex-1"
                             />
                             <button
                               type="button"
                               onClick={() => setPromoActive(v => !v)}
-                              className={`h-10 w-10 rounded-xl flex items-center justify-center text-xs font-black flex-shrink-0 transition-colors ${
-                                promoActive ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-green-100 hover:text-green-600'
-                              }`}
-                              title={promoActive ? 'Promoção ativa' : 'Ativar promoção'}
+                              title={promoActive ? 'Promoção ativa — clique para desativar' : 'Ativar promoção'}
+                              className={`h-10 w-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0 transition-colors ${promoActive ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-emerald-100 hover:text-emerald-600'}`}
                             >
                               %
                             </button>
                           </div>
                           {promoActive && promoPrice > 0 && (
-                            <p className="text-xs mt-1 text-green-600 font-semibold">Promoção ativa</p>
+                            <p className="text-xs mt-1 text-emerald-600 font-semibold">✓ Promoção ativa</p>
                           )}
                         </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* ── ATACADO / CAIXA tab ── */}
-              {activePriceTab === 'atacado' && (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
-                    <p className="text-[10px] font-black text-amber-700 uppercase tracking-wider">Atacado</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço Atacado (R$)</label>
-                        <Input
-                          value={wholesalePriceInput}
-                          onChange={e => { setWholesalePriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'wholesalePrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'wholesalePrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Mín. Atacado (UN)</label>
-                        <Input
-                          value={wholesaleMinQtyInput}
-                          onChange={e => { setWholesaleMinQtyInput(e.target.value); if (errorField === 'wholesaleMinQty') setErrorField(null); }}
-                          type="number"
-                          placeholder="0"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'wholesaleMinQty' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Atacarejo (R$)</label>
-                        <Input
-                          value={atacarejoPriceInput}
-                          onChange={e => { setAtacarejoPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'atacarejoPrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'atacarejoPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Mín. Atacarejo (UN)</label>
-                        <Input
-                          value={atacarejoMinQtyInput}
-                          onChange={e => setAtacarejoMinQtyInput(e.target.value)}
-                          type="number"
-                          placeholder="0"
-                          className="h-10 rounded-xl font-mono text-sm border-amber-200 bg-white"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
-                    <p className="text-[10px] font-black text-amber-700 uppercase tracking-wider">Caixa / Fardo</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="col-span-2">
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço Caixa/Fardo (R$)</label>
-                        <Input
-                          value={boxPriceInput}
-                          onChange={e => { setBoxPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'boxPrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'boxPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
-                        />
-                        {buyPrice > 0 && boxPrice > 0 && (
-                          <p className={`text-xs mt-1 font-semibold ${boxLucro >= 0 ? 'text-amber-600' : 'text-red-500'}`}>
-                            {boxLucro >= 0 ? '+' : ''}{formatCurrency(boxLucro)} · {boxMargem.toFixed(1)}% ({boxQtyCalc} UN)
-                          </p>
-                        )}
-                      </div>
-                      <div className="col-span-2">
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Atacado Caixa (R$)</label>
-                        <Input
-                          value={wholesaleBoxPriceInput}
-                          onChange={e => { setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'wholesaleBoxPrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'wholesaleBoxPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ── IFOOD / OUTROS tab ── */}
-              {activePriceTab === 'outros' && (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-purple-200 bg-purple-50 p-4 space-y-3">
-                    <p className="text-[10px] font-black text-purple-700 uppercase tracking-wider">iFood / Outros</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço iFood (R$)</label>
-                        <Input
-                          value={ifoodPriceInput}
-                          onChange={e => { setIfoodPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'ifoodPrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'ifoodPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-purple-200'}`}
-                        />
-                        {buyPrice > 0 && ifoodPrice > 0 && (() => {
-                          const lucro = ifoodPrice - buyPrice;
-                          const margem = (lucro / ifoodPrice) * 100;
-                          const pos = lucro >= 0;
-                          return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-purple-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)} · {pos?'+':''}{margem.toFixed(1)}%</p>;
-                        })()}
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Reposição (R$)</label>
-                        <Input
-                          value={repricePriceInput}
-                          onChange={e => { setRepricePriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'repricePrice') setErrorField(null); }}
-                          placeholder="0,00"
-                          className={`h-10 rounded-xl font-mono text-sm bg-white ${errorField === 'repricePrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-purple-200'}`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Config de campos */}
-                  <div className="border border-gray-200 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setIsPriceEditing(v => !v)}
-                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 rounded-xl transition-colors text-xs font-bold text-gray-500"
-                    >
-                      Configurar campos visíveis
-                      {isPriceEditing ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                    </button>
-                    {isPriceEditing && (
-                      <div className="px-4 pb-4 space-y-3 border-t border-gray-100">
-                        <div className="flex items-center gap-3 text-[9px] text-gray-400 font-bold uppercase tracking-wider pt-3">
-                          <span className="w-8 shrink-0 text-center">Ativo</span>
-                          <span className="flex-1">Nome do campo</span>
-                          <span className="w-8 shrink-0 text-center text-red-400">Obrig.</span>
-                        </div>
-                        {PRICE_SECTIONS.map(section => (
-                          <div key={section.key}>
-                            <p className={`text-[9px] font-black uppercase tracking-wider mb-1.5 ${section.text}`}>{section.label}</p>
-                            <div className="space-y-1.5">
-                              {section.fields.map(key => {
-                                const field = priceFields.find(f => f.key === key);
-                                if (!field) return null;
-                                return (
-                                  <div key={key} className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => { const u = priceFields.map(f => f.key===key?{...f,visible:!f.visible}:f); setPriceFields(u); savePriceFields(u); }}
-                                      className={`w-8 h-5 rounded-full relative flex-shrink-0 transition-colors ${field.visible ? 'bg-orange-500' : 'bg-gray-300'}`}
-                                    >
-                                      <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 shadow transition-all ${field.visible ? 'right-0.5' : 'left-0.5'}`} />
-                                    </button>
-                                    <input
-                                      value={field.label}
-                                      onChange={e => setPriceFields(prev => prev.map(f => f.key===key?{...f,label:e.target.value}:f))}
-                                      onBlur={() => savePriceFields(priceFields)}
-                                      className="flex-1 h-7 px-2 text-xs rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-1 focus:ring-orange-400 text-gray-700"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => { const u = priceFields.map(f => f.key===key?{...f,required:!f.required}:f); setPriceFields(u); savePriceFields(u); }}
-                                      className={`w-8 h-7 rounded-lg border-2 flex-shrink-0 flex items-center justify-center font-black text-sm transition-all ${field.required ? 'border-red-400 bg-red-50 text-red-500' : 'border-gray-200 bg-white text-gray-300 hover:border-red-300'}`}
-                                    >
-                                      *
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => { const r = DEFAULT_PRICE_FIELDS.map(d=>({...d})); setPriceFields(r); savePriceFields(r); }}
-                          className="text-[10px] text-orange-500 hover:text-orange-700 font-semibold transition-colors"
-                        >
-                          Restaurar nomes padrão
-                        </button>
                       </div>
                     )}
                   </div>
                 </div>
-              )}
 
-              {/* ── Lucro / Margem summary ── */}
-              {buyPrice > 0 && (sellPrice > 0 || boxPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(wholesaleBoxPriceInput) > 0 || atacarejoPrice > 0) && (
-                <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 space-y-2">
-                  <p className="text-[10px] font-black text-orange-600 uppercase tracking-wider">Lucro / Margem</p>
-                  {[
-                    sellPrice > 0 && { label: 'Varejo / unidade', sell: sellPrice, cost: buyPrice },
-                    parseCurrency(wholesalePriceInput) > 0 && { label: 'Atacado / unidade', sell: parseCurrency(wholesalePriceInput), cost: buyPrice },
-                    atacarejoPrice > 0 && { label: 'Atacarejo / unidade', sell: atacarejoPrice, cost: buyPrice },
-                    boxPrice > 0 && { label: `${boxLabelCalc} c/ ${boxQtyCalc} UN`, sell: boxPrice, cost: boxCostTotal },
-                    parseCurrency(wholesaleBoxPriceInput) > 0 && { label: `Atacado — ${boxLabelCalc}`, sell: parseCurrency(wholesaleBoxPriceInput), cost: boxCostTotal },
-                  ].filter(Boolean).map((r: any) => {
-                    const lucro = Math.round((r.sell - r.cost) * 100) / 100;
-                    const margem = r.sell > 0 ? (lucro / r.sell) * 100 : 0;
-                    const pos = lucro >= 0;
-                    return (
-                      <div key={r.label} className="flex items-center justify-between">
-                        <span className="text-[11px] text-orange-700 font-semibold">{r.label}</span>
-                        <div className="flex items-center gap-2">
-                          <span className={`text-[12px] font-black ${pos ? 'text-orange-600' : 'text-red-600'}`}>{pos?'+':''}{formatCurrency(lucro)}</span>
-                          <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-lg ${pos ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-600'}`}>{pos?'+':''}{margem.toFixed(1)}%</span>
+                {/* ────────────── 2. ATACADO ────────────── */}
+                {(() => {
+                  const isOpen = expandedPriceSections.includes('atacado');
+                  const hasData = parseCurrency(wholesalePriceInput) > 0 || atacarejoPrice > 0;
+                  const toggle = () => setExpandedPriceSections(prev => isOpen ? prev.filter(s => s !== 'atacado') : [...prev, 'atacado']);
+                  return (
+                    <div className="rounded-xl border border-amber-200 overflow-hidden">
+                      <button type="button" onClick={toggle} className="w-full flex items-center justify-between px-4 py-3 bg-amber-50 hover:bg-amber-100 transition-colors">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`w-1.5 h-1.5 rounded-full ${hasData ? 'bg-amber-500' : 'bg-gray-300'}`} />
+                          <span className="text-[10px] font-black uppercase tracking-widest text-amber-700">Atacado</span>
+                          {hasData && !isOpen && (
+                            <span className="text-[9px] font-bold bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full">
+                              {parseCurrency(wholesalePriceInput) > 0 ? formatCurrency(parseCurrency(wholesalePriceInput)) : formatCurrency(atacarejoPrice)}
+                            </span>
+                          )}
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+                        <ChevronDown size={14} className={`text-amber-500 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`} />
+                      </button>
+                      {isOpen && (
+                        <div className="p-4 grid grid-cols-2 gap-3 border-t border-amber-100">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço Atacado (R$)</label>
+                            <Input
+                              value={wholesalePriceInput}
+                              onChange={e => { setWholesalePriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'wholesalePrice') setErrorField(null); }}
+                              placeholder="0,00"
+                              className={`h-10 rounded-xl font-mono text-sm ${errorField === 'wholesalePrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">Qtd. mínima (UN)</label>
+                            <Input
+                              value={wholesaleMinQtyInput}
+                              onChange={e => { setWholesaleMinQtyInput(e.target.value); if (errorField === 'wholesaleMinQty') setErrorField(null); }}
+                              type="number"
+                              placeholder="0"
+                              className={`h-10 rounded-xl font-mono text-sm ${errorField === 'wholesaleMinQty' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">Atacarejo (R$)</label>
+                            <Input
+                              value={atacarejoPriceInput}
+                              onChange={e => { setAtacarejoPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'atacarejoPrice') setErrorField(null); }}
+                              placeholder="0,00"
+                              className={`h-10 rounded-xl font-mono text-sm ${errorField === 'atacarejoPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-amber-200'}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">Qtd. mínima atacarejo</label>
+                            <Input
+                              value={atacarejoMinQtyInput}
+                              onChange={e => setAtacarejoMinQtyInput(e.target.value)}
+                              type="number"
+                              placeholder="0"
+                              className="h-10 rounded-xl font-mono text-sm border-amber-200"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
-            {/* Modal footer */}
-            <div className="px-5 py-4 border-t border-gray-100 flex justify-end flex-shrink-0">
+                {/* ────────────── 3. CAIXA / FARDO ────────────── */}
+                {(() => {
+                  const isOpen = expandedPriceSections.includes('caixa');
+                  const hasData = boxPrice > 0 || parseCurrency(wholesaleBoxPriceInput) > 0;
+                  const toggle = () => setExpandedPriceSections(prev => isOpen ? prev.filter(s => s !== 'caixa') : [...prev, 'caixa']);
+                  return (
+                    <div className="rounded-xl border border-orange-200 overflow-hidden">
+                      <button type="button" onClick={toggle} className="w-full flex items-center justify-between px-4 py-3 bg-orange-50 hover:bg-orange-100 transition-colors">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`w-1.5 h-1.5 rounded-full ${hasData ? 'bg-orange-500' : 'bg-gray-300'}`} />
+                          <span className="text-[10px] font-black uppercase tracking-widest text-orange-700">Caixa / Fardo</span>
+                          {hasData && !isOpen && (
+                            <span className="text-[9px] font-bold bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full">
+                              {boxLabelCalc} · {formatCurrency(boxPrice)}
+                            </span>
+                          )}
+                        </div>
+                        <ChevronDown size={14} className={`text-orange-500 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`} />
+                      </button>
+                      {isOpen && (
+                        <div className="p-4 space-y-3 border-t border-orange-100">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                              Preço Caixa/Fardo (R$)
+                              {boxQtyCalc > 1 && <span className="text-gray-400 font-normal ml-1">— {boxLabelCalc} c/ {boxQtyCalc} UN</span>}
+                            </label>
+                            <Input
+                              value={boxPriceInput}
+                              onChange={e => { setBoxPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'boxPrice') setErrorField(null); }}
+                              placeholder="0,00"
+                              className={`h-10 rounded-xl font-mono text-sm ${errorField === 'boxPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-orange-200'}`}
+                            />
+                            {buyPrice > 0 && boxPrice > 0 && (
+                              <p className={`text-xs mt-1 font-semibold ${boxLucro >= 0 ? 'text-orange-600' : 'text-red-500'}`}>
+                                {boxLucro >= 0 ? '+' : ''}{formatCurrency(boxLucro)} · {boxMargem.toFixed(1)}% margem
+                              </p>
+                            )}
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">Atacado Caixa (R$)</label>
+                            <Input
+                              value={wholesaleBoxPriceInput}
+                              onChange={e => { setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'wholesaleBoxPrice') setErrorField(null); }}
+                              placeholder="0,00"
+                              className={`h-10 rounded-xl font-mono text-sm ${errorField === 'wholesaleBoxPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-orange-200'}`}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* ────────────── 4. CANAIS EXTRAS ────────────── */}
+                {(() => {
+                  const isOpen = expandedPriceSections.includes('extras');
+                  const hasData = ifoodPrice > 0 || parseCurrency(repricePriceInput) > 0;
+                  const toggle = () => setExpandedPriceSections(prev => isOpen ? prev.filter(s => s !== 'extras') : [...prev, 'extras']);
+                  return (
+                    <div className="rounded-xl border border-violet-200 overflow-hidden">
+                      <button type="button" onClick={toggle} className="w-full flex items-center justify-between px-4 py-3 bg-violet-50 hover:bg-violet-100 transition-colors">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`w-1.5 h-1.5 rounded-full ${hasData ? 'bg-violet-500' : 'bg-gray-300'}`} />
+                          <span className="text-[10px] font-black uppercase tracking-widest text-violet-700">Canais Extras</span>
+                          {hasData && !isOpen && (
+                            <span className="text-[9px] font-bold bg-violet-100 text-violet-600 px-2 py-0.5 rounded-full">
+                              iFood: {formatCurrency(ifoodPrice)}
+                            </span>
+                          )}
+                        </div>
+                        <ChevronDown size={14} className={`text-violet-500 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`} />
+                      </button>
+                      {isOpen && (
+                        <div className="p-4 border-t border-violet-100 space-y-3">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço iFood (R$)</label>
+                              <Input
+                                value={ifoodPriceInput}
+                                onChange={e => { setIfoodPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'ifoodPrice') setErrorField(null); }}
+                                placeholder="0,00"
+                                className={`h-10 rounded-xl font-mono text-sm ${errorField === 'ifoodPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-violet-200'}`}
+                              />
+                              {buyPrice > 0 && ifoodPrice > 0 && (() => {
+                                const lucro = ifoodPrice - buyPrice;
+                                const margem = (lucro / ifoodPrice) * 100;
+                                const pos = lucro >= 0;
+                                return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-violet-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)} · {pos?'+':''}{margem.toFixed(1)}%</p>;
+                              })()}
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Reposição (R$)</label>
+                              <Input
+                                value={repricePriceInput}
+                                onChange={e => { setRepricePriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'repricePrice') setErrorField(null); }}
+                                placeholder="0,00"
+                                className={`h-10 rounded-xl font-mono text-sm ${errorField === 'repricePrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-violet-200'}`}
+                              />
+                            </div>
+                          </div>
+                          {/* Campo config */}
+                          <div className="border border-gray-200 rounded-xl overflow-hidden mt-1">
+                            <button
+                              type="button"
+                              onClick={() => setIsPriceEditing(v => !v)}
+                              className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-gray-50 transition-colors text-[10px] font-bold text-gray-400 uppercase tracking-wider"
+                            >
+                              Configurar campos visíveis
+                              <ChevronDown size={12} className={`transition-transform duration-200 ${isPriceEditing ? '' : '-rotate-90'}`} />
+                            </button>
+                            {isPriceEditing && (
+                              <div className="px-4 pb-4 space-y-3 border-t border-gray-100">
+                                <div className="flex items-center gap-3 text-[9px] text-gray-400 font-bold uppercase tracking-wider pt-3">
+                                  <span className="w-8 shrink-0 text-center">Ativo</span>
+                                  <span className="flex-1">Nome do campo</span>
+                                  <span className="w-8 shrink-0 text-center text-red-400">Obrig.</span>
+                                </div>
+                                {PRICE_SECTIONS.map(section => (
+                                  <div key={section.key}>
+                                    <p className={`text-[9px] font-black uppercase tracking-wider mb-1.5 ${section.text}`}>{section.label}</p>
+                                    <div className="space-y-1.5">
+                                      {section.fields.map(key => {
+                                        const field = priceFields.find(f => f.key === key);
+                                        if (!field) return null;
+                                        return (
+                                          <div key={key} className="flex items-center gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => { const u = priceFields.map(f => f.key===key?{...f,visible:!f.visible}:f); setPriceFields(u); savePriceFields(u); }}
+                                              className={`w-8 h-5 rounded-full relative shrink-0 transition-colors ${field.visible ? 'bg-orange-500' : 'bg-gray-300'}`}
+                                            >
+                                              <div className={`w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 shadow transition-all ${field.visible ? 'right-0.5' : 'left-0.5'}`} />
+                                            </button>
+                                            <input
+                                              value={field.label}
+                                              onChange={e => setPriceFields(prev => prev.map(f => f.key===key?{...f,label:e.target.value}:f))}
+                                              onBlur={() => savePriceFields(priceFields)}
+                                              className="flex-1 h-7 px-2 text-xs rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-1 focus:ring-orange-400 text-gray-700"
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() => { const u = priceFields.map(f => f.key===key?{...f,required:!f.required}:f); setPriceFields(u); savePriceFields(u); }}
+                                              className={`w-8 h-7 rounded-lg border-2 shrink-0 flex items-center justify-center font-black text-sm transition-all ${field.required ? 'border-red-400 bg-red-50 text-red-500' : 'border-gray-200 bg-white text-gray-300 hover:border-red-300'}`}
+                                            >
+                                              *
+                                            </button>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => { const r = DEFAULT_PRICE_FIELDS.map(d=>({...d})); setPriceFields(r); savePriceFields(r); }}
+                                  className="text-[10px] text-orange-500 hover:text-orange-700 font-semibold transition-colors"
+                                >
+                                  Restaurar nomes padrão
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+              </div>{/* /left */}
+
+              {/* ── Right: summary panel ── */}
+              <div className="w-full md:w-60 shrink-0 border-t md:border-t-0 md:border-l border-gray-100 bg-gray-50/60 p-5 space-y-5 overflow-y-auto">
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Resumo</p>
+
+                {/* Custo médio */}
+                <div className="space-y-0.5">
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Custo médio</p>
+                  {buyPrice > 0 ? (
+                    <p className="text-lg font-black text-gray-800 font-mono leading-tight">
+                      {formatCurrency(buyPrice)}<span className="text-xs font-normal text-gray-400 ml-0.5">/{baseUnit}</span>
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-300 italic">Não informado</p>
+                  )}
+                </div>
+
+                {/* Lucro varejo */}
+                {buyPrice > 0 && sellPrice > 0 && (() => {
+                  const lucro = sellPrice - buyPrice;
+                  const margem = (lucro / sellPrice) * 100;
+                  const pos = lucro >= 0;
+                  return (
+                    <div className="space-y-0.5">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Lucro no varejo</p>
+                      <div className="flex items-center gap-2">
+                        <span className={`text-base font-black font-mono ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)}</span>
+                        <span className={`text-xs font-bold px-1.5 py-0.5 rounded-lg ${pos ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>{pos?'+':''}{margem.toFixed(1)}%</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Preços sugeridos */}
+                {buyPrice > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Preço sugerido</p>
+                    <div className="space-y-1.5">
+                      {[20, 30, 40].map(pct => {
+                        const sug = Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
+                        const isCurrent = sellPrice > 0 && Math.abs(sellPrice - sug) < 0.015;
+                        return (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setSellPriceInput(sug.toFixed(2).replace('.', ','))}
+                            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                              isCurrent
+                                ? 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-300'
+                                : 'bg-white border border-gray-200 text-gray-600 hover:border-emerald-300 hover:text-emerald-700 active:scale-95'
+                            }`}
+                          >
+                            <span className="text-gray-400 font-bold">{pct}%</span>
+                            <span className="font-mono font-black">{formatCurrency(sug)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Todos os canais */}
+                {buyPrice > 0 && (sellPrice > 0 || boxPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(wholesaleBoxPriceInput) > 0 || atacarejoPrice > 0) && (
+                  <div className="space-y-1.5 pt-3 border-t border-gray-200">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Todos os canais</p>
+                    {[
+                      sellPrice > 0 && { label: 'Varejo/unid.', sell: sellPrice, cost: buyPrice },
+                      parseCurrency(wholesalePriceInput) > 0 && { label: 'Atacado/unid.', sell: parseCurrency(wholesalePriceInput), cost: buyPrice },
+                      atacarejoPrice > 0 && { label: 'Atacarejo', sell: atacarejoPrice, cost: buyPrice },
+                      boxPrice > 0 && { label: `${boxLabelCalc}/${boxQtyCalc}UN`, sell: boxPrice, cost: boxCostTotal },
+                      parseCurrency(wholesaleBoxPriceInput) > 0 && { label: `Atac. ${boxLabelCalc}`, sell: parseCurrency(wholesaleBoxPriceInput), cost: boxCostTotal },
+                    ].filter(Boolean).map((r: any) => {
+                      const lucro = Math.round((r.sell - r.cost) * 100) / 100;
+                      const margem = r.sell > 0 ? (lucro / r.sell) * 100 : 0;
+                      const pos = lucro >= 0;
+                      return (
+                        <div key={r.label} className="flex items-center justify-between">
+                          <span className="text-[10px] text-gray-500 font-medium truncate">{r.label}</span>
+                          <span className={`text-[11px] font-bold shrink-0 ml-2 ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos?'+':''}{margem.toFixed(1)}%</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>{/* /right */}
+
+            </div>{/* /body */}
+
+            {/* ── Footer ── */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between shrink-0">
+              <p className="text-xs text-gray-400 hidden sm:block">
+                {[sellPrice > 0 || (baseUnit !== 'UN' && parseCurrency(pricePerKgInput) > 0), parseCurrency(wholesalePriceInput) > 0, boxPrice > 0, ifoodPrice > 0].filter(Boolean).length} canal(is) configurado(s)
+              </p>
               <Button
                 type="button"
                 onClick={() => setShowPriceModal(false)}
-                className="h-10 px-6 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm"
+                className="h-10 px-8 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm"
               >
-                Concluído
+                Salvar preços
               </Button>
             </div>
+
           </div>
         </div>
       )}
