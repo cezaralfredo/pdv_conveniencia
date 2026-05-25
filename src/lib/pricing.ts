@@ -362,3 +362,51 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
 
   return merged;
 }
+
+// ---------------------------------------------------------------------------
+// calcWeightedAvgCost
+// ---------------------------------------------------------------------------
+
+/**
+ * Calcula o custo médio ponderado (CMP) após uma entrada de estoque.
+ *
+ * Fórmula:
+ *   novo_custo_medio = (estoque_atual × custo_medio_atual + entrada_qty × entrada_custo)
+ *                      ─────────────────────────────────────────────────────────────────
+ *                                    estoque_atual + entrada_qty
+ *
+ * Regras:
+ *   - Se estoque atual for zero ou custo médio atual inválido:
+ *     → custo médio = custo da nova entrada (primeira entrada)
+ *   - Resultado arredondado a 2 casas decimais (valor monetário)
+ *   - Válido para qualquer unidade base: UN, KG, G, L, ML
+ *     (a unidade não altera a matemática — é responsabilidade do chamador
+ *      garantir que currentStock e entryQty estão na mesma unidade)
+ *
+ * @param currentStock     Estoque atual (em unidade base — UN, KG, L, etc.)
+ * @param currentAvgCost   Custo médio atual por unidade base (R$)
+ * @param entryQty         Quantidade que está entrando (mesma unidade base)
+ * @param entryUnitCost    Custo por unidade base da nova entrada (R$)
+ * @returns                Novo custo médio ponderado (R$), arredondado a 2 casas
+ */
+export function calcWeightedAvgCost(
+  currentStock: number,
+  currentAvgCost: number,
+  entryQty: number,
+  entryUnitCost: number,
+): number {
+  // Validação básica
+  if (!Number.isFinite(entryUnitCost) || entryUnitCost <= 0) return 0;
+  if (!Number.isFinite(entryQty)      || entryQty <= 0)      return 0;
+
+  // Estoque zero ou custo médio inválido → custo médio = custo da nova entrada
+  if (!Number.isFinite(currentStock) || currentStock <= 0 ||
+      !Number.isFinite(currentAvgCost) || currentAvgCost <= 0) {
+    return Math.round(entryUnitCost * 100) / 100;
+  }
+
+  const totalValue = currentStock * currentAvgCost + entryQty * entryUnitCost;
+  const totalQty   = currentStock + entryQty;
+
+  return Math.round((totalValue / totalQty) * 100) / 100;
+}

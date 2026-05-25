@@ -5,6 +5,7 @@ import {
   getDefaultPrice,
   calculatePrice,
   applyUnitPriceRules,
+  calcWeightedAvgCost,
   type ProductPricingData,
   type CartItemForPricing,
 } from './pricing';
