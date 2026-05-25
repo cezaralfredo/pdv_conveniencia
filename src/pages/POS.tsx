@@ -11,6 +11,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId } from '@/lib/utils';
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
+import { calculatePrice, applyUnitPriceRules, getDefaultPrice } from '@/lib/pricing';
 import { toast } from 'sonner';
 
 export default function POS() {
@@ -257,16 +258,7 @@ export default function POS() {
     reprice: companySettings?.repricePriceLabel || 'Repreço',
   }), [companySettings]);
 
-  const getProductUnitPrice = (product: Product) => {
-    if (product.isWeighted) {
-      if (product.promoActive && product.promoPrice && product.promoPrice > 0) return Number(product.promoPrice);
-      return Number(product.pricePerKg || product.sellPrice || 0);
-    }
-    if (product.promoActive && product.promoPrice && product.promoPrice > 0) {
-      return Number(product.promoPrice);
-    }
-    return Number(product.sellPrice || 0);
-  };
+  const getProductUnitPrice = (product: Product) => getDefaultPrice(product);
 
   const getItemLineTotal = (item: SaleItem) => roundCurrency(Number(item.price || 0) * Number(item.quantity || 0));
 
@@ -358,94 +350,6 @@ export default function POS() {
     return () => window.clearTimeout(timer);
   }, [selectedProductForAdd, weightInputMode]);
 
-  const resolveUnitPriceTier = (product: Product, quantity: number) => {
-    const sellPrice = Number(product.sellPrice || 0);
-    const atacarejoMinQty = Number(product.atacarejoMinQty || 0);
-    const atacarejoUnitPrice = Number(product.atacarejoPrice || 0);
-    const wholesalePrice = Number(product.wholesalePrice || 0);
-    const wholesaleMinQty = Number(product.wholesaleMinQty || 0);
-
-    if (wholesaleMinQty > 0 && wholesalePrice > 0 && quantity >= wholesaleMinQty) {
-      return { mode: 'wholesale' as const, price: wholesalePrice, isWholesale: true, isAtacarejo: false };
-    }
-
-    if (atacarejoMinQty > 0 && atacarejoUnitPrice > 0 && quantity >= atacarejoMinQty) {
-      return { mode: 'atacarejo' as const, price: atacarejoUnitPrice, isWholesale: false, isAtacarejo: true };
-    }
-
-    const promoPrice = product.promoActive && product.promoPrice && product.promoPrice > 0 ? Number(product.promoPrice) : 0;
-    if (promoPrice > 0) {
-      return { mode: 'promo' as const, price: promoPrice, isWholesale: false, isAtacarejo: false };
-    }
-
-    return { mode: 'unit' as const, price: sellPrice, isWholesale: false, isAtacarejo: false };
-  };
-
-  const applyUnitPriceRules = (items: SaleItem[], product: Product) => {
-    const sellPrice = Number(product.sellPrice || 0);
-    const atacarejoMinQty = Number(product.atacarejoMinQty || 0);
-    const atacarejoPrice = Number(product.atacarejoPrice || 0);
-    const wholesalePrice = Number(product.wholesalePrice || 0);
-    const wholesaleMinQty = Number(product.wholesaleMinQty || 0);
-    const promoPrice = product.promoActive && product.promoPrice && product.promoPrice > 0 ? Number(product.promoPrice) : 0;
-    const eligiblePrices = [sellPrice, atacarejoPrice, wholesalePrice, ...(promoPrice > 0 ? [promoPrice] : [])];
-
-    // Itens com preço explicitamente setado pelo operador (atacado/atacarejo sem qty mínima
-    // configurada) não devem ser reavaliados automaticamente — sem limiar não há auto-switch.
-    const isManuallyFixed = (it: SaleItem) =>
-      (it.isWholesale && wholesaleMinQty === 0) ||
-      ((it as any).isAtacarejo && atacarejoMinQty === 0);
-
-    const relevant = items.filter(it =>
-      it.productId === product.id &&
-      !it.isBox &&
-      !(it as any).isKit &&
-      !it.isWeighted &&
-      !isManuallyFixed(it) &&
-      eligiblePrices.includes(Number(it.price))
-    );
-
-    if (relevant.length === 0) return items;
-
-    const totalQty = relevant.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-
-    const { price: targetPrice, isWholesale, isAtacarejo } = resolveUnitPriceTier(product, totalQty);
-
-    const updated = items.map(it => {
-      if (it.productId !== product.id) return it;
-      if (it.isBox || (it as any).isKit || it.isWeighted) return it;
-      if (isManuallyFixed(it)) return it;
-      const p = Number(it.price);
-      if (!eligiblePrices.includes(p)) return it;
-      return { ...it, price: targetPrice, isWholesale, isAtacarejo };
-    });
-
-    // Merge duplicates to avoid collisions and keep cart operations consistent
-    const merged: SaleItem[] = [];
-    for (const it of updated) {
-      const key = [
-        it.productId,
-        Number(it.price).toFixed(4),
-        it.isBox ? '1' : '0',
-        (it as any).isKit ? '1' : '0',
-      ].join('|');
-      const existing = merged.find(m =>
-        [
-          m.productId,
-          Number(m.price).toFixed(4),
-          m.isBox ? '1' : '0',
-          (m as any).isKit ? '1' : '0',
-        ].join('|') === key
-      );
-      if (existing) {
-        existing.quantity = Number(existing.quantity) + Number(it.quantity);
-      } else {
-        merged.push(it);
-      }
-    }
-
-    return merged;
-  };
 
   const confirmAddToCart = () => {
     if (!selectedProductForAdd) return;
@@ -2170,7 +2074,7 @@ export default function POS() {
                           setAddQuantity(val);
                           const qty = parseFloat(val);
                           if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
-                            const nextTier = resolveUnitPriceTier(selectedProductForAdd, qty);
+                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty });
                             setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
                             setPriceMode(nextTier.mode);
                           }
