@@ -241,7 +241,7 @@ export default function Layout() {
       </AnimatePresence>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0">
+      <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0 pb-20 md:pb-0">
         {/* Desktop Topbar */}
         <header className="hidden md:flex h-16 bg-white border-b border-gray-200 items-center justify-between px-8 shrink-0 z-10">
           <h2 className="text-xl font-semibold text-gray-800">{pageTitle}</h2>
@@ -306,7 +306,7 @@ export default function Layout() {
         </header>
 
         {/* Page Content */}
-        <div id="main-scroll-container" className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-28 md:pb-6">
+        <div id="main-scroll-container" className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-6">
           <div className="w-full h-full">
             <Outlet />
           </div>
