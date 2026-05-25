@@ -25,19 +25,19 @@ export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle }:
           onClick={onToggle}
           className="w-full flex items-center justify-between px-3 mb-1 group/hdr"
         >
-          <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/25 group-hover/hdr:text-white/45 transition-colors select-none">
+          <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/45 group-hover/hdr:text-white/65 transition-colors select-none">
             {group.label}
           </span>
           <ChevronDown
             size={11}
             className={cn(
-              'text-white/20 group-hover/hdr:text-white/40 transition-transform duration-200',
+              'text-white/35 group-hover/hdr:text-white/60 transition-transform duration-200',
               isGroupCollapsed && '-rotate-90',
             )}
           />
         </button>
       ) : (
-        <div className="h-px bg-white/[0.06] mx-2 mb-2" />
+        <div className="h-px bg-white/[0.12] mx-2 mb-2" />
       )}
 
       <AnimatePresence initial={false}>

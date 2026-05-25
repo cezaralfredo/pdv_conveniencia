@@ -19,10 +19,10 @@ export function SidebarItem({ item, isCollapsed }: Props) {
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-mr-yellow/50',
     isCollapsed ? 'justify-center p-3' : 'gap-3 px-3 py-2.5',
     item.comingSoon
-      ? 'opacity-40 cursor-not-allowed pointer-events-none'
+      ? 'opacity-45 cursor-not-allowed pointer-events-none'
       : isActive
         ? 'bg-gradient-to-r from-mr-yellow to-amber-300 text-gray-900 font-semibold shadow-md shadow-amber-400/20'
-        : 'text-white/55 hover:text-white hover:bg-white/[0.07] hover:translate-x-0.5 cursor-pointer',
+        : 'text-white/80 hover:text-white hover:bg-white/[0.11] hover:translate-x-0.5 cursor-pointer',
   );
 
   const tooltipEl = isCollapsed && (
@@ -47,7 +47,7 @@ export function SidebarItem({ item, isCollapsed }: Props) {
       <Icon
         size={18}
         strokeWidth={isActive ? 2.5 : 2}
-        className={cn('shrink-0 transition-colors', isActive ? 'text-gray-900' : '')}
+        className={cn('shrink-0 transition-colors', isActive ? 'text-gray-900' : 'opacity-80 group-hover/item:opacity-100')}
       />
       {!isCollapsed && (
         <span className="flex-1 leading-none truncate">{item.label}</span>
