@@ -325,8 +325,8 @@ export default function Sales() {
 
       <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
-          <div className="flex flex-col sm:flex-row gap-3 items-center">
-            <div className="relative flex-1 max-w-md">
+          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+            <div className="relative w-full sm:flex-1 sm:max-w-md">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
               <Input
                 placeholder="Buscar por cliente ou pagamento..."
@@ -335,7 +335,7 @@ export default function Sales() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 onClick={() => setSelectedDate(todayStr())}
                 className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === todayStr() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}

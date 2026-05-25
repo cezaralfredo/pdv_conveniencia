@@ -748,7 +748,7 @@ export default function Cashier() {
                     Saldo em dinheiro negativo ({formatCurrency(expectedDinheiro)}). Verifique as saídas manuais.
                   </div>
                 )}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-4">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3 mb-4">
                   <div className="bg-amber-50 p-2 sm:p-4 rounded-xl border border-amber-200">
                     <p className="text-[10px] text-amber-700 uppercase font-bold leading-tight">Troco Inicial</p>
                     <p className="text-sm sm:text-lg font-bold text-amber-800 mt-1">{formatCurrency(currentRegister?.openingBalance || 0)}</p>
@@ -773,7 +773,7 @@ export default function Cashier() {
                       </div>
                     )}
                   </div>
-                  <div className="col-span-2 sm:col-span-1 bg-red-600 p-2 sm:p-4 rounded-xl text-white shadow-md">
+                  <div className="col-span-2 md:col-span-1 bg-red-600 p-2 md:p-4 rounded-xl text-white shadow-md">
                     <p className="text-[10px] text-red-100 uppercase font-bold leading-tight">Total Geral</p>
                     <p className="text-base sm:text-xl font-bold mt-1">{formatCurrency(expectedTotal)}</p>
                     {totalPagarDepois > 0 && <p className="text-[9px] text-red-200 mt-1">+ {formatCurrency(totalPagarDepois)} pagar depois</p>}

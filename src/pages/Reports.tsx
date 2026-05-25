@@ -436,7 +436,7 @@ export default function Reports() {
                   <BarChart data={topProductsData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f0f0f0" />
                     <XAxis type="number" tick={{ fill: '#6b7280', fontSize: 12 }} axisLine={false} tickLine={false} />
-                    <YAxis dataKey="name" type="category" width={120} tick={{ fill: '#374151', fontSize: 12, fontWeight: 500 }} axisLine={false} tickLine={false} />
+                    <YAxis dataKey="name" type="category" width={90} tick={{ fill: '#374151', fontSize: 11, fontWeight: 500 }} axisLine={false} tickLine={false} />
                     <Tooltip 
                       cursor={{ fill: '#f9fafb' }}
                       contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
@@ -676,7 +676,26 @@ export default function Reports() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              {/* Mobile cards */}
+              <div className="sm:hidden divide-y divide-gray-50">
+                {cancelledSales.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((sale) => (
+                  <div key={sale.id} className="p-4 bg-red-50/30">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-700 text-sm">{sale.customerName || 'Consumidor'}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{format(new Date(sale.date), "dd/MM/yy HH:mm", { locale: ptBR })}</p>
+                      </div>
+                      <span className="font-bold text-red-500 line-through text-sm shrink-0">{formatCurrency(sale.total)}</span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-2">
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-gray-100 rounded-md text-gray-500">{sale.paymentMethod}</span>
+                      <span className="text-xs text-gray-500">{sale.items.length} {sale.items.length === 1 ? 'item' : 'itens'}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {/* Desktop table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="text-xs text-gray-500 uppercase bg-gray-50/50 border-b border-gray-100">
                     <tr>

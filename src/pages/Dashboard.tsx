@@ -193,10 +193,10 @@ export default function Dashboard() {
   const averageTicket = registerSales.length > 0 ? totalToday / registerSales.length : 0;
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative overflow-hidden">
       {/* Background Decoration */}
-      <div className="absolute -top-24 -right-24 w-96 h-96 bg-mr-yellow/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
-      <div className="absolute top-1/2 -left-24 w-72 h-72 bg-blue-500/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
+      <div className="absolute -top-24 -right-24 w-64 sm:w-96 h-64 sm:h-96 bg-mr-yellow/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
+      <div className="absolute top-1/2 -left-24 w-48 sm:w-72 h-48 sm:h-72 bg-blue-500/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
       
       {/* Mobile Banner */}
       <div className="md:hidden bg-gradient-to-br from-mr-red via-mr-red-dark to-black rounded-3xl p-5 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-white/5">
