@@ -15,6 +15,11 @@ const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').th
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
 import { getCompanySettings, CompanySettings } from '@/store/data';
+import { toast } from 'sonner';
+
+// Definida uma única vez — usada em todo o componente
+const isPending = (status: string) =>
+  ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
 
 export default function Orders() {
   const navigate = useNavigate();
@@ -33,7 +38,6 @@ export default function Orders() {
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
 
   useEffect(() => {
-    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -42,7 +46,6 @@ export default function Orders() {
 
   const syncEvents = useMemo(() => ['ordersUpdated', 'customersUpdated', 'productsUpdated'], []);
   useDataSync(syncEvents, () => {
-    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -84,7 +87,7 @@ export default function Orders() {
     }
   };
 
-  const confirmCancelOrder = () => {
+  const confirmCancelOrder = async () => {
     if (!orderToCancel) return;
     const allOrders = getOrders();
     const order = allOrders.find(o => o.id === orderToCancel);
@@ -104,20 +107,25 @@ export default function Orders() {
           ops.push(saveProductFast({ ...p, stock: p.stock + qty }));
         });
 
-      // Cancel order — 1 PUT, fire all in parallel
+      // Cancel order — 1 PUT, run all in parallel and await confirmation
       ops.push(saveOrderFast(cancelledOrder));
-      void Promise.all(ops);
+      try {
+        await Promise.all(ops);
+      } catch {
+        toast.error('Erro ao cancelar pedido. Verifique a conexão e tente novamente.');
+        setOrderToCancel(null);
+        return;
+      }
     }
 
-    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
     setOrders(prev => prev.filter(o => isPending(o.status) && o.id !== orderToCancel));
     setOrderToCancel(null);
   };
 
   const handleTogglePin = (order: Order) => {
     const updated = { ...order, pinned: !order.pinned };
-    void saveOrderFast(updated);
     setOrders(prev => prev.map(o => o.id === order.id ? updated : o));
+    saveOrderFast(updated).catch(() => toast.error('Erro ao fixar pedido.'));
   };
 
   const handlePrint = (order: Order) => {
@@ -146,7 +154,7 @@ export default function Orders() {
 
     const currentRegister = getCurrentRegister();
     const newPayment: OrderPayment = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       date: new Date().toISOString(),
       amount,
       paymentMethod,
@@ -163,7 +171,7 @@ export default function Orders() {
     const orderNum = `#${paymentOrderId.slice(-6).toUpperCase()}`;
     const cashFlow = getCashFlow();
     const newEntry = {
-      id: `op-${Date.now()}`,
+      id: crypto.randomUUID(),
       type: 'in' as const,
       amount,
       description: `Pagamento Parcial Pedido ${orderNum}`,
@@ -174,7 +182,6 @@ export default function Orders() {
     };
     saveCashFlow([newEntry, ...cashFlow]);
 
-    const isPending = (status: string) => ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
     setOrders(updatedOrders.filter(o => isPending(o.status)));
     setPaymentOrderId(null);
     setPaymentAmount('');

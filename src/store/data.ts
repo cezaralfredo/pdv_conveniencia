@@ -724,13 +724,19 @@ const upsertOne = async (collection: string, record: any): Promise<boolean> => {
 
 export const getProducts = (): Product[] => state.products;
 
-// Optimistic update: state is instant, server sync uses the proven /products/sync endpoint
-export const saveProduct = (product: Product) => {
+// Optimistic update with rollback: state is updated immediately; reverts if server fails
+export const saveProduct = async (product: Product): Promise<boolean> => {
+  const prevProducts = [...state.products];
   state.products = state.products.some((p: any) => p.id === product.id)
     ? state.products.map((p: any) => p.id === product.id ? product : p)
     : [...state.products, product];
   window.dispatchEvent(new Event('productsUpdated'));
-  return syncWithPrisma('products', [product]);
+  const ok = await syncWithPrisma('products', [product]);
+  if (!ok) {
+    state.products = prevProducts;
+    window.dispatchEvent(new Event('productsUpdated'));
+  }
+  return ok;
 };
 
 export const saveProducts = (products: Product[]) => {
@@ -741,10 +747,17 @@ export const saveProducts = (products: Product[]) => {
 };
 
 // Fast single-product update — only sends the changed product via PUT (no bulk sync)
-export const saveProductFast = (product: Product): Promise<boolean> => {
+// Rollback: if the server call fails, the previous state is restored
+export const saveProductFast = async (product: Product): Promise<boolean> => {
+  const prevProducts = [...state.products];
   state.products = state.products.map((p: Product) => p.id === product.id ? product : p);
   window.dispatchEvent(new Event('productsUpdated'));
-  return upsertOne('products', product);
+  const ok = await upsertOne('products', product);
+  if (!ok) {
+    state.products = prevProducts;
+    window.dispatchEvent(new Event('productsUpdated'));
+  }
+  return ok;
 };
 
 export const deleteProduct = async (id: string) => {

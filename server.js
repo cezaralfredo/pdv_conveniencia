@@ -259,91 +259,98 @@ app.post('/api/products/sync', async (req, res) => {
       ...existingUnits.map(u => [u.name, u.id]),
     ]);
 
-    for (const item of data) {
-      // Resolve Categoria por nome (usa mapa pré-carregado)
-      let categoryId = categoryMap.get(item.category) ?? null;
-      if (item.category && !categoryId) {
-        const newCat = await prisma.category.create({ data: { name: item.category } });
-        categoryId = newCat.id;
-        categoryMap.set(item.category, categoryId);
-      }
-
-      // Resolve Unidade por abreviação ou nome (usa mapa pré-carregado)
-      const unitId = unitMap.get(item.unit) ?? null;
-
-      const productData = {
-        name: item.name,
-        code: item.code ? safeParseInt(item.code) : undefined,
-        description: item.description || '',
-        buyPrice: safeParseFloat(item.buyPrice),
-        sellPrice: safeParseFloat(item.sellPrice),
-        isWeighted: !!item.isWeighted,
-        pricePerKg: safeParseFloat(item.pricePerKg),
-        packageWeightGrams: safeParseFloat(item.packageWeightGrams),
-        wholesalePrice: safeParseFloat(item.wholesalePrice),
-        atacarejoPrice: safeParseFloat(item.atacarejoPrice),
-        atacarejoMinQty: safeParseInt(item.atacarejoMinQty),
-        wholesaleMinQty: safeParseInt(item.wholesaleMinQty),
-        boxPrice: safeParseFloat(item.boxPrice),
-        wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
-        boxQuantity: safeParseInt(item.boxQuantity),
-        boxType: item.boxType || null,
-        packagesConfig: item.packagesConfig || null,
-        repricePrice: safeParseFloat(item.repricePrice),
-        kitPrice: safeParseFloat(item.kitPrice),
-        isKit: !!item.isKit,
-        stock: safeParseFloat(item.stock),
-        barcode: item.barcode || '',
-        imageUrl: item.imageUrl || '',
-        ifoodPrice: safeParseFloat(item.ifoodPrice),
-        ifoodCommission: safeParseFloat(item.ifoodCommission),
-        promoPrice: safeParseFloat(item.promoPrice),
-        promoActive: !!item.promoActive,
-        categoryId,
-        unitId
-      };
-
-      const updateData = { ...productData };
-      if (!item.packagesConfig) delete updateData.packagesConfig;
-
-      await prisma.product.upsert({
-        where: { id: item.id.toString() },
-        update: updateData,
-        create: {
-          id: item.id.toString(),
-          ...productData
+    // Todos os upserts dentro de uma única transaction — se qualquer produto falhar,
+    // nenhum produto é salvo parcialmente
+    await prisma.$transaction(async (tx) => {
+      for (const item of data) {
+        // Resolve Categoria por nome (usa mapa pré-carregado; cria se necessária)
+        let categoryId = categoryMap.get(item.category) ?? null;
+        if (item.category && !categoryId) {
+          const newCat = await tx.category.create({ data: { name: item.category } });
+          categoryId = newCat.id;
+          categoryMap.set(item.category, categoryId);
         }
-      });
 
-      // Sincroniza Histórico de Compras se existir
-      if (item.purchaseHistory && Array.isArray(item.purchaseHistory)) {
-        for (const historyItem of item.purchaseHistory) {
-          await prisma.purchaseRecord.upsert({
-            where: { id: historyItem.id.toString() },
-            update: {
-              date: new Date(historyItem.date),
-              supplier: historyItem.supplier,
-              quantity: safeParseFloat(historyItem.quantity),
-              totalValue: safeParseFloat(historyItem.totalValue),
-              unitCost: safeParseFloat(historyItem.unitCost),
-              productId: item.id.toString()
-            },
-            create: {
-              id: historyItem.id.toString(),
-              date: new Date(historyItem.date),
-              supplier: historyItem.supplier,
-              quantity: safeParseFloat(historyItem.quantity),
-              totalValue: safeParseFloat(historyItem.totalValue),
-              unitCost: safeParseFloat(historyItem.unitCost),
-              productId: item.id.toString()
-            }
-          });
+        // Resolve Unidade por abreviação ou nome (usa mapa pré-carregado)
+        const unitId = unitMap.get(item.unit) ?? null;
+
+        const productData = {
+          name: item.name,
+          code: item.code ? safeParseInt(item.code) : undefined,
+          description: item.description || '',
+          buyPrice: safeParseFloat(item.buyPrice),
+          sellPrice: safeParseFloat(item.sellPrice),
+          isWeighted: !!item.isWeighted,
+          pricePerKg: safeParseFloat(item.pricePerKg),
+          packageWeightGrams: safeParseFloat(item.packageWeightGrams),
+          wholesalePrice: safeParseFloat(item.wholesalePrice),
+          atacarejoPrice: safeParseFloat(item.atacarejoPrice),
+          atacarejoMinQty: safeParseInt(item.atacarejoMinQty),
+          wholesaleMinQty: safeParseInt(item.wholesaleMinQty),
+          boxPrice: safeParseFloat(item.boxPrice),
+          wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
+          boxQuantity: safeParseInt(item.boxQuantity),
+          boxType: item.boxType || null,
+          packagesConfig: item.packagesConfig || null,
+          repricePrice: safeParseFloat(item.repricePrice),
+          kitPrice: safeParseFloat(item.kitPrice),
+          isKit: !!item.isKit,
+          stock: safeParseFloat(item.stock),
+          barcode: item.barcode || '',
+          imageUrl: item.imageUrl || '',
+          ifoodPrice: safeParseFloat(item.ifoodPrice),
+          ifoodCommission: safeParseFloat(item.ifoodCommission),
+          promoPrice: safeParseFloat(item.promoPrice),
+          promoActive: !!item.promoActive,
+          categoryId,
+          unitId
+        };
+
+        const updateData = { ...productData };
+        if (!item.packagesConfig) delete updateData.packagesConfig;
+
+        await tx.product.upsert({
+          where: { id: item.id.toString() },
+          update: updateData,
+          create: {
+            id: item.id.toString(),
+            ...productData
+          }
+        });
+
+        // Sincroniza Histórico de Compras se existir
+        if (item.purchaseHistory && Array.isArray(item.purchaseHistory)) {
+          for (const historyItem of item.purchaseHistory) {
+            await tx.purchaseRecord.upsert({
+              where: { id: historyItem.id.toString() },
+              update: {
+                date: new Date(historyItem.date),
+                supplier: historyItem.supplier,
+                quantity: safeParseFloat(historyItem.quantity),
+                totalValue: safeParseFloat(historyItem.totalValue),
+                unitCost: safeParseFloat(historyItem.unitCost),
+                productId: item.id.toString()
+              },
+              create: {
+                id: historyItem.id.toString(),
+                date: new Date(historyItem.date),
+                supplier: historyItem.supplier,
+                quantity: safeParseFloat(historyItem.quantity),
+                totalValue: safeParseFloat(historyItem.totalValue),
+                unitCost: safeParseFloat(historyItem.unitCost),
+                productId: item.id.toString()
+              }
+            });
+          }
         }
       }
-    }
+    }, { timeout: 30000 });
+
     io.emit('data:changed', { model: 'products' });
     res.json({ success: true });
-  } catch (error) { res.status(500).json({ error: error.message }); }
+  } catch (error) {
+    res.status(500).json({ error: `Erro ao sincronizar produtos: ${error.message}` });
+  }
 });
 
 app.delete('/api/products', async (req, res) => {
