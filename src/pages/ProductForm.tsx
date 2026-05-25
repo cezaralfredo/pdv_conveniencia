@@ -5,6 +5,7 @@ import {
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { calcWeightedAvgCost } from '@/lib/pricing';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -319,6 +320,17 @@ export default function ProductForm() {
     ? entryTotalCostVal / unifiedTotalBase
     : 0;
 
+  // ── Custo médio ponderado (CMP) preview ──
+  // Custo médio que o produto terá APÓS esta entrada ser confirmada
+  const entryNewAvgCost = unifiedTotalBase > 0 && unifiedCostPerBase > 0
+    ? calcWeightedAvgCost(currentStock, buyPrice, unifiedTotalBase, unifiedCostPerBase)
+    : 0;
+  // Estoque e valor total em estoque após a entrada
+  const entryNewStockTotal = currentStock + unifiedTotalBase;
+  const entryNewStockValue = entryNewAvgCost > 0
+    ? Math.round(entryNewAvgCost * entryNewStockTotal * 100) / 100
+    : 0;
+
   // Lucro/margem na caixa
   const boxPkgForCalc = (existingProduct?.boxType
       ? packages.find(p => p.label.toLowerCase() === existingProduct.boxType!.toLowerCase() && p.qty > 1)
@@ -356,17 +368,21 @@ export default function ProductForm() {
     const finalUnits = roundStock(rawTotal);
     const finalCost = entryGrandTotalCost;
     const finalUnitCost = finalUnits > 0 ? finalCost / finalUnits : entryUnitCost;
+
+    // Custo médio ponderado: pondera o custo anterior com o da nova entrada
+    const newAvgCost = calcWeightedAvgCost(currentStock, buyPrice, finalUnits, finalUnitCost);
+
     const record = {
       id: Date.now().toString(),
       date: entryDate,
       supplier: entrySupplier || 'Fornecedor não informado',
       quantity: finalUnits,
       totalValue: finalCost,
-      unitCost: finalUnitCost,
+      unitCost: finalUnitCost, // custo desta entrada (não o médio)
     };
     setCurrentStock(prev => roundStock(prev + finalUnits));
     setPurchaseHistory(prev => [record, ...prev]);
-    setBuyPriceInput(finalUnitCost.toFixed(2).replace('.', ','));
+    setBuyPriceInput(newAvgCost.toFixed(2).replace('.', ','));
 
     const priceSetterMap: Record<string, (v: string) => void> = {
       sellPrice:        setSellPriceInput,
@@ -392,7 +408,7 @@ export default function ProductForm() {
     setEntrySupplier('');
     setEntryNotes('');
     setEntrySellPrices({});
-    toast.success(`+${finalUnits} ${baseUnit} adicionados. Custo unitário: ${formatCurrency(finalUnitCost)}`);
+    toast.success(`+${finalUnits} ${baseUnit} adicionados. Custo médio: ${formatCurrency(newAvgCost)}/${baseUnit}`);
   };
 
   const handleAddStockWeighted = () => {
@@ -408,14 +424,15 @@ export default function ProductForm() {
       totalValue: weightedEntryTotalCost,
       unitCost: weightedEntryCostPerKg,
     };
+    const weightedNewAvgCost = calcWeightedAvgCost(currentStock, buyPrice, weightedEntryTotalKg, weightedEntryCostPerKg);
     setCurrentStock(prev => Math.round((prev + weightedEntryTotalKg) * 1000) / 1000);
-    setBuyPriceInput(weightedEntryCostPerKg.toFixed(2).replace('.', ','));
+    setBuyPriceInput(weightedNewAvgCost.toFixed(2).replace('.', ','));
     setPurchaseHistory(prev => [record, ...prev]);
     setEntryQty('1');
     setEntryTotalCost('');
     setEntrySupplier('');
     setEntryNotes('');
-    toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg adicionados. Custo: ${formatCurrency(weightedEntryCostPerKg)}/kg`);
+    toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${baseUnit} adicionados. Custo médio: ${formatCurrency(weightedNewAvgCost)}/${baseUnit}`);
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1093,9 +1110,9 @@ export default function ProductForm() {
                             {formatCurrency(entryTotalCostVal)}
                           </span>
                         </div>
-                        {/* Row: Custo por base unit — highlighted */}
+                        {/* Row: Custo desta entrada — highlighted amber */}
                         <div className="flex items-center justify-between px-4 py-3 bg-amber-50 border-t border-amber-200">
-                          <span className="text-xs text-amber-700 font-bold">Custo por {baseUnit}</span>
+                          <span className="text-xs text-amber-700 font-bold">Custo desta entrada</span>
                           <div className="text-right">
                             <span className="text-base font-black text-amber-800 font-mono">
                               {formatCurrency(unifiedCostPerBase)}
@@ -1116,6 +1133,41 @@ export default function ProductForm() {
                             <span className="text-[11px] text-amber-400">Cálculo</span>
                             <span className="text-[11px] text-amber-500 font-mono">
                               {formatCurrency(entryCostRaw)} ÷ {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                            </span>
+                          </div>
+                        )}
+                        {/* Separador: custo médio anterior (só exibe quando já há estoque com custo) */}
+                        {currentStock > 0 && buyPrice > 0 && (
+                          <div className="flex items-center justify-between px-4 py-1.5 bg-gray-50">
+                            <span className="text-[11px] text-gray-500">Custo médio atual</span>
+                            <span className="text-[11px] text-gray-600 font-mono">
+                              {formatCurrency(buyPrice)}/{baseUnit} × {currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                            </span>
+                          </div>
+                        )}
+                        {/* Novo custo médio ponderado */}
+                        {entryNewAvgCost > 0 && (
+                          <div className="flex items-center justify-between px-4 py-3 bg-teal-50 border-t border-teal-200">
+                            <div>
+                              <span className="text-xs text-teal-700 font-bold">Novo custo médio</span>
+                              {currentStock > 0 && buyPrice > 0 && (
+                                <p className="text-[10px] text-teal-500">Ponderado com estoque existente</p>
+                              )}
+                            </div>
+                            <div className="text-right">
+                              <span className="text-base font-black text-teal-800 font-mono">
+                                {formatCurrency(entryNewAvgCost)}
+                              </span>
+                              <span className="text-xs text-teal-500 ml-1">/{baseUnit}</span>
+                            </div>
+                          </div>
+                        )}
+                        {/* Valor total em estoque após entrada */}
+                        {entryNewStockValue > 0 && (
+                          <div className="flex items-center justify-between px-4 py-2.5">
+                            <span className="text-xs text-blue-700 font-semibold">Valor em estoque após entrada</span>
+                            <span className="text-sm font-bold text-blue-900 font-mono">
+                              {formatCurrency(entryNewStockValue)}
                             </span>
                           </div>
                         )}

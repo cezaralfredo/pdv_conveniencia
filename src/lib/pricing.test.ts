@@ -350,3 +350,58 @@ test('applyUnitPriceRules — preço fora dos tiers conhecidos NÃO é reavaliad
   const result = applyUnitPriceRules(items, refri);
   assert.equal(result[0].price, 7.0); // preço manual preservado
 });
+
+// ---------------------------------------------------------------------------
+// calcWeightedAvgCost
+// ---------------------------------------------------------------------------
+
+test('calcWeightedAvgCost — primeira entrada (estoque 0) → custo da entrada', () => {
+  // Produto novo, sem histórico. Custo médio = custo da entrada.
+  assert.equal(calcWeightedAvgCost(0, 0, 100, 5.50), 5.50);
+});
+
+test('calcWeightedAvgCost — segunda entrada com custo diferente', () => {
+  // 100 UN @ R$5,50 → custo médio R$5,50
+  // Entra mais 50 UN @ R$6,00
+  // Novo custo médio = (100×5,50 + 50×6,00) / 150 = (550 + 300) / 150 = 850/150 ≈ R$5,67
+  assert.equal(calcWeightedAvgCost(100, 5.50, 50, 6.00), 5.67);
+});
+
+test('calcWeightedAvgCost — estoque zero entre entradas (clearance)', () => {
+  // Estoque zerou (foi totalmente vendido). Nova entrada = novo custo médio.
+  assert.equal(calcWeightedAvgCost(0, 5.50, 200, 4.80), 4.80);
+});
+
+test('calcWeightedAvgCost — entrada com custo igual ao atual', () => {
+  // Custo não muda — ponderação resulta no mesmo valor
+  assert.equal(calcWeightedAvgCost(100, 10.00, 50, 10.00), 10.00);
+});
+
+test('calcWeightedAvgCost — produto KG (linguiça 5 kg @ R$28,00/kg)', () => {
+  // Estoque atual: 10 kg @ R$28,00/kg
+  // Nova entrada: 5 kg @ R$30,00/kg
+  // Novo custo médio = (10×28 + 5×30) / 15 = (280 + 150) / 15 = 430/15 ≈ R$28,67
+  assert.equal(calcWeightedAvgCost(10, 28.00, 5, 30.00), 28.67);
+});
+
+test('calcWeightedAvgCost — produto ML (azeite 500 ml @ R$0,04/ml)', () => {
+  // Estoque atual: 2000 ml @ R$0,04/ml
+  // Nova entrada: 1000 ml @ R$0,05/ml
+  // Novo custo médio = (2000×0,04 + 1000×0,05) / 3000 = (80 + 50) / 3000 ≈ R$0,04
+  assert.equal(calcWeightedAvgCost(2000, 0.04, 1000, 0.05), 0.04);
+});
+
+test('calcWeightedAvgCost — arredondamento monetário (2 casas decimais)', () => {
+  // Resultado fracionado deve arredondar corretamente
+  // (50×3.00 + 50×3.01) / 100 = (150 + 150.5) / 100 = 300.5/100 = 3.005 → R$3,01 (arredondamento)
+  // Na verdade: 300.5 / 100 = 3.005 → Math.round(3.005 * 100) / 100 = Math.round(300.5) / 100 = 301 / 100 = 3.01
+  assert.equal(calcWeightedAvgCost(50, 3.00, 50, 3.01), 3.01);
+});
+
+test('calcWeightedAvgCost — custo inválido (0) retorna 0', () => {
+  assert.equal(calcWeightedAvgCost(100, 5.00, 50, 0), 0);
+});
+
+test('calcWeightedAvgCost — quantidade inválida (0) retorna 0', () => {
+  assert.equal(calcWeightedAvgCost(100, 5.00, 0, 6.00), 0);
+});

@@ -1,0 +1,93 @@
+import {
+  LayoutDashboard,
+  ShoppingCart, ShoppingBag, Receipt, Users,
+  Package, Truck, Layers,
+  Wallet, TrendingDown, TrendingUp, Activity, Coffee,
+  FileText, BarChart2,
+  CreditCard, Settings as SettingsIcon, Shield,
+  Globe, Store, Server,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type { Permission } from '@/store/data';
+
+export type NavItem = {
+  id: string;
+  label: string;
+  path: string;
+  icon: LucideIcon;
+  permission: Permission;
+  external?: boolean;
+  comingSoon?: boolean;
+};
+
+export type NavGroup = {
+  id: string;
+  label: string;
+  items: NavItem[];
+};
+
+export const SIDEBAR_GROUPS: NavGroup[] = [
+  {
+    id: 'principal',
+    label: 'Principal',
+    items: [
+      { id: 'inicio', label: 'Início', path: '/', icon: LayoutDashboard, permission: 'dashboard' },
+    ],
+  },
+  {
+    id: 'vendas',
+    label: 'Vendas',
+    items: [
+      { id: 'pdv',      label: 'PDV',      path: '/pdv',      icon: ShoppingCart, permission: 'pdv'     },
+      { id: 'pedidos',  label: 'Pedidos',  path: '/pedidos',  icon: ShoppingBag,  permission: 'pedidos' },
+      { id: 'vendas',   label: 'Vendas',   path: '/vendas',   icon: Receipt,      permission: 'vendas'  },
+      { id: 'clientes', label: 'Clientes', path: '/clientes', icon: Users,        permission: 'clientes'},
+    ],
+  },
+  {
+    id: 'produtos',
+    label: 'Produtos',
+    items: [
+      { id: 'produtos',     label: 'Produtos',     path: '/produtos',     icon: Package, permission: 'produtos' },
+      { id: 'recebimento',  label: 'Recebimento',  path: '/recebimento',  icon: Truck,   permission: 'produtos' },
+      { id: 'estoque',      label: 'Estoque',      path: '/estoque',      icon: Layers,  permission: 'produtos' },
+    ],
+  },
+  {
+    id: 'financeiro',
+    label: 'Financeiro',
+    items: [
+      { id: 'caixa',          label: 'Caixa',            path: '/caixa',          icon: Wallet,       permission: 'caixa'   },
+      { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/contas-pagar',   icon: TrendingDown, permission: 'caixa',   comingSoon: true },
+      { id: 'contas-receber', label: 'Contas a Receber', path: '/contas-receber', icon: TrendingUp,   permission: 'caixa',   comingSoon: true },
+      { id: 'fluxo-caixa',    label: 'Fluxo de Caixa',  path: '/fluxo-caixa',    icon: Activity,     permission: 'caixa',   comingSoon: true },
+      { id: 'consumo',        label: 'Consumo',          path: '/consumo',        icon: Coffee,       permission: 'consumo' },
+    ],
+  },
+  {
+    id: 'relatorios',
+    label: 'Relatórios',
+    items: [
+      { id: 'relatorios', label: 'Relatórios', path: '/relatorios', icon: FileText,  permission: 'relatorios' },
+      { id: 'dashboards', label: 'Dashboards', path: '/dashboards', icon: BarChart2, permission: 'dashboard', comingSoon: true },
+    ],
+  },
+  {
+    id: 'configuracoes',
+    label: 'Configurações',
+    items: [
+      { id: 'taxas-cartao',   label: 'Taxas de Cartão',       path: '/taxas-cartao',  icon: CreditCard,   permission: 'taxas_cartao'  },
+      { id: 'configuracoes',  label: 'Configurações',         path: '/configuracoes', icon: SettingsIcon, permission: 'configuracoes' },
+      { id: 'usuarios',       label: 'Usuários e Permissões', path: '/autorizacoes',  icon: Shield,       permission: 'configuracoes' },
+    ],
+  },
+  {
+    id: 'outros',
+    label: 'Outros',
+    items: [
+      { id: 'catalogo', label: 'Catálogo', path: '/catalogo', icon: Globe,  permission: 'dashboard',     external: true },
+      { id: 'atacado',  label: 'Atacado',  path: '/atacado',  icon: Store,  permission: 'dashboard',     external: true },
+      { id: 'sistema',  label: 'Sistema',  path: '/sistema',  icon: Server, permission: 'configuracoes', comingSoon: true },
+    ],
+  },
+];
