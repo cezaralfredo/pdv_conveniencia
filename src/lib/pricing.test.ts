@@ -6,6 +6,7 @@ import {
   calculatePrice,
   applyUnitPriceRules,
   calcWeightedAvgCost,
+  calcSimulatorPrice,
   type ProductPricingData,
   type CartItemForPricing,
 } from './pricing';
@@ -404,4 +405,179 @@ test('calcWeightedAvgCost — custo inválido (0) retorna 0', () => {
 
 test('calcWeightedAvgCost — quantidade inválida (0) retorna 0', () => {
   assert.equal(calcWeightedAvgCost(100, 5.00, 0, 6.00), 0);
+});
+
+// ---------------------------------------------------------------------------
+// calcSimulatorPrice
+// ---------------------------------------------------------------------------
+
+// ── Markup ──────────────────────────────────────────────────────────────────
+
+test('simulador markup 20% — Preço = Custo × 1,20', () => {
+  // 10,00 × 1,20 = 12,00
+  const r = calcSimulatorPrice(10, 20, 'markup');
+  assert.ok(r !== null);
+  assert.equal(r.price,     12.00);
+  assert.equal(r.lucro,      2.00);
+  assert.equal(r.margemReal, 16.7);   // 2/12 × 100 ≈ 16,7%
+  assert.equal(r.markupReal, 20.0);   // 2/10 × 100 = 20%
+  assert.equal(r.priceForInput, '12,00');
+});
+
+test('simulador markup 30% — Preço = Custo × 1,30', () => {
+  // 10,00 × 1,30 = 13,00
+  const r = calcSimulatorPrice(10, 30, 'markup');
+  assert.ok(r !== null);
+  assert.equal(r.price,     13.00);
+  assert.equal(r.lucro,      3.00);
+  assert.equal(r.margemReal, 23.1);   // 3/13 × 100 ≈ 23,1%
+  assert.equal(r.markupReal, 30.0);
+  assert.equal(r.priceForInput, '13,00');
+});
+
+test('simulador markup 40% — Preço = Custo × 1,40', () => {
+  // 10,00 × 1,40 = 14,00
+  const r = calcSimulatorPrice(10, 40, 'markup');
+  assert.ok(r !== null);
+  assert.equal(r.price,     14.00);
+  assert.equal(r.lucro,      4.00);
+  assert.equal(r.margemReal, 28.6);   // 4/14 × 100 ≈ 28,6%
+  assert.equal(r.markupReal, 40.0);
+  assert.equal(r.priceForInput, '14,00');
+});
+
+// ── Margem ───────────────────────────────────────────────────────────────────
+
+test('simulador margem 20% — Preço = Custo ÷ 0,80', () => {
+  // 10,00 ÷ 0,80 = 12,50
+  const r = calcSimulatorPrice(10, 20, 'margem');
+  assert.ok(r !== null);
+  assert.equal(r.price,     12.50);
+  assert.equal(r.lucro,      2.50);
+  assert.equal(r.margemReal, 20.0);   // 2,50/12,50 = exato
+  assert.equal(r.markupReal, 25.0);   // 2,50/10,00 = 25%
+  assert.equal(r.priceForInput, '12,50');
+});
+
+test('simulador margem 30% — Preço = Custo ÷ 0,70', () => {
+  // 10,00 ÷ 0,70 = 14,285… → arredonda para 14,29
+  const r = calcSimulatorPrice(10, 30, 'margem');
+  assert.ok(r !== null);
+  assert.equal(r.price,     14.29);
+  assert.equal(r.lucro,      4.29);
+  assert.equal(r.margemReal, 30.0);   // 4,29/14,29 ≈ 30,0% após arredondamento
+  assert.equal(r.markupReal, 42.9);   // 4,29/10 = 42,9%
+  assert.equal(r.priceForInput, '14,29');
+});
+
+test('simulador margem 40% — Preço = Custo ÷ 0,60', () => {
+  // 10,00 ÷ 0,60 = 16,666… → arredonda para 16,67
+  const r = calcSimulatorPrice(10, 40, 'margem');
+  assert.ok(r !== null);
+  assert.equal(r.price,     16.67);
+  assert.equal(r.lucro,      6.67);
+  assert.equal(r.margemReal, 40.0);   // 6,67/16,67 ≈ 40,0% após arredondamento
+  assert.equal(r.markupReal, 66.7);   // 6,67/10 = 66,7%
+  assert.equal(r.priceForInput, '16,67');
+});
+
+// ── Entradas inválidas → null ────────────────────────────────────────────────
+
+test('simulador — custo zero retorna null', () => {
+  assert.equal(calcSimulatorPrice(0, 30, 'markup'), null);
+  assert.equal(calcSimulatorPrice(0, 30, 'margem'), null);
+});
+
+test('simulador — custo negativo retorna null', () => {
+  assert.equal(calcSimulatorPrice(-5, 30, 'markup'), null);
+});
+
+test('simulador — percentual zero retorna null', () => {
+  assert.equal(calcSimulatorPrice(10, 0, 'markup'), null);
+  assert.equal(calcSimulatorPrice(10, 0, 'margem'), null);
+});
+
+test('simulador — percentual negativo retorna null', () => {
+  assert.equal(calcSimulatorPrice(10, -10, 'markup'), null);
+});
+
+test('simulador — margem 100% retorna null (divisão por zero)', () => {
+  assert.equal(calcSimulatorPrice(10, 100, 'margem'), null);
+});
+
+test('simulador — margem > 100% retorna null', () => {
+  assert.equal(calcSimulatorPrice(10, 150, 'margem'), null);
+});
+
+test('simulador — markup 100% é válido (dobra o preço)', () => {
+  // markup 100%: Preço = 10 × 2 = 20,00
+  const r = calcSimulatorPrice(10, 100, 'markup');
+  assert.ok(r !== null);
+  assert.equal(r.price,     20.00);
+  assert.equal(r.lucro,     10.00);
+  assert.equal(r.margemReal, 50.0);   // 10/20 = 50%
+  assert.equal(r.markupReal, 100.0);
+});
+
+test('simulador — custo NaN retorna null', () => {
+  assert.equal(calcSimulatorPrice(NaN, 30, 'markup'), null);
+});
+
+test('simulador — percentual Infinity retorna null', () => {
+  assert.equal(calcSimulatorPrice(10, Infinity, 'markup'), null);
+});
+
+// ── Arredondamento monetário ─────────────────────────────────────────────────
+
+test('simulador — arredondamento: custo 0,38 markup 20%', () => {
+  // 0,38 × 1,20 = 0,456 → arredonda para 0,46
+  // lucro = 0,46 − 0,38 = 0,08
+  // margemReal = 0,08/0,46 ≈ 17,4%  (não 16,7% — preço arredondado altera o cálculo)
+  // markupReal = 0,08/0,38 ≈ 21,1%  (não 20,0% — mesmo motivo)
+  const r = calcSimulatorPrice(0.38, 20, 'markup');
+  assert.ok(r !== null);
+  assert.equal(r.price,     0.46);
+  assert.equal(r.lucro,     0.08);
+  assert.equal(r.margemReal, 17.4);
+  assert.equal(r.markupReal, 21.1);
+  assert.equal(r.priceForInput, '0,46');
+});
+
+test('simulador — arredondamento: custo 3,33 margem 33%', () => {
+  // 3,33 ÷ 0,67 = 4,970…  → Math.round(497,01…) / 100 = 4,97
+  // lucro = 4,97 − 3,33 = 1,64
+  // margemReal = 1,64/4,97 ≈ 33,0%
+  // markupReal = 1,64/3,33 ≈ 49,2%
+  const r = calcSimulatorPrice(3.33, 33, 'margem');
+  assert.ok(r !== null);
+  assert.equal(r.price,     4.97);
+  assert.equal(r.lucro,     1.64);
+  assert.equal(r.margemReal, 33.0);
+  assert.equal(r.markupReal, 49.2);
+  assert.equal(r.priceForInput, '4,97');
+});
+
+// ── Aplicação do preço no campo sellPriceInput ───────────────────────────────
+
+test('simulador — priceForInput usa vírgula como separador decimal', () => {
+  const r = calcSimulatorPrice(10, 30, 'margem');
+  assert.ok(r !== null);
+  assert.ok(r.priceForInput.includes(','), 'deve usar vírgula como separador decimal');
+  assert.ok(!r.priceForInput.includes('.'), 'não deve conter ponto como separador decimal');
+});
+
+test('simulador — priceForInput sempre tem exatamente 2 casas decimais', () => {
+  // 10 × 1,20 = 12,00 — o zero da segunda casa decimal deve aparecer
+  const r = calcSimulatorPrice(10, 20, 'markup');
+  assert.ok(r !== null);
+  const partes = r.priceForInput.split(',');
+  assert.equal(partes.length, 2);
+  assert.equal(partes[1].length, 2);
+});
+
+test('simulador — priceForInput de preço inteiro inclui centavos "00"', () => {
+  // 5,00 × 1,40 = 7,00 — deve gerar "7,00", não "7" ou "7,0"
+  const r = calcSimulatorPrice(5, 40, 'markup');
+  assert.ok(r !== null);
+  assert.equal(r.priceForInput, '7,00');
 });

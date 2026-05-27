@@ -364,6 +364,64 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
 }
 
 // ---------------------------------------------------------------------------
+// calcSimulatorPrice
+// ---------------------------------------------------------------------------
+
+/** Modo do simulador de precificação. */
+export type SimMode = 'markup' | 'margem';
+
+/** Resultado do simulador de precificação. */
+export type SimulatorResult = {
+  /** Preço de venda sugerido, arredondado a 2 casas decimais (R$). */
+  price: number;
+  /** Lucro bruto = price − cost, arredondado a 2 casas decimais (R$). */
+  lucro: number;
+  /** Margem real = lucro / price × 100, arredondada a 1 casa decimal (%). */
+  margemReal: number;
+  /** Markup real = lucro / cost × 100, arredondado a 1 casa decimal (%). */
+  markupReal: number;
+  /**
+   * Preço formatado para o campo sellPriceInput ("12,50").
+   * Usa vírgula como separador decimal, conforme padrão pt-BR do sistema.
+   */
+  priceForInput: string;
+};
+
+/**
+ * Calcula o preço de venda sugerido a partir do custo e de um percentual,
+ * em modo markup ou margem real, e retorna as métricas derivadas.
+ *
+ * Fórmulas:
+ *   markup — Preço = Custo × (1 + pct / 100)
+ *   margem — Preço = Custo ÷ (1 − pct / 100)
+ *
+ * Retorna null para entradas inválidas:
+ *   - cost  ≤ 0 ou não-finito
+ *   - pct   ≤ 0 ou não-finito
+ *   - mode === 'margem' e pct ≥ 100 (divisão por zero ou preço negativo)
+ */
+export function calcSimulatorPrice(
+  cost: number,
+  pct: number,
+  mode: SimMode,
+): SimulatorResult | null {
+  if (!Number.isFinite(cost) || cost <= 0)  return null;
+  if (!Number.isFinite(pct)  || pct <= 0)   return null;
+  if (mode === 'margem' && pct >= 100)       return null;
+
+  const price = mode === 'markup'
+    ? Math.round(cost * (1 + pct / 100) * 100) / 100
+    : Math.round((cost / (1 - pct / 100)) * 100) / 100;
+
+  const lucro     = Math.round((price - cost) * 100) / 100;
+  const margemReal = price > 0 ? Math.round((lucro / price) * 1000) / 10 : 0;
+  const markupReal = cost  > 0 ? Math.round((lucro / cost)  * 1000) / 10 : 0;
+  const priceForInput = price.toFixed(2).replace('.', ',');
+
+  return { price, lucro, margemReal, markupReal, priceForInput };
+}
+
+// ---------------------------------------------------------------------------
 // calcWeightedAvgCost
 // ---------------------------------------------------------------------------
 

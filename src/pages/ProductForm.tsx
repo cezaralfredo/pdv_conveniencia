@@ -5,7 +5,7 @@ import {
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
-import { calcWeightedAvgCost } from '@/lib/pricing';
+import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -1833,18 +1833,14 @@ export default function ProductForm() {
                     {/* Quick buttons */}
                     <div className="space-y-1.5">
                       {[20, 30, 40].map(pct => {
-                        const sug = simMode === 'markup'
-                          ? Math.round(buyPrice * (1 + pct / 100) * 100) / 100
-                          : Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
-                        const lucro = Math.round((sug - buyPrice) * 100) / 100;
-                        const margemReal = Math.round((lucro / sug) * 1000) / 10;
-                        const markupReal = Math.round((lucro / buyPrice) * 1000) / 10;
-                        const isCurrent = sellPrice > 0 && Math.abs(sellPrice - sug) < 0.015;
+                        const sim = calcSimulatorPrice(buyPrice, pct, simMode);
+                        if (!sim) return null;
+                        const isCurrent = sellPrice > 0 && Math.abs(sellPrice - sim.price) < 0.015;
                         return (
                           <button
                             key={pct}
                             type="button"
-                            onClick={() => setSellPriceInput(sug.toFixed(2).replace('.', ','))}
+                            onClick={() => setSellPriceInput(sim.priceForInput)}
                             className={`w-full px-3 py-2 rounded-lg text-xs transition-all text-left ${
                               isCurrent
                                 ? 'bg-emerald-100 ring-1 ring-emerald-300'
@@ -1853,14 +1849,14 @@ export default function ProductForm() {
                           >
                             <div className="flex items-center justify-between mb-0.5">
                               <span className={`font-black text-[11px] ${simMode === 'markup' ? 'text-orange-500' : 'text-emerald-600'}`}>{pct}% {simMode}</span>
-                              <span className="font-mono font-black text-gray-800">{formatCurrency(sug)}</span>
+                              <span className="font-mono font-black text-gray-800">{formatCurrency(sim.price)}</span>
                             </div>
                             <div className="flex gap-2 text-[9px] text-gray-400">
-                              <span>Lucro {formatCurrency(lucro)}</span>
+                              <span>Lucro {formatCurrency(sim.lucro)}</span>
                               <span>·</span>
-                              <span>Margem {margemReal}%</span>
+                              <span>Margem {sim.margemReal}%</span>
                               <span>·</span>
-                              <span>Markup {markupReal}%</span>
+                              <span>Markup {sim.markupReal}%</span>
                             </div>
                           </button>
                         );
@@ -1882,32 +1878,28 @@ export default function ProductForm() {
                         </div>
                         {(() => {
                           const pct = parseFloat(simMarginInput);
-                          if (!pct || pct <= 0) return null;
-                          if (simMode === 'margem' && pct >= 100) return (
-                            <p className="text-[10px] text-red-400">Margem não pode ser ≥ 100%</p>
-                          );
-                          const sug = simMode === 'markup'
-                            ? Math.round(buyPrice * (1 + pct / 100) * 100) / 100
-                            : Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
-                          const lucro = Math.round((sug - buyPrice) * 100) / 100;
-                          const margemReal = sug > 0 ? Math.round((lucro / sug) * 1000) / 10 : 0;
-                          const markupReal = buyPrice > 0 ? Math.round((lucro / buyPrice) * 1000) / 10 : 0;
+                          const sim = calcSimulatorPrice(buyPrice, pct, simMode);
+                          if (!sim) {
+                            if (pct > 0 && simMode === 'margem' && pct >= 100)
+                              return <p className="text-[10px] text-red-400">Margem não pode ser ≥ 100%</p>;
+                            return null;
+                          }
                           return (
                             <button
                               type="button"
-                              onClick={() => setSellPriceInput(sug.toFixed(2).replace('.', ','))}
+                              onClick={() => setSellPriceInput(sim.priceForInput)}
                               className="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-left transition-colors active:scale-95"
                             >
                               <div className="flex items-center justify-between mb-0.5">
                                 <span className="text-[10px] font-bold text-blue-200">{pct}% {simMode}</span>
-                                <span className="font-mono font-black text-sm">{formatCurrency(sug)}</span>
+                                <span className="font-mono font-black text-sm">{formatCurrency(sim.price)}</span>
                               </div>
                               <div className="flex gap-2 text-[9px] text-blue-200">
-                                <span>Lucro {formatCurrency(lucro)}</span>
+                                <span>Lucro {formatCurrency(sim.lucro)}</span>
                                 <span>·</span>
-                                <span>Margem {margemReal}%</span>
+                                <span>Margem {sim.margemReal}%</span>
                                 <span>·</span>
-                                <span>Markup {markupReal}%</span>
+                                <span>Markup {sim.markupReal}%</span>
                               </div>
                             </button>
                           );
