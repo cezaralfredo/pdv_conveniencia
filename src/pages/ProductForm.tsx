@@ -546,8 +546,8 @@ export default function ProductForm() {
       unit: baseUnit,
       buyPrice: parseCurrency(buyPriceInput),
       sellPrice: parseCurrency(sellPriceInput),
-      isWeighted: baseUnit !== 'UN',
-      pricePerKg: baseUnit !== 'UN' ? (parseCurrency(pricePerKgInput) || 0) : 0,
+      isWeighted: (['KG','G','L','ML'] as string[]).includes(baseUnit),
+      pricePerKg: (['KG','G','L','ML'] as string[]).includes(baseUnit) ? (parseCurrency(pricePerKgInput) || 0) : 0,
       packageWeightGrams: parseFloat(packageWeightGramsInput) || 0,
       wholesalePrice: parseCurrency(wholesalePriceInput),
       wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
@@ -1554,9 +1554,54 @@ export default function ProductForm() {
                     <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Preço Principal</span>
                   </div>
-                  <div className="p-4">
-                    {baseUnit !== 'UN' ? (
-                      <div className="space-y-3">
+                  <div className="p-4 space-y-3">
+                    {/* sellPrice sempre visível */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                          Preço de Venda (R$){priceFields.find(f=>f.key==='sellPrice')?.required && <span className="text-red-500 ml-0.5">*</span>}
+                        </label>
+                        <Input
+                          ref={sellPriceRef}
+                          value={sellPriceInput}
+                          onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
+                          placeholder="0,00"
+                          className={`h-10 rounded-xl font-mono text-sm ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-emerald-200'}`}
+                        />
+                        {buyPrice > 0 && sellPrice > 0 && (() => {
+                          const lucro = sellPrice - buyPrice;
+                          const margem = (lucro / sellPrice) * 100;
+                          const pos = lucro >= 0;
+                          return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)} · {pos?'+':''}{margem.toFixed(1)}%</p>;
+                        })()}
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço Promocional (R$)</label>
+                        <div className="flex gap-1.5">
+                          <Input
+                            value={promoPriceInput}
+                            onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
+                            placeholder="0,00"
+                            className="h-10 rounded-xl font-mono text-sm border-emerald-200 flex-1"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPromoActive(v => !v)}
+                            title={promoActive ? 'Promoção ativa — clique para desativar' : 'Ativar promoção'}
+                            className={`h-10 w-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0 transition-colors ${promoActive ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-emerald-100 hover:text-emerald-600'}`}
+                          >
+                            %
+                          </button>
+                        </div>
+                        {promoActive && promoPrice > 0 && (
+                          <p className="text-xs mt-1 text-emerald-600 font-semibold">✓ Promoção ativa</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* pricePerKg + packageWeightGrams: somente para unidades de peso */}
+                    {(['KG','G','L','ML'] as const).includes(baseUnit as 'KG'|'G'|'L'|'ML') && (
+                      <div className="grid grid-cols-2 gap-3 pt-1 border-t border-emerald-100">
                         <div>
                           <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço por {baseUnit} (R$)</label>
                           <Input
@@ -1585,49 +1630,6 @@ export default function ProductForm() {
                           />
                           {packageWeightGramsInput && Number(packageWeightGramsInput) > 0 && (
                             <p className="text-xs text-emerald-600 mt-1">= {(Number(packageWeightGramsInput)/1000).toLocaleString('pt-BR', {maximumFractionDigits:3})} kg por pacote</p>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                            Preço de Venda (R$){priceFields.find(f=>f.key==='sellPrice')?.required && <span className="text-red-500 ml-0.5">*</span>}
-                          </label>
-                          <Input
-                            ref={sellPriceRef}
-                            value={sellPriceInput}
-                            onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
-                            placeholder="0,00"
-                            className={`h-10 rounded-xl font-mono text-sm ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200 bg-red-50' : 'border-emerald-200'}`}
-                          />
-                          {buyPrice > 0 && sellPrice > 0 && (() => {
-                            const lucro = sellPrice - buyPrice;
-                            const margem = (lucro / sellPrice) * 100;
-                            const pos = lucro >= 0;
-                            return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos?'+':''}{formatCurrency(lucro)} · {pos?'+':''}{margem.toFixed(1)}%</p>;
-                          })()}
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">Preço Promocional (R$)</label>
-                          <div className="flex gap-1.5">
-                            <Input
-                              value={promoPriceInput}
-                              onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))}
-                              placeholder="0,00"
-                              className="h-10 rounded-xl font-mono text-sm border-emerald-200 flex-1"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setPromoActive(v => !v)}
-                              title={promoActive ? 'Promoção ativa — clique para desativar' : 'Ativar promoção'}
-                              className={`h-10 w-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0 transition-colors ${promoActive ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-emerald-100 hover:text-emerald-600'}`}
-                            >
-                              %
-                            </button>
-                          </div>
-                          {promoActive && promoPrice > 0 && (
-                            <p className="text-xs mt-1 text-emerald-600 font-semibold">✓ Promoção ativa</p>
                           )}
                         </div>
                       </div>
