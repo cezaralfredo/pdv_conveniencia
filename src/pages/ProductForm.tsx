@@ -366,8 +366,8 @@ export default function ProductForm() {
 
   // ── Handlers ──
   const handleAddStock = () => {
-    if (entryQtyNum <= 0 || entryCostRaw <= 0) {
-      toast.warning('Preencha a quantidade e o custo.');
+    if (entryQtyNum <= 0) {
+      toast.warning('Informe a quantidade a adicionar.');
       return;
     }
 
@@ -380,10 +380,12 @@ export default function ProductForm() {
 
     const finalUnits = roundStock(rawTotal);
     const finalCost = entryGrandTotalCost;
-    const finalUnitCost = finalUnits > 0 ? finalCost / finalUnits : entryUnitCost;
+    const finalUnitCost = finalUnits > 0 && finalCost > 0 ? finalCost / finalUnits : entryUnitCost;
 
-    // Custo médio ponderado: pondera o custo anterior com o da nova entrada
-    const newAvgCost = calcWeightedAvgCost(currentStock, buyPrice, finalUnits, finalUnitCost);
+    // Custo médio ponderado: só atualiza se custo foi informado
+    const newAvgCost = finalCost > 0
+      ? calcWeightedAvgCost(currentStock, buyPrice, finalUnits, finalUnitCost)
+      : buyPrice;
 
     const record = {
       id: Date.now().toString(),
@@ -395,7 +397,7 @@ export default function ProductForm() {
     };
     setCurrentStock(prev => roundStock(prev + finalUnits));
     setPurchaseHistory(prev => [record, ...prev]);
-    setBuyPriceInput(newAvgCost.toFixed(2).replace('.', ','));
+    if (finalCost > 0) setBuyPriceInput(newAvgCost.toFixed(2).replace('.', ','));
 
     const priceSetterMap: Record<string, (v: string) => void> = {
       sellPrice:        setSellPriceInput,
@@ -421,12 +423,13 @@ export default function ProductForm() {
     setEntrySupplier('');
     setEntryNotes('');
     setEntrySellPrices({});
-    toast.success(`+${finalUnits} ${baseUnit} adicionados. Custo médio: ${formatCurrency(newAvgCost)}/${baseUnit}`);
+    const costMsg = finalCost > 0 ? `. Custo médio: ${formatCurrency(newAvgCost)}/${baseUnit}` : '';
+    toast.success(`+${finalUnits} ${baseUnit} adicionados${costMsg}`);
   };
 
   const handleAddStockWeighted = () => {
-    if (weightedEntryPkgCount <= 0 || weightedEntryGramsPerPkg <= 0 || weightedEntryCostPerPkg <= 0) {
-      toast.warning('Preencha nº de pacotes, peso por pacote e o custo.');
+    if (weightedEntryPkgCount <= 0 || weightedEntryGramsPerPkg <= 0) {
+      toast.warning('Preencha nº de pacotes e o peso por pacote.');
       return;
     }
     const record = {
@@ -437,15 +440,18 @@ export default function ProductForm() {
       totalValue: weightedEntryTotalCost,
       unitCost: weightedEntryCostPerKg,
     };
-    const weightedNewAvgCost = calcWeightedAvgCost(currentStock, buyPrice, weightedEntryTotalKg, weightedEntryCostPerKg);
+    const weightedNewAvgCost = weightedEntryTotalCost > 0
+      ? calcWeightedAvgCost(currentStock, buyPrice, weightedEntryTotalKg, weightedEntryCostPerKg)
+      : buyPrice;
     setCurrentStock(prev => Math.round((prev + weightedEntryTotalKg) * 1000) / 1000);
-    setBuyPriceInput(weightedNewAvgCost.toFixed(2).replace('.', ','));
+    if (weightedEntryTotalCost > 0) setBuyPriceInput(weightedNewAvgCost.toFixed(2).replace('.', ','));
     setPurchaseHistory(prev => [record, ...prev]);
     setEntryQty('1');
     setEntryTotalCost('');
     setEntrySupplier('');
     setEntryNotes('');
-    toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${baseUnit} adicionados. Custo médio: ${formatCurrency(weightedNewAvgCost)}/${baseUnit}`);
+    const costMsg = weightedEntryTotalCost > 0 ? `. Custo médio: ${formatCurrency(weightedNewAvgCost)}/${baseUnit}` : '';
+    toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${baseUnit} adicionados${costMsg}`);
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1036,7 +1042,7 @@ export default function ProductForm() {
                   {/* Row 2: Cost input with mode toggle */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-gray-500">Como você quer informar o custo? *</label>
+                      <label className="text-xs font-semibold text-gray-500">Custo da compra (opcional)</label>
                     </div>
                     {/* Mode toggle */}
                     <div className="flex rounded-xl overflow-hidden border border-gray-200 w-full sm:w-auto">
@@ -1222,7 +1228,7 @@ export default function ProductForm() {
                   <button
                     type="button"
                     onClick={handleAddStock}
-                    disabled={entryQtyNum <= 0 || entryCostRaw <= 0}
+                    disabled={entryQtyNum <= 0}
                     className="w-full h-12 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors"
                   >
                     <Plus className="h-5 w-5" />
