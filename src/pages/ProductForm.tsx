@@ -185,7 +185,7 @@ export default function ProductForm() {
   const [activePriceTab, setActivePriceTab] = useState('varejo');
   const [expandedPriceSections, setExpandedPriceSections] = useState<string[]>([]);
   const [simMarginInput, setSimMarginInput] = useState('');
-  const [simMode, setSimMode] = useState<'markup' | 'margem'>('margem');
+  const [simMode, setSimMode] = useState<'markup' | 'margem' | 'preco'>('preco');
 
   // ── Base unit ──
   const [baseUnit, setBaseUnit] = useState<'UN' | 'KG' | 'G' | 'L' | 'ML'>('UN');
@@ -1919,97 +1919,92 @@ export default function ProductForm() {
                     <div className="flex items-center justify-between">
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Simulador</p>
                       <div className="flex rounded-lg overflow-hidden border border-gray-200 text-[10px] font-black">
-                        <button
-                          type="button"
-                          title="Preço = Custo × (1 + markup%)"
-                          onClick={() => setSimMode('markup')}
-                          className={`px-2 py-1 transition-colors ${simMode === 'markup' ? 'bg-orange-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}
-                        >
-                          Markup
+                        <button type="button" onClick={() => setSimMode('preco')}
+                          className={`px-2 py-1 transition-colors border-r border-gray-200 ${simMode === 'preco' ? 'bg-blue-600 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}>
+                          Por Preço
                         </button>
-                        <button
-                          type="button"
-                          title="Preço = Custo ÷ (1 − margem%)"
-                          onClick={() => setSimMode('margem')}
-                          className={`px-2 py-1 transition-colors ${simMode === 'margem' ? 'bg-emerald-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}
-                        >
+                        <button type="button" onClick={() => setSimMode('margem')}
+                          className={`px-2 py-1 transition-colors border-r border-gray-200 ${simMode === 'margem' ? 'bg-emerald-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}>
                           Margem
+                        </button>
+                        <button type="button" onClick={() => setSimMode('markup')}
+                          className={`px-2 py-1 transition-colors ${simMode === 'markup' ? 'bg-orange-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}>
+                          Markup
                         </button>
                       </div>
                     </div>
 
-                    {/* Formula hint */}
-                    <p className="text-[9px] text-gray-400 leading-tight bg-gray-100 rounded-lg px-2 py-1">
-                      {simMode === 'markup'
-                        ? 'Preço = Custo × (1 + %markup) — % sobre o custo'
-                        : 'Preço = Custo ÷ (1 − %margem) — % sobre o preço final'}
-                    </p>
-
-                    {/* Quick buttons */}
-                    <div className="space-y-1.5">
-                      {[20, 30, 40].map(pct => {
-                        const sim = calcSimulatorPrice(buyPrice, pct, simMode);
-                        if (!sim) return null;
-                        const isCurrent = sellPrice > 0 && Math.abs(sellPrice - sim.price) < 0.015;
-                        return (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => setSellPriceInput(sim.priceForInput)}
-                            className={`w-full px-3 py-2 rounded-lg text-xs transition-all text-left ${
-                              isCurrent
-                                ? 'bg-emerald-100 ring-1 ring-emerald-300'
-                                : 'bg-white border border-gray-200 hover:border-blue-300 active:scale-95'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between mb-0.5">
-                              <span className={`font-black text-[11px] ${simMode === 'markup' ? 'text-orange-500' : 'text-emerald-600'}`}>{pct}% {simMode}</span>
-                              <span className="font-mono font-black text-gray-800">{formatCurrency(sim.price)}</span>
+                    {/* ── Modo: Por Preço ── */}
+                    {simMode === 'preco' && (() => {
+                      const simPrice = parseCurrency(simPriceInput);
+                      const lucro = simPrice > 0 ? Math.round((simPrice - buyPrice) * 100) / 100 : null;
+                      const margemR = (lucro !== null && simPrice > 0) ? Math.round((lucro / simPrice) * 1000) / 10 : null;
+                      const markupR = (lucro !== null && buyPrice > 0) ? Math.round((lucro / buyPrice) * 1000) / 10 : null;
+                      const pos = lucro !== null && lucro >= 0;
+                      return (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-bold pointer-events-none">R$</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={simPriceInput}
+                                onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
+                                placeholder="0,00"
+                                className="w-full h-9 pl-8 pr-3 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
+                              />
                             </div>
-                            <div className="flex gap-2 text-[9px] text-gray-400">
-                              <span>Lucro {formatCurrency(sim.lucro)}</span>
-                              <span>·</span>
-                              <span>Margem {sim.margemReal}%</span>
-                              <span>·</span>
-                              <span>Markup {sim.markupReal}%</span>
-                            </div>
-                          </button>
-                        );
-                      })}
-
-                      {/* Custom % input */}
-                      <div className="pt-1 space-y-1.5">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min="1"
-                            max="999"
-                            value={simMarginInput}
-                            onChange={e => setSimMarginInput(e.target.value)}
-                            placeholder="ex: 35"
-                            className="w-16 h-8 px-2 rounded-lg border border-gray-200 text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
-                          />
-                          <span className="text-xs text-gray-400 font-bold">% {simMode}</span>
-                        </div>
-                        {(() => {
-                          const pct = parseFloat(simMarginInput);
-                          const sim = calcSimulatorPrice(buyPrice, pct, simMode);
-                          if (!sim) {
-                            if (pct > 0 && simMode === 'margem' && pct >= 100)
-                              return <p className="text-[10px] text-red-400">Margem não pode ser ≥ 100%</p>;
-                            return null;
-                          }
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => setSellPriceInput(sim.priceForInput)}
-                              className="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-left transition-colors active:scale-95"
-                            >
-                              <div className="flex items-center justify-between mb-0.5">
-                                <span className="text-[10px] font-bold text-blue-200">{pct}% {simMode}</span>
-                                <span className="font-mono font-black text-sm">{formatCurrency(sim.price)}</span>
+                            {simPriceInput && simPrice > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => { setSellPriceInput(simPriceInput); setSimPriceInput(''); }}
+                                className="h-9 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-colors shrink-0"
+                              >
+                                Usar
+                              </button>
+                            )}
+                          </div>
+                          {lucro !== null && (
+                            <div className={`rounded-xl px-3 py-2.5 space-y-1.5 ${pos ? 'bg-emerald-50 border border-emerald-200' : 'bg-red-50 border border-red-200'}`}>
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] text-gray-500 font-semibold">Lucro</span>
+                                <span className={`text-sm font-black font-mono ${pos ? 'text-emerald-700' : 'text-red-600'}`}>{pos?'+':''}{formatCurrency(lucro)}</span>
                               </div>
-                              <div className="flex gap-2 text-[9px] text-blue-200">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] text-gray-500 font-semibold">Margem real</span>
+                                <span className={`text-xs font-black px-1.5 py-0.5 rounded-lg ${pos ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>{pos?'+':''}{margemR}%</span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] text-gray-500 font-semibold">Markup</span>
+                                <span className={`text-xs font-black px-1.5 py-0.5 rounded-lg ${pos ? 'bg-orange-100 text-orange-700' : 'bg-red-100 text-red-600'}`}>{pos?'+':''}{markupR}%</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* ── Modos: Margem / Markup ── */}
+                    {simMode !== 'preco' && (
+                      <div className="space-y-1.5">
+                        <p className="text-[9px] text-gray-400 leading-tight bg-gray-100 rounded-lg px-2 py-1">
+                          {simMode === 'markup'
+                            ? 'Preço = Custo × (1 + %markup) — % sobre o custo'
+                            : 'Preço = Custo ÷ (1 − %margem) — % sobre o preço final'}
+                        </p>
+                        {[20, 30, 40].map(pct => {
+                          const sim = calcSimulatorPrice(buyPrice, pct, simMode as 'markup'|'margem');
+                          if (!sim) return null;
+                          const isCurrent = sellPrice > 0 && Math.abs(sellPrice - sim.price) < 0.015;
+                          return (
+                            <button key={pct} type="button" onClick={() => setSellPriceInput(sim.priceForInput)}
+                              className={`w-full px-3 py-2 rounded-lg text-xs transition-all text-left ${isCurrent ? 'bg-emerald-100 ring-1 ring-emerald-300' : 'bg-white border border-gray-200 hover:border-blue-300 active:scale-95'}`}>
+                              <div className="flex items-center justify-between mb-0.5">
+                                <span className={`font-black text-[11px] ${simMode === 'markup' ? 'text-orange-500' : 'text-emerald-600'}`}>{pct}% {simMode}</span>
+                                <span className="font-mono font-black text-gray-800">{formatCurrency(sim.price)}</span>
+                              </div>
+                              <div className="flex gap-2 text-[9px] text-gray-400">
                                 <span>Lucro {formatCurrency(sim.lucro)}</span>
                                 <span>·</span>
                                 <span>Margem {sim.margemReal}%</span>
@@ -2018,9 +2013,45 @@ export default function ProductForm() {
                               </div>
                             </button>
                           );
-                        })()}
+                        })}
+                        <div className="pt-1 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <input type="number" min="1" max="999"
+                              value={simMarginInput}
+                              onChange={e => setSimMarginInput(e.target.value)}
+                              placeholder="ex: 35"
+                              className="w-16 h-8 px-2 rounded-lg border border-gray-200 text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
+                            />
+                            <span className="text-xs text-gray-400 font-bold">% {simMode}</span>
+                          </div>
+                          {(() => {
+                            const pct = parseFloat(simMarginInput);
+                            const sim = calcSimulatorPrice(buyPrice, pct, simMode as 'markup'|'margem');
+                            if (!sim) {
+                              if (pct > 0 && simMode === 'margem' && pct >= 100)
+                                return <p className="text-[10px] text-red-400">Margem não pode ser ≥ 100%</p>;
+                              return null;
+                            }
+                            return (
+                              <button type="button" onClick={() => setSellPriceInput(sim.priceForInput)}
+                                className="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-left transition-colors active:scale-95">
+                                <div className="flex items-center justify-between mb-0.5">
+                                  <span className="text-[10px] font-bold text-blue-200">{pct}% {simMode}</span>
+                                  <span className="font-mono font-black text-sm">{formatCurrency(sim.price)}</span>
+                                </div>
+                                <div className="flex gap-2 text-[9px] text-blue-200">
+                                  <span>Lucro {formatCurrency(sim.lucro)}</span>
+                                  <span>·</span>
+                                  <span>Margem {sim.margemReal}%</span>
+                                  <span>·</span>
+                                  <span>Markup {sim.markupReal}%</span>
+                                </div>
+                              </button>
+                            );
+                          })()}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 )}
 
