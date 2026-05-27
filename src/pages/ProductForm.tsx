@@ -181,6 +181,7 @@ export default function ProductForm() {
   const [showPriceModal, setShowPriceModal] = useState(false);
   const [activePriceTab, setActivePriceTab] = useState('varejo');
   const [expandedPriceSections, setExpandedPriceSections] = useState<string[]>([]);
+  const [simMarginInput, setSimMarginInput] = useState('');
 
   // ── Base unit ──
   const [baseUnit, setBaseUnit] = useState<'UN' | 'KG' | 'G' | 'L' | 'ML'>('UN');
@@ -1759,15 +1760,23 @@ export default function ProductForm() {
               <div className="w-full md:w-60 shrink-0 border-t md:border-t-0 md:border-l border-gray-100 bg-gray-50/60 p-5 space-y-5 overflow-y-auto">
                 <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Resumo</p>
 
-                {/* Custo médio */}
-                <div className="space-y-0.5">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Custo médio</p>
-                  {buyPrice > 0 ? (
-                    <p className="text-lg font-black text-gray-800 font-mono leading-tight">
-                      {formatCurrency(buyPrice)}<span className="text-xs font-normal text-gray-400 ml-0.5">/{baseUnit}</span>
-                    </p>
-                  ) : (
-                    <p className="text-sm text-gray-300 italic">Não informado</p>
+                {/* Preço de Custo — editável */}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">
+                    Preço de Custo<span className="text-red-400 ml-0.5">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-bold pointer-events-none">R$</span>
+                    <Input
+                      ref={buyPriceRef}
+                      value={buyPriceInput}
+                      onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
+                      placeholder="0,00"
+                      className="h-9 pl-8 rounded-xl border-gray-200 font-mono text-sm text-gray-800 focus:border-blue-400"
+                    />
+                  </div>
+                  {buyPrice > 0 && (
+                    <p className="text-[10px] text-gray-400">{formatCurrency(buyPrice)}/{baseUnit} · custo por unidade</p>
                   )}
                 </div>
 
@@ -1787,10 +1796,10 @@ export default function ProductForm() {
                   );
                 })()}
 
-                {/* Preços sugeridos */}
+                {/* Simulador de margem */}
                 {buyPrice > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Preço sugerido</p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Simulador</p>
                     <div className="space-y-1.5">
                       {[20, 30, 40].map(pct => {
                         const sug = Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
@@ -1811,6 +1820,33 @@ export default function ProductForm() {
                           </button>
                         );
                       })}
+                      {/* Custom margin input */}
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="number"
+                          min="1"
+                          max="99"
+                          value={simMarginInput}
+                          onChange={e => setSimMarginInput(e.target.value)}
+                          placeholder="ex: 35"
+                          className="w-16 h-8 px-2 rounded-lg border border-gray-200 text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
+                        />
+                        <span className="text-xs text-gray-400 font-bold">% margem</span>
+                        {(() => {
+                          const pct = parseInt(simMarginInput);
+                          if (!pct || pct <= 0 || pct >= 100) return null;
+                          const sug = Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setSellPriceInput(sug.toFixed(2).replace('.', ','))}
+                              className="flex-1 h-8 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-black font-mono transition-colors"
+                            >
+                              {formatCurrency(sug)}
+                            </button>
+                          );
+                        })()}
+                      </div>
                     </div>
                   </div>
                 )}
