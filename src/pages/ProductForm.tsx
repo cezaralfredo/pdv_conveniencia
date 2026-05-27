@@ -153,6 +153,8 @@ export default function ProductForm() {
   const [entryCostMode, setEntryCostMode] = useState<'per_pkg' | 'total'>('per_pkg');
   const [entryExtraUnits, setEntryExtraUnits] = useState('');
   const [entryWholesaleInput, setEntryWholesaleInput] = useState('');
+  const [showAdjustStock, setShowAdjustStock] = useState(false);
+  const [adjustStockInput, setAdjustStockInput] = useState('');
   const [entrySupplier, setEntrySupplier] = useState('');
   const [entryNotes, setEntryNotes] = useState('');
   const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
@@ -1234,6 +1236,61 @@ export default function ProductForm() {
                     <Plus className="h-5 w-5" />
                     Registrar Entrada
                   </button>
+
+                  {/* Adjust / zero stock */}
+                  {!showAdjustStock ? (
+                    <button
+                      type="button"
+                      onClick={() => { setAdjustStockInput(String(currentStock)); setShowAdjustStock(true); }}
+                      className="w-full text-xs text-gray-400 hover:text-orange-500 transition-colors py-1 text-center"
+                    >
+                      Ajustar estoque manualmente (zerar, corrigir…)
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 space-y-3">
+                      <p className="text-xs font-bold text-orange-700">Ajuste manual de estoque</p>
+                      <p className="text-[11px] text-orange-500">
+                        Define o estoque para um valor exato. Use 0 para zerar.
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={adjustStockInput}
+                          onChange={e => setAdjustStockInput(e.target.value)}
+                          type="number"
+                          min="0"
+                          step={baseUnit === 'UN' ? '1' : '0.001'}
+                          placeholder="0"
+                          className="h-10 rounded-xl border-orange-200 font-mono text-sm w-36"
+                          autoFocus
+                        />
+                        <span className="text-sm text-orange-500 font-semibold">{baseUnit}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = parseFloat(adjustStockInput);
+                            if (isNaN(val) || val < 0) { toast.warning('Digite um valor válido (0 ou maior).'); return; }
+                            const rounded = baseUnit === 'UN' ? Math.round(val) : Math.round(val * 1000) / 1000;
+                            setCurrentStock(rounded);
+                            setShowAdjustStock(false);
+                            setAdjustStockInput('');
+                            toast.success(`Estoque ajustado para ${rounded} ${baseUnit}.`);
+                          }}
+                          className="flex-1 h-9 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs transition-colors"
+                        >
+                          Confirmar ajuste
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setShowAdjustStock(false); setAdjustStockInput(''); }}
+                          className="h-9 px-4 rounded-xl border border-orange-200 text-orange-500 hover:bg-orange-100 font-bold text-xs transition-colors"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Purchase history */}
                   {purchaseHistory.length > 0 && (
