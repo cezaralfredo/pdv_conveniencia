@@ -182,6 +182,7 @@ export default function ProductForm() {
   const [activePriceTab, setActivePriceTab] = useState('varejo');
   const [expandedPriceSections, setExpandedPriceSections] = useState<string[]>([]);
   const [simMarginInput, setSimMarginInput] = useState('');
+  const [simMode, setSimMode] = useState<'markup' | 'margem'>('margem');
 
   // ── Base unit ──
   const [baseUnit, setBaseUnit] = useState<'UN' | 'KG' | 'G' | 'L' | 'ML'>('UN');
@@ -1796,53 +1797,118 @@ export default function ProductForm() {
                   );
                 })()}
 
-                {/* Simulador de margem */}
+                {/* Simulador */}
                 {buyPrice > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Simulador</p>
+                    {/* Header + mode toggle */}
+                    <div className="flex items-center justify-between">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Simulador</p>
+                      <div className="flex rounded-lg overflow-hidden border border-gray-200 text-[10px] font-black">
+                        <button
+                          type="button"
+                          title="Preço = Custo × (1 + markup%)"
+                          onClick={() => setSimMode('markup')}
+                          className={`px-2 py-1 transition-colors ${simMode === 'markup' ? 'bg-orange-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}
+                        >
+                          Markup
+                        </button>
+                        <button
+                          type="button"
+                          title="Preço = Custo ÷ (1 − margem%)"
+                          onClick={() => setSimMode('margem')}
+                          className={`px-2 py-1 transition-colors ${simMode === 'margem' ? 'bg-emerald-500 text-white' : 'bg-white text-gray-400 hover:bg-gray-50'}`}
+                        >
+                          Margem
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Formula hint */}
+                    <p className="text-[9px] text-gray-400 leading-tight bg-gray-100 rounded-lg px-2 py-1">
+                      {simMode === 'markup'
+                        ? 'Preço = Custo × (1 + %markup) — % sobre o custo'
+                        : 'Preço = Custo ÷ (1 − %margem) — % sobre o preço final'}
+                    </p>
+
+                    {/* Quick buttons */}
                     <div className="space-y-1.5">
                       {[20, 30, 40].map(pct => {
-                        const sug = Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
+                        const sug = simMode === 'markup'
+                          ? Math.round(buyPrice * (1 + pct / 100) * 100) / 100
+                          : Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
+                        const lucro = Math.round((sug - buyPrice) * 100) / 100;
+                        const margemReal = Math.round((lucro / sug) * 1000) / 10;
+                        const markupReal = Math.round((lucro / buyPrice) * 1000) / 10;
                         const isCurrent = sellPrice > 0 && Math.abs(sellPrice - sug) < 0.015;
                         return (
                           <button
                             key={pct}
                             type="button"
                             onClick={() => setSellPriceInput(sug.toFixed(2).replace('.', ','))}
-                            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                            className={`w-full px-3 py-2 rounded-lg text-xs transition-all text-left ${
                               isCurrent
-                                ? 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-300'
-                                : 'bg-white border border-gray-200 text-gray-600 hover:border-emerald-300 hover:text-emerald-700 active:scale-95'
+                                ? 'bg-emerald-100 ring-1 ring-emerald-300'
+                                : 'bg-white border border-gray-200 hover:border-blue-300 active:scale-95'
                             }`}
                           >
-                            <span className="text-gray-400 font-bold">{pct}%</span>
-                            <span className="font-mono font-black">{formatCurrency(sug)}</span>
+                            <div className="flex items-center justify-between mb-0.5">
+                              <span className={`font-black text-[11px] ${simMode === 'markup' ? 'text-orange-500' : 'text-emerald-600'}`}>{pct}% {simMode}</span>
+                              <span className="font-mono font-black text-gray-800">{formatCurrency(sug)}</span>
+                            </div>
+                            <div className="flex gap-2 text-[9px] text-gray-400">
+                              <span>Lucro {formatCurrency(lucro)}</span>
+                              <span>·</span>
+                              <span>Margem {margemReal}%</span>
+                              <span>·</span>
+                              <span>Markup {markupReal}%</span>
+                            </div>
                           </button>
                         );
                       })}
-                      {/* Custom margin input */}
-                      <div className="flex items-center gap-2 pt-1">
-                        <input
-                          type="number"
-                          min="1"
-                          max="99"
-                          value={simMarginInput}
-                          onChange={e => setSimMarginInput(e.target.value)}
-                          placeholder="ex: 35"
-                          className="w-16 h-8 px-2 rounded-lg border border-gray-200 text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
-                        />
-                        <span className="text-xs text-gray-400 font-bold">% margem</span>
+
+                      {/* Custom % input */}
+                      <div className="pt-1 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="1"
+                            max="999"
+                            value={simMarginInput}
+                            onChange={e => setSimMarginInput(e.target.value)}
+                            placeholder="ex: 35"
+                            className="w-16 h-8 px-2 rounded-lg border border-gray-200 text-xs font-mono text-center focus:outline-none focus:ring-1 focus:ring-blue-400 focus:border-blue-400"
+                          />
+                          <span className="text-xs text-gray-400 font-bold">% {simMode}</span>
+                        </div>
                         {(() => {
-                          const pct = parseInt(simMarginInput);
-                          if (!pct || pct <= 0 || pct >= 100) return null;
-                          const sug = Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
+                          const pct = parseFloat(simMarginInput);
+                          if (!pct || pct <= 0) return null;
+                          if (simMode === 'margem' && pct >= 100) return (
+                            <p className="text-[10px] text-red-400">Margem não pode ser ≥ 100%</p>
+                          );
+                          const sug = simMode === 'markup'
+                            ? Math.round(buyPrice * (1 + pct / 100) * 100) / 100
+                            : Math.round((buyPrice / (1 - pct / 100)) * 100) / 100;
+                          const lucro = Math.round((sug - buyPrice) * 100) / 100;
+                          const margemReal = sug > 0 ? Math.round((lucro / sug) * 1000) / 10 : 0;
+                          const markupReal = buyPrice > 0 ? Math.round((lucro / buyPrice) * 1000) / 10 : 0;
                           return (
                             <button
                               type="button"
                               onClick={() => setSellPriceInput(sug.toFixed(2).replace('.', ','))}
-                              className="flex-1 h-8 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-black font-mono transition-colors"
+                              className="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-left transition-colors active:scale-95"
                             >
-                              {formatCurrency(sug)}
+                              <div className="flex items-center justify-between mb-0.5">
+                                <span className="text-[10px] font-bold text-blue-200">{pct}% {simMode}</span>
+                                <span className="font-mono font-black text-sm">{formatCurrency(sug)}</span>
+                              </div>
+                              <div className="flex gap-2 text-[9px] text-blue-200">
+                                <span>Lucro {formatCurrency(lucro)}</span>
+                                <span>·</span>
+                                <span>Margem {margemReal}%</span>
+                                <span>·</span>
+                                <span>Markup {markupReal}%</span>
+                              </div>
                             </button>
                           );
                         })()}
