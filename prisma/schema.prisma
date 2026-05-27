@@ -93,7 +93,7 @@ model Customer {
 model Presale {
   id              String   @id @default(uuid())
   date            DateTime @default(now())
-  status          String   @default("pending") // pending, completed, cancelled
+  status          String   @default("pending") // pending | confirming | preparing | dispatched | completed | cancelled
   total           Float    @default(0)
   subtotal        Float?   @default(0)
   deliveryFee     Float?   @default(0)
