@@ -1012,7 +1012,16 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
         });
       }
 
-      return { id, total: cleanSale.total };
+      // 6. Se a venda originou de um pedido (presale), marca como completed na mesma transação
+      const presaleId = sale.presaleId ? sale.presaleId.toString() : null;
+      if (presaleId) {
+        const presaleExists = await tx.presale.findUnique({ where: { id: presaleId }, select: { id: true } });
+        if (presaleExists) {
+          await tx.presale.update({ where: { id: presaleId }, data: { status: 'completed' } });
+        }
+      }
+
+      return { id, total: cleanSale.total, presaleId };
     }, { isolationLevel: 'Serializable', timeout: 15000 });
 
     auditLog({
@@ -1025,6 +1034,7 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
     io.emit('data:changed', { model: 'sale' });
     io.emit('data:changed', { model: 'product' });
     io.emit('data:changed', { model: 'cashFlow' });
+    if (result.presaleId) io.emit('data:changed', { model: 'presale' });
 
     res.json({ success: true, saleId: result.id, total: result.total });
   } catch (error) {

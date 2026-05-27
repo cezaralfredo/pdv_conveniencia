@@ -894,6 +894,15 @@ export const submitCheckout = async (
       window.dispatchEvent(new Event('cashflowUpdated'));
     }
 
+    // Se a venda veio de um pedido, marca como completed no estado local imediatamente
+    const presaleId = (sale as any).presaleId;
+    if (presaleId) {
+      state.orders = state.orders.map((o: any) =>
+        o.id === presaleId ? { ...o, status: 'completed' } : o
+      );
+      window.dispatchEvent(new Event('ordersUpdated'));
+    }
+
     return { ok: true, total: body.total };
   } catch (err) {
     console.error('submitCheckout:', err);
