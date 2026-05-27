@@ -155,6 +155,7 @@ export default function ProductForm() {
   const [entryWholesaleInput, setEntryWholesaleInput] = useState('');
   const [showAdjustStock, setShowAdjustStock] = useState(false);
   const [adjustStockInput, setAdjustStockInput] = useState('');
+  const [adjustStockMode, setAdjustStockMode] = useState<'add' | 'sub' | 'set'>('add');
   const [entrySupplier, setEntrySupplier] = useState('');
   const [entryNotes, setEntryNotes] = useState('');
   const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
@@ -1241,56 +1242,105 @@ export default function ProductForm() {
                   {!showAdjustStock ? (
                     <button
                       type="button"
-                      onClick={() => { setAdjustStockInput(String(currentStock)); setShowAdjustStock(true); }}
+                      onClick={() => { setAdjustStockInput(''); setAdjustStockMode('add'); setShowAdjustStock(true); }}
                       className="w-full text-xs text-gray-400 hover:text-orange-500 transition-colors py-1 text-center"
                     >
-                      Ajustar estoque manualmente (zerar, corrigir…)
+                      Ajustar estoque manualmente (adicionar, remover, zerar…)
                     </button>
-                  ) : (
-                    <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 space-y-3">
-                      <p className="text-xs font-bold text-orange-700">Ajuste manual de estoque</p>
-                      <p className="text-[11px] text-orange-500">
-                        Define o estoque para um valor exato. Use 0 para zerar.
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <Input
-                          value={adjustStockInput}
-                          onChange={e => setAdjustStockInput(e.target.value)}
-                          type="number"
-                          min="0"
-                          step={baseUnit === 'UN' ? '1' : '0.001'}
-                          placeholder="0"
-                          className="h-10 rounded-xl border-orange-200 font-mono text-sm w-36"
-                          autoFocus
-                        />
-                        <span className="text-sm text-orange-500 font-semibold">{baseUnit}</span>
+                  ) : (() => {
+                    const adjVal = parseFloat(adjustStockInput) || 0;
+                    const preview = adjustStockMode === 'add'
+                      ? currentStock + adjVal
+                      : adjustStockMode === 'sub'
+                        ? currentStock - adjVal
+                        : adjVal;
+                    const previewRounded = baseUnit === 'UN' ? Math.round(preview) : Math.round(preview * 1000) / 1000;
+                    return (
+                      <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 space-y-3">
+                        <p className="text-xs font-bold text-orange-700">Ajuste manual de estoque</p>
+
+                        {/* Mode tabs */}
+                        <div className="flex rounded-xl overflow-hidden border border-orange-200">
+                          {([
+                            { key: 'add', label: '+ Acrescentar' },
+                            { key: 'sub', label: '− Remover' },
+                            { key: 'set', label: '= Definir total' },
+                          ] as const).map(({ key, label }) => (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => { setAdjustStockMode(key); setAdjustStockInput(''); }}
+                              className={`flex-1 py-2 text-[11px] font-bold transition-colors border-r last:border-r-0 border-orange-200 ${
+                                adjustStockMode === key
+                                  ? 'bg-orange-500 text-white'
+                                  : 'bg-white text-orange-400 hover:bg-orange-100'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <p className="text-[11px] text-orange-500">
+                          {adjustStockMode === 'add' && 'Quanto você quer acrescentar ao estoque atual?'}
+                          {adjustStockMode === 'sub' && 'Quanto você quer retirar do estoque atual?'}
+                          {adjustStockMode === 'set' && 'Qual deve ser o valor total do estoque? Use 0 para zerar.'}
+                        </p>
+
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg font-black text-orange-400">
+                            {adjustStockMode === 'add' ? '+' : adjustStockMode === 'sub' ? '−' : '='}
+                          </span>
+                          <Input
+                            value={adjustStockInput}
+                            onChange={e => setAdjustStockInput(e.target.value)}
+                            type="number"
+                            min="0"
+                            step={baseUnit === 'UN' ? '1' : '0.001'}
+                            placeholder="0"
+                            className="h-10 rounded-xl border-orange-200 font-mono text-sm w-32"
+                            autoFocus
+                          />
+                          <span className="text-sm text-orange-500 font-semibold">{baseUnit}</span>
+                        </div>
+
+                        {/* Preview */}
+                        {adjustStockInput !== '' && adjVal >= 0 && (
+                          <div className="flex items-center justify-between px-3 py-2 bg-white rounded-xl border border-orange-200">
+                            <span className="text-xs text-gray-500">Estoque após ajuste</span>
+                            <span className={`text-sm font-black font-mono ${previewRounded < 0 ? 'text-red-500' : 'text-orange-700'}`}>
+                              {previewRounded} {baseUnit}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (adjustStockInput === '') { toast.warning('Digite a quantidade.'); return; }
+                              if (previewRounded < 0) { toast.warning('O estoque não pode ficar negativo.'); return; }
+                              setCurrentStock(previewRounded);
+                              setShowAdjustStock(false);
+                              setAdjustStockInput('');
+                              const sign = adjustStockMode === 'add' ? `+${adjVal}` : adjustStockMode === 'sub' ? `-${adjVal}` : '=';
+                              toast.success(`Estoque ajustado (${sign} ${baseUnit}) → ${previewRounded} ${baseUnit}`);
+                            }}
+                            className="flex-1 h-9 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs transition-colors"
+                          >
+                            Confirmar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setShowAdjustStock(false); setAdjustStockInput(''); }}
+                            className="h-9 px-4 rounded-xl border border-orange-200 text-orange-500 hover:bg-orange-100 font-bold text-xs transition-colors"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const val = parseFloat(adjustStockInput);
-                            if (isNaN(val) || val < 0) { toast.warning('Digite um valor válido (0 ou maior).'); return; }
-                            const rounded = baseUnit === 'UN' ? Math.round(val) : Math.round(val * 1000) / 1000;
-                            setCurrentStock(rounded);
-                            setShowAdjustStock(false);
-                            setAdjustStockInput('');
-                            toast.success(`Estoque ajustado para ${rounded} ${baseUnit}.`);
-                          }}
-                          className="flex-1 h-9 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs transition-colors"
-                        >
-                          Confirmar ajuste
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setShowAdjustStock(false); setAdjustStockInput(''); }}
-                          className="h-9 px-4 rounded-xl border border-orange-200 text-orange-500 hover:bg-orange-100 font-bold text-xs transition-colors"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Purchase history */}
                   {purchaseHistory.length > 0 && (
