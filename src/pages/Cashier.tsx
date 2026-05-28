@@ -352,6 +352,7 @@ export default function Cashier() {
   };
   // --- End Helper ---
 
+  const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
   const manualFlowIn = currentFlow
     .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
     .reduce((acc, curr) => acc + curr.amount, 0);
