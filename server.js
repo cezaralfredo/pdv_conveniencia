@@ -2091,6 +2091,24 @@ app.get('*', (req, res) => {
 });
 
 async function applyMigrations() {
+  // ─── CRÍTICO: colunas do Sprint 3B devem existir ANTES de qualquer query Prisma ────
+  // O Prisma Client gerado com o novo schema faz SELECT dessas colunas em Sale/Presale/CashFlow.
+  // Se a coluna não existir no banco, TODA query nesse modelo falha → sync/all falha → UI vazia.
+  // Cada statement aqui tem seu próprio try/catch para ser individualmente resiliente.
+  const sprint3bColumns = [
+    `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "registerId" TEXT`,
+    `ALTER TABLE "CashFlow" ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+  ];
+  for (const sql of sprint3bColumns) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (e) {
+      console.warn('[Sprint 3B] ADD COLUMN:', e.message);
+    }
+  }
+
   try {
     await prisma.$executeRawUnsafe(`
       ALTER TABLE "InternalConsumption"
@@ -2176,7 +2194,7 @@ async function applyMigrations() {
     for (const sql of indexes) {
       await prisma.$executeRawUnsafe(sql);
     }
-    await prisma.$executeRawUnsafe(`ALTER TABLE "SaleItem" ADD COLUMN IF NOT EXISTS "isAtacarejo" BOOLEAN NOT NULL DEFAULT false`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "SaleItem" ADD COLUMN IF NOT EXISTS "isAtacarejo" BOOLEAN NOT NULL DEFAULT false`).catch(() => {});
     await prisma.$executeRawUnsafe(`
       ALTER TABLE "CompanySettings"
       ADD COLUMN IF NOT EXISTS "deliveryEnabled" BOOLEAN NOT NULL DEFAULT false,
@@ -2184,9 +2202,9 @@ async function applyMigrations() {
       ADD COLUMN IF NOT EXISTS "storeLatitude" DOUBLE PRECISION,
       ADD COLUMN IF NOT EXISTS "storeLongitude" DOUBLE PRECISION,
       ADD COLUMN IF NOT EXISTS "priceFieldsConfig" TEXT
-    `);
+    `).catch(() => {});
     // Add taxas_cartao permission to admin and gerente roles if missing
-    await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`);
+    await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`).catch(() => {});
     // Fill default packagesConfig for products that have none yet
     const DEFAULT_PKG = JSON.stringify([
       {id:'un',   label:'Unidade', qty:1,  editable:false},
@@ -2282,27 +2300,12 @@ async function applyMigrations() {
 
     console.log('✅ ERP v2: AuditLog, Session, CashFlowVoid e campos de imutabilidade aplicados.');
 
-    // ── Sprint 3B: isolamento definitivo por operador ──────────────────────
-    await prisma.$executeRawUnsafe(`
-      ALTER TABLE "Sale"
-        ADD COLUMN IF NOT EXISTS "operatorId" TEXT
-    `);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_operatorId_idx"  ON "Sale"("operatorId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_registerId_idx"  ON "Sale"("registerId")`);
-
-    await prisma.$executeRawUnsafe(`
-      ALTER TABLE "Presale"
-        ADD COLUMN IF NOT EXISTS "operatorId" TEXT,
-        ADD COLUMN IF NOT EXISTS "registerId" TEXT
-    `);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Presale_operatorId_idx" ON "Presale"("operatorId")`);
-
-    await prisma.$executeRawUnsafe(`
-      ALTER TABLE "CashFlow"
-        ADD COLUMN IF NOT EXISTS "operatorId" TEXT
-    `);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashFlow_operatorId_idx"    ON "CashFlow"("operatorId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashRegister_operatorId_idx" ON "CashRegister"("operatorId")`);
+    // ── Sprint 3B: indexes e backfill (colunas já adicionadas no bloco pré-try acima) ──
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_operatorId_idx"     ON "Sale"("operatorId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_registerId_idx"     ON "Sale"("registerId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Presale_operatorId_idx"  ON "Presale"("operatorId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashFlow_operatorId_idx" ON "CashFlow"("operatorId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashRegister_operatorId_idx" ON "CashRegister"("operatorId")`).catch(() => {});
 
     // Backfill: Sale.operatorId ← User.id WHERE username = createdBy
     await prisma.$executeRawUnsafe(`
