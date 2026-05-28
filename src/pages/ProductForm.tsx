@@ -1332,9 +1332,10 @@ export default function ProductForm() {
                     <button
                       type="button"
                       onClick={() => { setAdjustStockInput(''); setAdjustStockMode('add'); setShowAdjustStock(true); }}
-                      className="w-full text-xs text-gray-400 hover:text-orange-500 transition-colors py-1 text-center"
+                      className="w-full h-10 rounded-xl border border-dashed border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-500 hover:text-orange-700 text-sm font-semibold transition-colors flex items-center justify-center gap-2"
                     >
-                      Ajustar estoque manualmente (adicionar, remover, zerar…)
+                      <Edit2 className="h-4 w-4" />
+                      Ajustar Estoque Manualmente
                     </button>
                   ) : (() => {
                     const adjVal = parseFloat(adjustStockInput) || 0;
