@@ -1538,22 +1538,12 @@ export default function Cashier() {
                   </div>
                 </div>
                 <div className="p-4 sm:p-6 border-t border-gray-100 bg-gray-50/50 rounded-b-3xl shrink-0">
-                  <div className="flex flex-col gap-3">
-                    <Button
-                      className="w-full h-12 sm:h-14 rounded-2xl bg-gray-900 hover:bg-black text-white font-black"
-                      onClick={() => setShowHistory(false)}
-                    >
-                      Fechar
-                    </Button>
-                    {visibleClosedRegisters.length > 0 && (
-                      <button
-                        onClick={handleClearHistory}
-                        className="text-xs text-gray-400 hover:text-red-500 transition-colors text-center py-1"
-                      >
-                        Zerar histórico de caixas
-                      </button>
-                    )}
-                  </div>
+                  <Button
+                    className="w-full h-12 sm:h-14 rounded-2xl bg-gray-900 hover:bg-black text-white font-black"
+                    onClick={() => setShowHistory(false)}
+                  >
+                    Fechar
+                  </Button>
                 </div>
               </motion.div>
             </motion.div>
