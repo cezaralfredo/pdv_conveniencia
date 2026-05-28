@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, saveRegister, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -164,136 +164,98 @@ export default function Cashier() {
     if (!currentRegister || isClosingRef.current) return;
     isClosingRef.current = true;
 
-    const closedAt = new Date().toISOString();
     const countedCashValue = parseCurrency(countedCash) || expectedDinheiro;
-    const cashDifferenceValue = countedCashValue - expectedDinheiro;
+    const capturedRegister = currentRegister;
+    const capturedSales = currentRegisterSales;
 
-    // Snapshot completo do fechamento (imutável após salvo)
-    const closingSnapshot = {
-      // Totais por forma de pagamento
-      byPaymentMethod: {
-        dinheiro:      expectedDinheiro,
-        pix:           totalPix,
-        debito:        totalDebito,
-        credito:       totalCredito,
-        parcelado:     totalParcelado,
-        pagarDepois:   totalPagarDepois,
-        cartaoTotal:   totalCartao,
-      },
-      // Contagem física vs. calculado
-      countedCash:     countedCashValue,
-      expectedCash:    expectedDinheiro,
-      cashDifference:  cashDifferenceValue,
-      // Totais gerais
-      totalIn,
-      totalOut,
-      netTotal:        totalIn - totalOut,
-      openingBalance:  currentRegister.openingBalance,
-      closingBalance:  expectedTotal,
-      // Taxas e categorias
-      totalCardFees,
-      totalVarejo,
-      totalAtacado,
-      profitVarejo,
-      profitAtacado,
-      // Metadados
-      closedAt,
-      closedBy:        currentUser?.username || currentUser?.name || 'desconhecido',
-      salesCount:      currentRegisterSales.length,
-    };
-
-    const receiptData = {
-      openedAt: currentRegister.openedAt,
-      closedAt,
-      operatorName: currentRegister.operatorName || null,
-      openingBalance: currentRegister.openingBalance,
-      totalInCash: expectedDinheiro,
-      totalPix,
-      totalCard: totalCartao,
-      totalDebito,
-      totalCredito,
-      totalParcelado,
-      totalCardFees,
-      totalPagarDepois,
-      totalVarejo,
-      totalAtacado,
-      totalFardo: 0,
-      profitVarejo,
-      profitAtacado,
-      profitFardo: 0,
-      totalIn,
-      totalOut,
-      netTotal: totalIn - totalOut
-    };
-
-    const newRegisters = registers.map(r =>
-      r.id === currentRegister.id
-        ? {
-            ...r,
-            status: 'closed' as const,
-            closedAt,
-            closingBalance: expectedTotal,
-            closingSnapshot,
-            countedCash: countedCashValue,
-            cashDifference: cashDifferenceValue,
-            ...receiptData
-          }
-        : r
-    );
-
-    setLastClosedData(receiptData);
-    // Usa currentRegisterSales do render body (closure capture) — mesma lógica
-    setLastClosedSales(currentRegisterSales);
-
-    const closedRegister = newRegisters.find(r => r.id === currentRegister.id)!;
-    setRegisters(newRegisters);
-    saveRegisters(newRegisters);
-
-    const ok = await saveRegister(closedRegister);
-    if (!ok) {
-      isClosingRef.current = false;
-      toast.error('Erro ao fechar o caixa. Verifique a conexão e tente novamente.');
-      return;
-    }
-
-    // Auto-excluir pedidos pendentes e restaurar estoque
     try {
-      const pendingOrders = getOrders().filter(o => o.status === 'pending');
-      if (pendingOrders.length > 0) {
-        const stockMap: Record<string, number> = {};
-        for (const order of pendingOrders) {
-          for (const item of order.items) {
-            if (item.productId) {
-              stockMap[item.productId] = (stockMap[item.productId] || 0) + item.quantity;
+      const response = await apiFetch(`/api/cashRegister/${capturedRegister.id}/close`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          countedCash: countedCashValue,
+          closedBy: currentUser?.username || currentUser?.name || 'desconhecido',
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data?.error || 'Erro ao fechar o caixa. Tente novamente.');
+        return;
+      }
+
+      const snap = data.closingSnapshot;
+      const receiptData = {
+        openedAt: capturedRegister.openedAt,
+        closedAt: snap.closedAt,
+        operatorName: capturedRegister.operatorName || null,
+        openingBalance: snap.openingBalance,
+        totalInCash: snap.expectedCash,
+        totalPix: snap.byPaymentMethod.pix,
+        totalCard: snap.byPaymentMethod.cartaoTotal,
+        totalDebito: snap.byPaymentMethod.debito,
+        totalCredito: snap.byPaymentMethod.credito,
+        totalParcelado: snap.byPaymentMethod.parcelado,
+        totalCardFees: snap.totalCardFees,
+        totalPagarDepois: snap.byPaymentMethod.pagarDepois,
+        totalVarejo: snap.totalVarejo,
+        totalAtacado: snap.totalAtacado,
+        totalFardo: 0,
+        profitVarejo: snap.profitVarejo,
+        profitAtacado: snap.profitAtacado,
+        profitFardo: 0,
+        totalIn: snap.totalIn,
+        totalOut: snap.totalOut,
+        netTotal: snap.netTotal,
+      };
+
+      setLastClosedData(receiptData);
+      setLastClosedSales(capturedSales);
+
+      // Auto-excluir pedidos pendentes do caixa atual e restaurar estoque
+      try {
+        const regId = capturedRegister.id;
+        const opId = capturedRegister.operatorId;
+        const pendingOrders = getOrders().filter(o =>
+          o.status === 'pending' &&
+          ((o as any).registerId === regId || (o as any).operatorId === opId)
+        );
+        if (pendingOrders.length > 0) {
+          const stockMap: Record<string, number> = {};
+          for (const order of pendingOrders) {
+            for (const item of order.items) {
+              if (item.productId) {
+                stockMap[item.productId] = (stockMap[item.productId] || 0) + item.quantity;
+              }
             }
           }
+          const affectedProducts = getProducts().filter(p => stockMap[p.id]);
+          await Promise.all([
+            ...affectedProducts.map(p => saveProductFast({ ...p, stock: p.stock + stockMap[p.id] })),
+            ...pendingOrders.map(o => apiFetch(`/api/presale/${o.id}`, { method: 'DELETE' })),
+          ]);
+          toast.info(
+            `${pendingOrders.length} pedido${pendingOrders.length > 1 ? 's pendentes foram excluídos' : ' pendente foi excluído'} ao fechar o caixa.`
+          );
         }
-        const affectedProducts = getProducts().filter(p => stockMap[p.id]);
-        await Promise.all([
-          ...affectedProducts.map(p => saveProductFast({ ...p, stock: p.stock + stockMap[p.id] })),
-          ...pendingOrders.map(o => apiFetch(`/api/presale/${o.id}`, { method: 'DELETE' })),
-        ]);
-        toast.info(
-          `${pendingOrders.length} pedido${pendingOrders.length > 1 ? 's pendentes foram excluídos' : ' pendente foi excluído'} ao fechar o caixa.`
-        );
+      } catch {
+        toast.warning('Não foi possível excluir todos os pedidos pendentes.');
       }
-    } catch {
-      toast.warning('Não foi possível excluir todos os pedidos pendentes.');
-    }
 
-    setCurrentRegister(null);
-    setIsClosing(false);
-    setShowClosedReceipt(true);
-    // Release the guard after a brief window — saves should have committed by then
-    setTimeout(() => { isClosingRef.current = false; }, 5000);
+      setCurrentRegister(null);
+      setIsClosing(false);
+      setShowClosedReceipt(true);
 
-    // Auto print summary and then sales
-    setTimeout(() => {
-      printReceipt('cashier-closure-receipt');
       setTimeout(() => {
-        printReceipt('cashier-sales-report');
-      }, 1000);
-    }, 500);
+        printReceipt('cashier-closure-receipt');
+        setTimeout(() => { printReceipt('cashier-sales-report'); }, 1000);
+      }, 500);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao fechar o caixa. Verifique a conexão e tente novamente.');
+    } finally {
+      isClosingRef.current = false;
+    }
   };
 
   const handleAddEntry = (e: React.FormEvent) => {
@@ -321,12 +283,13 @@ export default function Cashier() {
     setAmount('');
   };
 
-  // Filter sales for the current register (by registerId, fallback to date comparison)
+  // Filter sales for the current register (by registerId, fallback to date + operatorId)
   const allCurrentRegisterSales = currentRegister ? sales.filter(s => {
     if ((s as any).registerId) return (s as any).registerId === currentRegister.id;
     const saleDate = new Date(s.date).getTime();
     const openDate = new Date(currentRegister.openedAt).getTime();
-    return saleDate >= openDate;
+    const operatorMatch = !currentRegister.operatorId || !(s as any).operatorId || (s as any).operatorId === currentRegister.operatorId;
+    return saleDate >= openDate && operatorMatch;
   }) : [];
   const cancelledRegisterSales = allCurrentRegisterSales.filter(s => (s as any).status === 'cancelled');
   const currentRegisterSales = allCurrentRegisterSales.filter(s => (s as any).status !== 'cancelled');
