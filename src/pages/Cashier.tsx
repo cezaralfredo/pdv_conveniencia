@@ -1112,7 +1112,7 @@ export default function Cashier() {
                 <span className="text-xs font-bold bg-green-100 text-green-600 px-2 py-0.5 rounded-full">{orderPaymentFlow.length}</span>
               </CardTitle>
               <span className="text-sm font-bold text-green-600">
-                {formatCurrency(orderPaymentsTotal)}
+                {formatCurrency(currentFin.orderPaymentsTotal)}
               </span>
             </CardHeader>
             <CardContent className="p-0">

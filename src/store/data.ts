@@ -560,7 +560,7 @@ const refreshSingleModel = async (model: string) => {
   const cfg = MODEL_REFRESH[model];
   if (!cfg) { void refreshAllData(); return; }
   try {
-    const res = await fetch(cfg.url);
+    const res = await apiFetch(cfg.url);
     if (!res.ok) return;
     const data = await res.json();
     if (cfg.key === 'settings') {
