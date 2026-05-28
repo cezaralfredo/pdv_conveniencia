@@ -787,6 +787,14 @@ export default function ProductForm() {
                       </div>
                       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
                       {isUploadingImage && <p className="text-[10px] text-blue-500 text-center mt-1">Enviando...</p>}
+                      <input
+                        type="text"
+                        value={imageUrl}
+                        onChange={e => setImageUrl(e.target.value)}
+                        placeholder="Cole a URL da imagem..."
+                        title="URL da imagem"
+                        className="mt-1.5 w-20 text-[9px] px-1.5 py-1 rounded-lg border border-gray-200 text-gray-600 placeholder-gray-300 focus:outline-none focus:border-blue-300 truncate"
+                      />
                     </div>
                     {/* Name */}
                     <div className="flex-1">
