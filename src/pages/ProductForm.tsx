@@ -278,7 +278,11 @@ export default function ProductForm() {
     setPromoActive(!!p.promoActive);
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
     setPackageWeightGramsInput(p.packageWeightGrams ? String(Math.round(p.packageWeightGrams)) : '');
-    setBaseUnit((p.unit || (p.isWeighted ? 'KG' : 'UN')) as 'UN' | 'CX' | 'FD' | 'CTLA' | 'MRC' | 'KG' | 'G' | 'L' | 'ML');
+    const restoredUnit = (p.unit || (p.isWeighted ? 'KG' : 'UN')) as string;
+    setBaseUnit(restoredUnit as 'UN' | 'CX' | 'FD' | 'CTLA' | 'MRC' | 'KG' | 'G' | 'L' | 'ML');
+    const _baseLabelMap: Record<string, string> = { UN: 'Unidade', CX: 'CX', FD: 'FD', CTLA: 'Cartela', MRC: 'Marca', KG: 'KG', G: 'G', L: 'L', ML: 'ML' };
+    const _baseLabel = _baseLabelMap[restoredUnit] || 'Unidade';
+    setPackages(prev => prev.map(pkg => pkg.qty === 1 ? { ...pkg, label: _baseLabel } : pkg));
   }, [existingProduct]);
 
   const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
@@ -625,7 +629,7 @@ export default function ProductForm() {
     }
 
     setBaseUnit(newUnit);
-    const baseLabel: Record<string, string> = { UN: 'Unidade', CX: '1 CX', FD: '1 FD', CTLA: '1 CTLA', MRC: '1 MRC', KG: '1 KG', G: '1 G', L: '1 L', ML: '1 ML' };
+    const baseLabel: Record<string, string> = { UN: 'Unidade', CX: 'CX', FD: 'FD', CTLA: 'Cartela', MRC: 'Marca', KG: 'KG', G: 'G', L: 'L', ML: 'ML' };
     const label = baseLabel[newUnit];
 
     // Round stock to new unit precision
