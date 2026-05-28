@@ -300,7 +300,58 @@ export default function Cashier() {
   );
 
   // Manual cashFlow entries (not auto-generated sale entries, not order payments)
-  const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
+  // --- Start Helper for Calculation ---
+  const calculateFinancials = (salesList: any[], flowsList: any[]) => {
+    let pix = 0; let cartao = 0; let debito = 0; let credito = 0; let parcelado = 0; let dinheiro = 0; let pagarDepois = 0; let cardFees = 0;
+    
+    // Order Payments in Flows
+    const orderFlows = flowsList.filter(f => f.type === 'in' && (f as any).orderId);
+    orderFlows.forEach(i => {
+      const pm = (i as any).paymentMethod;
+      const amt = Number(i.amount) || 0;
+      if (pm === 'Pix') pix += amt;
+      else if (pm === 'Débito') { cartao += amt; debito += amt; }
+      else if (pm === 'Crédito') { cartao += amt; credito += amt; }
+      else if (pm === 'Crédito Parcelado') { cartao += amt; parcelado += amt; }
+      else if (pm === 'Cartão') { cartao += amt; }
+      else if (pm === 'Pagar Depois') { pagarDepois += amt; } 
+      else dinheiro += amt; 
+    });
+
+    // Sales Payments
+    salesList.forEach(s => {
+      const pm = (s as any).paymentMethod;
+      const total = Number(s.total) || 0;
+      cardFees += Number((s as any).cardFee) || 0;
+
+      if (pm === 'Múltiplo') {
+        const methods = Array.isArray((s as any).multiplePayments) ? (s as any).multiplePayments : [];
+        methods.forEach((m: any) => {
+          const amt = Number(m.amount) || 0;
+          const method = m.method;
+          if (method === 'Pix') pix += amt;
+          else if (method === 'Débito') { cartao += amt; debito += amt; }
+          else if (method === 'Crédito') { cartao += amt; credito += amt; }
+          else if (method === 'Crédito Parcelado') { cartao += amt; parcelado += amt; }
+          else if (method === 'Cartão') { cartao += amt; }
+          else if (method === 'Pagar Depois') { pagarDepois += amt; }
+          else dinheiro += amt; 
+        });
+      } else {
+        if (pm === 'Pix') pix += total;
+        else if (pm === 'Débito') { cartao += total; debito += total; }
+        else if (pm === 'Crédito') { cartao += total; credito += total; }
+        else if (pm === 'Crédito Parcelado') { cartao += total; parcelado += total; }
+        else if (pm === 'Cartão') { cartao += total; }
+        else if (pm === 'Pagar Depois') { pagarDepois += total; }
+        else dinheiro += total;
+      }
+    });
+
+    return { pix, cartao, debito, credito, parcelado, dinheiro, pagarDepois, cardFees, orderPaymentsTotal: orderFlows.reduce((a, b) => a + Number(b.amount || 0), 0) };
+  };
+  // --- End Helper ---
+
   const manualFlowIn = currentFlow
     .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
     .reduce((acc, curr) => acc + curr.amount, 0);
@@ -310,66 +361,32 @@ export default function Cashier() {
       && !i.description.startsWith('Troca -')) // diferença de troca já refletida no total da venda
     .reduce((acc, curr) => acc + curr.amount, 0);
 
-  const orderPaymentsTotal = orderPaymentFlow.reduce((acc, i) => acc + i.amount, 0);
+  const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
 
-  // Income derived from actual sales (excludes Pagar Depois — money not received yet)
-  const totalPagarDepois = currentRegisterSales
-    .filter(s => (s as any).paymentMethod === 'Pagar Depois')
-    .reduce((acc, s) => acc + s.total, 0);
-  const salesIn = currentRegisterSales
-    .filter(s => (s as any).paymentMethod !== 'Pagar Depois')
-    .reduce((acc, s) => acc + s.total, 0);
-  const totalIn = salesIn + manualFlowIn + orderPaymentsTotal;
+  const totalPagarDepois = currentFin.pagarDepois;
+  const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total, 0) - totalPagarDepois;
+  const totalIn = salesIn + manualFlowIn + currentFin.orderPaymentsTotal;
 
-  // Payment breakdown from sales + order payments
-  const isCardPayment = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
-  const totalPix = currentRegisterSales
-    .filter(s => (s as any).paymentMethod === 'Pix')
-    .reduce((acc, s) => acc + s.total, 0)
-    + orderPaymentFlow.filter(i => (i as any).paymentMethod === 'Pix').reduce((acc, i) => acc + i.amount, 0);
-  const totalCartao = currentRegisterSales
-    .filter(s => isCardPayment((s as any).paymentMethod || ''))
-    .reduce((acc, s) => acc + s.total, 0)
-    + orderPaymentFlow.filter(i => isCardPayment((i as any).paymentMethod || '')).reduce((acc, i) => acc + i.amount, 0);
-  const totalDebito = currentRegisterSales
-    .filter(s => (s as any).paymentMethod === 'Débito')
-    .reduce((acc, s) => acc + s.total, 0)
-    + orderPaymentFlow.filter(i => (i as any).paymentMethod === 'Débito').reduce((acc, i) => acc + i.amount, 0);
-  const totalCredito = currentRegisterSales
-    .filter(s => (s as any).paymentMethod === 'Crédito')
-    .reduce((acc, s) => acc + s.total, 0)
-    + orderPaymentFlow.filter(i => (i as any).paymentMethod === 'Crédito').reduce((acc, i) => acc + i.amount, 0);
-  const totalParcelado = currentRegisterSales
-    .filter(s => (s as any).paymentMethod === 'Crédito Parcelado')
-    .reduce((acc, s) => acc + s.total, 0)
-    + orderPaymentFlow.filter(i => (i as any).paymentMethod === 'Crédito Parcelado').reduce((acc, i) => acc + i.amount, 0);
-  const totalCardFees = currentRegisterSales
-    .reduce((acc, s) => acc + ((s as any).cardFee || 0), 0);
-  const orderPaymentDinheiro = orderPaymentFlow
-    .filter(i => (i as any).paymentMethod !== 'Pix' && !isCardPayment((i as any).paymentMethod || ''))
-    .reduce((acc, i) => acc + i.amount, 0);
-  const totalDinheiroIn = currentRegisterSales
-    .filter(s => !['Pix', 'Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPayment((s as any).paymentMethod || ''))
-    .reduce((acc, s) => acc + s.total, 0) + manualFlowIn + orderPaymentDinheiro;
+  const totalPix = currentFin.pix;
+  const totalCartao = currentFin.cartao;
+  const totalDebito = currentFin.debito;
+  const totalCredito = currentFin.credito;
+  const totalParcelado = currentFin.parcelado;
+  const totalCardFees = currentFin.cardFees;
+  const totalDinheiroIn = currentFin.dinheiro + manualFlowIn;
 
   const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalOut;
   const balance = totalIn - totalOut;
   const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
 
-  // Sales breakdown: VAREJO = retail unit price, ATACADO = any bulk/wholesale/box price
-  let totalVarejo = 0;
-  let profitVarejo = 0;
-  let totalAtacado = 0;
-  let profitAtacado = 0;
+  // Sales breakdown: VAREJO = retail unit price, ATACADO = bulk/wholesale, FARDO = box price
+  let totalVarejo = 0; let profitVarejo = 0;
+  let totalAtacado = 0; let profitAtacado = 0;
+  let totalFardo = 0; let profitFardo = 0;
 
   currentRegisterSales.forEach(sale => {
     sale.items.forEach(rawItem => {
-      const item = {
-        ...rawItem,
-        price: Number(rawItem.price || (rawItem as any).unitPrice || 0),
-        quantity: Number(rawItem.quantity || 0)
-      };
-
+      const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
       const product = products.find(p => p.id === item.productId);
       const itemRevenue = item.price * item.quantity;
       const itemCost = product ? (product.buyPrice || 0) * item.quantity : 0;
@@ -377,8 +394,12 @@ export default function Cashier() {
 
       const isWholesaleItem = !!(item as any).isWholesale;
       const isAtacarejoItem = !!(item as any).isAtacarejo;
+      const isBoxItem = !!(item as any).isBox;
 
-      if (isWholesaleItem || isAtacarejoItem) {
+      if (isBoxItem) {
+        totalFardo += itemRevenue;
+        profitFardo += itemProfit;
+      } else if (isWholesaleItem || isAtacarejoItem) {
         totalAtacado += itemRevenue;
         profitAtacado += itemProfit;
       } else {
@@ -387,8 +408,6 @@ export default function Cashier() {
       }
     });
   });
-
-
 
   const handlePrintClosedRegister = (register: any, type: 'summary' | 'sales' | 'both' = 'summary') => {
     const registerSales = sales.filter(s => {
@@ -417,17 +436,17 @@ export default function Cashier() {
         totalPagarDepois: snap.byPaymentMethod?.pagarDepois ?? 0,
         totalVarejo: snap.totalVarejo ?? register.totalVarejo ?? 0,
         totalAtacado: snap.totalAtacado ?? register.totalAtacado ?? 0,
-        totalFardo: 0,
+        totalFardo: snap.totalFardo ?? 0,
         profitVarejo: snap.profitVarejo ?? register.profitVarejo ?? 0,
         profitAtacado: snap.profitAtacado ?? register.profitAtacado ?? 0,
-        profitFardo: 0,
+        profitFardo: snap.profitFardo ?? 0,
         totalIn: snap.totalIn ?? register.totalIn ?? 0,
         totalOut: snap.totalOut ?? register.totalOut ?? 0,
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
       const manualIn = cashFlow
-        .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda'))
+        .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
         .reduce((acc, cf) => acc + cf.amount, 0);
       const tOut = cashFlow
         .filter(cf => cf.registerId === register.id && cf.type === 'out'
@@ -435,30 +454,23 @@ export default function Cashier() {
           && !cf.description.startsWith('Troca -'))
         .reduce((acc, cf) => acc + cf.amount, 0);
 
-      const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
-      const tPagarDepois = registerSales.filter(s => (s as any).paymentMethod === 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
-      const salesTotal = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
-      const tIn = salesTotal + manualIn;
-      const tPix = registerSales.filter(s => (s as any).paymentMethod === 'Pix').reduce((acc, s) => acc + s.total, 0);
-      const tCard = registerSales.filter(s => isCardPm((s as any).paymentMethod || '')).reduce((acc, s) => acc + s.total, 0);
-      const tDebito = registerSales.filter(s => (s as any).paymentMethod === 'Débito').reduce((acc, s) => acc + s.total, 0);
-      const tCredito = registerSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((acc, s) => acc + s.total, 0);
-      const tParcelado = registerSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((acc, s) => acc + s.total, 0);
-      const tCardFees = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + ((s as any).cardFee || 0), 0);
-      // tInCash = saldo inicial + vendas em dinheiro + entradas manuais - saídas
-      const tInCash = (register.openingBalance || 0) + registerSales
-        .filter(s => !['Pix', 'Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || ''))
-        .reduce((acc, s) => acc + s.total, 0) + manualIn - tOut;
+      const fFin = calculateFinancials(
+        registerSales,
+        cashFlow.filter(cf => cf.registerId === register.id)
+      );
 
-      let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0;
+      const tInCash = (register.openingBalance || 0) + fFin.dinheiro + manualIn - tOut;
+
+      let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0, tFardo = 0, pFardo = 0;
       registerSales.forEach(sale => {
         sale.items.forEach(rawItem => {
-          const item = resolveItemData(rawItem);
+          const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
           const product = products.find(p => p.id === item.productId);
           const rev = item.price * item.quantity;
           const cost = product ? (product.buyPrice || 0) * item.quantity : 0;
           const prof = rev - cost;
-          if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
+          if (!!(item as any).isBox) { tFardo += rev; pFardo += prof; }
+          else if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
           else { tVarejo += rev; pVarejo += prof; }
         });
       });
@@ -469,20 +481,20 @@ export default function Cashier() {
         operatorName: register.operatorName || null,
         openingBalance: register.openingBalance,
         totalInCash: tInCash,
-        totalPix: tPix,
-        totalCard: tCard,
-        totalDebito: tDebito,
-        totalCredito: tCredito,
-        totalParcelado: tParcelado,
-        totalCardFees: tCardFees,
-        totalPagarDepois: tPagarDepois,
+        totalPix: fFin.pix,
+        totalCard: fFin.cartao,
+        totalDebito: fFin.debito,
+        totalCredito: fFin.credito,
+        totalParcelado: fFin.parcelado,
+        totalCardFees: fFin.cardFees,
+        totalPagarDepois: fFin.pagarDepois,
         totalVarejo: tVarejo,
         totalAtacado: tAtacado,
-        totalFardo: 0,
+        totalFardo: tFardo,
         profitVarejo: pVarejo,
         profitAtacado: pAtacado,
-        profitFardo: 0,
-        totalIn: tIn,
+        profitFardo: pFardo,
+        totalIn: registerSales.reduce((acc, s) => acc + s.total, 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
         totalOut: tOut,
       });
     }
