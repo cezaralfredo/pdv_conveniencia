@@ -250,6 +250,7 @@ export type ManagerAuthValidationResult = {
   authorizerName: string;
   method: 'manager_password' | 'user_password' | 'unknown';
   error?: string;
+  sessionId?: string;
 };
 
 export type UserSettings = {
@@ -386,6 +387,7 @@ interface AppState {
 // --- SESSÃO EM MEMÓRIA ---
 let currentSessionId: string | null = typeof window !== 'undefined' ? localStorage.getItem('geladao_session_id') : null;
 let currentUserData: (User & { settings?: any }) | null = null;
+let temporarySessionId: string | null = null;
 let _dataReady = false;
 export const isDataReady = () => _dataReady;
 
@@ -424,8 +426,9 @@ export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {})
   const headers: Record<string, string> = {
     ...(init.headers as Record<string, string> || {}),
   };
-  if (currentSessionId) {
-    headers['X-Session-Id'] = currentSessionId;
+  const sessionIdToUse = temporarySessionId || currentSessionId;
+  if (sessionIdToUse) {
+    headers['X-Session-Id'] = sessionIdToUse;
   }
   const response = await fetch(input, { ...init, headers });
   if (response.status === 401) {
@@ -436,6 +439,16 @@ export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {})
     }
   }
   return response;
+};
+
+export const runWithAuthorizedSession = async <T>(sessionId: string | undefined, action: () => Promise<T> | T): Promise<T> => {
+  const previousTemporarySessionId = temporarySessionId;
+  temporarySessionId = sessionId || null;
+  try {
+    return await action();
+  } finally {
+    temporarySessionId = previousTemporarySessionId;
+  }
 };
 
 // --- ESTADO GLOBAL EM MEMÓRIA ---
@@ -1184,9 +1197,9 @@ export const validateManagerAuthorization = async (password: string): Promise<Ma
   for (const user of state.users) {
     if (user.active !== false && isManagerialRole(user.roleId) && user.password) {
       if (await passwordMatchesStored(trimmedPassword, user.password)) {
-        // Refresh session so subsequent API calls (e.g. fechar caixa) don't get 401.
-        // Only updates the session ID (token); restores original operator user data afterward
-        // so that currentUserData doesn't become the manager's after the auth check.
+        let authorizedSessionId: string | undefined;
+        // Cria uma sessão temporária apenas para a ação autorizada.
+        // Isso evita deixar a aba inteira com escopo de gerente/admin.
         try {
           const loginRes = await fetch('/api/auth/login', {
             method: 'POST',
@@ -1195,18 +1208,17 @@ export const validateManagerAuthorization = async (password: string): Promise<Ma
           });
           if (loginRes.ok) {
             const { sessionId } = await loginRes.json();
-            // Only swap the session token — keep the current operator as currentUserData
-            currentSessionId = sessionId;
-            localStorage.setItem('geladao_session_id', sessionId);
+            authorizedSessionId = sessionId;
           }
         } catch {
-          // Falha silenciosa — segue sem refrescar sessão
+          // Falha silenciosa — segue com autorização aprovada sem elevação temporária
         }
         return {
           ok: true,
           authorizerId: user.id,
           authorizerName: user.name || user.username,
-          method: 'user_password'
+          method: 'user_password',
+          sessionId: authorizedSessionId
         };
       }
     }

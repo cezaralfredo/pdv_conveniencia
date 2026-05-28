@@ -3,12 +3,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ShieldAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createManagerAuthLog, ManagerAuthValidationResult, validateManagerAuthorization } from '@/store/data';
+import { createManagerAuthLog, ManagerAuthValidationResult, runWithAuthorizedSession, validateManagerAuthorization } from '@/store/data';
 
 interface AdminAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (result: ManagerAuthValidationResult) => void;
+  onSuccess: (result: ManagerAuthValidationResult) => void | Promise<void>;
   title?: string;
   message?: string;
   actionLabel?: string;
@@ -58,7 +58,9 @@ export function AdminAuthModal({
 
     if (result.ok) {
       setError('');
-      onSuccess(result);
+      await runWithAuthorizedSession(result.sessionId, async () => {
+        await onSuccess(result);
+      });
     } else {
       setError(result.error || 'Senha incorreta ou usuario nao autorizado');
       setPassword('');
