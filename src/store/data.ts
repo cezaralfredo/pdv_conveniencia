@@ -111,6 +111,9 @@ export type Sale = {
   cardFee?: number;
   usedCredit?: number;
   status?: string;
+  registerId?: string;
+  operatorId?: string;
+  createdBy?: string;
 };
 
 export type OrderPayment = {
@@ -137,6 +140,9 @@ export type Order = {
   externalId?: string;
   payments?: OrderPayment[];
   pinned?: boolean;
+  registerId?: string;
+  operatorId?: string;
+  createdBy?: string;
 };
 
 export type IntegrationSettings = {
@@ -161,6 +167,7 @@ export type CashFlow = {
   amount: number;
   description: string;
   registerId?: string;
+  operatorId?: string;
   paymentMethod?: string;
   orderId?: string;
 };

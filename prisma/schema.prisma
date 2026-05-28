@@ -104,6 +104,8 @@ model Presale {
   source          String?  // E.g., 'pos', 'ze', 'ifood'
   externalId      String?  // E.g., Order ID from Zé or iFood
   createdBy       String?
+  operatorId      String?
+  registerId      String?
   payments        Json?
   pinned          Boolean  @default(false)
   createdAt       DateTime @default(now())
@@ -112,6 +114,8 @@ model Presale {
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id])
   items      PresaleItem[]
+
+  @@index([operatorId])
 }
 
 model PresaleItem {
@@ -153,6 +157,7 @@ model Sale {
   paymentMethod String?
   customerName  String?
   createdBy     String?
+  operatorId    String?
   registerId    String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -160,6 +165,9 @@ model Sale {
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id])
   items      SaleItem[]
+
+  @@index([operatorId])
+  @@index([registerId])
 }
 
 model SaleItem {
@@ -216,6 +224,8 @@ model CashRegister {
   countedCash     Float?
   cashDifference  Float?
   flows          CashFlow[]
+
+  @@index([operatorId])
 }
 
 model CashFlow {
@@ -225,6 +235,7 @@ model CashFlow {
   amount        Float
   description   String
   registerId    String?
+  operatorId    String?
   paymentMethod String?
   orderId       String?
   // cashType: identifica o tipo físico do dinheiro para conciliação
@@ -237,6 +248,8 @@ model CashFlow {
   voidedReason  String?
   reversalOf    String?  // ID do lançamento original que este estorna
   register      CashRegister? @relation(fields: [registerId], references: [id])
+
+  @@index([operatorId])
 }
 
 model InternalConsumption {

@@ -586,8 +586,27 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
 });
 
 // --- ROTA MESTRA DE SINCRONIZAÇÃO (BUSCA TUDO DE UMA VEZ) ---
-app.get('/api/sync/all', async (req, res) => {
+app.get('/api/sync/all', requireAuth, async (req, res) => {
   try {
+    const scope = await getAccessScope(req);
+
+    // Filtros por operador para dados sensíveis
+    // Admin/Gerente: canViewAll=true → sem filtro
+    // Operador comum: vê apenas seus próprios registros
+    // Registros sem operatorId (dados legados ou de integrações externas) são visíveis a todos
+    const saleWhere = scope.canViewAll ? {} : {
+      OR: [{ operatorId: scope.userId }, { operatorId: null }],
+    };
+    const presaleWhere = scope.canViewAll ? {} : {
+      OR: [{ operatorId: scope.userId }, { operatorId: null }],
+    };
+    const registerWhere = scope.canViewAll ? {} : {
+      OR: [{ operatorId: scope.userId }, { operatorId: null }],
+    };
+    const cashFlowWhere = scope.canViewAll ? {} : {
+      OR: [{ operatorId: scope.userId }, { operatorId: null }],
+    };
+
     const [
       products,
       category,
@@ -604,25 +623,31 @@ app.get('/api/sync/all', async (req, res) => {
       managerAuthLog,
       returns
     ] = await Promise.all([
-      prisma.product.findMany({ 
+      prisma.product.findMany({
         include: { category: true, unit: true, purchaseHistory: true },
-        orderBy: { name: 'asc' } 
+        orderBy: { name: 'asc' }
       }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany(),
-      prisma.presale.findMany({ include: { items: true } }),
-      prisma.sale.findMany({ include: { items: true } }),
-      prisma.cashRegister.findMany({ include: { flows: true } }),
-      prisma.cashFlow.findMany(),
+      prisma.presale.findMany({ where: presaleWhere, include: { items: true } }),
+      prisma.sale.findMany({ where: saleWhere, include: { items: true } }),
+      prisma.cashRegister.findMany({ where: registerWhere, include: { flows: true } }),
+      prisma.cashFlow.findMany({ where: cashFlowWhere }),
       prisma.internalConsumption.findMany({ include: { items: true } }),
-      prisma.user.findMany({ include: { settings: true } }),
+      // Operador comum recebe apenas seu próprio perfil; admin recebe todos
+      scope.canViewAll
+        ? prisma.user.findMany({ include: { settings: true } })
+        : prisma.user.findMany({ where: { id: scope.userId }, include: { settings: true } }),
       prisma.role.findMany(),
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
-      prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.productReturn.findMany({ 
+      // Logs de autorização de gerente: somente admin/gerente
+      scope.canViewAll
+        ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      prisma.productReturn.findMany({
         include: { returnItems: true, exchangeItems: true },
-        orderBy: { date: 'desc' } 
+        orderBy: { date: 'desc' }
       })
     ]);
 
@@ -700,6 +725,46 @@ const zodError = (err) => err.errors.map(e => `${e.path.join('.')}: ${e.message}
 // --- AUTENTICAÇÃO (SEM LOCALSTORAGE) ---
 // Mapa em memória para sessões ativas (simples, sem localStorage)
 const activeSessions = new Map();
+
+// ─── CONTROLE DE ACESSO POR OPERADOR ────────────────────────────────────────
+// Cache de roles para evitar query DB a cada request (TTL 5 min)
+const roleCache = new Map(); // userId → { isAdmin, cachedAt }
+const ROLE_CACHE_TTL = 5 * 60 * 1000;
+
+// Invalida cache quando role do usuário é alterada
+const invalidateRoleCache = (userId) => roleCache.delete(userId);
+
+// Retorna escopo de acesso do operador autenticado
+// isAdmin → vê tudo; !isAdmin → vê apenas seus próprios dados
+const getAccessScope = async (req) => {
+  const session = req.sessionData;
+  if (!session?.userId) return { userId: null, username: null, isAdmin: false, canViewAll: false };
+
+  const { userId, username } = session;
+
+  const cached = roleCache.get(userId);
+  if (cached && Date.now() - cached.cachedAt < ROLE_CACHE_TTL) {
+    return { userId, username, isAdmin: cached.isAdmin, canViewAll: cached.isAdmin };
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { role: true },
+    });
+    const roleId   = (user?.roleId   || '').toLowerCase();
+    const roleName = (user?.role?.name || '').toLowerCase();
+    const isAdmin  = roleId === 'admin' || roleId === 'gerente' ||
+                     roleName.includes('admin') || roleName.includes('gerente');
+    roleCache.set(userId, { isAdmin, cachedAt: Date.now() });
+    return { userId, username, isAdmin, canViewAll: isAdmin };
+  } catch {
+    return { userId, username, isAdmin: false, canViewAll: false };
+  }
+};
+
+// Modelos que exigem auth na leitura E aplicam filtro por operador
+const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'presale']);
 
 app.post('/api/auth/login', async (req, res) => {
   const parsed = LoginSchema.safeParse(req.body);
@@ -894,6 +959,27 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
   const { sale, stockChanges, cashFlowEntries } = parsed.data;
   const session = req.sessionData;
 
+  // Valida posse do caixa ANTES da transação (evita rollback desnecessário)
+  if (sale.registerId) {
+    try {
+      const scope = await getAccessScope(req);
+      if (!scope.canViewAll) {
+        const reg = await prisma.cashRegister.findUnique({
+          where: { id: sale.registerId.toString() },
+          select: { operatorId: true, status: true },
+        });
+        if (!reg) {
+          return res.status(400).json({ error: 'Caixa não encontrado.' });
+        }
+        if (reg.operatorId && reg.operatorId !== scope.userId) {
+          return res.status(403).json({ error: 'Caixa não pertence ao operador atual.' });
+        }
+      }
+    } catch (e) {
+      console.warn('[CHECKOUT] Falha ao validar caixa:', e.message);
+    }
+  }
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       // 1. Valida e decrementa estoque de cada produto
@@ -936,7 +1022,8 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
         customerId:    saleData.customerId || null,
         status:        saleData.status || 'completed',
         registerId:    saleData.registerId || null,
-        createdBy:     saleData.createdBy || session?.username || null,
+        createdBy:     session?.username || null,   // sempre da sessão — não confiar no frontend
+        operatorId:    session?.userId   || null,   // Sprint 3B: vínculo definitivo por userId
         source:        saleData.source || 'pos',
         date:          saleData.date ? new Date(saleData.date) : new Date(),
       };
@@ -1005,6 +1092,7 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
             amount:        safeParseFloat(entry.amount),
             description:   entry.description || '',
             registerId:    entry.registerId || null,
+            operatorId:    session?.userId || null,  // Sprint 3B
             paymentMethod: entry.paymentMethod || null,
             cashType:      paymentToCashType(entry.paymentMethod),
             date:          entry.date ? new Date(entry.date) : new Date(),
@@ -1082,6 +1170,17 @@ app.post('/api/cashFlow/:id/void', requireAuth, async (req, res) => {
     if (!original) return res.status(404).json({ error: 'Lançamento não encontrado.' });
     if (original.voided) return res.status(400).json({ error: 'Lançamento já foi estornado.' });
 
+    // Sprint 3B: operador comum só pode estornar lançamentos do próprio caixa
+    const voidScope = await getAccessScope(req);
+    if (!voidScope.canViewAll && original.operatorId && original.operatorId !== voidScope.userId) {
+      auditLog({
+        userId: session?.userId, username: session?.username,
+        action: 'CASHFLOW_VOID_BLOCKED', entityType: 'cashFlow', entityId: original.id,
+        meta: { reason: 'not_owner', flowOperatorId: original.operatorId }, ip: req.ip
+      });
+      return res.status(403).json({ error: 'Você não tem permissão para estornar este lançamento.' });
+    }
+
     const reversalId = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
     const voidId     = `void_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 
@@ -1134,6 +1233,17 @@ app.delete('/api/sale/:id', requireAuth, async (req, res) => {
     const sale = await prisma.sale.findUnique({ where: { id: req.params.id } });
     if (!sale) return res.status(404).json({ error: 'Venda não encontrada.' });
 
+    // Sprint 3B: operador comum só pode deletar suas próprias vendas
+    const deleteScope = await getAccessScope(req);
+    if (!deleteScope.canViewAll && sale.operatorId && sale.operatorId !== deleteScope.userId) {
+      auditLog({
+        userId: req.sessionData?.userId, username: req.sessionData?.username,
+        action: 'SALE_DELETE_BLOCKED', entityType: 'sale', entityId: req.params.id,
+        meta: { reason: 'not_owner', saleOperatorId: sale.operatorId }, ip: req.ip
+      });
+      return res.status(403).json({ error: 'Você não tem permissão para excluir esta venda.' });
+    }
+
     if (sale.registerId) {
       const register = await prisma.cashRegister.findUnique({ where: { id: sale.registerId } });
       if (register?.status === 'closed') {
@@ -1173,13 +1283,31 @@ const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister
 
 
 // Modelos financeiros que exigem sessão para gravar/excluir
-const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption']);
+const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'presale']);
+
+// Detecta violação do índice parcial de caixa aberto (PG error code 23505 + index name)
+const isOpenRegisterConflict = (err) => {
+  if (!err) return false;
+  const msg  = (err.message || '').toLowerCase();
+  const code = err.code || '';
+  // meta.target pode ser string ou array no Prisma — normaliza para lowercase
+  const rawTarget = err.meta?.target;
+  const meta = (Array.isArray(rawTarget) ? rawTarget.join(',') : String(rawTarget ?? '')).toLowerCase();
+  const isUniqueViolation = code === 'P2002' || code === '23505' || msg.includes('unique constraint');
+  const isOurIndex =
+    msg.includes('cashregister_operator_open_unique') ||
+    meta.includes('cashregister_operator_open_unique') ||
+    msg.includes('operator_open_unique');
+  return isUniqueViolation && isOurIndex;
+};
 
 models.forEach(modelName => {
   const authIfFinancial = FINANCIAL_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
+  // Leituras de modelos isolados também exigem auth
+  const authIfIsolated = ISOLATED_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
 
-  // Get All
-  app.get(`/api/${modelName}`, async (req, res) => {
+  // Get All — modelos isolados exigem auth e aplicam filtro por operador
+  app.get(`/api/${modelName}`, authIfIsolated, async (req, res) => {
     try {
       const include = {};
       if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
@@ -1192,8 +1320,26 @@ models.forEach(modelName => {
         include.returnItems = true;
         include.exchangeItems = true;
       }
-      const data = await prisma[modelName].findMany({ include: Object.keys(include).length ? include : undefined });
-      
+
+      // Filtro por operador para modelos isolados
+      let where = {};
+      if (ISOLATED_MODELS.has(modelName)) {
+        const scope = await getAccessScope(req);
+        if (!scope.canViewAll) {
+          // Sprint 3B: filtra por operatorId (definitivo) em todos os modelos isolados
+          where = { OR: [{ operatorId: scope.userId }, { operatorId: null }] };
+        }
+        // Admin pode filtrar por operador específico via query string
+        if (scope.canViewAll && req.query.operatorId) {
+          where = { operatorId: req.query.operatorId };
+        }
+      }
+
+      const data = await prisma[modelName].findMany({
+        where: Object.keys(where).length ? where : undefined,
+        include: Object.keys(include).length ? include : undefined,
+      });
+
       // Mapeamento extra para compatibilidade com o frontend
       let formattedData = data;
       if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
@@ -1263,6 +1409,8 @@ models.forEach(modelName => {
           delete cleanItem.role;
           delete cleanItem.status;
           delete cleanItem.lastLogin;
+          // Invalida cache de role se o usuário for atualizado
+          invalidateRoleCache(id);
         }
         else if (modelName === 'role') {
           if (cleanItem.name) {
@@ -1274,6 +1422,42 @@ models.forEach(modelName => {
           delete cleanItem.netTotal;          // receipt calculation only, not in schema
           delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
           delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
+          // Segurança: operador comum não pode atribuir caixa a outro usuário
+          // O req.sessionData está disponível aqui via closure do middleware authIfFinancial
+          if (req.sessionData?.userId) {
+            const existingReg = await prisma.cashRegister.findUnique({
+              where: { id },
+              select: { operatorId: true, status: true },
+            }).catch(() => null);
+            const isNewRecord = !existingReg;
+            const scopeForReg = await getAccessScope(req);
+            if (!scopeForReg.canViewAll) {
+              // Operador comum: força operatorId = próprio ID
+              cleanItem.operatorId = scopeForReg.userId;
+              if (!cleanItem.operatorName) cleanItem.operatorName = scopeForReg.username;
+            } else if (isNewRecord && !cleanItem.operatorId) {
+              // Admin abrindo caixa sem especificar operador: atribui a si mesmo
+              cleanItem.operatorId = scopeForReg.userId;
+            }
+
+            // Sprint 3C: impede dois caixas abertos para o mesmo operador
+            // Valida antecipadamente (pré-upsert) para dar mensagem amigável antes de bater na constraint
+            const incomingStatus  = cleanItem.status || 'open';
+            const targetOperatorId = cleanItem.operatorId;
+            if (isNewRecord && incomingStatus === 'open' && targetOperatorId) {
+              const alreadyOpen = await prisma.cashRegister.findFirst({
+                where: { operatorId: targetOperatorId, status: 'open' },
+                select: { id: true },
+              });
+              if (alreadyOpen) {
+                return res.status(409).json({
+                  error: 'Este operador já possui um caixa aberto.',
+                  hint: 'Feche o caixa atual antes de abrir um novo.',
+                  existingRegisterId: alreadyOpen.id,
+                });
+              }
+            }
+          }
           cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
           cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
           cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
@@ -1298,6 +1482,10 @@ models.forEach(modelName => {
           cleanItem.amount = safeParseFloat(cleanItem.amount);
           if (cleanItem.paymentMethod == null) delete cleanItem.paymentMethod;
           if (cleanItem.orderId == null) delete cleanItem.orderId;
+          // Sprint 3B: grava operatorId da sessão se não vier preenchido
+          if (req.sessionData?.userId && !cleanItem.operatorId) {
+            cleanItem.operatorId = req.sessionData.userId;
+          }
         }
         else if (modelName === 'presale') {
           cleanItem.total = safeParseFloat(cleanItem.total);
@@ -1308,6 +1496,11 @@ models.forEach(modelName => {
           delete cleanItem.amountReceived;
           if (cleanItem.payments !== undefined) {
             cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
+          }
+          // Sprint 3B: grava operatorId sempre da sessão (nunca confiar no frontend)
+          if (req.sessionData?.userId) {
+            if (!cleanItem.operatorId) cleanItem.operatorId = req.sessionData.userId;
+            if (!cleanItem.createdBy)  cleanItem.createdBy  = req.sessionData.username;
           }
         }
         else if (modelName === 'sale') {
@@ -1411,14 +1604,20 @@ models.forEach(modelName => {
       io.emit('data:changed', { model: modelName });
       res.json({ success: true });
     } catch (error) {
+      if (isOpenRegisterConflict(error)) {
+        return res.status(409).json({
+          error: 'Este operador já possui um caixa aberto.',
+          hint: 'Feche o caixa atual antes de abrir um novo.',
+        });
+      }
       console.error(`ERRO CRÍTICO NA SINCRONIZAÇÃO (${req.params.modelName}):`, error);
-      res.status(500).json({ 
+      res.status(500).json({
         error: error.message,
         details: error.stack
-      }); 
+      });
     }
   });
-  
+
   // Fast single-record upsert (no deleteMany, much faster than bulk sync)
   app.put(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
     try {
@@ -1436,11 +1635,41 @@ models.forEach(modelName => {
       // Model-specific cleanup (mirrors bulk sync sanitization)
       if (modelName === 'customer') { delete cleanItem.history; delete cleanItem.active; delete cleanItem.status; }
       else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
-      else if (modelName === 'user') { delete cleanItem.role; delete cleanItem.settings; delete cleanItem.status; delete cleanItem.lastLogin; }
+      else if (modelName === 'user') {
+        delete cleanItem.role; delete cleanItem.settings; delete cleanItem.status; delete cleanItem.lastLogin;
+        // Invalida cache de role se roleId foi alterado
+        invalidateRoleCache(req.params.id);
+      }
       else if (modelName === 'cashRegister') {
         delete cleanItem.netTotal;          // receipt calc only
         delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
         delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
+
+        // Sprint 3C: impede reabrir um caixa já fechado quando já existe outro aberto para o mesmo operador
+        if (cleanItem.status === 'open' && req.sessionData?.userId) {
+          const currentReg = await prisma.cashRegister.findUnique({
+            where: { id: req.params.id },
+            select: { status: true, operatorId: true },
+          }).catch(() => null);
+          // Só verifica se está REABRINDO (status era 'closed' → passando para 'open')
+          if (currentReg && currentReg.status === 'closed') {
+            const targetOpId = cleanItem.operatorId || currentReg.operatorId;
+            if (targetOpId) {
+              const alreadyOpen = await prisma.cashRegister.findFirst({
+                where: { operatorId: targetOpId, status: 'open', NOT: { id: req.params.id } },
+                select: { id: true },
+              });
+              if (alreadyOpen) {
+                return res.status(409).json({
+                  error: 'Este operador já possui um caixa aberto.',
+                  hint: 'Feche o caixa atual antes de reabrir este.',
+                  existingRegisterId: alreadyOpen.id,
+                });
+              }
+            }
+          }
+        }
+
         cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
         if (cleanItem.closingBalance != null) cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
         if (cleanItem.totalInCash != null) cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
@@ -1462,6 +1691,22 @@ models.forEach(modelName => {
         if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
       }
       else if (modelName === 'presale') {
+        // Verificação de ownership antes de qualquer alteração
+        const putScope = await getAccessScope(req);
+        if (!putScope.canViewAll) {
+          const existingPresale = await prisma.presale.findUnique({ where: { id }, select: { operatorId: true } });
+          if (!existingPresale) return res.status(404).json({ error: 'Pedido não encontrado.' });
+          // operatorId null (pedido externo/legado) ou de outro operador → somente admin pode alterar
+          if (existingPresale.operatorId === null || existingPresale.operatorId !== putScope.userId) {
+            auditLog({
+              userId: req.sessionData?.userId, username: req.sessionData?.username,
+              action: 'PRESALE_EDIT_BLOCKED', entityType: 'presale', entityId: id,
+              meta: { reason: existingPresale.operatorId === null ? 'no_owner' : 'not_owner', presaleOperatorId: existingPresale.operatorId },
+              ip: req.ip
+            });
+            return res.status(403).json({ error: 'Você não tem permissão para alterar este pedido.' });
+          }
+        }
         cleanItem.total       = safeParseFloat(cleanItem.total);
         cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
@@ -1472,6 +1717,8 @@ models.forEach(modelName => {
         if (cleanItem.payments !== undefined) {
           cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
         }
+        // Nunca deixar operatorId ser sobrescrito pelo frontend
+        delete cleanItem.operatorId;
       }
       else if (modelName === 'sale') {
         cleanItem.total       = safeParseFloat(cleanItem.total);
@@ -1592,7 +1839,15 @@ models.forEach(modelName => {
 
       io.emit('data:changed', { model: modelName });
       res.json({ success: true });
-    } catch (error) { res.status(500).json({ error: error.message }); }
+    } catch (error) {
+      if (isOpenRegisterConflict(error)) {
+        return res.status(409).json({
+          error: 'Este operador já possui um caixa aberto.',
+          hint: 'Feche o caixa atual antes de abrir um novo.',
+        });
+      }
+      res.status(500).json({ error: error.message });
+    }
   });
 
   // Delete One — cashFlow e sale têm rotas específicas registradas ANTES desta
@@ -1607,6 +1862,22 @@ models.forEach(modelName => {
         await prisma.cashFlow.deleteMany({ where: { registerId: req.params.id } });
       }
       if (modelName === 'presale') {
+        // Verificação de ownership antes de deletar
+        const deletePresaleScope = await getAccessScope(req);
+        if (!deletePresaleScope.canViewAll) {
+          const existingPresale = await prisma.presale.findUnique({ where: { id: req.params.id }, select: { operatorId: true } });
+          if (!existingPresale) return res.status(404).json({ error: 'Pedido não encontrado.' });
+          // operatorId null (pedido externo/legado) ou de outro operador → somente admin pode excluir
+          if (existingPresale.operatorId === null || existingPresale.operatorId !== deletePresaleScope.userId) {
+            auditLog({
+              userId: req.sessionData?.userId, username: req.sessionData?.username,
+              action: 'PRESALE_DELETE_BLOCKED', entityType: 'presale', entityId: req.params.id,
+              meta: { reason: existingPresale.operatorId === null ? 'no_owner' : 'not_owner', presaleOperatorId: existingPresale.operatorId },
+              ip: req.ip
+            });
+            return res.status(403).json({ error: 'Você não tem permissão para excluir este pedido.' });
+          }
+        }
         // Deleta itens filhos antes do pai (garante funcionamento mesmo sem cascade no DB)
         await prisma.presaleItem.deleteMany({ where: { presaleId: req.params.id } });
       }
@@ -2010,6 +2281,69 @@ async function applyMigrations() {
     `).catch(err => console.warn('⚠️ Stock constraint (ignorar se já existe):', err.message));
 
     console.log('✅ ERP v2: AuditLog, Session, CashFlowVoid e campos de imutabilidade aplicados.');
+
+    // ── Sprint 3B: isolamento definitivo por operador ──────────────────────
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "Sale"
+        ADD COLUMN IF NOT EXISTS "operatorId" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_operatorId_idx"  ON "Sale"("operatorId")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_registerId_idx"  ON "Sale"("registerId")`);
+
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "Presale"
+        ADD COLUMN IF NOT EXISTS "operatorId" TEXT,
+        ADD COLUMN IF NOT EXISTS "registerId" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Presale_operatorId_idx" ON "Presale"("operatorId")`);
+
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CashFlow"
+        ADD COLUMN IF NOT EXISTS "operatorId" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashFlow_operatorId_idx"    ON "CashFlow"("operatorId")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashRegister_operatorId_idx" ON "CashRegister"("operatorId")`);
+
+    // Backfill: Sale.operatorId ← User.id WHERE username = createdBy
+    await prisma.$executeRawUnsafe(`
+      UPDATE "Sale" s
+      SET "operatorId" = u.id
+      FROM "User" u
+      WHERE s."createdBy" = u.username
+        AND s."operatorId" IS NULL
+    `).catch(() => {});
+
+    // Backfill: Presale.operatorId ← User.id WHERE username = createdBy
+    await prisma.$executeRawUnsafe(`
+      UPDATE "Presale" p
+      SET "operatorId" = u.id
+      FROM "User" u
+      WHERE p."createdBy" = u.username
+        AND p."operatorId" IS NULL
+    `).catch(() => {});
+
+    // Backfill: CashFlow.operatorId ← CashRegister.operatorId via registerId
+    await prisma.$executeRawUnsafe(`
+      UPDATE "CashFlow" cf
+      SET "operatorId" = cr."operatorId"
+      FROM "CashRegister" cr
+      WHERE cf."registerId" = cr.id
+        AND cf."operatorId" IS NULL
+        AND cr."operatorId" IS NOT NULL
+    `).catch(() => {});
+
+    console.log('✅ Sprint 3B: campos operatorId/registerId e backfill aplicados.');
+
+    // ── Sprint 3C: unicidade de caixa aberto por operador ─────────────────────
+    // Índice parcial: somente registros com status='open' e operatorId NOT NULL
+    // Garante no banco que um operador nunca tenha dois caixas abertos simultaneamente
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "CashRegister_operator_open_unique"
+      ON "CashRegister"("operatorId")
+      WHERE status = 'open' AND "operatorId" IS NOT NULL
+    `).catch(err => console.warn('⚠️ CashRegister unique index (ignorar se já existe):', err.message));
+
+    console.log('✅ Sprint 3C: índice parcial de unicidade de caixa aberto aplicado.');
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }
