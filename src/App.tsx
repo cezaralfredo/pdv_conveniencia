@@ -76,6 +76,7 @@ export default function App() {
 
   useEffect(() => {
     const handleSessionExpired = () => {
+      stopDataPolling();
       toast.error('Sessão expirada. Faça login novamente.');
       window.location.href = '/login';
     };

@@ -394,72 +394,98 @@ export default function Cashier() {
     const registerSales = sales.filter(s => {
       if ((s as any).status === 'cancelled') return false;
       if ((s as any).registerId) return (s as any).registerId === register.id;
-      // fallback: vendas sem registerId feitas após a abertura do caixa
       return new Date(s.date).getTime() >= new Date(register.openedAt).getTime();
     });
     setLastClosedSales(registerSales);
 
-    // Income from sales (primary source) + manual cashFlow in entries
-    const manualIn = cashFlow
-      .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda'))
-      .reduce((acc, cf) => acc + cf.amount, 0);
-    const tOut = cashFlow
-      .filter(cf => cf.registerId === register.id && cf.type === 'out'
-        && !cf.description.startsWith('Estorno Venda')
-        && !cf.description.startsWith('Troca -')) // diferença de troca já refletida no total da venda
-      .reduce((acc, cf) => acc + cf.amount, 0);
-
-    const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
-    const tPagarDepois = registerSales.filter(s => (s as any).paymentMethod === 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
-    const salesTotal = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
-    const tIn = salesTotal + manualIn;
-    const tPix = registerSales.filter(s => (s as any).paymentMethod === 'Pix').reduce((acc, s) => acc + s.total, 0);
-    const tCard = registerSales.filter(s => isCardPm((s as any).paymentMethod || '')).reduce((acc, s) => acc + s.total, 0);
-    const tDebito = registerSales.filter(s => (s as any).paymentMethod === 'Débito').reduce((acc, s) => acc + s.total, 0);
-    const tCredito = registerSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((acc, s) => acc + s.total, 0);
-    const tParcelado = registerSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((acc, s) => acc + s.total, 0);
-    const tCardFees = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + ((s as any).cardFee || 0), 0);
-    const tInCash = registerSales
-      .filter(s => !['Pix', 'Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || ''))
-      .reduce((acc, s) => acc + s.total, 0) + manualIn;
-
-    // Calculate profit analysis for historical report
-    let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0;
-
-    registerSales.forEach(sale => {
-      sale.items.forEach(rawItem => {
-        const item = resolveItemData(rawItem);
-        const product = products.find(p => p.id === item.productId);
-        const rev = item.price * item.quantity;
-        const cost = product ? (product.buyPrice || 0) * item.quantity : 0;
-        const prof = rev - cost;
-        if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
-        else { tVarejo += rev; pVarejo += prof; }
+    // Usa closingSnapshot salvo quando disponível — garante que a reimpressão
+    // seja idêntica ao comprovante original de fechamento
+    const snap = register.closingSnapshot;
+    if (snap) {
+      setLastClosedData({
+        openedAt: register.openedAt,
+        closedAt: register.closedAt || new Date().toISOString(),
+        operatorName: register.operatorName || null,
+        openingBalance: snap.openingBalance ?? register.openingBalance,
+        totalInCash: snap.expectedCash ?? register.totalInCash ?? 0,
+        totalPix: snap.byPaymentMethod?.pix ?? register.totalPix ?? 0,
+        totalCard: snap.byPaymentMethod?.cartaoTotal ?? register.totalCard ?? 0,
+        totalDebito: snap.byPaymentMethod?.debito ?? register.totalDebito ?? 0,
+        totalCredito: snap.byPaymentMethod?.credito ?? register.totalCredito ?? 0,
+        totalParcelado: snap.byPaymentMethod?.parcelado ?? register.totalParcelado ?? 0,
+        totalCardFees: snap.totalCardFees ?? register.totalCardFees ?? 0,
+        totalPagarDepois: snap.byPaymentMethod?.pagarDepois ?? 0,
+        totalVarejo: snap.totalVarejo ?? register.totalVarejo ?? 0,
+        totalAtacado: snap.totalAtacado ?? register.totalAtacado ?? 0,
+        totalFardo: 0,
+        profitVarejo: snap.profitVarejo ?? register.profitVarejo ?? 0,
+        profitAtacado: snap.profitAtacado ?? register.profitAtacado ?? 0,
+        profitFardo: 0,
+        totalIn: snap.totalIn ?? register.totalIn ?? 0,
+        totalOut: snap.totalOut ?? register.totalOut ?? 0,
       });
-    });
+    } else {
+      // Fallback para caixas antigos sem closingSnapshot
+      const manualIn = cashFlow
+        .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda'))
+        .reduce((acc, cf) => acc + cf.amount, 0);
+      const tOut = cashFlow
+        .filter(cf => cf.registerId === register.id && cf.type === 'out'
+          && !cf.description.startsWith('Estorno Venda')
+          && !cf.description.startsWith('Troca -'))
+        .reduce((acc, cf) => acc + cf.amount, 0);
 
-    setLastClosedData({
-      openedAt: register.openedAt,
-      closedAt: register.closedAt || new Date().toISOString(),
-      operatorName: register.operatorName || null,
-      openingBalance: register.openingBalance,
-      totalInCash: tInCash,
-      totalPix: tPix,
-      totalCard: tCard,
-      totalDebito: tDebito,
-      totalCredito: tCredito,
-      totalParcelado: tParcelado,
-      totalCardFees: tCardFees,
-      totalPagarDepois: tPagarDepois,
-      totalVarejo: tVarejo,
-      totalAtacado: tAtacado,
-      totalFardo: 0,
-      profitVarejo: pVarejo,
-      profitAtacado: pAtacado,
-      profitFardo: 0,
-      totalIn: tIn,
-      totalOut: tOut
-    });
+      const isCardPm = (pm: string) => pm === 'Cartão' || pm === 'Débito' || pm === 'Crédito' || pm === 'Crédito Parcelado';
+      const tPagarDepois = registerSales.filter(s => (s as any).paymentMethod === 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
+      const salesTotal = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + s.total, 0);
+      const tIn = salesTotal + manualIn;
+      const tPix = registerSales.filter(s => (s as any).paymentMethod === 'Pix').reduce((acc, s) => acc + s.total, 0);
+      const tCard = registerSales.filter(s => isCardPm((s as any).paymentMethod || '')).reduce((acc, s) => acc + s.total, 0);
+      const tDebito = registerSales.filter(s => (s as any).paymentMethod === 'Débito').reduce((acc, s) => acc + s.total, 0);
+      const tCredito = registerSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((acc, s) => acc + s.total, 0);
+      const tParcelado = registerSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((acc, s) => acc + s.total, 0);
+      const tCardFees = registerSales.filter(s => (s as any).paymentMethod !== 'Pagar Depois').reduce((acc, s) => acc + ((s as any).cardFee || 0), 0);
+      // tInCash = saldo inicial + vendas em dinheiro + entradas manuais - saídas
+      const tInCash = (register.openingBalance || 0) + registerSales
+        .filter(s => !['Pix', 'Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || ''))
+        .reduce((acc, s) => acc + s.total, 0) + manualIn - tOut;
+
+      let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0;
+      registerSales.forEach(sale => {
+        sale.items.forEach(rawItem => {
+          const item = resolveItemData(rawItem);
+          const product = products.find(p => p.id === item.productId);
+          const rev = item.price * item.quantity;
+          const cost = product ? (product.buyPrice || 0) * item.quantity : 0;
+          const prof = rev - cost;
+          if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
+          else { tVarejo += rev; pVarejo += prof; }
+        });
+      });
+
+      setLastClosedData({
+        openedAt: register.openedAt,
+        closedAt: register.closedAt || new Date().toISOString(),
+        operatorName: register.operatorName || null,
+        openingBalance: register.openingBalance,
+        totalInCash: tInCash,
+        totalPix: tPix,
+        totalCard: tCard,
+        totalDebito: tDebito,
+        totalCredito: tCredito,
+        totalParcelado: tParcelado,
+        totalCardFees: tCardFees,
+        totalPagarDepois: tPagarDepois,
+        totalVarejo: tVarejo,
+        totalAtacado: tAtacado,
+        totalFardo: 0,
+        profitVarejo: pVarejo,
+        profitAtacado: pAtacado,
+        profitFardo: 0,
+        totalIn: tIn,
+        totalOut: tOut,
+      });
+    }
 
     // Handle selective printing
     setTimeout(() => {

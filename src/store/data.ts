@@ -430,7 +430,7 @@ export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {})
   const response = await fetch(input, { ...init, headers });
   if (response.status === 401) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    if (!url.includes('/api/auth')) {
+    if (!url.includes('/api/auth') && currentSessionId) {
       clearSession();
       window.dispatchEvent(new CustomEvent('session:expired'));
     }
