@@ -37,6 +37,7 @@ export default function Cashier() {
   const [lastClosedData, setLastClosedData] = useState<any>(null);
   const [lastClosedSales, setLastClosedSales] = useState<Sale[]>([]);
   const [pendingManagerAuth, setPendingManagerAuth] = useState(false);
+  const [registerPendingClosure, setRegisterPendingClosure] = useState<CashRegister | null>(null);
   const [pendingClearHistoryAuth, setPendingClearHistoryAuth] = useState(false);
   const [viewingRegister, setViewingRegister] = useState<CashRegister | null>(null);
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
@@ -129,8 +130,14 @@ export default function Cashier() {
     setOpeningBalance('');
   };
 
-  const handleConfirmClose = () => {
+  const requestCloseRegister = (register: CashRegister | null) => {
+    if (!register) return;
+    setRegisterPendingClosure(register);
     setPendingManagerAuth(true);
+  };
+
+  const handleConfirmClose = () => {
+    requestCloseRegister(currentRegister);
   };
 
   const handleClearHistory = () => {
@@ -160,13 +167,38 @@ export default function Cashier() {
     }
   };
 
-  const handleCloseRegister = async () => {
-    if (!currentRegister || isClosingRef.current) return;
+  const getSalesForRegister = (register: CashRegister | null) => {
+    if (!register) return [] as Sale[];
+    return sales.filter(s => {
+      if ((s as any).registerId) return (s as any).registerId === register.id;
+      const saleDate = new Date(s.date).getTime();
+      const openDate = new Date(register.openedAt).getTime();
+      const operatorMatch = !register.operatorId || !(s as any).operatorId || (s as any).operatorId === register.operatorId;
+      return saleDate >= openDate && operatorMatch;
+    });
+  };
+
+  const handleCloseRegister = async (targetRegister: CashRegister | null = registerPendingClosure || currentRegister) => {
+    if (!targetRegister || isClosingRef.current) return;
     isClosingRef.current = true;
 
-    const countedCashValue = parseCurrency(countedCash) || expectedDinheiro;
-    const capturedRegister = currentRegister;
-    const capturedSales = currentRegisterSales;
+    const targetAllSales = getSalesForRegister(targetRegister);
+    const capturedSales = targetAllSales.filter(s => (s as any).status !== 'cancelled');
+    const targetFlow = cashFlow.filter(item => item.registerId === targetRegister.id);
+    const targetManualIn = targetFlow
+      .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
+    const targetOut = targetFlow
+      .filter(i => i.type === 'out'
+        && !i.description.startsWith('Estorno Venda')
+        && !i.description.startsWith('Troca -'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
+    const targetFin = calculateFinancials(capturedSales, targetFlow);
+    const targetExpectedDinheiro = (targetRegister.openingBalance || 0) + (targetFin.dinheiro + targetManualIn) - targetOut;
+    const countedCashValue = targetRegister.id === currentRegister?.id
+      ? (parseCurrency(countedCash) || targetExpectedDinheiro)
+      : targetExpectedDinheiro;
+    const capturedRegister = targetRegister;
 
     try {
       const response = await apiFetch(`/api/cashRegister/${capturedRegister.id}/close`, {
@@ -184,6 +216,16 @@ export default function Cashier() {
         toast.error(data?.error || 'Erro ao fechar o caixa. Tente novamente.');
         return;
       }
+
+      const closedRegister = data.register || {
+        ...capturedRegister,
+        status: 'closed',
+        closedAt: data?.closingSnapshot?.closedAt || new Date().toISOString(),
+        closingSnapshot: data?.closingSnapshot,
+      };
+      const nextRegisters = registers.map(r => r.id === closedRegister.id ? closedRegister : r);
+      setRegisters(nextRegisters);
+      saveRegisters(nextRegisters);
 
       const snap = data.closingSnapshot;
       const receiptData = {
@@ -243,8 +285,12 @@ export default function Cashier() {
         toast.warning('Não foi possível excluir todos os pedidos pendentes.');
       }
 
-      setCurrentRegister(null);
+      if (currentRegister?.id === closedRegister.id) {
+        setCurrentRegister(null);
+      }
       setIsClosing(false);
+      setViewingRegister(prev => prev?.id === closedRegister.id ? null : prev);
+      setRegisterPendingClosure(null);
       setShowClosedReceipt(true);
 
       setTimeout(() => {
@@ -254,6 +300,7 @@ export default function Cashier() {
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao fechar o caixa. Verifique a conexão e tente novamente.');
     } finally {
+      setRegisterPendingClosure(null);
       isClosingRef.current = false;
     }
   };
@@ -284,13 +331,7 @@ export default function Cashier() {
   };
 
   // Filter sales for the current register (by registerId, fallback to date + operatorId)
-  const allCurrentRegisterSales = currentRegister ? sales.filter(s => {
-    if ((s as any).registerId) return (s as any).registerId === currentRegister.id;
-    const saleDate = new Date(s.date).getTime();
-    const openDate = new Date(currentRegister.openedAt).getTime();
-    const operatorMatch = !currentRegister.operatorId || !(s as any).operatorId || (s as any).operatorId === currentRegister.operatorId;
-    return saleDate >= openDate && operatorMatch;
-  }) : [];
+  const allCurrentRegisterSales = getSalesForRegister(currentRegister);
   const cancelledRegisterSales = allCurrentRegisterSales.filter(s => (s as any).status === 'cancelled');
   const currentRegisterSales = allCurrentRegisterSales.filter(s => (s as any).status !== 'cancelled');
 
@@ -1594,12 +1635,12 @@ export default function Cashier() {
         onClose={() => setPendingManagerAuth(false)}
         onSuccess={() => {
           setPendingManagerAuth(false);
-          handleCloseRegister();
+          handleCloseRegister(registerPendingClosure || currentRegister);
         }}
         title="Fechar Caixa"
         message="Para fechar o caixa, informe a senha gerencial ou a senha de um administrador/gerente."
         actionLabel="Fechar Caixa"
-        actionDetails={`Fechamento do caixa aberto em ${currentRegister ? new Date(currentRegister.openedAt).toLocaleString('pt-BR') : 'registro atual'}`}
+        actionDetails={`Fechamento do caixa aberto em ${registerPendingClosure ? new Date(registerPendingClosure.openedAt).toLocaleString('pt-BR') : (currentRegister ? new Date(currentRegister.openedAt).toLocaleString('pt-BR') : 'registro atual')}${registerPendingClosure?.operatorName ? ` · ${registerPendingClosure.operatorName}` : ''}`}
         actionLocation="Caixa"
       />
 
@@ -1652,6 +1693,29 @@ export default function Cashier() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <Button
+                      variant="outline"
+                      className="rounded-xl border-gray-200 font-bold"
+                      onClick={() => handlePrintClosedRegister(vr, 'summary')}
+                    >
+                      <Printer className="w-4 h-4 mr-2" /> Resumo
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="rounded-xl border-gray-200 font-bold text-blue-700 hover:text-blue-800"
+                      onClick={() => handlePrintClosedRegister(vr, 'sales')}
+                    >
+                      <FileText className="w-4 h-4 mr-2" /> Vendas
+                    </Button>
+                    <Button
+                      className="rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold"
+                      onClick={() => requestCloseRegister(vr)}
+                    >
+                      <Lock className="w-4 h-4 mr-2" /> Fechar Caixa
+                    </Button>
+                  </div>
+
                   {/* Totais */}
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-green-50 rounded-2xl p-3 border border-green-100 text-center">
