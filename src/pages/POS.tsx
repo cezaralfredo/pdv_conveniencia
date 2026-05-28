@@ -46,6 +46,7 @@ export default function POS() {
   const [weightInputMode, setWeightInputMode] = useState<'grams' | 'package'>('grams');
   const [addWeightGrams, setAddWeightGrams] = useState<string>('');
   const [addPackageCount, setAddPackageCount] = useState<string>('');
+  const [selectedPkgId, setSelectedPkgId] = useState<string | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [addChangeAsCredit, setAddChangeAsCredit] = useState(false);
@@ -317,6 +318,7 @@ export default function POS() {
     setAddQuantity('');
     setAddWeightGrams('');
     setAddPackageCount('');
+    setSelectedPkgId(null);
 
     if (product.isWeighted) {
       setAddPrice(Number(getProductUnitPrice(product)).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
@@ -397,12 +399,20 @@ export default function POS() {
     let qty = parseFloat(addQuantity) || 1;
     let price = parseCurrency(addPrice) || selectedProductForAdd.sellPrice;
 
-    // If in bundle mode, multiply quantity by bundle quantity and adjust unit price
+    // Resolve selected package (from packagesConfig or fallback to Unidade)
+    const _allPkgs: { id: string; label: string; qty: number }[] = (() => {
+      try { return selectedProductForAdd.packagesConfig ? JSON.parse(selectedProductForAdd.packagesConfig) : []; }
+      catch { return []; }
+    })();
+    const _selPkg = _allPkgs.find(p => p.id === selectedPkgId) || _allPkgs[0] || { id: 'unit', label: 'Unidade', qty: 1 };
+    const pkgQty = _selPkg.qty || 1;
+
+    // Convert entered qty (in packages) to base units
+    qty = qty * pkgQty;
+
+    // If box/fardo price mode was selected, price is per-box → convert to per-unit
     if ((priceMode === 'box' || priceMode === 'wholesaleBox') && selectedProductForAdd.boxQuantity) {
-      const boxQty = selectedProductForAdd.boxQuantity;
-      const totalUnits = qty * boxQty;
-      price = price / boxQty;
-      qty = totalUnits;
+      price = price / selectedProductForAdd.boxQuantity;
     }
 
     if (qty <= 0) {
@@ -420,28 +430,27 @@ export default function POS() {
       if (remaining <= 0) {
         showAlert(`Estoque esgotado. Não há mais unidades disponíveis de ${selectedProductForAdd.name}.`);
       } else {
-        const boxQty = selectedProductForAdd.boxQuantity || 1;
-        const isBox = priceMode === 'box' || priceMode === 'wholesaleBox';
-        const remainingBoxes = isBox && boxQty > 1 ? Math.floor(remaining / boxQty) : null;
+        const remainingPkgs = pkgQty > 1 ? Math.floor(remaining / pkgQty) : null;
         showAlert(
-          `Estoque insuficiente.\nDisponível: ${remaining} UN${remainingBoxes !== null ? ` (${remainingBoxes} ${selectedProductForAdd.boxType || 'caixa'}s)` : ''}.`
+          `Estoque insuficiente.\nDisponível: ${remaining} UN${remainingPkgs !== null ? ` (${remainingPkgs} ${_selPkg.label})` : ''}.`
         );
       }
       return;
     }
-    
+
+    const isBoxSale = pkgQty > 1;
     const existing = cart.find(item => item.productId === selectedProductForAdd.id && item.price === price);
     let nextCart: SaleItem[];
     if (existing) {
-      nextCart = cart.map(item => 
+      nextCart = cart.map(item =>
         item.productId === selectedProductForAdd.id && item.price === price
-          ? { 
-              ...item, 
-              quantity: item.quantity + qty, 
+          ? {
+              ...item,
+              quantity: item.quantity + qty,
               isWholesale: priceMode === 'wholesale' || priceMode === 'kit' || priceMode === 'wholesaleBox',
               isAtacarejo: priceMode === 'atacarejo',
-              isBox: priceMode === 'box' || priceMode === 'wholesaleBox'
-            } 
+              isBox: isBoxSale,
+            }
           : item
       );
     } else {
@@ -453,11 +462,11 @@ export default function POS() {
         price: price,
         quantity: qty,
         imageUrl: selectedProductForAdd.imageUrl,
-        unit: selectedProductForAdd.unit,
-        boxQuantity: selectedProductForAdd.boxQuantity,
+        unit: isBoxSale ? _selPkg.label : selectedProductForAdd.unit,
+        boxQuantity: isBoxSale ? pkgQty : selectedProductForAdd.boxQuantity,
         isWholesale: priceMode === 'wholesale' || priceMode === 'kit' || priceMode === 'wholesaleBox',
         isAtacarejo: priceMode === 'atacarejo',
-        isBox: priceMode === 'box' || priceMode === 'wholesaleBox',
+        isBox: isBoxSale,
         isKit: !!selectedProductForAdd.isKit,
       }];
     }
@@ -2059,58 +2068,109 @@ export default function POS() {
                   </>
                 ) : (
                   <>
+                    {/* Package selector */}
+                    {(() => {
+                      const pkgs: { id: string; label: string; qty: number }[] = (() => {
+                        try { return selectedProductForAdd.packagesConfig ? JSON.parse(selectedProductForAdd.packagesConfig) : []; }
+                        catch { return []; }
+                      })();
+                      if (pkgs.length <= 1) return null;
+                      const activePkgId = selectedPkgId || pkgs[0]?.id;
+                      return (
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-2">Embalagem</label>
+                          <div className="flex flex-wrap gap-2">
+                            {pkgs.map(pkg => (
+                              <button
+                                key={pkg.id}
+                                type="button"
+                                onClick={() => { setSelectedPkgId(pkg.id); setTimeout(() => document.getElementById('add-quantity-input')?.focus(), 50); }}
+                                className={`px-3 py-2 rounded-xl border-2 text-sm font-bold transition-all ${
+                                  activePkgId === pkg.id
+                                    ? 'border-mr-red bg-mr-red/10 text-mr-red'
+                                    : 'border-gray-200 text-gray-600 hover:border-mr-red/40 hover:bg-mr-red/5'
+                                }`}
+                              >
+                                {pkg.label}
+                                {pkg.qty > 1 && (
+                                  <span className="ml-1.5 text-[10px] font-medium opacity-60">= {pkg.qty} UN</span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        {priceMode === 'box' ? 'Quantidade de Fardos' : 'Quantidade'}
-                      </label>
-                      <Input
-                        id="add-quantity-input"
-                        type="number"
-                        min={priceMode === 'box' ? "0.5" : "1"}
-                        step={priceMode === 'box' ? "0.5" : "1"}
-                        max={priceMode === 'box' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
-                        value={addQuantity || ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setAddQuantity(val);
-                          const qty = parseFloat(val);
-                          if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
-                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty });
-                            setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-                            setPriceMode(nextTier.mode);
-                          }
-                        }}
-                        className="h-14 text-lg font-bold"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const modeToId: Record<string, string> = {
-                              promo: 'price-btn-promo',
-                              unit: 'price-btn-varejo',
-                              wholesale: 'price-btn-atacado',
-                              atacarejo: 'price-btn-atacarejo',
-                              box: 'price-btn-caixa',
-                              wholesaleBox: 'price-btn-wholesale-box',
-                              reprice: 'price-btn-reprice',
-                              kit: 'price-btn-kit',
-                            };
-                            const btnId = modeToId[priceMode] || 'price-btn-varejo';
-                            (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
-                          }
-                        }}
-                      />
                       {(() => {
-                        const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
-                        const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
-                        const hints: string[] = [];
-                        if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
-                          hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
-                        }
-                        if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
-                          hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
-                        }
-                        if (hints.length === 0) return null;
-                        return <p className="mt-2 text-xs text-gray-500">{hints.join(' | ')}</p>;
+                        const pkgs: { id: string; label: string; qty: number }[] = (() => {
+                          try { return selectedProductForAdd.packagesConfig ? JSON.parse(selectedProductForAdd.packagesConfig) : []; }
+                          catch { return []; }
+                        })();
+                        const activePkg = pkgs.find(p => p.id === selectedPkgId) || pkgs[0] || { label: 'Unidade', qty: 1 };
+                        const qtyEntered = parseFloat(addQuantity) || 0;
+                        const totalUnits = qtyEntered * activePkg.qty;
+                        return (
+                          <>
+                            <label className="block text-sm font-semibold text-gray-700 mb-1">
+                              {activePkg.qty > 1 ? `Quantidade de ${activePkg.label}s` : 'Quantidade'}
+                            </label>
+                            <Input
+                              id="add-quantity-input"
+                              type="number"
+                              min="1"
+                              step="1"
+                              max={activePkg.qty > 1 ? Math.floor(selectedProductForAdd.stock / activePkg.qty) : selectedProductForAdd.stock}
+                              value={addQuantity || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setAddQuantity(val);
+                                const qty = parseFloat(val);
+                                if (!isNaN(qty) && activePkg.qty === 1 && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
+                                  const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty });
+                                  setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+                                  setPriceMode(nextTier.mode);
+                                }
+                              }}
+                              className="h-14 text-lg font-bold"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const modeToId: Record<string, string> = {
+                                    promo: 'price-btn-promo',
+                                    unit: 'price-btn-varejo',
+                                    wholesale: 'price-btn-atacado',
+                                    atacarejo: 'price-btn-atacarejo',
+                                    box: 'price-btn-caixa',
+                                    wholesaleBox: 'price-btn-wholesale-box',
+                                    reprice: 'price-btn-reprice',
+                                    kit: 'price-btn-kit',
+                                  };
+                                  const btnId = modeToId[priceMode] || 'price-btn-varejo';
+                                  (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
+                                }
+                              }}
+                            />
+                            {activePkg.qty > 1 && qtyEntered > 0 && (
+                              <p className="mt-1.5 text-xs font-semibold text-blue-600">
+                                = {totalUnits} UN no carrinho
+                              </p>
+                            )}
+                            {activePkg.qty === 1 && (() => {
+                              const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
+                              const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
+                              const hints: string[] = [];
+                              if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
+                                hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
+                              }
+                              if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
+                                hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
+                              }
+                              if (hints.length === 0) return null;
+                              return <p className="mt-2 text-xs text-gray-500">{hints.join(' | ')}</p>;
+                            })()}
+                          </>
+                        );
                       })()}
                     </div>
                     <div className="space-y-2">
