@@ -149,6 +149,8 @@ export default function ProductForm() {
   // ── Entrada state ──
   const [entryType, setEntryType] = useState('Caixa');
   const [entryQty, setEntryQty] = useState('1');
+  // Mapa pkg.id → quantidade informada (entrada multi-embalagem)
+  const [entryQtys, setEntryQtys] = useState<Record<string, string>>({});
   const [entryTotalCost, setEntryTotalCost] = useState('');
   const [entryCostMode, setEntryCostMode] = useState<'per_pkg' | 'total'>('per_pkg');
   const [entryExtraUnits, setEntryExtraUnits] = useState('');
@@ -300,13 +302,17 @@ export default function ProductForm() {
   const ifoodPrice = parseCurrency(ifoodPriceInput) || 0;
   const promoPrice = parseCurrency(promoPriceInput) || 0;
 
-  // Entry
-  const entryPkg = packages.find(p => p.label === entryType) || packages[0];
-  const entryUnitsPerPkg = entryPkg.qty;
-  const entryQtyNum = parseFloat(entryQty) || 0;
-  const entryTotalUnits = entryQtyNum * entryUnitsPerPkg;
+  // Entry — multi-embalagem: total em unidades base = Σ(qty[pkg.id] * pkg.qty)
+  const multiTotalUnits = packages.reduce((sum, pkg) => {
+    return sum + (parseFloat(entryQtys[pkg.id] || '0') || 0) * pkg.qty;
+  }, 0);
+  // entryPkg fica como a embalagem "Unidade" (qty=1) para que entryQtyNum já seja em base units
+  const entryPkg = packages.find(p => p.qty === 1) || packages[0];
+  const entryUnitsPerPkg = 1;
+  const entryQtyNum = multiTotalUnits;                      // total em unidades base
+  const entryTotalUnits = multiTotalUnits;
   const entryCostRaw = parseCurrency(entryTotalCost) || 0;
-  // entryCostMode: 'per_pkg' = user typed cost of ONE package; 'total' = user typed total purchase cost
+  // entryCostMode: 'per_pkg' → custo por unidade base; 'total' → custo total da compra
   const entryTotalCostVal = entryCostMode === 'total' ? entryCostRaw : entryQtyNum * entryCostRaw;
   const entryCostPerPkg = entryCostMode === 'total'
     ? (entryQtyNum > 0 ? entryCostRaw / entryQtyNum : 0)
@@ -420,6 +426,7 @@ export default function ProductForm() {
     if (entryWholesaleVal > 0) setWholesaleBoxPriceInput(entryWholesaleVal.toFixed(2).replace('.', ','));
 
     setEntryQty('1');
+    setEntryQtys({});
     setEntryTotalCost('');
     setEntryExtraUnits('');
     setEntryWholesaleInput('');
@@ -1128,35 +1135,58 @@ export default function ProductForm() {
                     </>
                   ) : (
                     <>
-                      {/* Row 1: Embalagem + Quantidade */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                        <div>
-                          <label className="block text-sm font-semibold text-gray-500 mb-1">Embalagem comprada *</label>
-                          <select
-                            value={entryType}
-                            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
-                            className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-base font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
-                          >
-                            {packages.map((pkg: PackageRow) => (
-                              <option key={pkg.id} value={pkg.label}>
-                                {pkg.label}{pkg.qty > 1 ? ` (${pkg.qty} ${baseUnit})` : ` (1 ${baseUnit})`}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-sm font-semibold text-gray-500 mb-1">
-                            Quantidade{entryPkg.qty > 1 ? ` de ${entryType.toLowerCase()}s` : ` (${baseUnit})`} *
-                          </label>
-                          <Input
-                            value={entryQty}
-                            onChange={e => setEntryQty(e.target.value)}
-                            placeholder="1"
-                            type="number"
-                            min="0"
-                            step="1"
-                            className="h-11 rounded-xl border-gray-200 font-mono text-base"
-                          />
+                      {/* Row 1: Multi-package qty table */}
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-500 mb-2">Quantidades recebidas *</label>
+                        <div className="rounded-xl border border-gray-200 overflow-hidden">
+                          <div className="grid grid-cols-3 bg-gray-50 border-b border-gray-200 px-3 py-1.5">
+                            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Embalagem</span>
+                            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide text-center">Conversão</span>
+                            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide text-right">Qtd</span>
+                          </div>
+                          {packages.map((pkg: PackageRow) => {
+                            const pkgQty = parseFloat(entryQtys[pkg.id] || '0') || 0;
+                            const pkgUnits = pkgQty * pkg.qty;
+                            return (
+                              <div key={pkg.id} className="grid grid-cols-3 items-center px-3 py-2 border-b border-gray-100 last:border-b-0 hover:bg-blue-50/30 transition-colors">
+                                <div>
+                                  <span className="text-sm font-bold text-gray-800">{pkg.label}</span>
+                                  {pkg.qty > 1 && (
+                                    <span className="ml-1.5 text-[11px] text-gray-400">= {pkg.qty} {baseUnit}</span>
+                                  )}
+                                </div>
+                                <div className="text-center">
+                                  {pkgQty > 0 ? (
+                                    <span className="text-xs font-mono text-blue-600 font-semibold">
+                                      {pkgUnits.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-gray-300">—</span>
+                                  )}
+                                </div>
+                                <div className="flex justify-end">
+                                  <Input
+                                    value={entryQtys[pkg.id] || ''}
+                                    onChange={e => setEntryQtys(prev => ({ ...prev, [pkg.id]: e.target.value }))}
+                                    placeholder="0"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    className="h-9 w-24 rounded-lg border-gray-200 font-mono text-sm text-right"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {multiTotalUnits > 0 && (
+                            <div className="grid grid-cols-3 items-center px-3 py-2 bg-blue-50 border-t border-blue-200">
+                              <span className="text-xs font-bold text-blue-700">Total</span>
+                              <span className="text-xs font-mono text-blue-700 font-bold text-center">
+                                {multiTotalUnits.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
+                              </span>
+                              <span />
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1175,7 +1205,7 @@ export default function ProductForm() {
                                 : 'bg-white text-gray-500 hover:bg-blue-50 hover:text-blue-600'
                             }`}
                           >
-                            Custo por embalagem
+                            Custo por {baseUnit.toLowerCase()}
                           </button>
                           <button
                             type="button"
@@ -1191,8 +1221,8 @@ export default function ProductForm() {
                         </div>
                         <p className={`text-xs px-1 ${entryCostMode === 'per_pkg' ? 'text-blue-600' : 'text-green-600'}`}>
                           {entryCostMode === 'per_pkg'
-                            ? `Você está informando o custo de 1 ${entryType.toLowerCase()}.`
-                            : 'Você está informando o valor total pago nesta entrada.'}
+                            ? `Custo por 1 ${baseUnit.toLowerCase()} (unidade base).`
+                            : 'Valor total pago nesta entrada (todas as embalagens).'}
                         </p>
                         <div className="flex items-center gap-3">
                           <Input
@@ -1202,7 +1232,7 @@ export default function ProductForm() {
                             className="h-11 rounded-xl border-gray-200 font-mono text-base font-bold max-w-48"
                           />
                           <span className="text-sm text-gray-400 font-medium">
-                            {entryCostMode === 'per_pkg' ? `por ${entryType.toLowerCase()}` : 'total'}
+                            {entryCostMode === 'per_pkg' ? `por ${baseUnit.toLowerCase()}` : 'total'}
                           </span>
                         </div>
                       </div>
@@ -1220,16 +1250,8 @@ export default function ProductForm() {
                                 {unifiedTotalBase.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {baseUnit}
                               </span>
                             </div>
-                            {entryPkg.qty > 1 && (
-                              <div className="flex items-center justify-between px-4 py-1.5 bg-blue-50/60">
-                                <span className="text-[11px] text-blue-400">Cálculo</span>
-                                <span className="text-[11px] text-blue-500 font-mono">
-                                  {entryQtyNum} {entryType.toLowerCase()}{entryQtyNum > 1 ? 's' : ''} × {entryPkg.qty} {baseUnit}
-                                </span>
-                              </div>
-                            )}
                             <div className="flex items-center justify-between px-4 py-2.5">
-                              <span className="text-xs text-blue-700 font-semibold">Custo por {entryType.toLowerCase()}</span>
+                              <span className="text-xs text-blue-700 font-semibold">Custo por {baseUnit.toLowerCase()}</span>
                               <span className="text-sm font-black text-blue-900 font-mono">{formatCurrency(entryCostPerPkg)}</span>
                             </div>
                             <div className="flex items-center justify-between px-4 py-2.5">
