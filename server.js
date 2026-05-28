@@ -2080,9 +2080,23 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
 });
 
 // ---------- BACKUP COMPLETO VIA API ----------
-// Endpoint seguro para exportar todos os dados antes de migrations
-// Requer autenticação. Acesse: GET /api/backup
-app.get('/api/backup', requireAuth, async (req, res) => {
+// Aceita X-Session-Id (usuário logado) OU X-Backup-Secret (chave permanente para cron)
+app.get('/api/backup', async (req, res) => {
+  const backupSecret = process.env.BACKUP_SECRET;
+  const providedSecret = req.headers['x-backup-secret'];
+  const sessionId = req.headers['x-session-id'];
+
+  const validSecret = backupSecret && providedSecret && providedSecret === backupSecret;
+  const validSession = sessionId && await (async () => {
+    try {
+      const s = await prisma.session.findUnique({ where: { id: sessionId } });
+      return s && new Date(s.expiresAt) > new Date();
+    } catch { return false; }
+  })();
+
+  if (!validSecret && !validSession) {
+    return res.status(401).json({ error: 'Não autorizado.' });
+  }
   try {
     const [
       products, customers, sales, registers, cashflows,
