@@ -143,6 +143,38 @@ const auditLog = async ({ userId, username, action, entityType, entityId, oldVal
   }
 };
 
+// ──────────────────────────────────────────────────────────────────────────────
+// STOCK MOVEMENT — helper append-only (nunca deleta, nunca recalcula estoque)
+// ──────────────────────────────────────────────────────────────────────────────
+const createStockMovement = async (client, data) => {
+  try {
+    const id = `sm_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    await client.$executeRawUnsafe(
+      `INSERT INTO "StockMovement"
+         ("id","productId","productName","operatorId","operatorName","registerId",
+          "type","quantity","previousStock","newStock","unitCost","totalCost",
+          "reason","referenceId","createdAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())`,
+      id,
+      data.productId,
+      data.productName   || null,
+      data.operatorId    || null,
+      data.operatorName  || null,
+      data.registerId    || null,
+      data.type,
+      data.quantity,
+      data.previousStock,
+      data.newStock,
+      data.unitCost      ?? null,
+      data.totalCost     ?? null,
+      data.reason        || null,
+      data.referenceId   || null,
+    );
+  } catch (e) {
+    console.warn('[StockMovement] Falha ao registrar movimentação:', e.message);
+  }
+};
+
 // --- SESSÕES PERSISTENTES ---
 const SESSION_TTL_HOURS = 24;
 
@@ -263,6 +295,16 @@ app.post('/api/products/sync', async (req, res) => {
     // nenhum produto é salvo parcialmente
     await prisma.$transaction(async (tx) => {
       for (const item of data) {
+        // Extrai metadados de movimentação antes da construção do productData
+        const movType   = item._movementType   || null;
+        const movReason = item._movementReason  || null;
+        const movRef    = item._movementRef     || null;
+
+        // Lê estoque atual para criar movimentação depois
+        const prevProd = movType
+          ? await tx.product.findUnique({ where: { id: item.id.toString() }, select: { stock: true, name: true } })
+          : null;
+
         // Resolve Categoria por nome (usa mapa pré-carregado; cria se necessária)
         let categoryId = categoryMap.get(item.category) ?? null;
         if (item.category && !categoryId) {
@@ -343,6 +385,40 @@ app.post('/api/products/sync', async (req, res) => {
             });
           }
         }
+
+        // Registra movimentação se houver hint e estoque mudou
+        if (movType && prevProd != null) {
+          const prevStock = prevProd.stock;
+          const newStock  = safeParseFloat(item.stock);
+          const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
+          if (qty !== 0) {
+            // Tenta obter sessão (endpoint sem auth obrigatória)
+            const sessionId = req.headers['x-session-id'];
+            let opId = null; let opName = null;
+            if (sessionId) {
+              try {
+                const sess = await tx.session.findUnique({ where: { id: sessionId }, select: { userId: true, username: true } });
+                opId   = sess?.userId   || null;
+                opName = sess?.username || null;
+              } catch (_) {}
+            }
+            await createStockMovement(tx, {
+              productId:    item.id.toString(),
+              productName:  prevProd.name || item.name || null,
+              operatorId:   opId,
+              operatorName: opName,
+              registerId:   item._movementRegisterId || null,
+              type:         movType,
+              quantity:     qty,
+              previousStock: prevStock,
+              newStock,
+              unitCost:     safeParseFloat(item.buyPrice) || null,
+              totalCost:    null,
+              reason:       movReason,
+              referenceId:  movRef,
+            });
+          }
+        }
       }
     }, { timeout: 30000 });
 
@@ -380,6 +456,16 @@ app.put('/api/products/:id', async (req, res) => {
   try {
     const id = req.params.id;
     const item = req.body;
+
+    // Extrai metadados de movimentação (não fazem parte do schema de produto)
+    const movementType   = item._movementType   || null;
+    const movementReason = item._movementReason  || null;
+    const movementRef    = item._movementRef     || null;
+
+    // Lê estoque atual ANTES do upsert para calcular a movimentação
+    const existingForMovement = movementType
+      ? await prisma.product.findUnique({ where: { id }, select: { stock: true, name: true } })
+      : null;
 
     let categoryId = null;
     if (item.category) {
@@ -443,6 +529,40 @@ app.put('/api/products/:id', async (req, res) => {
           where: { id: record.id.toString() },
           update: { date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
           create: { id: record.id.toString(), date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
+        });
+      }
+    }
+
+    // Registra movimentação de estoque se solicitado e o estoque mudou
+    if (movementType && existingForMovement != null) {
+      const prevStock = existingForMovement.stock;
+      const newStock  = safeParseFloat(item.stock);
+      const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
+      if (qty !== 0) {
+        // Tenta obter sessão mesmo em endpoint não-autenticado
+        const sessionId = req.headers['x-session-id'];
+        let opId = null; let opName = null;
+        if (sessionId) {
+          try {
+            const sess = await prisma.session.findUnique({ where: { id: sessionId }, select: { userId: true, username: true } });
+            opId   = sess?.userId   || null;
+            opName = sess?.username || null;
+          } catch (_) {}
+        }
+        await createStockMovement(prisma, {
+          productId:    id,
+          productName:  existingForMovement.name || item.name || null,
+          operatorId:   opId,
+          operatorName: opName,
+          registerId:   item._movementRegisterId || null,
+          type:         movementType,
+          quantity:     qty,
+          previousStock: prevStock,
+          newStock,
+          unitCost:     safeParseFloat(item.buyPrice) || null,
+          totalCost:    null,
+          reason:       movementReason,
+          referenceId:  movementRef,
         });
       }
     }
@@ -913,6 +1033,109 @@ app.put('/api/user-settings/:userId', async (req, res) => {
 });
 
 // --- PRODUCT RETURNS (DEVOLUÇÕES) ---
+// ============================================================
+// EXTRATO DE ESTOQUE — StockMovement
+// Append-only: apenas GET (leitura) e POST/batch (criação de lotes)
+// ============================================================
+
+app.get('/api/stock-movements', requireAuth, async (req, res) => {
+  try {
+    const scope = await getAccessScope(req);
+    const { productId, operatorId, type, start, end } = req.query;
+    const limit  = Math.min(parseInt(req.query.limit  || '200'), 500);
+    const offset = Math.max(parseInt(req.query.offset || '0'),   0);
+
+    // Constrói filtros dinamicamente
+    const conditions = [];
+    const params     = [];
+
+    // Operadores comuns só veem suas próprias movimentações
+    if (!scope.canViewAll) {
+      params.push(scope.userId);
+      conditions.push(`sm."operatorId" = $${params.length}`);
+    } else if (operatorId) {
+      params.push(operatorId);
+      conditions.push(`sm."operatorId" = $${params.length}`);
+    }
+
+    if (productId) { params.push(productId);            conditions.push(`sm."productId" = $${params.length}`); }
+    if (type)      { params.push(type);                 conditions.push(`sm."type" = $${params.length}`); }
+    if (start)     { params.push(new Date(start));      conditions.push(`sm."createdAt" >= $${params.length}`); }
+    if (end)       {
+      const endDate = new Date(end);
+      endDate.setHours(23, 59, 59, 999);
+      params.push(endDate);
+      conditions.push(`sm."createdAt" <= $${params.length}`);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // Conta total para paginação
+    const countParams = [...params];
+    const countRows = await prisma.$queryRawUnsafe(
+      `SELECT COUNT(*) AS total FROM "StockMovement" sm ${where}`,
+      ...countParams
+    );
+    const total = parseInt(countRows[0]?.total ?? 0);
+
+    // Busca os dados com JOIN para nome do operador
+    params.push(limit, offset);
+    const movements = await prisma.$queryRawUnsafe(
+      `SELECT
+         sm.*,
+         u.name AS "operatorDisplayName"
+       FROM "StockMovement" sm
+       LEFT JOIN "User" u ON u.id = sm."operatorId"
+       ${where}
+       ORDER BY sm."createdAt" DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      ...params
+    );
+
+    res.json({ movements, total });
+  } catch (error) {
+    console.error('[StockMovements GET]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Criação em lote — usado pelo consumo interno e ajustes externos
+app.post('/api/stock-movements/batch', requireAuth, async (req, res) => {
+  try {
+    const { movements: items } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Array de movimentações é obrigatório.' });
+    }
+
+    const session = req.sessionData;
+    for (const m of items) {
+      if (!m.productId || !m.type || m.quantity == null || m.previousStock == null || m.newStock == null) {
+        continue; // ignora entradas incompletas silenciosamente
+      }
+      await createStockMovement(prisma, {
+        productId:    m.productId,
+        productName:  m.productName  || null,
+        operatorId:   m.operatorId   || session?.userId   || null,
+        operatorName: m.operatorName || session?.username || null,
+        registerId:   m.registerId   || null,
+        type:         m.type,
+        quantity:     m.quantity,
+        previousStock: m.previousStock,
+        newStock:     m.newStock,
+        unitCost:     m.unitCost   ?? null,
+        totalCost:    m.totalCost  ?? null,
+        reason:       m.reason     || null,
+        referenceId:  m.referenceId || null,
+      });
+    }
+
+    res.json({ success: true, count: items.length });
+  } catch (error) {
+    console.error('[StockMovements BATCH]', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.get('/api/returns', async (req, res) => {
   try {
     const returns = await prisma.productReturn.findMany({
@@ -997,11 +1220,33 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
           throw new Error('Estoque insuficiente para finalizar a venda.');
         }
 
+        const previousStock = product.stock;
+        const newStock      = Math.round((previousStock - delta) * 1000) / 1000;
+
         // Decremento atômico via SQL: UPDATE "Product" SET stock = stock - delta
         // O constraint stock >= 0 é a última barreira caso dois terminais vendam o mesmo item
         await tx.product.update({
           where: { id: productId },
           data: { stock: { decrement: delta } },
+        });
+
+        // Registra movimentação de saída por venda
+        const saleItem = (sale.items || []).find(si => si.productId === productId);
+        const unitPrice = saleItem ? safeParseFloat(saleItem.price || saleItem.unitPrice) : null;
+        await createStockMovement(tx, {
+          productId,
+          productName:  product.name,
+          operatorId:   session?.userId   || null,
+          operatorName: session?.username || null,
+          registerId:   sale.registerId   || null,
+          type:        'sale',
+          quantity:    -delta,
+          previousStock,
+          newStock,
+          unitCost:    unitPrice,
+          totalCost:   unitPrice != null ? Math.round(unitPrice * delta * 100) / 100 : null,
+          reason:      null,
+          referenceId: sale.id?.toString() || null,
         });
       }
 
@@ -2533,6 +2778,34 @@ async function applyMigrations() {
     `).catch(err => console.warn('⚠️ CashRegister unique index (ignorar se já existe):', err.message));
 
     console.log('✅ Sprint 3C: índice parcial de unicidade de caixa aberto aplicado.');
+
+    // ── StockMovement: histórico de movimentações de estoque ──────────────────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "StockMovement" (
+        "id"            TEXT NOT NULL PRIMARY KEY,
+        "productId"     TEXT NOT NULL,
+        "productName"   TEXT,
+        "operatorId"    TEXT,
+        "operatorName"  TEXT,
+        "registerId"    TEXT,
+        "type"          TEXT NOT NULL,
+        "quantity"      DOUBLE PRECISION NOT NULL,
+        "previousStock" DOUBLE PRECISION NOT NULL,
+        "newStock"      DOUBLE PRECISION NOT NULL,
+        "unitCost"      DOUBLE PRECISION,
+        "totalCost"     DOUBLE PRECISION,
+        "reason"        TEXT,
+        "referenceId"   TEXT,
+        "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_productId"  ON "StockMovement"("productId")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_operatorId" ON "StockMovement"("operatorId")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_type"       ON "StockMovement"("type")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_createdAt"  ON "StockMovement"("createdAt" DESC)`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_referenceId" ON "StockMovement"("referenceId")`);
+    console.log('✅ StockMovement: tabela e índices aplicados.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

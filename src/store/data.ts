@@ -855,6 +855,62 @@ export const saveSales = (sales: Sale[]) => {
 };
 
 // ──────────────────────────────────────────────────────────────
+// STOCK MOVEMENT — histórico de movimentações (append-only)
+// ──────────────────────────────────────────────────────────────
+export type StockMovementType =
+  | 'sale'
+  | 'purchase_entry'
+  | 'manual_adjustment'
+  | 'loss'
+  | 'consumption'
+  | 'return'
+  | 'transfer'
+  | 'cancel_sale'
+  | 'cancel_purchase';
+
+export type StockMovement = {
+  id: string;
+  productId: string;
+  productName?: string;
+  operatorId?: string;
+  operatorName?: string;
+  operatorDisplayName?: string;
+  registerId?: string;
+  type: StockMovementType;
+  quantity: number;         // negativo = saída, positivo = entrada
+  previousStock: number;
+  newStock: number;
+  unitCost?: number;
+  totalCost?: number;
+  reason?: string;
+  referenceId?: string;
+  createdAt: string;
+};
+
+export const fetchStockMovements = async (filters: {
+  productId?: string;
+  operatorId?: string;
+  type?: StockMovementType | string;
+  start?: string;
+  end?: string;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<{ movements: StockMovement[]; total: number }> => {
+  const params = new URLSearchParams();
+  if (filters.productId)  params.set('productId',  filters.productId);
+  if (filters.operatorId) params.set('operatorId', filters.operatorId);
+  if (filters.type)       params.set('type',       filters.type);
+  if (filters.start)      params.set('start',      filters.start);
+  if (filters.end)        params.set('end',        filters.end);
+  if (filters.limit  != null) params.set('limit',  String(filters.limit));
+  if (filters.offset != null) params.set('offset', String(filters.offset));
+
+  const res = await apiFetch(`/api/stock-movements?${params.toString()}`);
+  if (!res.ok) return { movements: [], total: 0 };
+  return res.json();
+};
+
+// ──────────────────────────────────────────────────────────────
 // CHECKOUT ATÔMICO — venda + estoque + cashflow em 1 transação
 // Substitui saveProductFast() + addSale() separados
 // ──────────────────────────────────────────────────────────────

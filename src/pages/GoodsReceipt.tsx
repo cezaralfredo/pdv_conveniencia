@@ -165,7 +165,11 @@ export default function GoodsReceipt() {
             purchaseHistory: [record, ...(updated.purchaseHistory ?? [])],
           };
         }
-        return saveProductFast(updated);
+        return saveProductFast({
+          ...updated,
+          _movementType:   'purchase_entry',
+          _movementReason: supplier.trim() || 'Recebimento de mercadoria',
+        } as any);
       });
 
       await Promise.all(saves);

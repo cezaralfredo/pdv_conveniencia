@@ -575,6 +575,15 @@ export default function ProductForm() {
       product.code = maxCode + 1;
     }
 
+    // Se o estoque aumentou em relação ao produto existente, classifica como entrada de compra
+    const prevStock = existingProduct?.stock ?? 0;
+    if (currentStock !== prevStock) {
+      (product as any)._movementType   = currentStock > prevStock ? 'purchase_entry' : 'manual_adjustment';
+      (product as any)._movementReason = currentStock > prevStock
+        ? (purchaseHistory[0]?.supplier || 'Entrada de estoque')
+        : 'Ajuste manual via formulário';
+    }
+
     setIsSaving(true);
     try {
       const ok = await saveProduct(product);

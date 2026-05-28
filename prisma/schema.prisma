@@ -397,6 +397,32 @@ model ExchangeItem {
   price           Float
 }
 
+// Histórico de movimentações de estoque — append-only
+// Criado via raw SQL em applyMigrations(); nunca recalcular estoque a partir daqui
+model StockMovement {
+  id            String   @id
+  productId     String
+  productName   String?
+  operatorId    String?
+  operatorName  String?
+  registerId    String?
+  type          String   // sale | purchase_entry | manual_adjustment | loss | consumption | return | transfer | cancel_sale | cancel_purchase
+  quantity      Float
+  previousStock Float
+  newStock      Float
+  unitCost      Float?
+  totalCost     Float?
+  reason        String?
+  referenceId   String?
+  createdAt     DateTime @default(now())
+
+  @@index([productId])
+  @@index([operatorId])
+  @@index([type])
+  @@index([createdAt])
+  @@index([referenceId])
+}
+
 // Tabela imutável de auditoria — nunca deletar, apenas inserir
 model AuditLog {
   id          String   @id @default(uuid())

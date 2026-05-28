@@ -1,7 +1,7 @@
 import {
   LayoutDashboard,
   ShoppingCart, ShoppingBag, Receipt, Users,
-  Package, Truck, Layers,
+  Package, Truck, Layers, ClipboardList,
   Wallet, TrendingDown, TrendingUp, Activity, Coffee,
   FileText, BarChart2,
   CreditCard, Settings as SettingsIcon, Shield,
@@ -48,9 +48,10 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     id: 'produtos',
     label: 'Produtos',
     items: [
-      { id: 'produtos',     label: 'Produtos',     path: '/produtos',     icon: Package, permission: 'produtos' },
-      { id: 'recebimento',  label: 'Recebimento',  path: '/recebimento',  icon: Truck,   permission: 'produtos' },
-      { id: 'estoque',      label: 'Estoque',      path: '/estoque',      icon: Layers,  permission: 'produtos' },
+      { id: 'produtos',        label: 'Produtos',          path: '/produtos',        icon: Package,       permission: 'produtos' },
+      { id: 'recebimento',     label: 'Recebimento',       path: '/recebimento',     icon: Truck,         permission: 'produtos' },
+      { id: 'estoque',         label: 'Estoque',           path: '/estoque',         icon: Layers,        permission: 'produtos' },
+      { id: 'estoque-extrato', label: 'Extrato de Estoque', path: '/estoque/extrato', icon: ClipboardList, permission: 'produtos' },
     ],
   },
   {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getProducts, saveProducts, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption } from '@/store/data';
+import { getProducts, saveProducts, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption, apiFetch } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -151,6 +151,13 @@ export default function InternalConsumptionPage() {
       });
     }
 
+    // Captura estoque anterior para cada item do carrinho (antes do decremento)
+    const stockBefore: Record<string, number> = {};
+    cart.forEach(cartItem => {
+      const p = updatedProducts.find(pr => pr.id === cartItem.productId);
+      if (p) stockBefore[cartItem.productId!] = p.stock;
+    });
+
     // Then apply the new stock
     updatedProducts = updatedProducts.map(p => {
       const cartItem = cart.find(item => item.productId === p.id);
@@ -189,6 +196,34 @@ export default function InternalConsumptionPage() {
     
     saveInternalConsumptions(updatedConsumptions);
     setConsumptions(updatedConsumptions);
+
+    // Registra movimentações de estoque (consumo) — best-effort, não bloqueia o fluxo
+    if (!editingConsumption) {
+      const movements = cart
+        .filter(item => item.productId && stockBefore[item.productId] !== undefined)
+        .map(item => {
+          const prev = stockBefore[item.productId!];
+          return {
+            productId:    item.productId,
+            productName:  item.name,
+            type:        'consumption',
+            quantity:    -item.quantity,
+            previousStock: prev,
+            newStock:    Math.round((prev - item.quantity) * 1000) / 1000,
+            unitCost:    item.price,
+            totalCost:   Math.round(item.price * item.quantity * 100) / 100,
+            reason:      reason || 'Consumo interno',
+            referenceId: finalConsumptionId,
+          };
+        });
+      if (movements.length > 0) {
+        apiFetch('/api/stock-movements/batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ movements }),
+        }).catch(() => {});
+      }
+    }
 
     // If paid, create cash flow entry
     if (paymentMethod !== 'Pendente') {
