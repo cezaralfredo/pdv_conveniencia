@@ -654,7 +654,7 @@ export const refreshAllData = async () => {
   isRefreshingAllData = true;
 
   try {
-    const res = await fetch('/api/sync/all');
+    const res = await apiFetch('/api/sync/all');
     if (!res.ok) return;
 
     const allData = await res.json();
