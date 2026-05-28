@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy } from "lucide-react";
+import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock } from "lucide-react";
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister } from '@/store/data';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
@@ -19,6 +20,7 @@ const getProductInitials = (name: string) => {
 };
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [sales, setSales] = useState<Sale[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
@@ -220,10 +222,17 @@ export default function Dashboard() {
           <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center shrink-0">
             <Wallet className="w-6 h-6 text-amber-600" />
           </div>
-          <div>
+          <div className="flex-1">
             <h3 className="font-bold text-lg">Caixa Fechado</h3>
-            <p className="text-sm opacity-90">Abra o caixa no menu lateral para começar a registrar vendas e ver as métricas financeiras de hoje.</p>
+            <p className="text-sm opacity-90">Abra o caixa para registrar vendas e ver as métricas financeiras de hoje.</p>
           </div>
+          <button
+            onClick={() => navigate('/caixa')}
+            className="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors shadow-sm"
+          >
+            <Unlock className="w-4 h-4" />
+            Abrir Caixa
+          </button>
         </div>
       )}
 
