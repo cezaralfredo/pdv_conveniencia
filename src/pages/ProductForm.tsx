@@ -634,12 +634,12 @@ export default function ProductForm() {
         ════════════════════════════════════════ */}
         <aside className="hidden lg:flex lg:w-52 flex-shrink-0 bg-white border-r border-gray-100 flex-col lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-60px)] lg:overflow-y-auto">
           {/* Back */}
-          <div className="px-4 pt-4 pb-3">
+          <div className="px-3 pt-4 pb-3">
             <button
               onClick={() => navigate('/produtos')}
-              className="flex items-center gap-1 text-gray-400 hover:text-blue-600 text-xs font-medium mb-4 transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-blue-50 hover:border-blue-300 text-sm font-semibold text-gray-600 hover:text-blue-700 transition-all mb-2"
             >
-              <ChevronLeft className="h-3.5 w-3.5" /> Voltar aos produtos
+              <ChevronLeft className="h-4 w-4 shrink-0" /> Voltar aos produtos
             </button>
           </div>
 
@@ -666,16 +666,16 @@ export default function ProductForm() {
                     {step.num}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className={`text-xs font-bold leading-tight ${isModal ? 'text-orange-600' : active ? 'text-blue-700' : 'text-gray-600'}`}>
+                    <p className={`text-sm font-bold leading-tight ${isModal ? 'text-orange-600' : active ? 'text-blue-700' : 'text-gray-600'}`}>
                       {step.label}
                     </p>
                     {isModal && sellPrice > 0 ? (
-                      <p className="text-[10px] text-orange-400 leading-tight mt-0.5 font-mono">{formatCurrency(sellPrice)}</p>
+                      <p className="text-xs text-orange-400 leading-tight mt-0.5 font-mono">{formatCurrency(sellPrice)}</p>
                     ) : (
-                      <p className="text-[10px] text-gray-400 leading-tight mt-0.5">{step.sub}</p>
+                      <p className="text-xs text-gray-400 leading-tight mt-0.5">{step.sub}</p>
                     )}
                   </div>
-                  {isModal && <ChevronRight className="w-3 h-3 text-orange-400 flex-shrink-0" />}
+                  {isModal && <ChevronRight className="w-3.5 h-3.5 text-orange-400 flex-shrink-0" />}
                 </button>
               );
             })}
@@ -686,11 +686,11 @@ export default function ProductForm() {
             <div className="bg-green-600 rounded-2xl p-4 text-white">
               <div className="flex items-center gap-1.5 mb-2">
                 <div className="w-5 h-5 bg-white/20 rounded-full flex items-center justify-center">
-                  <span className="text-[10px]">✓</span>
+                  <span className="text-xs">✓</span>
                 </div>
-                <p className="text-[10px] font-black uppercase tracking-wider leading-tight">Estoque em {baseUnit}</p>
+                <p className="text-xs font-black uppercase tracking-wider leading-tight">Estoque em {baseUnit}</p>
               </div>
-              <p className="text-[10px] text-green-100 leading-relaxed">
+              <p className="text-xs text-green-100 leading-relaxed">
                 Todo estoque é controlado em <strong>{baseUnit}</strong>. Todas as embalagens são conversões automáticas.
               </p>
               <div className="mt-3 flex items-end justify-center gap-1 opacity-70">
@@ -700,9 +700,9 @@ export default function ProductForm() {
                 <div className="text-lg">🍺</div>
               </div>
               <div className="mt-2 bg-white/20 rounded-xl px-3 py-2 text-center">
-                <p className="text-[10px] font-semibold text-green-100">Estoque atual</p>
-                <p className="text-2xl font-black">{currentStock}</p>
-                <p className="text-[10px] text-green-200">{baseUnit}</p>
+                <p className="text-xs font-semibold text-green-100">Estoque atual</p>
+                <p className="text-3xl font-black">{currentStock}</p>
+                <p className="text-xs text-green-200">{baseUnit}</p>
               </div>
             </div>
           </div>
@@ -741,7 +741,7 @@ export default function ProductForm() {
 
               {/* ─── Section 1: DADOS ─────────── */}
               <div ref={secRefs.dados}>
-                <h2 className="text-sm font-black text-blue-600 mb-3">1. Dados do Produto</h2>
+                <h2 className="text-base font-black text-blue-600 mb-3">1. Dados do Produto</h2>
                 <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-5 shadow-sm">
 
                   {/* Page title inside card */}
@@ -769,7 +769,7 @@ export default function ProductForm() {
                     </div>
                     {/* Name */}
                     <div className="flex-1">
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Nome do Produto *</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Nome do Produto *</label>
                       <Input
                         ref={nameRef}
                         value={name}
@@ -794,32 +794,32 @@ export default function ProductForm() {
                   {/* Category | Barcode | Code */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Categoria</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Categoria</label>
                       <select
                         value={category}
                         onChange={e => setCategory(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                        className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
                       >
                         <option value="">Selecionar...</option>
                         {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Código de Barras (EAN)</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Código de Barras (EAN)</label>
                       <Input
                         value={barcode}
                         onChange={e => setBarcode(e.target.value)}
                         placeholder="7891091001237"
-                        className="h-10 rounded-xl border-gray-200 text-sm font-mono"
+                        className="h-11 rounded-xl border-gray-200 text-base font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Código Interno</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Código Interno</label>
                       <Input
                         value={code}
                         onChange={e => setCode(e.target.value)}
                         placeholder="Auto"
-                        className="h-10 rounded-xl border-gray-200 text-sm font-mono"
+                        className="h-11 rounded-xl border-gray-200 text-base font-mono"
                         readOnly={isEdit}
                       />
                     </div>
@@ -856,7 +856,7 @@ export default function ProductForm() {
 
                   {/* Description */}
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Descrição / Observação</label>
+                    <label className="block text-sm font-semibold text-gray-500 mb-1">Descrição / Observação</label>
                     <textarea
                       value={description}
                       onChange={e => setDescription(e.target.value)}
@@ -1007,7 +1007,7 @@ export default function ProductForm() {
 
               {/* ─── Section 3: ESTOQUE ────────── */}
               <div ref={secRefs.estoque}>
-                <h2 className="text-sm font-black text-green-600 mb-3">3. Entrada de Estoque</h2>
+                <h2 className="text-base font-black text-green-600 mb-3">3. Entrada de Estoque</h2>
                 <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
 
                   {/* ── PESÁVEL: entrada por pacote (KG/G/L/ML) ── */}
@@ -1015,7 +1015,7 @@ export default function ProductForm() {
                     <>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-1">Nº de Pacotes *</label>
+                          <label className="block text-sm font-semibold text-gray-500 mb-1">Nº de Pacotes *</label>
                           <Input
                             value={entryQty}
                             onChange={e => setEntryQty(e.target.value)}
@@ -1023,18 +1023,18 @@ export default function ProductForm() {
                             type="number"
                             min="1"
                             step="1"
-                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                            className="h-11 rounded-xl border-gray-200 font-mono text-base"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-1">Peso por Pacote (g) *</label>
+                          <label className="block text-sm font-semibold text-gray-500 mb-1">Peso por Pacote (g) *</label>
                           <Input
                             value={packageWeightGramsInput}
                             onChange={e => setPackageWeightGramsInput(e.target.value.replace(/\D/g, ''))}
                             placeholder="ex: 5000 (= 5 kg)"
                             type="number"
                             min="1"
-                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                            className="h-11 rounded-xl border-gray-200 font-mono text-base"
                           />
                           {weightedEntryGramsPerPkg > 0 && (
                             <p className="text-[11px] text-blue-500 mt-0.5">
@@ -1043,12 +1043,12 @@ export default function ProductForm() {
                           )}
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-1">Custo por Pacote (opcional)</label>
+                          <label className="block text-sm font-semibold text-gray-500 mb-1">Custo por Pacote (opcional)</label>
                           <Input
                             value={entryTotalCost}
                             onChange={e => setEntryTotalCost(formatCurrencyInput(e.target.value))}
                             placeholder="0,00"
-                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                            className="h-11 rounded-xl border-gray-200 font-mono text-base"
                           />
                         </div>
                       </div>
@@ -1122,11 +1122,11 @@ export default function ProductForm() {
                       {/* Row 1: Embalagem + Quantidade */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem comprada *</label>
+                          <label className="block text-sm font-semibold text-gray-500 mb-1">Embalagem comprada *</label>
                           <select
                             value={entryType}
                             onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEntryType(e.target.value)}
-                            className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
+                            className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-base font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none transition-all"
                           >
                             {packages.map((pkg: PackageRow) => (
                               <option key={pkg.id} value={pkg.label}>
@@ -1136,7 +1136,7 @@ export default function ProductForm() {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-1">
+                          <label className="block text-sm font-semibold text-gray-500 mb-1">
                             Quantidade{entryPkg.qty > 1 ? ` de ${entryType.toLowerCase()}s` : ` (${baseUnit})`} *
                           </label>
                           <Input
@@ -1146,7 +1146,7 @@ export default function ProductForm() {
                             type="number"
                             min="0"
                             step="1"
-                            className="h-10 rounded-xl border-gray-200 font-mono text-sm"
+                            className="h-11 rounded-xl border-gray-200 font-mono text-base"
                           />
                         </div>
                       </div>
@@ -1287,30 +1287,30 @@ export default function ProductForm() {
                   {/* Fornecedor + Data */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Fornecedor</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Fornecedor</label>
                       <Input
                         value={entrySupplier}
                         onChange={e => setEntrySupplier(e.target.value)}
                         placeholder="Distribuidora Exemplo"
-                        className="h-10 rounded-xl border-gray-200 text-sm"
+                        className="h-11 rounded-xl border-gray-200 text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Data da Entrada</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Data da Entrada</label>
                       <Input
                         value={entryDate}
                         onChange={e => setEntryDate(e.target.value)}
                         type="date"
-                        className="h-10 rounded-xl border-gray-200 text-sm"
+                        className="h-11 rounded-xl border-gray-200 text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Observação (opcional)</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Observação (opcional)</label>
                       <Input
                         value={entryNotes}
                         onChange={e => setEntryNotes(e.target.value)}
                         placeholder="Ex: Nota fiscal 123"
-                        className="h-10 rounded-xl border-gray-200 text-sm"
+                        className="h-11 rounded-xl border-gray-200 text-sm"
                       />
                     </div>
                   </div>
@@ -1463,7 +1463,7 @@ export default function ProductForm() {
 
               {/* ─── Section 4: RESUMO ────────── */}
               <div ref={secRefs.resumo}>
-                <h2 className="text-sm font-black text-purple-600 mb-3">4. Resumo</h2>
+                <h2 className="text-base font-black text-purple-600 mb-3">4. Resumo</h2>
                 <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
 
                   {/* Row 1: Stock (base unit) */}
