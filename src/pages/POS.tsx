@@ -1550,7 +1550,7 @@ export default function POS() {
           )}
 
           {/* Cabeçalho tabela carrinho */}
-          <div className="shrink-0 grid grid-cols-[2.5rem_5.5rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-2.5 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide">
+          <div className="shrink-0 grid grid-cols-[2.5rem_9rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-2.5 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide">
             <span>#</span>
             <span>Qtd</span>
             <span>Produto</span>
@@ -1583,7 +1583,7 @@ export default function POS() {
                       else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
                       else if (e.key === 'ArrowUp') { e.preventDefault(); const prev = e.currentTarget.previousElementSibling as HTMLElement; if (prev) prev.focus(); else document.getElementById('pos-search-input')?.focus(); }
                     }}
-                    className="grid grid-cols-[2.5rem_5.5rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-3 border-b border-gray-50 hover:bg-gray-50/70 items-center focus:outline-none focus:bg-mr-red/5"
+                    className="grid grid-cols-[2.5rem_9rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-3 border-b border-gray-50 hover:bg-gray-50/70 items-center focus:outline-none focus:bg-mr-red/5"
                   >
                     <span className="text-sm text-gray-400 font-medium">{idx + 1}</span>
                     <div className="flex items-center gap-0.5">
@@ -1591,7 +1591,7 @@ export default function POS() {
                         className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-red-50 hover:text-mr-red text-gray-600 transition-colors"
                         onClick={() => updateQuantity(item.productId, -1, item.price)}
                       ><Minus className="w-3.5 h-3.5" /></button>
-                      <span className={`text-sm font-bold text-center tabular-nums ${item.isWeighted ? 'w-12 text-xs' : 'w-7'}`}>{getItemQuantityLabel(item)}</span>
+                      <span className={`font-bold text-center tabular-nums ${item.isWeighted ? 'min-w-[3rem] text-xs' : 'min-w-[4.5rem] text-sm'}`}>{getItemQuantityLabel(item)}</span>
                       <button
                         className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-green-50 hover:text-green-600 text-gray-600 transition-colors"
                         onClick={() => updateQuantity(item.productId, 1, item.price)}
