@@ -88,11 +88,15 @@ const STEPS = [
 ];
 
 const BASE_UNITS = [
-  { value: 'UN', label: 'Unidade (UN)',    desc: 'Lata, garrafa, unidade, peça…' },
-  { value: 'KG', label: 'Quilograma (KG)', desc: 'Linguiça, queijo, frios a granel…' },
-  { value: 'G',  label: 'Grama (G)',       desc: 'Especiarias, produtos leves…' },
-  { value: 'L',  label: 'Litro (L)',       desc: 'Bebidas a granel, água…' },
-  { value: 'ML', label: 'Mililitro (ML)',  desc: 'Xaropes, bebidas medidas…' },
+  { value: 'UN',    label: 'Unidade (UN)',    desc: 'Lata, garrafa, unidade, peça…' },
+  { value: 'CX',    label: 'Caixa (CX)',      desc: 'Produtos controlados por caixa' },
+  { value: 'FD',    label: 'Fardo (FD)',      desc: 'Produtos controlados por fardo' },
+  { value: 'CTLA',  label: 'Cartela (CTLA)',  desc: 'Cartela, blister, pack…' },
+  { value: 'MRC',   label: 'Marca (MRC)',     desc: 'Caixinha/mark de cigarro, etc.' },
+  { value: 'KG',    label: 'Quilograma (KG)', desc: 'Linguiça, queijo, frios a granel…' },
+  { value: 'G',     label: 'Grama (G)',       desc: 'Especiarias, produtos leves…' },
+  { value: 'L',     label: 'Litro (L)',       desc: 'Bebidas a granel, água…' },
+  { value: 'ML',    label: 'Mililitro (ML)',  desc: 'Xaropes, bebidas medidas…' },
 ] as const;
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -130,7 +134,8 @@ export default function ProductForm() {
   );
   const [isPriceEditing, setIsPriceEditing] = useState(false);
   const [showConversaoPreview, setShowConversaoPreview] = useState(false);
-  const [showEmbalagens, setShowEmbalagens] = useState(true);
+  const [showEmbalagens, setShowEmbalagens] = useState(false);
+  const [showAllEntryPkgs, setShowAllEntryPkgs] = useState(false);
   const [entrySellPrices, setEntrySellPrices] = useState<Record<string, string>>({});
   const [showEntrySellPrices, setShowEntrySellPrices] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -190,7 +195,7 @@ export default function ProductForm() {
   const [simMode, setSimMode] = useState<'markup' | 'margem' | 'preco'>('preco');
 
   // ── Base unit ──
-  const [baseUnit, setBaseUnit] = useState<'UN' | 'KG' | 'G' | 'L' | 'ML'>('UN');
+  const [baseUnit, setBaseUnit] = useState<'UN' | 'CX' | 'FD' | 'CTLA' | 'MRC' | 'KG' | 'G' | 'L' | 'ML'>('UN');
 
   const secRefs = {
     dados:      useRef<HTMLDivElement>(null),
@@ -273,7 +278,7 @@ export default function ProductForm() {
     setPromoActive(!!p.promoActive);
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
     setPackageWeightGramsInput(p.packageWeightGrams ? String(Math.round(p.packageWeightGrams)) : '');
-    setBaseUnit((p.unit || (p.isWeighted ? 'KG' : 'UN')) as 'UN' | 'KG' | 'G' | 'L' | 'ML');
+    setBaseUnit((p.unit || (p.isWeighted ? 'KG' : 'UN')) as 'UN' | 'CX' | 'FD' | 'CTLA' | 'MRC' | 'KG' | 'G' | 'L' | 'ML');
   }, [existingProduct]);
 
   const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
@@ -608,7 +613,7 @@ export default function ProductForm() {
   };
 
   // Base unit change: rename the qty=1 base package to match the new unit
-  const handleBaseUnitChange = (newUnit: 'UN' | 'KG' | 'G' | 'L' | 'ML') => {
+  const handleBaseUnitChange = (newUnit: 'UN' | 'CX' | 'FD' | 'CTLA' | 'MRC' | 'KG' | 'G' | 'L' | 'ML') => {
     if (newUnit === baseUnit) return;
 
     // Rule 3: warn when changing base unit on an existing product with history
@@ -620,7 +625,7 @@ export default function ProductForm() {
     }
 
     setBaseUnit(newUnit);
-    const baseLabel: Record<string, string> = { UN: 'Unidade', KG: '1 KG', G: '1 G', L: '1 L', ML: '1 ML' };
+    const baseLabel: Record<string, string> = { UN: 'Unidade', CX: '1 CX', FD: '1 FD', CTLA: '1 CTLA', MRC: '1 MRC', KG: '1 KG', G: '1 G', L: '1 L', ML: '1 ML' };
     const label = baseLabel[newUnit];
 
     // Round stock to new unit precision
@@ -844,7 +849,7 @@ export default function ProductForm() {
                   {/* Base Unit selector */}
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-2">Unidade Base do Estoque</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                       {BASE_UNITS.map(u => (
                         <button
                           key={u.value}
@@ -1144,7 +1149,7 @@ export default function ProductForm() {
                             <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide text-center">Conversão</span>
                             <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide text-right">Qtd</span>
                           </div>
-                          {packages.map((pkg: PackageRow) => {
+                          {(showAllEntryPkgs ? packages : packages.slice(0, 3)).map((pkg: PackageRow) => {
                             const pkgQty = parseFloat(entryQtys[pkg.id] || '0') || 0;
                             const pkgUnits = pkgQty * pkg.qty;
                             return (
@@ -1178,6 +1183,17 @@ export default function ProductForm() {
                               </div>
                             );
                           })}
+                          {packages.length > 3 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllEntryPkgs(v => !v)}
+                              className="w-full py-2 text-xs font-semibold text-blue-500 hover:text-blue-700 hover:bg-blue-50/50 transition-colors"
+                            >
+                              {showAllEntryPkgs
+                                ? '▲ Ver menos'
+                                : `▼ Ver mais ${packages.length - 3} embalagem${packages.length - 3 > 1 ? 'ns' : ''}`}
+                            </button>
+                          )}
                           {multiTotalUnits > 0 && (
                             <div className="grid grid-cols-3 items-center px-3 py-2 bg-blue-50 border-t border-blue-200">
                               <span className="text-xs font-bold text-blue-700">Total</span>
