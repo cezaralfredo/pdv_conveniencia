@@ -13,21 +13,21 @@ import {
   ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X
 } from 'lucide-react';
 
-// â"€â"€â"€ Price fields config â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+// �"��"��"� Price fields config �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 type PriceFieldConfig = { key: string; label: string; visible: boolean; required?: boolean };
 const DEFAULT_PRICE_FIELDS: PriceFieldConfig[] = [
   // VAREJO
-  { key: 'sellPrice',         label: 'PreÃ§o Varejo',      visible: true,  required: true },
-  { key: 'promoPrice',        label: 'PromoÃ§Ã£o',           visible: true,  required: false },
+  { key: 'sellPrice',         label: 'Preço Varejo',      visible: true,  required: true },
+  { key: 'promoPrice',        label: 'Promoção',           visible: true,  required: false },
   // ATACADO / CAIXA
-  { key: 'boxPrice',          label: 'PreÃ§o Caixa/Fardo',  visible: true,  required: false },
-  { key: 'wholesalePrice',    label: 'PreÃ§o Atacado',      visible: true,  required: false },
-  { key: 'wholesaleMinQty',   label: 'MÃ­n. Atacado (UN)',  visible: true,  required: false },
+  { key: 'boxPrice',          label: 'Preço Caixa/Fardo',  visible: true,  required: false },
+  { key: 'wholesalePrice',    label: 'Preço Atacado',      visible: true,  required: false },
+  { key: 'wholesaleMinQty',   label: 'Mín. Atacado (UN)',  visible: true,  required: false },
   { key: 'wholesaleBoxPrice', label: 'Atacado Caixa',      visible: true,  required: false },
-  { key: 'atacarejoPrice',    label: 'PreÃ§o Atacarejo',    visible: true,  required: false },
+  { key: 'atacarejoPrice',    label: 'Preço Atacarejo',    visible: true,  required: false },
   // OUTROS
-  { key: 'ifoodPrice',        label: 'PreÃ§o iFood',        visible: true,  required: false },
-  { key: 'repricePrice',      label: 'ReposiÃ§Ã£o',          visible: true,  required: false },
+  { key: 'ifoodPrice',        label: 'Preço iFood',        visible: true,  required: false },
+  { key: 'repricePrice',      label: 'Reposição',          visible: true,  required: false },
 ];
 type PriceSection = { key: string; label: string; bg: string; text: string; border: string; fields: string[] };
 const PRICE_SECTIONS: PriceSection[] = [
@@ -48,7 +48,7 @@ function parsePriceFields(json?: string | null): PriceFieldConfig[] {
   return DEFAULT_PRICE_FIELDS.map(d => ({ ...d }));
 }
 
-// â"€â"€â"€ Types â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+// �"��"��"� Types �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 type PackageRow = {
   id: string;
   label: string;
@@ -81,25 +81,25 @@ function parseGlobalPackages(json?: string | null): PackageRow[] {
 
 const STEPS = [
   { id: 'dados',      label: 'Dados',      sub: 'Nome, categoria, unidade base', Icon: Package,    num: 1 },
-  { id: 'embalagens', label: 'Embalagens', sub: 'ConversÃµes por embalagem',      Icon: Layers,     num: 2 },
+  { id: 'embalagens', label: 'Embalagens', sub: 'Conversões por embalagem',      Icon: Layers,     num: 2 },
   { id: 'estoque',    label: 'Estoque',    sub: 'Entrada de mercadoria',         Icon: Info,       num: 3 },
-  { id: 'precos',     label: 'PreÃ§os',     sub: 'Configurar preÃ§os de venda',    Icon: DollarSign, num: 4, modal: true },
+  { id: 'precos',     label: 'Preços',     sub: 'Configurar preços de venda',    Icon: DollarSign, num: 4, modal: true },
   { id: 'resumo',     label: 'Resumo',     sub: 'Custo, margem e estoque',       Icon: Info,       num: 5 },
 ];
 
 const BASE_UNITS = [
-  { value: 'UN',    label: 'Unidade (UN)',    desc: 'Lata, garrafa, unidade, peÃ§aâ€¦' },
+  { value: 'UN',    label: 'Unidade (UN)',    desc: 'Lata, garrafa, unidade, peça⬦' },
   { value: 'CX',    label: 'Caixa (CX)',      desc: 'Produtos controlados por caixa' },
   { value: 'FD',    label: 'Fardo (FD)',      desc: 'Produtos controlados por fardo' },
-  { value: 'CTLA',  label: 'Cartela (CTLA)',  desc: 'Cartela, blister, packâ€¦' },
+  { value: 'CTLA',  label: 'Cartela (CTLA)',  desc: 'Cartela, blister, pack⬦' },
   { value: 'MRC',   label: 'Marca (MRC)',     desc: 'Caixinha/mark de cigarro, etc.' },
-  { value: 'KG',    label: 'Quilograma (KG)', desc: 'LinguiÃ§a, queijo, frios a granelâ€¦' },
-  { value: 'G',     label: 'Grama (G)',       desc: 'Especiarias, produtos levesâ€¦' },
-  { value: 'L',     label: 'Litro (L)',       desc: 'Bebidas a granel, Ã¡guaâ€¦' },
-  { value: 'ML',    label: 'Mililitro (ML)',  desc: 'Xaropes, bebidas medidasâ€¦' },
+  { value: 'KG',    label: 'Quilograma (KG)', desc: 'Linguiça, queijo, frios a granel⬦' },
+  { value: 'G',     label: 'Grama (G)',       desc: 'Especiarias, produtos leves⬦' },
+  { value: 'L',     label: 'Litro (L)',       desc: 'Bebidas a granel, água⬦' },
+  { value: 'ML',    label: 'Mililitro (ML)',  desc: 'Xaropes, bebidas medidas⬦' },
 ] as const;
 
-// â"€â"€â"€ Component â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+// �"��"��"� Component �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 export default function ProductForm() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -118,7 +118,7 @@ export default function ProductForm() {
 
   const existingProduct = useMemo(() => (id ? products.find(p => p.id === id) : null), [id, products]);
 
-  // â"€â"€ Cadastro state â"€â"€
+  // �"��"� Cadastro state �"��"�
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -142,7 +142,7 @@ export default function ProductForm() {
   const buyPriceRef = useRef<HTMLInputElement>(null);
   const sellPriceRef = useRef<HTMLInputElement>(null);
 
-  // â"€â"€ Embalagens state â"€â"€
+  // �"��"� Embalagens state �"��"�
   const [packages, setPackages] = useState<PackageRow[]>(() =>
     parseGlobalPackages(getCompanySettings().packagesGlobalConfig)
   );
@@ -151,10 +151,10 @@ export default function ProductForm() {
   const [newPkgLabel, setNewPkgLabel] = useState('');
   const [newPkgQty, setNewPkgQty] = useState('6');
 
-  // â"€â"€ Entrada state â"€â"€
+  // �"��"� Entrada state �"��"�
   const [entryType, setEntryType] = useState('Caixa');
   const [entryQty, setEntryQty] = useState('1');
-  // Mapa pkg.id â†' quantidade informada (entrada multi-embalagem)
+  // Mapa pkg.id � ' quantidade informada (entrada multi-embalagem)
   const [entryQtys, setEntryQtys] = useState<Record<string, string>>({});
   const [entryTotalCost, setEntryTotalCost] = useState('');
   const [entryCostMode, setEntryCostMode] = useState<'per_pkg' | 'total'>('per_pkg');
@@ -169,7 +169,7 @@ export default function ProductForm() {
   const [currentStock, setCurrentStock] = useState(0);
   const [purchaseHistory, setPurchaseHistory] = useState<any[]>([]);
 
-  // â"€â"€ PreÃ§os state â"€â"€
+  // �"��"� Preços state �"��"�
   const [buyPriceInput, setBuyPriceInput] = useState('');
   const [sellPriceInput, setSellPriceInput] = useState('');
   const [simPriceInput, setSimPriceInput] = useState('');
@@ -196,7 +196,7 @@ export default function ProductForm() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [stockDisplayInput, setStockDisplayInput] = useState('0');
 
-  // â"€â"€ Base unit â"€â"€
+  // �"��"� Base unit �"��"�
   const [baseUnit, setBaseUnit] = useState<'UN' | 'CX' | 'FD' | 'CTLA' | 'MRC' | 'KG' | 'G' | 'L' | 'ML'>('UN');
 
   const secRefs = {
@@ -209,7 +209,7 @@ export default function ProductForm() {
     cadastro:   useRef<HTMLDivElement>(null),
   };
 
-  // â"€â"€ Populate from existing product (runs once when product first loads) â"€â"€
+  // �"��"� Populate from existing product (runs once when product first loads) �"��"�
   useEffect(() => {
     if (!existingProduct || hasPopulated.current) return;
     hasPopulated.current = true;
@@ -310,7 +310,7 @@ export default function ProductForm() {
     setExpandedPriceSections(open);
   }, [showPriceModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // â"€â"€ Derived values â"€â"€
+  // �"��"� Derived values �"��"�
   const buyPrice = parseCurrency(buyPriceInput) || 0;
   const sellPrice = parseCurrency(sellPriceInput) || 0;
   const boxPrice = parseCurrency(boxPriceInput) || 0;
@@ -318,17 +318,17 @@ export default function ProductForm() {
   const ifoodPrice = parseCurrency(ifoodPriceInput) || 0;
   const promoPrice = parseCurrency(promoPriceInput) || 0;
 
-  // Entry â€" multi-embalagem: total em unidades base = Î£(qty[pkg.id] * pkg.qty)
+  // Entry �" multi-embalagem: total em unidades base = Σ(qty[pkg.id] * pkg.qty)
   const multiTotalUnits = packages.reduce((sum, pkg) => {
     return sum + (parseFloat(entryQtys[pkg.id] || '0') || 0) * pkg.qty;
   }, 0);
-  // entryPkg fica como a embalagem "Unidade" (qty=1) para que entryQtyNum jÃ¡ seja em base units
+  // entryPkg fica como a embalagem "Unidade" (qty=1) para que entryQtyNum já seja em base units
   const entryPkg = packages.find(p => p.qty === 1) || packages[0];
   const entryUnitsPerPkg = 1;
   const entryQtyNum = multiTotalUnits;                      // total em unidades base
   const entryTotalUnits = multiTotalUnits;
   const entryCostRaw = parseCurrency(entryTotalCost) || 0;
-  // entryCostMode: 'per_pkg' â†' custo por unidade base; 'total' â†' custo total da compra
+  // entryCostMode: 'per_pkg' � ' custo por unidade base; 'total' � ' custo total da compra
   const entryTotalCostVal = entryCostMode === 'total' ? entryCostRaw : entryQtyNum * entryCostRaw;
   const entryCostPerPkg = entryCostMode === 'total'
     ? (entryQtyNum > 0 ? entryCostRaw / entryQtyNum : 0)
@@ -343,7 +343,7 @@ export default function ProductForm() {
     : 0;
   const entryWholesaleLucro = entryWholesaleVal - entryCostPerPkg;
 
-  // â"€â"€ Weighted entry derived values (kept for compat) â"€â"€
+  // �"��"� Weighted entry derived values (kept for compat) �"��"�
   const weightedEntryPkgCount = parseFloat(entryQty) || 0;
   const weightedEntryGramsPerPkg = parseFloat(packageWeightGramsInput) || 0;
   const weightedEntryTotalGrams = weightedEntryPkgCount * weightedEntryGramsPerPkg;
@@ -358,12 +358,12 @@ export default function ProductForm() {
     ? entryTotalCostVal / unifiedTotalBase
     : 0;
 
-  // â"€â"€ Custo mÃ©dio ponderado (CMP) preview â"€â"€
-  // Custo mÃ©dio que o produto terÃ¡ APÃ"S esta entrada ser confirmada
+  // �"��"� Custo médio ponderado (CMP) preview �"��"�
+  // Custo médio que o produto terá AP�"S esta entrada ser confirmada
   const entryNewAvgCost = unifiedTotalBase > 0 && unifiedCostPerBase > 0
     ? calcWeightedAvgCost(currentStock, buyPrice, unifiedTotalBase, unifiedCostPerBase)
     : 0;
-  // Estoque e valor total em estoque apÃ³s a entrada
+  // Estoque e valor total em estoque após a entrada
   const entryNewStockTotal = currentStock + unifiedTotalBase;
   const entryNewStockValue = entryNewAvgCost > 0
     ? Math.round(entryNewAvgCost * entryNewStockTotal * 100) / 100
@@ -384,12 +384,12 @@ export default function ProductForm() {
   const boxLucro = Math.round((boxPrice - boxCostTotal) * 100) / 100;
   const boxMargem = boxPrice > 0 ? (boxLucro / boxPrice) * 100 : 0;
 
-  // â"€â"€ Helpers â"€â"€
+  // �"��"� Helpers �"��"�
   // Rounds stock to the appropriate precision for the base unit
   const roundStock = (v: number) =>
     baseUnit === 'UN' ? Math.round(v) : Math.round(v * 1000) / 1000;
 
-  // â"€â"€ Handlers â"€â"€
+  // �"��"� Handlers �"��"�
   const handleAddStock = () => {
     if (entryQtyNum <= 0) {
       toast.warning('Informe a quantidade a adicionar.');
@@ -399,7 +399,7 @@ export default function ProductForm() {
     // Rule 1: UN products cannot have decimal stock
     const rawTotal = entryGrandTotalUnits;
     if (baseUnit === 'UN' && !Number.isInteger(rawTotal)) {
-      toast.error(`Produto ${baseUnit} nÃ£o aceita quantidade decimal. Use valores inteiros (ex: 10, 24, 48).`);
+      toast.error(`Produto ${baseUnit} não aceita quantidade decimal. Use valores inteiros (ex: 10, 24, 48).`);
       return;
     }
 
@@ -407,7 +407,7 @@ export default function ProductForm() {
     const finalCost = entryGrandTotalCost;
     const finalUnitCost = finalUnits > 0 && finalCost > 0 ? finalCost / finalUnits : entryUnitCost;
 
-    // Custo mÃ©dio ponderado: sÃ³ atualiza se custo foi informado
+    // Custo médio ponderado: só atualiza se custo foi informado
     const newAvgCost = finalCost > 0
       ? calcWeightedAvgCost(currentStock, buyPrice, finalUnits, finalUnitCost)
       : buyPrice;
@@ -415,10 +415,10 @@ export default function ProductForm() {
     const record = {
       id: Date.now().toString(),
       date: entryDate,
-      supplier: entrySupplier || 'Fornecedor nÃ£o informado',
+      supplier: entrySupplier || 'Fornecedor não informado',
       quantity: finalUnits,
       totalValue: finalCost,
-      unitCost: finalUnitCost, // custo desta entrada (nÃ£o o mÃ©dio)
+      unitCost: finalUnitCost, // custo desta entrada (não o médio)
     };
     setCurrentStock(prev => roundStock(prev + finalUnits));
     setPurchaseHistory(prev => [record, ...prev]);
@@ -449,19 +449,19 @@ export default function ProductForm() {
     setEntrySupplier('');
     setEntryNotes('');
     setEntrySellPrices({});
-    const costMsg = finalCost > 0 ? `. Custo mÃ©dio: ${formatCurrency(newAvgCost)}/${baseUnit}` : '';
+    const costMsg = finalCost > 0 ? `. Custo médio: ${formatCurrency(newAvgCost)}/${baseUnit}` : '';
     toast.success(`+${finalUnits} ${baseUnit} adicionados${costMsg}`);
   };
 
   const handleAddStockWeighted = () => {
     if (weightedEntryPkgCount <= 0 || weightedEntryGramsPerPkg <= 0) {
-      toast.warning('Preencha nÂº de pacotes e o peso por pacote.');
+      toast.warning('Preencha nº de pacotes e o peso por pacote.');
       return;
     }
     const record = {
       id: Date.now().toString(),
       date: entryDate,
-      supplier: entrySupplier || 'Fornecedor nÃ£o informado',
+      supplier: entrySupplier || 'Fornecedor não informado',
       quantity: weightedEntryTotalKg,
       totalValue: weightedEntryTotalCost,
       unitCost: weightedEntryCostPerKg,
@@ -476,7 +476,7 @@ export default function ProductForm() {
     setEntryTotalCost('');
     setEntrySupplier('');
     setEntryNotes('');
-    const costMsg = weightedEntryTotalCost > 0 ? `. Custo mÃ©dio: ${formatCurrency(weightedNewAvgCost)}/${baseUnit}` : '';
+    const costMsg = weightedEntryTotalCost > 0 ? `. Custo médio: ${formatCurrency(weightedNewAvgCost)}/${baseUnit}` : '';
     toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${baseUnit} adicionados${costMsg}`);
   };
 
@@ -512,17 +512,17 @@ export default function ProductForm() {
     const lbl = newPkgLabel.trim();
     if (!lbl) return;
     if (packages.some(p => p.label.toLowerCase() === lbl.toLowerCase())) {
-      toast.warning('JÃ¡ existe uma embalagem com esse nome.');
+      toast.warning('Já existe uma embalagem com esse nome.');
       return;
     }
     const qty = (baseUnit === 'UN' ? parseInt(newPkgQty) : parseFloat(newPkgQty)) || 0;
     // Rule 4: no zero or negative conversion factors
     if (qty <= 0) {
-      toast.error('O fator de conversÃ£o deve ser maior que zero.');
+      toast.error('O fator de conversão deve ser maior que zero.');
       return;
     }
     if (baseUnit === 'UN' && !Number.isInteger(qty)) {
-      toast.error('Para produtos em UN, o fator de conversÃ£o deve ser um nÃºmero inteiro.');
+      toast.error('Para produtos em UN, o fator de conversão deve ser um número inteiro.');
       return;
     }
     setPackages(prev => [...prev, { id: `pkg-${Date.now()}`, label: lbl, qty, editable: true }]);
@@ -540,7 +540,7 @@ export default function ProductForm() {
   const handleSave = async () => {
     if (isSaving) return;
     if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
-    if (!buyPriceInput) { toast.warning('Informe o preÃ§o de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
+    if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
 
     const priceInputMap: Record<string, string> = {
       sellPrice: sellPriceInput, promoPrice: promoPriceInput,
@@ -551,7 +551,7 @@ export default function ProductForm() {
     for (const field of priceFields.filter(f => f.required && f.visible)) {
       const val = priceInputMap[field.key];
       if (!val || val === '0' || val === '0,00') {
-        toast.warning(`Informe o campo obrigatÃ³rio: ${field.label}`);
+        toast.warning(`Informe o campo obrigatório: ${field.label}`);
         setErrorField(field.key);
         if (field.key === 'sellPrice') sellPriceRef.current?.focus();
         return;
@@ -598,13 +598,13 @@ export default function ProductForm() {
       product.code = maxCode + 1;
     }
 
-    // Se o estoque aumentou em relaÃ§Ã£o ao produto existente, classifica como entrada de compra
+    // Se o estoque aumentou em relação ao produto existente, classifica como entrada de compra
     const prevStock = existingProduct?.stock ?? 0;
     if (currentStock !== prevStock) {
       (product as any)._movementType   = currentStock > prevStock ? 'purchase_entry' : 'manual_adjustment';
       (product as any)._movementReason = currentStock > prevStock
         ? (purchaseHistory[0]?.supplier || 'Entrada de estoque')
-        : 'Ajuste manual via formulÃ¡rio';
+        : 'Ajuste manual via formulário';
     }
 
     setIsSaving(true);
@@ -630,7 +630,7 @@ export default function ProductForm() {
     // Rule 3: warn when changing base unit on an existing product with history
     if (isEdit && (currentStock > 0 || purchaseHistory.length > 0)) {
       const confirmed = window.confirm(
-        `âš ï¸ Alterar a unidade base de "${baseUnit}" para "${newUnit}" pode afetar o estoque, as embalagens e o histÃ³rico de compras.\n\nConfirme apenas se ainda nÃ£o houve movimentaÃ§Ã£o real deste produto no sistema.`
+        `⚠️ Alterar a unidade base de "${baseUnit}" para "${newUnit}" pode afetar o estoque, as embalagens e o histórico de compras.\n\nConfirme apenas se ainda não houve movimentação real deste produto no sistema.`
       );
       if (!confirmed) return;
     }
@@ -656,10 +656,10 @@ export default function ProductForm() {
     setEntryType(label);
   };
 
-  // â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+  // �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
   return (
     <div className="min-h-screen bg-gray-50 -m-3 sm:-m-4 md:-m-6 pb-24">
-      <div className="max-w-2xl mx-auto px-4 py-5 space-y-4">
+      <div className="px-4 lg:px-8 py-5 space-y-4">
 
         {/* Breadcrumb */}
         <div className="flex items-center gap-2">
@@ -676,7 +676,7 @@ export default function ProductForm() {
           </h1>
         </div>
 
-        {/* â"€â"€â"€ FORMULÃRIO PRINCIPAL â"€â"€â"€ */}
+        {/* FORMULÁRIO PRINCIPAL */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-5">
 
           {/* Imagem + Nome */}
@@ -717,7 +717,7 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* Categoria + CÃ³digo de Barras */}
+          {/* Categoria + Código de Barras */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-semibold text-gray-500 mb-1">Categoria</label>
@@ -731,7 +731,7 @@ export default function ProductForm() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-500 mb-1">CÃ³digo de Barras</label>
+              <label className="block text-sm font-semibold text-gray-500 mb-1">Código de Barras</label>
               <Input
                 value={barcode}
                 onChange={e => setBarcode(e.target.value)}
@@ -759,7 +759,7 @@ export default function ProductForm() {
                   {u}
                 </button>
               ))}
-              {/* Unidade legada (CX/FD/CTLA/MRC) â€" exibe se produto jÃ¡ tinha */}
+              {/* Unidade legada (CX/FD/CTLA/MRC) - exibe se produto já tinha */}
               {!(['UN', 'KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
                 <button
                   type="button"
@@ -772,10 +772,10 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* PreÃ§o de Custo + PreÃ§o de Venda */}
+          {/* Preço de Custo + Preço de Venda */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o de Custo *</label>
+              <label className="block text-sm font-semibold text-gray-500 mb-1">Preço de Custo *</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                 <Input
@@ -788,7 +788,7 @@ export default function ProductForm() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o de Venda</label>
+              <label className="block text-sm font-semibold text-gray-500 mb-1">Preço de Venda</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                 <Input
@@ -803,15 +803,15 @@ export default function ProductForm() {
                 const lucro = sellPrice - buyPrice;
                 const margem = (lucro / sellPrice) * 100;
                 const pos = lucro >= 0;
-                return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos ? '+' : ''}{formatCurrency(lucro)} Â· {pos ? '+' : ''}{margem.toFixed(1)}%</p>;
+                return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>{pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%</p>;
               })()}
             </div>
           </div>
 
-          {/* PreÃ§o Atacado + Qtd mÃ­nima */}
+          {/* Preço Atacado + Qtd mínima */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o Atacado</label>
+              <label className="block text-sm font-semibold text-gray-500 mb-1">Preço Atacado</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                 <Input
@@ -823,7 +823,7 @@ export default function ProductForm() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-500 mb-1">Qtd mÃ­nima atacado</label>
+              <label className="block text-sm font-semibold text-gray-500 mb-1">Qtd mínima atacado</label>
               <Input
                 value={wholesaleMinQtyInput}
                 onChange={e => setWholesaleMinQtyInput(e.target.value)}
@@ -867,13 +867,13 @@ export default function ProductForm() {
               className="h-11 rounded-xl font-mono text-base border-gray-200 max-w-52"
             />
             {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
-              <p className="text-xs text-gray-400 mt-1">Use vÃ­rgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
+              <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
             )}
           </div>
 
         </div>{/* /main card */}
 
-        {/* â"€â"€â"€ CONFIGURAÃ‡Ã•ES AVANÃ‡ADAS â"€â"€â"€ */}
+        {/* CONFIGURAÇÕES AVANÇADAS */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
           <button
             type="button"
@@ -881,12 +881,12 @@ export default function ProductForm() {
             className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50 transition-colors"
           >
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-black text-gray-600">ConfiguraÃ§Ãµes AvanÃ§adas</span>
+              <span className="text-sm font-black text-gray-600">Configurações Avançadas</span>
               {(boxPrice > 0 || parseCurrency(wholesaleBoxPriceInput) > 0) && (
                 <span className="text-[10px] bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full font-bold">Caixa/Fardo</span>
               )}
               {promoPrice > 0 && promoActive && (
-                <span className="text-[10px] bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full font-bold">PromoÃ§Ã£o ativa</span>
+                <span className="text-[10px] bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full font-bold">Promoção ativa</span>
               )}
               {packages.filter(p => p.qty > 1).length > 0 && (
                 <span className="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full font-bold">
@@ -905,14 +905,14 @@ export default function ProductForm() {
           {advancedOpen && (
             <div className="border-t border-gray-100 p-5 space-y-6">
 
-              {/* DescriÃ§Ã£o */}
+              {/* Descrição */}
               <div>
-                <label className="block text-sm font-semibold text-gray-500 mb-1">DescriÃ§Ã£o / ObservaÃ§Ã£o</label>
+                <label className="block text-sm font-semibold text-gray-500 mb-1">Descrição / Observação</label>
                 <textarea
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   rows={2}
-                  placeholder="ObservaÃ§Ã£o opcional..."
+                  placeholder="Observação opcional..."
                   className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-400"
                 />
               </div>
@@ -923,7 +923,7 @@ export default function ProductForm() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-semibold text-gray-500 mb-1">
-                      PreÃ§o Caixa/Fardo
+                      Preço Caixa/Fardo
                       {boxQtyCalc > 1 && <span className="text-gray-400 font-normal ml-1">({boxQtyCalc} {baseUnit})</span>}
                     </label>
                     <div className="relative">
@@ -937,7 +937,7 @@ export default function ProductForm() {
                     </div>
                     {buyPrice > 0 && boxPrice > 0 && (
                       <p className={`text-xs mt-1 font-semibold ${boxLucro >= 0 ? 'text-orange-600' : 'text-red-500'}`}>
-                        {boxLucro >= 0 ? '+' : ''}{formatCurrency(boxLucro)} Â· {boxMargem.toFixed(1)}%
+                        {boxLucro >= 0 ? '+' : ''}{formatCurrency(boxLucro)} · {boxMargem.toFixed(1)}%
                       </p>
                     )}
                   </div>
@@ -961,7 +961,7 @@ export default function ProductForm() {
                 <p className="text-sm font-black text-amber-600 mb-3">Atacarejo</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o Atacarejo</label>
+                    <label className="block text-sm font-semibold text-gray-500 mb-1">Preço Atacarejo</label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                       <Input
@@ -973,7 +973,7 @@ export default function ProductForm() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-gray-500 mb-1">Qtd mÃ­nima atacarejo</label>
+                    <label className="block text-sm font-semibold text-gray-500 mb-1">Qtd mínima atacarejo</label>
                     <Input
                       value={atacarejoMinQtyInput}
                       onChange={e => setAtacarejoMinQtyInput(e.target.value)}
@@ -985,12 +985,12 @@ export default function ProductForm() {
                 </div>
               </div>
 
-              {/* PromoÃ§Ã£o */}
+              {/* Promoção */}
               <div>
-                <p className="text-sm font-black text-emerald-600 mb-3">PromoÃ§Ã£o</p>
+                <p className="text-sm font-black text-emerald-600 mb-3">Promoção</p>
                 <div className="flex items-end gap-3">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o Promocional</label>
+                    <label className="block text-sm font-semibold text-gray-500 mb-1">Preço Promocional</label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                       <Input
@@ -1010,7 +1010,7 @@ export default function ProductForm() {
                         : 'bg-white text-gray-400 border-gray-200 hover:border-emerald-300 hover:text-emerald-600'
                     }`}
                   >
-                    {promoActive ? 'âœ" Ativa' : 'Ativar'}
+                    {promoActive ? '✓ Ativa' : 'Ativar'}
                   </button>
                 </div>
               </div>
@@ -1020,7 +1020,7 @@ export default function ProductForm() {
                 <p className="text-sm font-black text-violet-600 mb-3">Outros Canais</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o iFood</label>
+                    <label className="block text-sm font-semibold text-gray-500 mb-1">Preço iFood</label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                       <Input
@@ -1032,7 +1032,7 @@ export default function ProductForm() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-gray-500 mb-1">ReposiÃ§Ã£o</label>
+                    <label className="block text-sm font-semibold text-gray-500 mb-1">Reposição</label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                       <Input
@@ -1046,13 +1046,13 @@ export default function ProductForm() {
                 </div>
               </div>
 
-              {/* PesÃ¡vel */}
+              {/* Pesável */}
               {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
                 <div>
-                  <p className="text-sm font-black text-blue-600 mb-3">Produto PesÃ¡vel / A Granel</p>
+                  <p className="text-sm font-black text-blue-600 mb-3">Produto Pesável / A Granel</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-sm font-semibold text-gray-500 mb-1">PreÃ§o por {baseUnit}</label>
+                      <label className="block text-sm font-semibold text-gray-500 mb-1">Preço por {baseUnit}</label>
                       <div className="relative">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                         <Input
@@ -1085,12 +1085,12 @@ export default function ProductForm() {
 
               {/* Embalagens */}
               <div>
-                <p className="text-sm font-black text-blue-600 mb-3">Embalagens e ConversÃµes</p>
+                <p className="text-sm font-black text-blue-600 mb-3">Embalagens e Conversões</p>
                 <div className="rounded-xl border border-gray-200 overflow-hidden">
                   <div className="px-4 py-2.5 bg-blue-50 border-b border-blue-100 flex items-start gap-2">
                     <Info className="w-3.5 h-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
                     <p className="text-[11px] text-blue-700 leading-snug">
-                      ConversÃµes da unidade base <strong>{baseUnit}</strong>. Usadas pelo PDV para preÃ§os por caixa/fardo.
+                      Conversões da unidade base <strong>{baseUnit}</strong>. Usadas pelo PDV para preços por caixa/fardo.
                     </p>
                   </div>
                   <table className="w-full">
@@ -1098,7 +1098,7 @@ export default function ProductForm() {
                       <tr className="border-b border-gray-100 bg-gray-50">
                         <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-2 uppercase tracking-wider">Nome</th>
                         <th className="text-left text-[11px] font-bold text-gray-500 px-4 py-2 uppercase tracking-wider">Qtd ({baseUnit})</th>
-                        <th className="text-right text-[11px] font-bold text-gray-500 px-4 py-2 uppercase tracking-wider">AÃ§Ãµes</th>
+                        <th className="text-right text-[11px] font-bold text-gray-500 px-4 py-2 uppercase tracking-wider">Ações</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1156,7 +1156,7 @@ export default function ProductForm() {
                   <div className="border-t border-gray-100 px-4 py-3 bg-gray-50/60">
                     <div className="flex items-center gap-2">
                       <Input
-                        placeholder="Nome (ex: Fardo, Caixaâ€¦)"
+                        placeholder="Nome (ex: Fardo, Caixa...)"
                         value={newPkgLabel}
                         onChange={e => setNewPkgLabel(e.target.value)}
                         onKeyDown={e => e.key === 'Enter' && confirmAddPackage()}
@@ -1196,7 +1196,7 @@ export default function ProductForm() {
                     <>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-sm font-semibold text-gray-500 mb-1">NÂº de Pacotes</label>
+                          <label className="block text-sm font-semibold text-gray-500 mb-1">Nº de Pacotes</label>
                           <Input value={entryQty} onChange={e => setEntryQty(e.target.value)} placeholder="1" type="number" min="1" className="h-10 rounded-xl border-gray-200 font-mono" />
                         </div>
                         <div>
@@ -1247,7 +1247,7 @@ export default function ProductForm() {
                               <div className="text-center">
                                 {pkgQty > 0
                                   ? <span className="text-xs font-mono text-blue-600 font-semibold">{pkgUnits} {baseUnit}</span>
-                                  : <span className="text-xs text-gray-300">â€"</span>
+                                  : <span className="text-xs text-gray-300">—</span>
                                 }
                               </div>
                               <div className="flex justify-end">
@@ -1294,10 +1294,10 @@ export default function ProductForm() {
                     </>
                   )}
 
-                  {/* HistÃ³rico */}
+                  {/* Histórico */}
                   {purchaseHistory.length > 0 && (
                     <div className="space-y-2 pt-1">
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">HistÃ³rico de Entradas</p>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Histórico de Entradas</p>
                       {purchaseHistory.map((rec: any) => (
                         <div key={rec.id} className="flex items-center justify-between px-3 py-2 bg-white rounded-xl border border-gray-100 gap-2">
                           <div className="flex-1 min-w-0">
@@ -1328,7 +1328,7 @@ export default function ProductForm() {
 
       </div>{/* /max-w-2xl */}
 
-      {/* Barra de aÃ§Ãµes fixa */}
+      {/* Barra de ações fixa */}
       <div className="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-gray-100 px-4 py-3 flex items-center justify-end gap-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
         <Button
           type="button"
