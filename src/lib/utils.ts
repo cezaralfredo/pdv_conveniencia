@@ -70,12 +70,12 @@ export const formatProductDisplay = (
   return productName;
 };
 
-export const getDisplayQuantity = (qty: number, boxQuantity?: number, isBox?: boolean, boxType?: string): string => {
+export const getDisplayQuantity = (qty: number, boxQuantity?: number, isBox?: boolean, boxType?: string, unit?: string): string => {
   if (isBox && boxQuantity && boxQuantity > 1) {
-    const label = boxType === 'caixa' ? 'CAIXA' : boxType === 'maço' ? 'MAÇO' : 'FARDO';
+    const label = boxType ? boxType.toUpperCase() : 'FARDO';
     return `${qty / boxQuantity} ${label}`;
   }
-  return `${qty} UNIDADE`;
+  return `${qty} ${unit ? unit.toUpperCase() : 'UN'}`;
 };
 
 export const getDisplayPrice = (unitPrice: number, qty: number, boxQuantity?: number, isBox?: boolean): number => {

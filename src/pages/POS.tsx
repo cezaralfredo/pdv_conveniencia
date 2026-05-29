@@ -267,7 +267,7 @@ export default function POS() {
     if (item.isWeighted) {
       return formatWeightLabel(item.weightGrams, item.quantity);
     }
-    return getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox);
+    return getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox, undefined, item.unit);
   };
 
   const getItemUnitPriceLabel = (item: SaleItem) => {
