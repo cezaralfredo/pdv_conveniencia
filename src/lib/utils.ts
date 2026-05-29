@@ -70,9 +70,17 @@ export const formatProductDisplay = (
   return productName;
 };
 
+const BOX_TYPE_ABBR: Record<string, string> = {
+  fardo: 'FD', caixa: 'CX', cx: 'CX', fd: 'FD',
+  maco: 'MRC', maço: 'MRC', mrc: 'MRC',
+  cartela: 'CTLA', ctla: 'CTLA', pack: 'PACK',
+  unidade: 'UN', un: 'UN',
+};
+
 export const getDisplayQuantity = (qty: number, boxQuantity?: number, isBox?: boolean, boxType?: string, unit?: string): string => {
   if (isBox && boxQuantity && boxQuantity > 1) {
-    const label = boxType ? boxType.toUpperCase() : 'FARDO';
+    const key = (boxType || '').toLowerCase();
+    const label = BOX_TYPE_ABBR[key] || boxType?.toUpperCase() || 'FD';
     return `${qty / boxQuantity} ${label}`;
   }
   return `${qty} ${unit ? unit.toUpperCase() : 'UN'}`;
