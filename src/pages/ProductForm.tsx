@@ -185,6 +185,7 @@ export default function ProductForm() {
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
+  const [minStockInput, setMinStockInput] = useState('0');
 
   const [isSaving, setIsSaving] = useState(false);
   const [activeStep, setActiveStep] = useState('dados');
@@ -278,6 +279,7 @@ export default function ProductForm() {
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     setPromoActive(!!p.promoActive);
+    setMinStockInput(p.minStock ? String(p.minStock) : '0');
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
     setPackageWeightGramsInput(p.packageWeightGrams ? String(Math.round(p.packageWeightGrams)) : '');
     const restoredUnit = (p.unit || (p.isWeighted ? 'KG' : 'UN')) as string;
@@ -587,6 +589,7 @@ export default function ProductForm() {
       promoPrice: parseCurrency(promoPriceInput) || 0,
       promoActive,
       stock: currentStock,
+      minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
       imageUrl: imageUrl || undefined,
       purchaseHistory,
@@ -946,13 +949,15 @@ export default function ProductForm() {
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
-                  Estoque Mínimo <span className="text-[10px] text-amber-500 font-normal ml-1">(em breve)</span>
+                  Estoque Mínimo <span className="text-gray-400 font-normal">({baseUnit})</span>
                 </label>
                 <Input
-                  disabled
-                  placeholder="Não disponível no schema atual"
-                  className="h-11 rounded-xl font-mono text-base border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
+                  value={minStockInput}
+                  onChange={e => setMinStockInput(e.target.value.replace(/[^0-9,\.]/g, ''))}
+                  placeholder="0"
+                  className="h-11 rounded-xl font-mono text-base border-gray-200"
                 />
+                <p className="text-xs text-gray-400 mt-1">Alerta quando estoque ficar abaixo deste valor</p>
               </div>
             </div>
           </div>
