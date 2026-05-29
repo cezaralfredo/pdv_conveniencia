@@ -186,6 +186,7 @@ export default function ProductForm() {
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
   const [minStockInput, setMinStockInput] = useState('0');
+  const [boxQuantityInput, setBoxQuantityInput] = useState('1');
 
   const [isSaving, setIsSaving] = useState(false);
   const [activeStep, setActiveStep] = useState('dados');
