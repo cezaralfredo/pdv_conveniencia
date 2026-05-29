@@ -18,7 +18,8 @@
       "Bash(npm install *)",
       "Bash(grep -E \"\\\\.tsx$\")",
       "Bash(npm run *)",
-      "PowerShell($headers = @{ Authorization = \"token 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\" }; $r = Invoke-RestMethod \"https://api.github.com/repos/rsetb/Gelad-o-Sul-Remix/releases/tags/v1.0.2\" -Headers $headers; $r.assets | Select-Object name)"
+      "PowerShell($headers = @{ Authorization = \"token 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\" }; $r = Invoke-RestMethod \"https://api.github.com/repos/rsetb/Gelad-o-Sul-Remix/releases/tags/v1.0.2\" -Headers $headers; $r.assets | Select-Object name)",
+      "Bash(powershell -Command ' *)"
     ]
   }
 }

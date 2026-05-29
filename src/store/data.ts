@@ -57,6 +57,7 @@ export type Product = {
   repricePrice?: number;
   kitPrice?: number;
   stock: number;
+  minStock?: number;
   barcode?: string;
   imageUrl?: string;
   purchaseHistory?: PurchaseRecord[];

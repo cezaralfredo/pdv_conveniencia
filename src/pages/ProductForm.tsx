@@ -680,7 +680,7 @@ export default function ProductForm() {
         {/* Card Principal */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
 
-          {/* Imagem + Nome */}
+          {/* ── Imagem + Nome ── */}
           <div className="flex gap-4 items-start">
             <div className="flex-shrink-0">
               <div
@@ -718,7 +718,7 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* Categoria + Unidade */}
+          {/* ── Categoria + Unidade ── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-gray-600 mb-1.5">Categoria</label>
@@ -761,7 +761,7 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* Código de Barras */}
+          {/* ── Código de Barras ── */}
           <div>
             <label className="block text-sm font-semibold text-gray-600 mb-1.5">
               Código de Barras <span className="font-normal text-gray-400">(opcional)</span>
@@ -774,100 +774,190 @@ export default function ProductForm() {
             />
           </div>
 
-          {/* Preço de Custo + Preço de Venda */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Custo *</label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                <Input
-                  ref={buyPriceRef}
-                  value={buyPriceInput}
-                  onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className={`h-11 pl-9 rounded-xl font-mono text-base ${errorField === 'buyPrice' ? 'border-red-400 ring-2 ring-red-200' : 'border-gray-200'}`}
-                />
+          <div className="border-t border-gray-100 pt-1">
+            <p className="text-xs font-black text-gray-400 uppercase tracking-wider mb-4">Preços</p>
+
+            {/* ── Custo + Venda ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Custo *</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input
+                    ref={buyPriceRef}
+                    value={buyPriceInput}
+                    onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
+                    placeholder="0,00"
+                    className={`h-11 pl-9 rounded-xl font-mono text-base ${errorField === 'buyPrice' ? 'border-red-400 ring-2 ring-red-200' : 'border-gray-200'}`}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Venda</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input
+                    ref={sellPriceRef}
+                    value={sellPriceInput}
+                    onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
+                    placeholder="0,00"
+                    className={`h-11 pl-9 rounded-xl font-mono text-base ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200' : 'border-gray-200'}`}
+                  />
+                </div>
               </div>
             </div>
-            <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Venda</label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+
+            {/* ── Atacado ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1.5 align-middle" />
+                  Preço Atacado
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input value={wholesalePriceInput} onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacado</label>
+                <Input value={wholesaleMinQtyInput} onChange={e => setWholesaleMinQtyInput(e.target.value)} type="number" placeholder="0" className="h-11 rounded-xl font-mono text-base border-gray-200" />
+              </div>
+            </div>
+
+            {/* ── Atacarejo ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-1.5 align-middle" />
+                  Preço Atacarejo
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input value={atacarejoPriceInput} onChange={e => setAtacarejoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacarejo</label>
+                <Input value={atacarejoMinQtyInput} onChange={e => setAtacarejoMinQtyInput(e.target.value)} type="number" placeholder="0" className="h-11 rounded-xl font-mono text-base border-gray-200" />
+              </div>
+            </div>
+
+            {/* ── Caixa/Fardo + Atacado Caixa ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
+                  Preço Caixa / Fardo
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input value={boxPriceInput} onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
+                  Atacado Caixa
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input value={wholesaleBoxPriceInput} onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
+                </div>
+              </div>
+            </div>
+
+            {/* ── Repreço + Promoção ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-gray-400 mr-1.5 align-middle" />
+                  Repreço
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input value={repricePriceInput} onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5 align-middle" />
+                  Promoção
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                    <Input value={promoPriceInput} onChange={e => setPromoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPromoActive(v => !v)}
+                    className={`h-11 px-3 rounded-xl text-xs font-black border-2 transition-all whitespace-nowrap ${
+                      promoActive
+                        ? 'bg-emerald-500 text-white border-emerald-500'
+                        : 'bg-white text-gray-400 border-gray-200 hover:border-emerald-300 hover:text-emerald-600'
+                    }`}
+                  >
+                    {promoActive ? 'ATIVA' : 'ATIVAR'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Estoque ── */}
+          <div className="border-t border-gray-100 pt-1">
+            <p className="text-xs font-black text-gray-400 uppercase tracking-wider mb-4">Estoque</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
+                </label>
                 <Input
-                  ref={sellPriceRef}
-                  value={sellPriceInput}
-                  onChange={e => { setSellPriceInput(formatCurrencyInput(e.target.value)); if (errorField === 'sellPrice') setErrorField(null); }}
-                  placeholder="0,00"
-                  className={`h-11 pl-9 rounded-xl font-mono text-base ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200' : 'border-gray-200'}`}
+                  value={stockDisplayInput}
+                  onFocus={() => setStockDisplayInput(
+                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                      ? String(currentStock).replace('.', ',')
+                      : String(currentStock)
+                  )}
+                  onChange={e => {
+                    setStockDisplayInput(e.target.value);
+                    const raw = e.target.value.replace(',', '.');
+                    const parsed = parseFloat(raw);
+                    if (!isNaN(parsed) && parsed >= 0) {
+                      setCurrentStock((['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                        ? Math.round(parsed * 1000) / 1000
+                        : Math.round(parsed));
+                    } else if (e.target.value === '') {
+                      setCurrentStock(0);
+                    }
+                  }}
+                  onBlur={() => setStockDisplayInput(
+                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                      ? currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+                      : String(currentStock)
+                  )}
+                  placeholder={(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) ? 'Ex: 37,500' : 'Ex: 480'}
+                  className="h-11 rounded-xl font-mono text-base border-gray-200"
+                />
+                {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
+                  <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  Estoque Mínimo <span className="text-[10px] text-amber-500 font-normal ml-1">(em breve)</span>
+                </label>
+                <Input
+                  disabled
+                  placeholder="Não disponível no schema atual"
+                  className="h-11 rounded-xl font-mono text-base border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
                 />
               </div>
             </div>
           </div>
 
-          {/* Preço Atacado + Qtd Mínima */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço Atacado</label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                <Input
-                  value={wholesalePriceInput}
-                  onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))}
-                  placeholder="0,00"
-                  className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacado</label>
-              <Input
-                value={wholesaleMinQtyInput}
-                onChange={e => setWholesaleMinQtyInput(e.target.value)}
-                type="number"
-                placeholder="0"
-                className="h-11 rounded-xl font-mono text-base border-gray-200"
-              />
-            </div>
-          </div>
-
-          {/* Estoque Atual */}
-          <div>
-            <label className="block text-sm font-semibold text-gray-600 mb-1.5">
-              Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
-            </label>
-            <Input
-              value={stockDisplayInput}
-              onFocus={() => setStockDisplayInput(
-                (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                  ? String(currentStock).replace('.', ',')
-                  : String(currentStock)
-              )}
-              onChange={e => {
-                setStockDisplayInput(e.target.value);
-                const raw = e.target.value.replace(',', '.');
-                const parsed = parseFloat(raw);
-                if (!isNaN(parsed) && parsed >= 0) {
-                  setCurrentStock((['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                    ? Math.round(parsed * 1000) / 1000
-                    : Math.round(parsed));
-                } else if (e.target.value === '') {
-                  setCurrentStock(0);
-                }
-              }}
-              onBlur={() => setStockDisplayInput(
-                (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                  ? currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
-                  : String(currentStock)
-              )}
-              placeholder={(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) ? 'Ex: 37,500' : 'Ex: 480'}
-              className="h-11 rounded-xl font-mono text-base border-gray-200 max-w-xs"
-            />
-            {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
-              <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
-            )}
-          </div>
-
-          {/* Lucro e Margem em tempo real */}
+          {/* ── Lucro e Margem ── */}
           {buyPrice > 0 && sellPrice > 0 && (() => {
             const lucro = sellPrice - buyPrice;
             const margem = (lucro / sellPrice) * 100;
@@ -889,15 +979,29 @@ export default function ProductForm() {
                 </div>
                 {parseCurrency(wholesalePriceInput) > 0 && (() => {
                   const wp = parseCurrency(wholesalePriceInput);
-                  const wLucro = wp - buyPrice;
-                  const wMargem = wp > 0 ? (wLucro / wp) * 100 : 0;
+                  const wMargem = wp > 0 ? ((wp - buyPrice) / wp) * 100 : 0;
                   return (
                     <>
                       <div className="w-px h-10 bg-gray-200 hidden sm:block" />
                       <div>
                         <p className="text-xs font-semibold text-gray-500">Atacado</p>
-                        <p className={`text-xl font-black ${wLucro >= 0 ? 'text-amber-700' : 'text-red-600'}`}>
+                        <p className={`text-xl font-black ${wMargem >= 0 ? 'text-amber-700' : 'text-red-600'}`}>
                           {wMargem.toFixed(1)}%
+                        </p>
+                      </div>
+                    </>
+                  );
+                })()}
+                {parseCurrency(atacarejoPriceInput) > 0 && (() => {
+                  const ap = parseCurrency(atacarejoPriceInput);
+                  const aMargem = ap > 0 ? ((ap - buyPrice) / ap) * 100 : 0;
+                  return (
+                    <>
+                      <div className="w-px h-10 bg-gray-200 hidden sm:block" />
+                      <div>
+                        <p className="text-xs font-semibold text-gray-500">Atacarejo</p>
+                        <p className={`text-xl font-black ${aMargem >= 0 ? 'text-orange-600' : 'text-red-600'}`}>
+                          {aMargem.toFixed(1)}%
                         </p>
                       </div>
                     </>
@@ -906,7 +1010,6 @@ export default function ProductForm() {
               </div>
             );
           })()}
-
 
         </div>
       </div>
@@ -930,7 +1033,6 @@ export default function ProductForm() {
           {isSaving ? 'Salvando...' : 'Salvar Produto'}
         </Button>
       </div>
-
     </div>
   );
 }

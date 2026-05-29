@@ -44,6 +44,7 @@ model Product {
   kitPrice       Float?   @default(0)
   isKit          Boolean  @default(false)
   stock          Float    @default(0)
+  minStock       Float?   @default(0)
   barcode        String?
   imageUrl       String?
   ifoodPrice     Float?   @default(0)
