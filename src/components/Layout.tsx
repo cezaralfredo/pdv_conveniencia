@@ -80,7 +80,7 @@ export default function Layout() {
         setUserRoleName(role?.name || 'Sem Perfil');
         if (!sidebarPrefsLoaded.current && user.settings) {
           setIsSidebarCollapsed(false);
-          setCollapsedGroups(user.settings.sidebarExpandedMenus || []);
+          setCollapsedGroups([]);
         }
         sidebarPrefsLoaded.current = true;
       }
