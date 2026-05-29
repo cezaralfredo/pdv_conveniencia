@@ -125,6 +125,7 @@ export default function ProductForm() {
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [urlInput, setUrlInput] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const hasPopulated = useRef(false);
@@ -222,6 +223,7 @@ export default function ProductForm() {
     setCategory(p.category || '');
     setDescription(p.description || '');
     setImageUrl(p.imageUrl || '');
+    setUrlInput(p.imageUrl?.startsWith('http') ? p.imageUrl : '');
     setIsWeighted(!!p.isWeighted);
     setCurrentStock(p.stock || 0);
     setPurchaseHistory(p.purchaseHistory || []);
@@ -720,6 +722,25 @@ export default function ProductForm() {
                   Buscar imagem
                 </a>
               )}
+              <Input
+                value={urlInput}
+                onChange={e => {
+                  const val = e.target.value;
+                  setUrlInput(val);
+                  if (val.startsWith('http')) setImageUrl(val.trim());
+                  else if (!val) setImageUrl('');
+                }}
+                onPaste={e => {
+                  const text = e.clipboardData.getData('text');
+                  if (text.startsWith('http')) {
+                    e.preventDefault();
+                    setUrlInput(text.trim());
+                    setImageUrl(text.trim());
+                  }
+                }}
+                placeholder="Cole a URL da imagem..."
+                className="mt-1.5 h-8 rounded-lg text-xs border-gray-200 text-gray-500"
+              />
             </div>
           </div>
 
