@@ -830,6 +830,7 @@ export default function ProductForm() {
                     className={`h-11 pl-9 rounded-xl font-mono text-base ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200' : 'border-gray-200'}`}
                   />
                 </div>
+                {buyPrice > 0 && sellPrice > 0 && (() => { const l = sellPrice - buyPrice; const m = (l / sellPrice) * 100; const p = l >= 0; return <p className={`text-xs mt-1 font-semibold ${p ? 'text-emerald-600' : 'text-red-500'}`}>{p?'+':''}{formatCurrency(l)} · {p?'+':''}{m.toFixed(1)}%</p>; })()}
               </div>
             </div>
 
@@ -844,6 +845,7 @@ export default function ProductForm() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                   <Input value={wholesalePriceInput} onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
                 </div>
+                {buyPrice > 0 && parseCurrency(wholesalePriceInput) > 0 && (() => { const wp = parseCurrency(wholesalePriceInput); const l = wp - buyPrice; const m = (l / wp) * 100; const p = l >= 0; return <p className={`text-xs mt-1 font-semibold ${p ? 'text-amber-600' : 'text-red-500'}`}>{p?'+':''}{formatCurrency(l)} · {p?'+':''}{m.toFixed(1)}%</p>; })()}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacado</label>
@@ -862,6 +864,7 @@ export default function ProductForm() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                   <Input value={atacarejoPriceInput} onChange={e => setAtacarejoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
                 </div>
+                {buyPrice > 0 && parseCurrency(atacarejoPriceInput) > 0 && (() => { const ap = parseCurrency(atacarejoPriceInput); const l = ap - buyPrice; const m = (l / ap) * 100; const p = l >= 0; return <p className={`text-xs mt-1 font-semibold ${p ? 'text-orange-600' : 'text-red-500'}`}>{p?'+':''}{formatCurrency(l)} · {p?'+':''}{m.toFixed(1)}%</p>; })()}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacarejo</label>
