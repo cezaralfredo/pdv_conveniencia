@@ -545,7 +545,7 @@ const fetchFromPrisma = async (collection: string) => {
 };
 
 // --- SOCKET.IO + POLLING DE BACKUP PARA TEMPO REAL ---
-const REALTIME_POLLING_INTERVAL_MS = 30000; // backup polling only — socket handles instant sync
+const REALTIME_POLLING_INTERVAL_MS = 120000; // 2 min — socket.io handles realtime; polling is fallback only
 let pollingInterval: NodeJS.Timeout | null = null;
 let isRefreshingAllData = false;
 let removeRealtimeRefreshListeners: (() => void) | null = null;

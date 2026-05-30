@@ -746,17 +746,21 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       returns
     ] = await Promise.all([
       prisma.product.findMany({
-        include: { category: true, unit: true, purchaseHistory: true },
+        include: {
+          category: true,
+          unit: true,
+          purchaseHistory: { orderBy: { date: 'desc' }, take: 20 } // últimas 20 entradas por produto
+        },
         orderBy: { name: 'asc' }
       }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany(),
-      prisma.presale.findMany({ where: presaleWhere, include: { items: true } }),
-      prisma.sale.findMany({ where: saleWhere, include: { items: true } }),
-      prisma.cashRegister.findMany({ where: registerWhere, include: { flows: true } }),
-      prisma.cashFlow.findMany({ where: cashFlowWhere }),
-      prisma.internalConsumption.findMany({ include: { items: true } }),
+      prisma.presale.findMany({ where: presaleWhere, include: { items: true }, orderBy: { createdAt: 'desc' }, take: 300 }),
+      prisma.sale.findMany({ where: saleWhere, include: { items: true }, orderBy: { date: 'desc' }, take: 500 }),
+      prisma.cashRegister.findMany({ where: registerWhere, include: { flows: true }, orderBy: { openedAt: 'desc' }, take: 60 }),
+      prisma.cashFlow.findMany({ where: cashFlowWhere, orderBy: { createdAt: 'desc' }, take: 1000 }),
+      prisma.internalConsumption.findMany({ include: { items: true }, orderBy: { date: 'desc' }, take: 200 }),
       // Operador comum recebe apenas seu próprio perfil; admin recebe todos
       scope.canViewAll
         ? prisma.user.findMany({ include: { settings: true } })
@@ -765,11 +769,12 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
       // Logs de autorização de gerente: somente admin/gerente
       scope.canViewAll
-        ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' } })
+        ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' }, take: 200 })
         : Promise.resolve([]),
       prisma.productReturn.findMany({
         include: { returnItems: true, exchangeItems: true },
-        orderBy: { date: 'desc' }
+        orderBy: { date: 'desc' },
+        take: 200
       })
     ]);
 

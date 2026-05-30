@@ -63,6 +63,11 @@ model Product {
   saleItems       SaleItem[]
   consumptions    ConsumptionItem[]
   purchaseHistory PurchaseRecord[]
+
+  @@index([categoryId])
+  @@index([barcode])
+  @@index([name])
+  @@index([stock])
 }
 
 model PurchaseRecord {
@@ -117,6 +122,7 @@ model Presale {
   items      PresaleItem[]
 
   @@index([operatorId])
+  @@index([date])
 }
 
 model PresaleItem {
@@ -169,6 +175,7 @@ model Sale {
 
   @@index([operatorId])
   @@index([registerId])
+  @@index([date])
 }
 
 model SaleItem {
