@@ -1053,56 +1053,35 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* ── Lucro e Margem ── */}
-          {buyPrice > 0 && sellPrice > 0 && (() => {
-            const lucro = sellPrice - buyPrice;
-            const margem = (lucro / sellPrice) * 100;
-            const pos = lucro >= 0;
+          {/* ── Painel de Lucro por Canal ── */}
+          {buyPrice > 0 && (sellPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(atacarejoPriceInput) > 0) && (() => {
+            const mkCell = (label: string, price: number, custo: number, cor: string) => {
+              if (price <= 0) return null;
+              const l = price - custo;
+              const m = (l / price) * 100;
+              const pos = l >= 0;
+              return (
+                <div className="flex flex-col gap-0.5 min-w-[100px]">
+                  <p className={`text-[10px] font-black uppercase tracking-wider ${cor}`}>{label}</p>
+                  <p className={`text-base font-black font-mono ${pos ? 'text-gray-800' : 'text-red-600'}`}>
+                    {pos ? '+' : ''}{formatCurrency(l)}
+                  </p>
+                  <p className={`text-xs font-bold ${pos ? 'text-gray-500' : 'text-red-500'}`}>
+                    Margem {pos ? '+' : ''}{m.toFixed(1)}%
+                  </p>
+                </div>
+              );
+            };
+            const hasAny = sellPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(atacarejoPriceInput) > 0;
+            if (!hasAny) return null;
             return (
-              <div className={`rounded-xl px-4 py-3 flex flex-wrap items-center gap-5 ${pos ? 'bg-emerald-50 border border-emerald-200' : 'bg-red-50 border border-red-200'}`}>
-                <div>
-                  <p className="text-xs font-semibold text-gray-500">Lucro</p>
-                  <p className={`text-xl font-black font-mono ${pos ? 'text-emerald-700' : 'text-red-600'}`}>
-                    {pos ? '+' : ''}{formatCurrency(lucro)}
-                  </p>
-                </div>
-                <div className="w-px h-10 bg-gray-200 hidden sm:block" />
-                <div>
-                  <p className="text-xs font-semibold text-gray-500">Margem</p>
-                  <p className={`text-xl font-black ${pos ? 'text-emerald-700' : 'text-red-600'}`}>
-                    {pos ? '+' : ''}{margem.toFixed(2)}%
-                  </p>
-                </div>
-                {parseCurrency(wholesalePriceInput) > 0 && (() => {
-                  const wp = parseCurrency(wholesalePriceInput);
-                  const wMargem = wp > 0 ? ((wp - buyPrice) / wp) * 100 : 0;
-                  return (
-                    <>
-                      <div className="w-px h-10 bg-gray-200 hidden sm:block" />
-                      <div>
-                        <p className="text-xs font-semibold text-gray-500">Atacado</p>
-                        <p className={`text-xl font-black ${wMargem >= 0 ? 'text-amber-700' : 'text-red-600'}`}>
-                          {wMargem.toFixed(1)}%
-                        </p>
-                      </div>
-                    </>
-                  );
-                })()}
-                {parseCurrency(atacarejoPriceInput) > 0 && (() => {
-                  const ap = parseCurrency(atacarejoPriceInput);
-                  const aMargem = ap > 0 ? ((ap - buyPrice) / ap) * 100 : 0;
-                  return (
-                    <>
-                      <div className="w-px h-10 bg-gray-200 hidden sm:block" />
-                      <div>
-                        <p className="text-xs font-semibold text-gray-500">Atacarejo</p>
-                        <p className={`text-xl font-black ${aMargem >= 0 ? 'text-orange-600' : 'text-red-600'}`}>
-                          {aMargem.toFixed(1)}%
-                        </p>
-                      </div>
-                    </>
-                  );
-                })()}
+              <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 flex flex-wrap gap-x-6 gap-y-3">
+                {mkCell('Varejo', sellPrice, buyPrice, 'text-emerald-600')}
+                {mkCell('Atacado', parseCurrency(wholesalePriceInput), buyPrice, 'text-amber-600')}
+                {mkCell('Atacarejo', parseCurrency(atacarejoPriceInput), buyPrice, 'text-orange-600')}
+                {parseCurrency(boxPriceInput) > 0 && mkCell(`Caixa (${parseInt(boxQuantityInput)||1}un)`, parseCurrency(boxPriceInput), buyPrice * (parseInt(boxQuantityInput)||1), 'text-blue-600')}
+                {parseCurrency(wholesaleBoxPriceInput) > 0 && mkCell(`Atac. Caixa`, parseCurrency(wholesaleBoxPriceInput), buyPrice * (parseInt(boxQuantityInput)||1), 'text-blue-600')}
+                {parseCurrency(repricePriceInput) > 0 && mkCell('Repreço', parseCurrency(repricePriceInput), buyPrice, 'text-gray-500')}
               </div>
             );
           })()}
