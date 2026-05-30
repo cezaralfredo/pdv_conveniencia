@@ -759,7 +759,7 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       prisma.presale.findMany({ where: presaleWhere, include: { items: true }, orderBy: { createdAt: 'desc' }, take: 300 }),
       prisma.sale.findMany({ where: saleWhere, include: { items: true }, orderBy: { date: 'desc' }, take: 500 }),
       prisma.cashRegister.findMany({ where: registerWhere, include: { flows: true }, orderBy: { openedAt: 'desc' }, take: 60 }),
-      prisma.cashFlow.findMany({ where: cashFlowWhere, orderBy: { createdAt: 'desc' }, take: 1000 }),
+      prisma.cashFlow.findMany({ where: cashFlowWhere, orderBy: { date: 'desc' }, take: 1000 }),
       prisma.internalConsumption.findMany({ include: { items: true }, orderBy: { date: 'desc' }, take: 200 }),
       // Operador comum recebe apenas seu próprio perfil; admin recebe todos
       scope.canViewAll
@@ -892,6 +892,19 @@ const getAccessScope = async (req) => {
 
 // Modelos que exigem auth na leitura E aplicam filtro por operador
 const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'presale']);
+
+// Endpoint público — retorna apenas nome e logo para a tela de login (sem autenticação)
+app.get('/api/public/company', async (req, res) => {
+  try {
+    const settings = await prisma.companySettings.findUnique({
+      where: { id: 'company' },
+      select: { name: true, logoUrl: true, subtitle: true }
+    });
+    res.json(settings || { name: 'MR Bebidas', logoUrl: null, subtitle: 'Sistema de Gestão e PDV' });
+  } catch {
+    res.json({ name: 'MR Bebidas', logoUrl: null, subtitle: 'Sistema de Gestão e PDV' });
+  }
+});
 
 app.post('/api/auth/login', async (req, res) => {
   const parsed = LoginSchema.safeParse(req.body);

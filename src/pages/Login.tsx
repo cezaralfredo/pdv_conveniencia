@@ -16,7 +16,17 @@ export default function Login() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    setCompanySettings(getCompanySettings());
+    // Tenta carregar do store primeiro (se já carregado)
+    const cached = getCompanySettings();
+    if (cached?.name && cached.name !== 'MR Bebidas') {
+      setCompanySettings(cached);
+      return;
+    }
+    // Endpoint público — não requer autenticação
+    fetch('/api/public/company')
+      .then(r => r.json())
+      .then(data => { if (data?.name) setCompanySettings(prev => ({ ...prev, ...data })); })
+      .catch(() => {});
   }, []);
 
   useDataSync(['settingsUpdated'], () => {
