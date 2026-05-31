@@ -9,77 +9,91 @@ import { toast } from 'sonner';
 // @ts-ignore
 import html2canvas from 'html2canvas';
 
-const PRODUCT_COLORS = [
-  '#dc2626', '#d97706', '#059669', '#2563eb', '#7c3aed', '#db2777',
-];
+const ACCENTS = ['#ef4444','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ec4899'];
 
 function ProductCard({ p, index }: { p: any; index: number }) {
   const [imgOk, setImgOk] = useState(true);
-  const accent = PRODUCT_COLORS[index % PRODUCT_COLORS.length];
+  const accent = ACCENTS[index % ACCENTS.length];
   const discount = p.sellPrice > 0 && (p.promoPrice ?? 0) > 0
     ? Math.round((1 - (p.promoPrice ?? 0) / p.sellPrice) * 100)
     : 0;
+  const hasImg = !!(p.imageUrl && imgOk);
+  const shortName = (p.name as string).split(' ').slice(0, 4).join(' ');
 
   return (
     <div style={{
-      background: 'white',
-      borderRadius: 16,
+      borderRadius: 12,
       overflow: 'hidden',
-      display: 'flex',
-      flexDirection: 'column',
-      boxShadow: '0 2px 12px rgba(0,0,0,0.15)',
+      position: 'relative',
+      background: hasImg ? '#000' : `linear-gradient(145deg, ${accent}ee, ${accent}99)`,
+      boxShadow: '0 4px 20px rgba(0,0,0,0.55)',
+      display: 'flex', flexDirection: 'column',
     }}>
-      {/* Imagem */}
-      <div style={{ position: 'relative', height: 160, background: '#f3f4f6', overflow: 'hidden', flexShrink: 0 }}>
-        {p.imageUrl && imgOk ? (
+      {/* Imagem ou placeholder */}
+      <div style={{ height: 158, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+        {hasImg ? (
           <img
             src={p.imageUrl}
             alt={p.name}
             crossOrigin="anonymous"
             onError={() => setImgOk(false)}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.9 }}
           />
         ) : (
           <div style={{
             width: '100%', height: '100%',
-            background: `linear-gradient(135deg, ${accent}22, ${accent}44)`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            flexDirection: 'column', gap: 4,
+            padding: '16px 12px',
           }}>
-            <span style={{ fontSize: 48 }}>🥤</span>
+            <p style={{
+              color: 'rgba(255,255,255,0.95)', fontSize: 17, fontWeight: 900,
+              textAlign: 'center', margin: 0, lineHeight: 1.25,
+              textTransform: 'uppercase', letterSpacing: 0.3,
+            }}>
+              {shortName}
+            </p>
           </div>
         )}
+
         {/* Badge desconto */}
         {discount > 0 && (
           <div style={{
-            position: 'absolute', top: 10, right: 10,
-            background: accent, color: 'white',
-            borderRadius: '50%', width: 46, height: 46,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            flexDirection: 'column', fontWeight: 900, fontSize: 13,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+            position: 'absolute', top: 8, right: 8,
+            background: '#dc2626', color: 'white',
+            borderRadius: 7, padding: '4px 8px',
+            fontWeight: 900, fontSize: 12, lineHeight: 1.1,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+            border: '1.5px solid rgba(255,255,255,0.3)',
           }}>
-            <span style={{ fontSize: 10, lineHeight: 1 }}>-</span>
-            <span style={{ lineHeight: 1 }}>{discount}%</span>
+            -{discount}%
           </div>
         )}
       </div>
 
-      {/* Conteúdo */}
-      <div style={{ padding: '12px 14px 14px', flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {/* Info */}
+      <div style={{
+        background: '#16181f',
+        borderTop: `3px solid ${accent}`,
+        padding: '9px 11px 11px',
+        flex: 1, display: 'flex', flexDirection: 'column', gap: 2,
+      }}>
         <p style={{
-          fontSize: 13, fontWeight: 700, color: '#111827', margin: 0,
-          lineHeight: 1.35, overflow: 'hidden',
-          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
+          fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.88)',
+          margin: 0, lineHeight: 1.3,
+          overflow: 'hidden', display: '-webkit-box',
+          WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
         }}>
           {p.name}
         </p>
         {p.sellPrice > 0 && (
-          <p style={{ fontSize: 12, color: '#9ca3af', margin: 0, textDecoration: 'line-through' }}>
+          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', margin: 0, textDecoration: 'line-through' }}>
             De {formatCurrency(p.sellPrice)}
           </p>
         )}
-        <p style={{ fontSize: 22, fontWeight: 900, color: accent, margin: 0, lineHeight: 1 }}>
+        <p style={{
+          fontSize: 22, fontWeight: 900, color: '#fbbf24',
+          margin: 0, lineHeight: 1, letterSpacing: '-0.3px',
+        }}>
           {formatCurrency(p.promoPrice ?? 0)}
         </p>
       </div>
@@ -237,7 +251,7 @@ export default function PromoFlyer() {
             ref={flyerRef}
             style={{
               width: '100%',
-              background: '#111827',
+              background: '#0d1117',
               borderRadius: 20,
               overflow: 'hidden',
               fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -245,28 +259,44 @@ export default function PromoFlyer() {
           >
             {/* Header */}
             <div style={{
-              background: 'linear-gradient(135deg, #991b1b 0%, #dc2626 50%, #b91c1c 100%)',
-              padding: '24px 28px 20px',
+              background: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 45%, #b91c1c 100%)',
+              padding: '20px 24px 0',
+              position: 'relative',
+              overflow: 'hidden',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+              {/* Decoração geométrica */}
+              <div style={{
+                position: 'absolute', top: -30, right: -30,
+                width: 160, height: 160,
+                borderRadius: '50%',
+                background: 'rgba(255,255,255,0.07)',
+              }} />
+              <div style={{
+                position: 'absolute', top: 20, right: 50,
+                width: 80, height: 80,
+                borderRadius: '50%',
+                background: 'rgba(255,255,255,0.05)',
+              }} />
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18, position: 'relative' }}>
                 {settings?.logoUrl ? (
                   <img
                     src={settings.logoUrl}
                     alt="Logo"
                     crossOrigin="anonymous"
-                    style={{ width: 60, height: 60, borderRadius: 14, objectFit: 'cover', border: '3px solid rgba(255,255,255,0.4)', flexShrink: 0 }}
+                    style={{ width: 64, height: 64, borderRadius: 16, objectFit: 'cover', border: '3px solid rgba(255,255,255,0.5)', flexShrink: 0, boxShadow: '0 4px 16px rgba(0,0,0,0.4)' }}
                     onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
                   />
                 ) : (
-                  <div style={{ width: 60, height: 60, borderRadius: 14, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 30, flexShrink: 0 }}>
+                  <div style={{ width: 64, height: 64, borderRadius: 16, background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, flexShrink: 0 }}>
                     🍺
                   </div>
                 )}
                 <div style={{ flex: 1 }}>
-                  <p style={{ color: 'white', fontSize: 24, fontWeight: 900, margin: 0, lineHeight: 1.1, letterSpacing: '-0.5px' }}>
+                  <p style={{ color: 'white', fontSize: 26, fontWeight: 900, margin: 0, lineHeight: 1.05, letterSpacing: '-0.5px', textShadow: '0 2px 8px rgba(0,0,0,0.3)' }}>
                     {settings?.name || 'GELADÃO SUL'}
                   </p>
-                  <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13, margin: '3px 0 0', fontWeight: 500 }}>
+                  <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: '4px 0 0', fontWeight: 500 }}>
                     {settings?.subtitle || 'Distribuidora de Bebidas'}
                   </p>
                 </div>
@@ -274,28 +304,32 @@ export default function PromoFlyer() {
 
               {/* Banner PROMOÇÕES */}
               <div style={{
-                background: 'rgba(0,0,0,0.3)',
-                borderRadius: 12,
-                padding: '10px 18px',
+                background: 'rgba(0,0,0,0.35)',
+                borderRadius: '12px 12px 0 0',
+                padding: '12px 20px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                position: 'relative',
               }}>
-                <p style={{ color: 'white', fontSize: 20, fontWeight: 900, margin: 0, letterSpacing: 1 }}>
-                  🔥 PROMOÇÕES DO DIA
+                <p style={{ color: 'white', fontSize: 22, fontWeight: 900, margin: 0, letterSpacing: 1.5, textTransform: 'uppercase' }}>
+                  🔥 Promoções do Dia
                 </p>
-                <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: 0, fontWeight: 600 }}>
-                  {flyerProducts.length} produto{flyerProducts.length !== 1 ? 's' : ''}
-                </p>
+                <div style={{
+                  background: '#fbbf24', color: '#111', borderRadius: 20,
+                  padding: '3px 12px', fontWeight: 800, fontSize: 12,
+                }}>
+                  {flyerProducts.length} {flyerProducts.length !== 1 ? 'produtos' : 'produto'}
+                </div>
               </div>
             </div>
 
             {/* Grid de produtos */}
             <div style={{
-              padding: '16px',
+              padding: '14px',
               display: 'grid',
               gridTemplateColumns: `repeat(${Math.min(cols, 4)}, 1fr)`,
-              gap: 12,
+              gap: 10,
             }}>
               {flyerProducts.map((p, i) => (
                 <ProductCard key={p.id} p={p} index={i} />
@@ -304,11 +338,12 @@ export default function PromoFlyer() {
 
             {/* Footer */}
             <div style={{
-              background: '#0f172a',
-              padding: '14px 28px',
+              background: '#090d13',
+              padding: '14px 24px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              borderTop: '1px solid rgba(255,255,255,0.06)',
             }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {settings?.phone && (
