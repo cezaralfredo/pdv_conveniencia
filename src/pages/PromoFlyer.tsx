@@ -24,46 +24,46 @@ function ProductCard({ p, index }: { p: any; index: number }) {
     <div style={{
       borderRadius: 12,
       overflow: 'hidden',
-      position: 'relative',
-      background: hasImg ? '#000' : `linear-gradient(145deg, ${accent}ee, ${accent}99)`,
-      boxShadow: '0 4px 20px rgba(0,0,0,0.55)',
       display: 'flex', flexDirection: 'column',
+      background: 'white',
+      boxShadow: '0 2px 16px rgba(0,0,0,0.5)',
+      border: `2px solid ${accent}`,
     }}>
       {/* Imagem ou placeholder */}
-      <div style={{ height: 108, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+      <div style={{
+        height: 110, position: 'relative', flexShrink: 0,
+        background: hasImg ? '#f8f8f8' : `linear-gradient(145deg, ${accent}, ${accent}bb)`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        overflow: 'hidden',
+      }}>
         {hasImg ? (
           <img
             src={p.imageUrl}
             alt={p.name}
             crossOrigin="anonymous"
             onError={() => setImgOk(false)}
-            style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.9 }}
+            style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6 }}
           />
         ) : (
-          <div style={{
-            width: '100%', height: '100%',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: '16px 12px',
+          <p style={{
+            color: 'white', fontSize: 15, fontWeight: 900,
+            textAlign: 'center', margin: 0, lineHeight: 1.2,
+            padding: '0 10px',
+            textTransform: 'uppercase',
+            textShadow: '0 1px 4px rgba(0,0,0,0.3)',
           }}>
-            <p style={{
-              color: 'rgba(255,255,255,0.95)', fontSize: 17, fontWeight: 900,
-              textAlign: 'center', margin: 0, lineHeight: 1.25,
-              textTransform: 'uppercase', letterSpacing: 0.3,
-            }}>
-              {shortName}
-            </p>
-          </div>
+            {shortName}
+          </p>
         )}
 
         {/* Badge desconto */}
         {discount > 0 && (
           <div style={{
-            position: 'absolute', top: 8, right: 8,
+            position: 'absolute', top: 6, right: 6,
             background: '#dc2626', color: 'white',
-            borderRadius: 7, padding: '4px 8px',
-            fontWeight: 900, fontSize: 12, lineHeight: 1.1,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
-            border: '1.5px solid rgba(255,255,255,0.3)',
+            borderRadius: 6, padding: '3px 7px',
+            fontWeight: 900, fontSize: 11, lineHeight: 1.2,
+            boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
           }}>
             -{discount}%
           </div>
@@ -72,13 +72,13 @@ function ProductCard({ p, index }: { p: any; index: number }) {
 
       {/* Info */}
       <div style={{
-        background: '#16181f',
-        borderTop: `3px solid ${accent}`,
-        padding: '9px 11px 11px',
-        flex: 1, display: 'flex', flexDirection: 'column', gap: 2,
+        background: 'white',
+        borderTop: `2px solid ${accent}22`,
+        padding: '8px 10px 10px',
+        flex: 1, display: 'flex', flexDirection: 'column', gap: 1,
       }}>
         <p style={{
-          fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.88)',
+          fontSize: 10, fontWeight: 700, color: '#1a1a1a',
           margin: 0, lineHeight: 1.3,
           overflow: 'hidden', display: '-webkit-box',
           WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
@@ -86,12 +86,12 @@ function ProductCard({ p, index }: { p: any; index: number }) {
           {p.name}
         </p>
         {p.sellPrice > 0 && (
-          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', margin: 0, textDecoration: 'line-through' }}>
+          <p style={{ fontSize: 9, color: '#9ca3af', margin: 0, textDecoration: 'line-through' }}>
             De {formatCurrency(p.sellPrice)}
           </p>
         )}
         <p style={{
-          fontSize: 22, fontWeight: 900, color: '#fbbf24',
+          fontSize: 20, fontWeight: 900, color: accent,
           margin: 0, lineHeight: 1, letterSpacing: '-0.3px',
         }}>
           {formatCurrency(p.promoPrice ?? 0)}
