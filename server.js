@@ -913,7 +913,8 @@ app.get('/api/public/catalog', async (req, res) => {
         select: {
           name: true, subtitle: true, logoUrl: true, phone: true, address: true,
           businessHours: true, acceptedPayments: true,
-          deliveryEnabled: true, deliveryRanges: true, deliveryCoords: true,
+          deliveryEnabled: true, deliveryTiers: true,
+          storeLatitude: true, storeLongitude: true,
         },
       }),
     ]);
