@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 export default function Catalog() {
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [shuffleSeed] = useState(() => Math.random());
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [cart, setCart] = useState<SaleItem[]>([]);
@@ -145,10 +146,21 @@ export default function Catalog() {
         return matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
-        if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
-        return a.name.localeCompare(b.name);
+        // Quando pesquisando: ordem alfabética para facilitar encontrar
+        if (deferredSearch.trim()) return a.name.localeCompare(b.name);
+        // Promoções sempre primeiro
+        const aPromo = !!(a.promoActive && a.promoPrice && a.promoPrice > 0);
+        const bPromo = !!(b.promoActive && b.promoPrice && b.promoPrice > 0);
+        if (aPromo !== bPromo) return aPromo ? -1 : 1;
+        // Dentro de cada grupo: ordem aleatória estável por sessão
+        const rand = (id: string) => {
+          let h = shuffleSeed * 2654435761;
+          for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 2246822519);
+          return (h >>> 0) / 0xffffffff;
+        };
+        return rand(a.id) - rand(b.id);
       });
-  }, [products, deferredSearch, selectedCategory]);
+  }, [products, deferredSearch, selectedCategory, shuffleSeed]);
 
   const openModal = (product: Product) => {
     setSelectedProduct(product);

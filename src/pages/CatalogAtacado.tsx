@@ -19,6 +19,7 @@ interface CartItem {
 export default function CatalogAtacado() {
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [shuffleSeed] = useState(() => Math.random());
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -81,10 +82,18 @@ export default function CatalogAtacado() {
         return matchSearch && matchCat;
       })
       .sort((a, b) => {
-        if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
-        return a.name.localeCompare(b.name);
+        if (deferredSearch.trim()) return a.name.localeCompare(b.name);
+        const aPromo = !!(a.promoActive && a.promoPrice && a.promoPrice > 0);
+        const bPromo = !!(b.promoActive && b.promoPrice && b.promoPrice > 0);
+        if (aPromo !== bPromo) return aPromo ? -1 : 1;
+        const rand = (id: string) => {
+          let h = shuffleSeed * 2654435761;
+          for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 2246822519);
+          return (h >>> 0) / 0xffffffff;
+        };
+        return rand(a.id) - rand(b.id);
       });
-  }, [wholesaleProducts, deferredSearch, selectedCategory]);
+  }, [wholesaleProducts, deferredSearch, selectedCategory, shuffleSeed]);
 
   const addToCart = (product: Product) => {
     const price = product.wholesalePrice!;
