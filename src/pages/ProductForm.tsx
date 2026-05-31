@@ -502,6 +502,7 @@ export default function ProductForm() {
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        setUrlInput('');
         try {
           const res = await fetch('/api/upload-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: dataUrl }) });
           setImageUrl(res.ok ? (await res.json()).url : dataUrl);
