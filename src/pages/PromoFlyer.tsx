@@ -19,25 +19,25 @@ const p = (n: number) => Math.round(n * (A4_W / 800));
 // ─── Tamanhos de fonte por densidade do grid ─────────────
 // compact = 2+ linhas de cards; large = 1 linha de cards
 const SIZES = {
-  compact: {
-    discCircle: p(40), discFont: p(9),  discFontSm: p(6),
-    nameFontSz: p(13), nameLines: 2,
-    oldPrice:   p(8),
-    priceInt:   p(36), priceLh: 0.85,
-    priceCur:   p(14), priceCent: p(20),
-    cada:       p(7),
-    gelEmoji:   p(10), gelFont: p(8),
-    gelPad:     `${p(3)}px ${p(8)}px`,
+  compact: {                               // 2+ linhas  →  fontes menores
+    discCircle: p(38), discFont: p(8),  discFontSm: p(6),
+    nameFontSz: p(12), nameLines: 2 as number,
+    oldPrice:   p(7),
+    priceInt:   p(30), priceLh: 0.88,
+    priceCur:   p(12), priceCent: p(17),
+    cada:       p(6),
+    gelEmoji:   p(9),  gelFont: p(7),
+    gelPad:     `${p(2.5)}px ${p(7)}px`,
   },
-  large: {
-    discCircle: p(52), discFont: p(12), discFontSm: p(7),
-    nameFontSz: p(22), nameLines: 2,
-    oldPrice:   p(12),
-    priceInt:   p(72), priceLh: 0.85,
-    priceCur:   p(20), priceCent: p(34),
-    cada:       p(10),
-    gelEmoji:   p(13), gelFont: p(10),
-    gelPad:     `${p(5)}px ${p(12)}px`,
+  large: {                                 // 1 linha    →  fontes grandes
+    discCircle: p(50), discFont: p(11), discFontSm: p(7),
+    nameFontSz: p(20), nameLines: 2 as number,
+    oldPrice:   p(11),
+    priceInt:   p(68), priceLh: 0.88,
+    priceCur:   p(18), priceCent: p(30),
+    cada:       p(9),
+    gelEmoji:   p(12), gelFont: p(9),
+    gelPad:     `${p(4)}px ${p(10)}px`,
   },
 };
 
@@ -86,15 +86,16 @@ function ProductCard({ prod, compact }: { prod: any; compact: boolean }) {
         </div>
       )}
 
-      {/* ════ ÁREA DE IMAGEM: 42% da altura do card ════ */}
+      {/* ════ ÁREA DE IMAGEM: 40% da altura do card ════ */}
       <div style={{
-        flex: '0 0 42%',
-        padding: p(18),
+        flex: '0 0 40%',          // exatamente 40%, sem encolher/crescer
+        padding: `${p(10)}px ${p(8)}px`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         background: '#fff',
         overflow: 'hidden',
+        minHeight: 0,
       }}>
         {hasImg ? (
           <img
@@ -103,8 +104,8 @@ function ProductCard({ prod, compact }: { prod: any; compact: boolean }) {
             crossOrigin="anonymous"
             onError={() => setImgOk(false)}
             style={{
-              maxWidth: '80%',
-              maxHeight: '75%',
+              maxWidth: '82%',
+              maxHeight: '82%',
               objectFit: 'contain',
               objectPosition: 'center',
               display: 'block',
@@ -112,20 +113,20 @@ function ProductCard({ prod, compact }: { prod: any; compact: boolean }) {
           />
         ) : (
           <div style={{
-            width: '80%', height: '75%',
-            background: 'linear-gradient(145deg, #fef2f2, #fee2e2)',
-            borderRadius: p(10),
+            width: '82%', height: '82%',
+            background: '#f9fafb',
+            borderRadius: p(8),
             display: 'flex', flexDirection: 'column',
             alignItems: 'center', justifyContent: 'center',
-            gap: p(4),
+            gap: p(3), border: `${p(1)}px solid #e5e7eb`,
           }}>
-            <span style={{ fontSize: p(32), lineHeight: 1 }}>🥤</span>
+            <span style={{ fontSize: compact ? p(26) : p(36), lineHeight: 1 }}>🥤</span>
             <p style={{
-              fontSize: p(10), fontWeight: 700, color: '#b91c1c',
-              textAlign: 'center', margin: 0, padding: `0 ${p(4)}px`,
+              fontSize: compact ? p(8) : p(11), fontWeight: 700, color: '#9ca3af',
+              textAlign: 'center', margin: 0, padding: `0 ${p(3)}px`,
               lineHeight: 1.2, textTransform: 'uppercase',
               overflow: 'hidden', display: '-webkit-box',
-              WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as any,
+              WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
             }}>
               {prod.name}
             </p>
@@ -133,33 +134,32 @@ function ProductCard({ prod, compact }: { prod: any; compact: boolean }) {
         )}
       </div>
 
-      {/* ── Separador vermelho ── */}
+      {/* ── Separador vermelho (flex-shrink:0 para não ser comprimido) ── */}
       <div style={{
         flexShrink: 0,
-        height: p(2.5),
+        height: p(2),
         background: 'linear-gradient(90deg, #991b1b, #dc2626, #ef4444, #dc2626, #991b1b)',
       }} />
 
-      {/* ════ ÁREA DE INFO: 58% da altura do card ════ */}
+      {/* ════ ÁREA DE INFO: flex:1 = ocupa o restante (≈60%) ════ */}
       <div style={{
-        flex: '0 0 58%',
-        padding: `${p(16)}px ${p(20)}px`,
+        flex: 1,               // ocupa tudo após imagem (40%) + separador (2px)
+        minHeight: 0,          // essencial: permite flex:1 respeitar o limite do card
+        padding: `${p(10)}px ${p(13)}px ${p(11)}px`,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        overflow: 'hidden',    // impede overflow para fora do card
+        overflow: 'hidden',
       }}>
 
-        {/* Grupo superior: nome + preço antigo */}
+        {/* ── Nome + preço antigo ── */}
         <div>
-          {/* Nome — sem cortar texto, word-wrap natural */}
           <p style={{
             fontSize: S.nameFontSz,
             fontWeight: 800,
             color: '#111827',
-            margin: `0 0 ${p(4)}px`,
-            lineHeight: 1.15,
-            wordBreak: 'break-word',
+            margin: `0 0 ${p(3)}px`,
+            lineHeight: 1.18,
             overflow: 'hidden',
             display: '-webkit-box',
             WebkitLineClamp: S.nameLines,
@@ -167,57 +167,42 @@ function ProductCard({ prod, compact }: { prod: any; compact: boolean }) {
           }}>
             {prod.name}
           </p>
-
-          {/* Preço antigo */}
           <p style={{
             fontSize: S.oldPrice,
             color: '#9ca3af',
             margin: 0,
             textDecoration: 'line-through',
             lineHeight: 1,
-            minHeight: S.oldPrice,   // reserva espaço mesmo sem preço antigo
+            minHeight: S.oldPrice,
           }}>
             {prod.sellPrice > 0 ? `De ${formatCurrency(prod.sellPrice)}` : ''}
           </p>
         </div>
 
-        {/* Preço atual */}
+        {/* ── Preço atual ── */}
         <div style={{ display: 'flex', alignItems: 'flex-start', lineHeight: 1 }}>
           <span style={{
-            fontSize: S.priceCur,
-            fontWeight: 800,
-            color: '#dc2626',
-            marginTop: p(8),
-            lineHeight: 1,
-            marginRight: p(1),
-            flexShrink: 0,
+            fontSize: S.priceCur, fontWeight: 800, color: '#dc2626',
+            marginTop: p(5), lineHeight: 1, marginRight: p(1), flexShrink: 0,
           }}>R$</span>
           <span style={{
-            fontSize: S.priceInt,
-            fontWeight: 900,
-            color: '#dc2626',
-            lineHeight: S.priceLh,
-            letterSpacing: p(-1),
-            flexShrink: 0,
+            fontSize: S.priceInt, fontWeight: 900, color: '#dc2626',
+            lineHeight: S.priceLh, letterSpacing: -p(0.5), flexShrink: 0,
           }}>{intPart}</span>
           <span style={{
-            fontSize: S.priceCent,
-            fontWeight: 900,
-            color: '#dc2626',
-            marginTop: p(6),
-            lineHeight: 1,
-            flexShrink: 0,
+            fontSize: S.priceCent, fontWeight: 900, color: '#dc2626',
+            marginTop: p(4), lineHeight: 1, flexShrink: 0,
           }}>,{cents}</span>
         </div>
 
-        {/* Grupo inferior: CADA + GELADA */}
+        {/* ── CADA + GELADA ── */}
         <div>
           <p style={{
             fontSize: S.cada,
             fontWeight: 800,
             color: '#6b7280',
-            margin: `0 0 ${p(6)}px`,
-            letterSpacing: p(2),
+            margin: `0 0 ${p(4)}px`,
+            letterSpacing: p(1.5),
             textTransform: 'uppercase',
           }}>
             CADA
