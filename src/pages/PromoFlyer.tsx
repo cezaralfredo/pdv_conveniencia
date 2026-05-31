@@ -30,7 +30,7 @@ function ProductCard({ p, index }: { p: any; index: number }) {
       display: 'flex', flexDirection: 'column',
     }}>
       {/* Imagem ou placeholder */}
-      <div style={{ height: 158, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+      <div style={{ height: 108, position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
         {hasImg ? (
           <img
             src={p.imageUrl}
@@ -108,8 +108,10 @@ export default function PromoFlyer() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [products, setProducts] = useState(getProducts());
   const [settings, setSettings] = useState(getCompanySettings());
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [selectionMode, setSelectionMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const promos = getProducts().filter(p => p.promoActive && (p.promoPrice ?? 0) > 0);
+    return new Set(promos.slice(0, 8).map(p => p.id));
+  });
 
   useDataSync(['productsUpdated', 'settingsUpdated'], useCallback(() => {
     setProducts(getProducts());
@@ -118,9 +120,7 @@ export default function PromoFlyer() {
   }, []));
 
   const allPromo = products.filter(p => p.promoActive && (p.promoPrice ?? 0) > 0);
-  const flyerProducts = selectionMode && selected.size > 0
-    ? allPromo.filter(p => selected.has(p.id))
-    : allPromo.slice(0, 8);
+  const flyerProducts = allPromo.filter(p => selected.has(p.id));
 
   const cols = flyerProducts.length <= 2 ? 1 : flyerProducts.length <= 4 ? 2 : flyerProducts.length <= 6 ? 3 : 4;
 
@@ -130,6 +130,7 @@ export default function PromoFlyer() {
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
+    setPreviewUrl(null);
   };
 
   const generateImage = async (): Promise<string | null> => {
@@ -224,9 +225,6 @@ export default function PromoFlyer() {
           <h1 className="text-sm font-black text-gray-800">Flyer de Promoções</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => { setSelectionMode(v => !v); setSelected(new Set()); }} className={selectionMode ? 'border-blue-400 text-blue-600 bg-blue-50' : ''}>
-            {selectionMode ? 'Cancelar Seleção' : 'Selecionar Produtos'}
-          </Button>
           <Button variant="outline" size="sm" onClick={() => { setPreviewUrl(null); generateImage(); }} disabled={isGenerating} className="gap-1.5">
             <RefreshCw className={`h-3.5 w-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
             {isGenerating ? 'Gerando...' : 'Gerar Imagem'}
@@ -332,7 +330,9 @@ export default function PromoFlyer() {
               gap: 10,
             }}>
               {flyerProducts.map((p, i) => (
-                <ProductCard key={p.id} p={p} index={i} />
+                <React.Fragment key={p.id}>
+                  <ProductCard p={p} index={i as number} />
+                </React.Fragment>
               ))}
             </div>
 
@@ -394,38 +394,28 @@ export default function PromoFlyer() {
           <div>
             <div className="flex items-center justify-between mb-2">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                {allPromo.length} promoções ativas
-                {allPromo.length > 8 && !selectionMode && (
-                  <span className="text-amber-500 ml-1">(8 no flyer)</span>
-                )}
+                Selecione os produtos do flyer
               </p>
-              {selectionMode && (
-                <p className="text-[10px] text-blue-600 font-bold">
-                  {selected.size} selecionado{selected.size !== 1 ? 's' : ''}
-                </p>
-              )}
+              <p className="text-[10px] text-blue-600 font-bold">
+                {selected.size} no flyer
+              </p>
             </div>
-            <div className="space-y-1.5 max-h-80 overflow-y-auto pr-1">
-              {allPromo.map((p, i) => {
-                const inFlyer = !selectionMode
-                  ? i < 8
-                  : selected.has(p.id);
-                const isChecked = selectionMode && selected.has(p.id);
+            <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
+              {allPromo.map((p) => {
+                const isChecked = selected.has(p.id);
                 return (
                   <div
                     key={p.id}
-                    onClick={() => selectionMode && toggleSelect(p.id)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
-                      selectionMode ? 'cursor-pointer hover:bg-gray-100' : ''
-                    } ${inFlyer ? 'bg-gray-50' : 'opacity-40'}`}
+                    onClick={() => toggleSelect(p.id)}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all cursor-pointer hover:bg-gray-100 ${
+                      isChecked ? 'bg-blue-50 ring-1 ring-blue-200' : 'opacity-50'
+                    }`}
                   >
-                    {selectionMode && (
-                      <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
-                        isChecked ? 'bg-blue-600 border-blue-600' : 'border-gray-300 bg-white'
-                      }`}>
-                        {isChecked && <Check className="h-3 w-3 text-white" />}
-                      </div>
-                    )}
+                    <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                      isChecked ? 'bg-blue-600 border-blue-600' : 'border-gray-300 bg-white'
+                    }`}>
+                      {isChecked && <Check className="h-3 w-3 text-white" />}
+                    </div>
                     {p.imageUrl ? (
                       <img src={p.imageUrl} alt={p.name} className="w-8 h-8 rounded-lg object-cover shrink-0 bg-gray-100" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                     ) : (
