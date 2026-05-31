@@ -901,6 +901,35 @@ app.get('/api/public/company', async (req, res) => {
   }
 });
 
+app.get('/api/public/catalog', async (req, res) => {
+  try {
+    const [products, settings] = await Promise.all([
+      prisma.product.findMany({
+        include: { category: true, unit: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.companySettings.findUnique({
+        where: { id: 'company' },
+        select: {
+          name: true, subtitle: true, logoUrl: true, phone: true, address: true,
+          businessHours: true, acceptedPayments: true,
+          deliveryEnabled: true, deliveryRanges: true, deliveryCoords: true,
+        },
+      }),
+    ]);
+    const formattedProducts = products.map(p => ({
+      ...p,
+      category: p.category?.name || '',
+      unit: p.unit?.abbreviation || '',
+      promoPrice: p.promoPrice || 0,
+      promoActive: !!p.promoActive,
+    }));
+    res.json({ products: formattedProducts, settings: settings || {} });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.post('/api/auth/login', async (req, res) => {
   const parsed = LoginSchema.safeParse(req.body);
   if (!parsed.success) {

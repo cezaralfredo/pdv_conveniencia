@@ -32,8 +32,20 @@ export default function CatalogAtacado() {
   const [customerCompany, setCustomerCompany] = useState('');
 
   useEffect(() => {
-    setProducts(getProducts());
-    setSettings(getCompanySettings());
+    const load = async () => {
+      try {
+        const res = await fetch('/api/public/catalog');
+        if (res.ok) {
+          const data = await res.json();
+          setProducts(data.products || []);
+          setSettings(data.settings || null);
+        }
+      } catch {}
+    };
+    load();
+    const interval = setInterval(load, 30_000);
+    window.addEventListener('focus', load);
+    return () => { clearInterval(interval); window.removeEventListener('focus', load); };
   }, []);
 
   useEffect(() => {
@@ -41,12 +53,6 @@ export default function CatalogAtacado() {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
-
-  const syncEvents = useMemo(() => ['productsUpdated', 'settingsUpdated'], []);
-  useDataSync(syncEvents, () => {
-    setProducts(getProducts());
-    setSettings(getCompanySettings());
-  });
 
   const deferredSearch = useDeferredValue(search);
 
