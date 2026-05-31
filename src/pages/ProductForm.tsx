@@ -820,7 +820,10 @@ export default function ProductForm() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Venda</label>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  Preço de Venda
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                   <Input
@@ -841,6 +844,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1.5 align-middle" />
                   Preço Atacado
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -860,6 +864,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-1.5 align-middle" />
                   Preço Atacarejo
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -900,6 +905,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                   Preço Caixa / Fardo
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle">total embalagem</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -922,6 +928,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                   Atacado Caixa
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle">total embalagem</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -948,6 +955,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-gray-400 mr-1.5 align-middle" />
                   Repreço
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -968,6 +976,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5 align-middle" />
                   Promoção
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
