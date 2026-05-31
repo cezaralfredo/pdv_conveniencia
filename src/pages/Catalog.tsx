@@ -457,7 +457,11 @@ export default function Catalog() {
 
             {/* Linha 2: status + mais informações + endereço */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2.5 pt-1">
-              {storeStatus && (
+              {isOffline ? (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                  Pedidos desativados
+                </span>
+              ) : storeStatus && (
                 <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${storeStatus.open ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
                   {storeStatus.text}
                 </span>
