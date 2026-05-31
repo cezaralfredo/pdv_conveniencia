@@ -669,6 +669,7 @@ app.post('/api/companySettings/sync', async (req, res) => {
       storeLongitude:        body.storeLongitude != null ? body.storeLongitude : (existing.storeLongitude ?? null),
       priceFieldsConfig:     keep('priceFieldsConfig'),
       packagesGlobalConfig:  keep('packagesGlobalConfig'),
+      catalogOnline:         body.catalogOnline ?? existing.catalogOnline ?? true,
     };
 
     await prisma.companySettings.upsert({
