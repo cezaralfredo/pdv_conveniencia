@@ -919,6 +919,7 @@ app.get('/api/public/catalog', async (req, res) => {
           businessHours: true, acceptedPayments: true,
           deliveryEnabled: true, deliveryTiers: true,
           storeLatitude: true, storeLongitude: true,
+          catalogOnline: true,
         },
       }),
     ]);
