@@ -642,11 +642,14 @@ export default function Catalog() {
                           </div>
                         ) : (
                           <button
-                            onClick={() => !outOfStock && !isOffline && openModal(product)}
-                            disabled={outOfStock || isOffline}
-                            className={`w-full h-10 rounded-xl text-[13px] font-semibold transition-all duration-150 ${outOfStock || isOffline ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : 'bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white'}`}
+                            onClick={() => {
+                              if (isOffline) { toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 }); return; }
+                              if (!outOfStock) openModal(product);
+                            }}
+                            disabled={outOfStock}
+                            className={`w-full h-10 rounded-xl text-[13px] font-semibold transition-all duration-150 ${outOfStock ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : isOffline ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed' : 'bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white'}`}
                           >
-                            {outOfStock ? 'Esgotado' : isOffline ? 'Pedidos desativados' : 'Adicionar'}
+                            {outOfStock ? 'Esgotado' : 'Adicionar'}
                           </button>
                         )}
                       </div>
@@ -1186,11 +1189,14 @@ export default function Catalog() {
                         </button>
                       </div>
                       <button
-                        onClick={addToCartFromModal}
-                        disabled={isOutOfStock(selectedProduct) || isOffline}
+                        onClick={() => {
+                          if (isOffline) { toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 }); return; }
+                          addToCartFromModal();
+                        }}
+                        disabled={isOutOfStock(selectedProduct)}
                         className="flex-1 h-10 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] disabled:bg-zinc-200 disabled:text-zinc-400"
                       >
-                        {isOutOfStock(selectedProduct) ? 'Esgotado' : isOffline ? 'Pedidos desativados' : 'Adicionar ao Carrinho'}
+                        {isOutOfStock(selectedProduct) ? 'Esgotado' : 'Adicionar ao Carrinho'}
                       </button>
                     </div>
                   </div>

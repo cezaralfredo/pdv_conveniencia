@@ -432,11 +432,13 @@ export default function CatalogAtacado() {
                           </div>
                         ) : (
                           <button
-                            onClick={() => !isOffline && addToCart(product)}
-                            disabled={isOffline}
-                            className={`w-full h-10 rounded-xl text-[13px] font-bold transition-all ${isOffline ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : 'bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white'}`}
+                            onClick={() => {
+                              if (isOffline) { toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 }); return; }
+                              addToCart(product);
+                            }}
+                            className={`w-full h-10 rounded-xl text-[13px] font-bold transition-all ${isOffline ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed' : 'bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white'}`}
                           >
-                            {isOffline ? 'Pedidos desativados' : minQty > 1 ? `Pedir ${minQty} UN` : 'Adicionar'}
+                            {minQty > 1 ? `Pedir ${minQty} UN` : 'Adicionar'}
                           </button>
                         )}
                       </div>
