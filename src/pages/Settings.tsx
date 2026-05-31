@@ -1102,14 +1102,37 @@ export default function Settings() {
 
               {/* Catálogo Online */}
               <div className="border border-teal-200 bg-teal-50/40 rounded-2xl p-4 sm:p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center shrink-0">
-                    <Clock className="w-5 h-5 text-teal-700" />
+                <div className="flex items-center justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center shrink-0">
+                      <Clock className="w-5 h-5 text-teal-700" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-teal-900">Catálogo Online</h3>
+                      <p className="text-xs text-teal-700">Informações exibidas no catálogo público (horários, pagamentos, descrição).</p>
+                    </div>
                   </div>
+                </div>
+
+                {/* Toggle aceitar pedidos */}
+                <div className={`flex items-center justify-between rounded-xl px-4 py-3 mb-5 border ${settings.catalogOnline !== false ? 'bg-teal-50 border-teal-200' : 'bg-red-50 border-red-200'}`}>
                   <div>
-                    <h3 className="text-sm font-bold text-teal-900">Catálogo Online</h3>
-                    <p className="text-xs text-teal-700">Informações exibidas no catálogo público (horários, pagamentos, descrição).</p>
+                    <p className={`text-sm font-bold ${settings.catalogOnline !== false ? 'text-teal-800' : 'text-red-700'}`}>
+                      {settings.catalogOnline !== false ? 'Pedidos habilitados' : 'Pedidos desativados'}
+                    </p>
+                    <p className={`text-xs mt-0.5 ${settings.catalogOnline !== false ? 'text-teal-600' : 'text-red-500'}`}>
+                      {settings.catalogOnline !== false
+                        ? 'Clientes podem montar carrinho e enviar pedidos.'
+                        : 'Catálogo em modo somente leitura — clientes só visualizam.'}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, catalogOnline: s.catalogOnline === false ? true : false })); }}
+                    className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${settings.catalogOnline !== false ? 'bg-teal-500' : 'bg-red-400'}`}
+                  >
+                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${settings.catalogOnline !== false ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                  </button>
                 </div>
 
                 <div className="space-y-5">

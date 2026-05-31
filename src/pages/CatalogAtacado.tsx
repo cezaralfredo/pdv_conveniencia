@@ -57,6 +57,8 @@ export default function CatalogAtacado() {
 
   const deferredSearch = useDeferredValue(search);
 
+  const isOffline = settings?.catalogOnline === false;
+
   // Only show products with wholesale price
   const wholesaleProducts = useMemo(() =>
     products.filter(p => p.isActive !== false && p.wholesalePrice && p.wholesalePrice > 0 && p.stock > 0),
@@ -278,6 +280,19 @@ export default function CatalogAtacado() {
           </div>
         </header>
 
+        {/* Banner offline */}
+        {isOffline && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3">
+            <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
+              <span className="text-xl shrink-0">🔒</span>
+              <div>
+                <p className="text-sm font-bold text-amber-800">Pedidos temporariamente desativados</p>
+                <p className="text-xs text-amber-600 mt-0.5">O catálogo está em modo de visualização. Em breve voltamos a aceitar pedidos!</p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Results count */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-2 pb-1">
           <p className="text-[12px] text-zinc-400 font-medium">
@@ -399,7 +414,7 @@ export default function CatalogAtacado() {
 
                       {/* Add button */}
                       <div className="mt-auto pt-1">
-                        {cartItem ? (
+                        {!isOffline && cartItem ? (
                           <div className="flex items-center justify-between bg-zinc-50 rounded-xl p-1">
                             <button
                               onClick={() => updateQty(product.id, -minQty)}
@@ -417,10 +432,11 @@ export default function CatalogAtacado() {
                           </div>
                         ) : (
                           <button
-                            onClick={() => addToCart(product)}
-                            className="w-full h-10 bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white rounded-xl text-[13px] font-bold transition-all"
+                            onClick={() => !isOffline && addToCart(product)}
+                            disabled={isOffline}
+                            className={`w-full h-10 rounded-xl text-[13px] font-bold transition-all ${isOffline ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : 'bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white'}`}
                           >
-                            {minQty > 1 ? `Pedir ${minQty} UN` : 'Adicionar'}
+                            {isOffline ? 'Pedidos desativados' : minQty > 1 ? `Pedir ${minQty} UN` : 'Adicionar'}
                           </button>
                         )}
                       </div>

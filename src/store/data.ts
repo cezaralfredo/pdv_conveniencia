@@ -230,6 +230,7 @@ export type CompanySettings = {
   storeLongitude?: number;
   priceFieldsConfig?: string; // JSON: PriceFieldConfig[]
   packagesGlobalConfig?: string;
+  catalogOnline?: boolean;
 };
 
 export type ManagerAuthLog = {

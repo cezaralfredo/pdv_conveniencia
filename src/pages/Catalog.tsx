@@ -112,6 +112,8 @@ export default function Catalog() {
     return Math.floor(Math.min(...quantities));
   };
 
+  const isOffline = settings?.catalogOnline === false;
+
   const isOutOfStock = (product: Product): boolean => {
     const effectivePrice = product.promoActive && product.promoPrice && product.promoPrice > 0
       ? product.promoPrice
@@ -527,6 +529,19 @@ export default function Catalog() {
           </div>
         </header>
 
+        {/* Banner offline */}
+        {isOffline && (
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3">
+            <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
+              <span className="text-xl shrink-0">🔒</span>
+              <div>
+                <p className="text-sm font-bold text-amber-800">Pedidos temporariamente desativados</p>
+                <p className="text-xs text-amber-600 mt-0.5">O catálogo está em modo de visualização. Em breve voltamos a aceitar pedidos!</p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Results count */}
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-2 pb-1">
           <p className="text-[12px] text-zinc-400 font-medium">
@@ -615,7 +630,7 @@ export default function Catalog() {
                           )}
                         </div>
 
-                        {cartItem ? (
+                        {!isOffline && cartItem ? (
                           <div className="flex items-center justify-between bg-zinc-50 rounded-xl p-1">
                             <button onClick={() => updateQuantity(product.id, -1)} className="w-9 h-9 flex items-center justify-center bg-white rounded-lg shadow-sm text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all">
                               <Minus className="w-3.5 h-3.5" />
@@ -627,11 +642,11 @@ export default function Catalog() {
                           </div>
                         ) : (
                           <button
-                            onClick={() => !outOfStock && openModal(product)}
-                            disabled={outOfStock}
-                            className={`w-full h-10 rounded-xl text-[13px] font-semibold transition-all duration-150 ${outOfStock ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : 'bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white'}`}
+                            onClick={() => !outOfStock && !isOffline && openModal(product)}
+                            disabled={outOfStock || isOffline}
+                            className={`w-full h-10 rounded-xl text-[13px] font-semibold transition-all duration-150 ${outOfStock || isOffline ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : 'bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white'}`}
                           >
-                            {outOfStock ? 'Esgotado' : 'Adicionar'}
+                            {outOfStock ? 'Esgotado' : isOffline ? 'Pedidos desativados' : 'Adicionar'}
                           </button>
                         )}
                       </div>
@@ -1172,10 +1187,10 @@ export default function Catalog() {
                       </div>
                       <button
                         onClick={addToCartFromModal}
-                        disabled={isOutOfStock(selectedProduct)}
+                        disabled={isOutOfStock(selectedProduct) || isOffline}
                         className="flex-1 h-10 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] disabled:bg-zinc-200 disabled:text-zinc-400"
                       >
-                        {isOutOfStock(selectedProduct) ? 'Esgotado' : 'Adicionar ao Carrinho'}
+                        {isOutOfStock(selectedProduct) ? 'Esgotado' : isOffline ? 'Pedidos desativados' : 'Adicionar ao Carrinho'}
                       </button>
                     </div>
                   </div>

@@ -320,6 +320,7 @@ model CompanySettings {
   storeLongitude      Float?
   priceFieldsConfig    String?
   packagesGlobalConfig String?
+  catalogOnline        Boolean @default(true)
 }
 
 model User {
