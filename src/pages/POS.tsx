@@ -1489,19 +1489,22 @@ export default function POS() {
               <div className="grid grid-cols-2 gap-2">
                 {filteredProducts.map((product, index) => {
                   const outOfStock = getEffectiveStock(product) <= 0;
+                  const inactive = product.isActive === false;
                   const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
                   return (
                     <button
                       key={product.id}
                       id={`search-item-${index}`}
-                      onClick={() => { if (!outOfStock) addToCart(product); }}
-                      disabled={outOfStock}
+                      onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
+                      disabled={outOfStock || inactive}
                       className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
-                        outOfStock
-                          ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
-                          : index === selectedIndex && search.trim().length > 0
-                            ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
-                            : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer shadow-sm'
+                        inactive
+                          ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
+                          : outOfStock
+                            ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
+                            : index === selectedIndex && search.trim().length > 0
+                              ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
+                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer shadow-sm'
                       }`}
                     >
                       {product.imageUrl ? (
@@ -1515,10 +1518,13 @@ export default function POS() {
                       )}
                       <p className="text-xs font-semibold text-gray-800 line-clamp-2 leading-tight w-full">{product.name}</p>
                       <p className="text-mr-red font-bold text-sm mt-1.5 tabular-nums">{formatCurrency(displayPrice)}</p>
-                      <p className={`text-[10px] mt-0.5 ${outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
-                        {outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
+                      <p className={`text-[10px] mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
+                        {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
                       </p>
-                      {product.promoActive && product.promoPrice > 0 && (
+                      {inactive && (
+                        <span className="absolute top-2 right-2 text-[8px] font-black bg-gray-400 text-white px-1 py-0.5 rounded">INATIVO</span>
+                      )}
+                      {!inactive && product.promoActive && product.promoPrice > 0 && (
                         <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
                       )}
                     </button>

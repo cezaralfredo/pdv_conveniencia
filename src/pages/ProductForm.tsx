@@ -186,6 +186,7 @@ export default function ProductForm() {
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
+  const [isActive,    setIsActive]    = useState(true);
   const [minStockInput, setMinStockInput] = useState('0');
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
 
@@ -282,6 +283,7 @@ export default function ProductForm() {
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     setPromoActive(!!p.promoActive);
+    setIsActive(p.isActive !== false); // default true
     setMinStockInput(p.minStock ? String(p.minStock) : '0');
     setBoxQuantityInput(p.boxQuantity ? String(p.boxQuantity) : '1');
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
@@ -593,6 +595,7 @@ export default function ProductForm() {
       ifoodCommission: existingProduct?.ifoodCommission ?? 26.5,
       promoPrice: parseCurrency(promoPriceInput) || 0,
       promoActive,
+      isActive,
       stock: currentStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
@@ -683,6 +686,35 @@ export default function ProductForm() {
           <h1 className="text-sm font-black text-gray-800">
             {isEdit ? 'Editar Produto' : 'Novo Produto'}
           </h1>
+        </div>
+
+        {/* ── Toggle Ativar / Desativar produto ── */}
+        <div className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-colors ${
+          isActive
+            ? 'bg-emerald-50 border-emerald-200'
+            : 'bg-red-50 border-red-200'
+        }`}>
+          <div>
+            <p className={`text-sm font-bold ${isActive ? 'text-emerald-700' : 'text-red-700'}`}>
+              {isActive ? '✅ Produto Ativo' : '🚫 Produto Desativado'}
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {isActive
+                ? 'Aparece no catálogo público e no PDV normalmente.'
+                : 'Oculto no catálogo. No PDV aparece com aviso de desativado.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsActive(v => !v)}
+            className={`h-9 px-4 rounded-xl text-xs font-black border-2 transition-all whitespace-nowrap ${
+              isActive
+                ? 'bg-white text-red-600 border-red-300 hover:bg-red-50'
+                : 'bg-white text-emerald-600 border-emerald-300 hover:bg-emerald-50'
+            }`}
+          >
+            {isActive ? 'DESATIVAR' : 'ATIVAR'}
+          </button>
         </div>
 
         {/* Card Principal */}

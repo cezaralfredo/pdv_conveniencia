@@ -58,7 +58,7 @@ export default function CatalogAtacado() {
 
   // Only show products with wholesale price
   const wholesaleProducts = useMemo(() =>
-    products.filter(p => p.wholesalePrice && p.wholesalePrice > 0 && p.stock > 0),
+    products.filter(p => p.isActive !== false && p.wholesalePrice && p.wholesalePrice > 0 && p.stock > 0),
     [products]
   );
 

@@ -265,9 +265,9 @@ app.get('/api/products', async (req, res) => {
       category: p.category?.name || '',
       unit: p.unit?.abbreviation || '',
       purchaseHistory: p.purchaseHistory || [],
-      // Garantir campos de promoção
       promoPrice: p.promoPrice || 0,
-      promoActive: !!p.promoActive
+      promoActive: !!p.promoActive,
+      isActive: p.isActive !== false,
     }));
     
     res.json(formatted);
@@ -345,6 +345,7 @@ app.post('/api/products/sync', async (req, res) => {
           ifoodCommission: safeParseFloat(item.ifoodCommission),
           promoPrice: safeParseFloat(item.promoPrice),
           promoActive: !!item.promoActive,
+          isActive: item.isActive !== false,
           categoryId,
           unitId
         };
@@ -512,6 +513,7 @@ app.put('/api/products/:id', async (req, res) => {
       ifoodCommission: safeParseFloat(item.ifoodCommission),
       promoPrice: safeParseFloat(item.promoPrice),
       promoActive: !!item.promoActive,
+      isActive: item.isActive !== false,
       categoryId,
       unitId,
     };
@@ -905,6 +907,7 @@ app.get('/api/public/catalog', async (req, res) => {
   try {
     const [products, settings] = await Promise.all([
       prisma.product.findMany({
+        where: { isActive: { not: false } },   // exclui produtos desativados do catálogo público
         include: { category: true, unit: true },
         orderBy: { name: 'asc' },
       }),
@@ -2850,6 +2853,10 @@ async function applyMigrations() {
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_createdAt"  ON "StockMovement"("createdAt" DESC)`);
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_referenceId" ON "StockMovement"("referenceId")`);
     console.log('✅ StockMovement: tabela e índices aplicados.');
+
+    // ── isActive em Product ──────────────────────────────────────────────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true`);
+    console.log('✅ Product.isActive: coluna aplicada.');
 
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);

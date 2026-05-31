@@ -131,6 +131,7 @@ export default function Catalog() {
     const q = deferredSearch.trim().toLowerCase();
     return products
       .filter(p => {
+        if (p.isActive === false) return false;
         const matchesSearch = !q ||
           (p.name || '').toLowerCase().includes(q) ||
           (p.category || '').toLowerCase().includes(q) ||
