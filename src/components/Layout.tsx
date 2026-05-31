@@ -6,9 +6,10 @@ import {
 import { cn } from '@/lib/utils';
 import { useState, useEffect, useRef } from 'react';
 import {
-  getCompanySettings, CompanySettings, hasPermission, getRoles,
+  getCompanySettings, saveCompanySettings, CompanySettings, hasPermission, getRoles,
   getCurrentUser, clearSession, apiFetch,
 } from '@/store/data';
+import { toast } from 'sonner';
 import type { Permission, User } from '@/store/data';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -24,6 +25,7 @@ export default function Layout() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isTogglingCatalog, setIsTogglingCatalog] = useState(false);
   // Stores group IDs that are currently collapsed (groups default to open)
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const sidebarPrefsLoaded = useRef(false);
@@ -99,6 +101,22 @@ export default function Layout() {
     };
   }, []);
 
+  const toggleCatalog = async () => {
+    if (isTogglingCatalog) return;
+    setIsTogglingCatalog(true);
+    const current = getCompanySettings();
+    const nextOnline = current.catalogOnline === false ? true : false;
+    try {
+      await saveCompanySettings({ ...current, catalogOnline: nextOnline });
+      setCompanySettings({ ...current, catalogOnline: nextOnline });
+      toast.success(nextOnline ? 'Catálogo ativado — pedidos liberados!' : 'Catálogo desativado — somente visualização.');
+    } catch {
+      toast.error('Erro ao alterar status do catálogo.');
+    } finally {
+      setIsTogglingCatalog(false);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
@@ -155,6 +173,20 @@ export default function Layout() {
             <h1 className="text-lg font-bold text-mr-yellow truncate">{companySettings?.name || 'MR Bebidas'}</h1>
           </div>
         </div>
+        {hasPermission('configuracoes') && (
+          <button
+            onClick={toggleCatalog}
+            disabled={isTogglingCatalog}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all shrink-0 ${
+              companySettings?.catalogOnline !== false
+                ? 'border-green-400/40 bg-green-500/20 text-green-200'
+                : 'border-red-300/40 bg-red-500/30 text-red-200'
+            } disabled:opacity-60`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-400' : 'bg-red-400'}`} />
+            {companySettings?.catalogOnline !== false ? 'Online' : 'Offline'}
+          </button>
+        )}
       </div>
 
       {/* Mobile Menu Overlay */}
@@ -246,6 +278,20 @@ export default function Layout() {
         <header className="hidden md:flex h-16 bg-white border-b border-gray-200 items-center justify-between px-8 shrink-0 z-10">
           <h2 className="text-xl font-semibold text-gray-800">{pageTitle}</h2>
           <div className="flex items-center gap-4">
+            {hasPermission('configuracoes') && (
+              <button
+                onClick={toggleCatalog}
+                disabled={isTogglingCatalog}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border-2 transition-all ${
+                  companySettings?.catalogOnline !== false
+                    ? 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100'
+                    : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100'
+                } disabled:opacity-60 disabled:cursor-not-allowed`}
+              >
+                <span className={`w-2 h-2 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-500' : 'bg-red-500'}`} />
+                {companySettings?.catalogOnline !== false ? 'Loja Online' : 'Loja Offline'}
+              </button>
+            )}
             <div className="relative">
               <button
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
