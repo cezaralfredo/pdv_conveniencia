@@ -940,8 +940,13 @@ export default function Catalog() {
                     <span className="text-sm text-zinc-500">Total</span>
                     <span className="text-xl font-bold text-zinc-900">{formatCurrency(cartTotal)}</span>
                   </div>
-                  {!isCheckout ? (
-                    <button 
+                  {isOffline ? (
+                    <div className="w-full rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-center">
+                      <p className="text-sm font-bold text-amber-800">🔒 Pedidos temporariamente indisponíveis</p>
+                      <p className="text-xs text-amber-600 mt-0.5">Em breve voltamos a aceitar pedidos!</p>
+                    </div>
+                  ) : !isCheckout ? (
+                    <button
                       className="w-full h-12 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-semibold active:scale-[0.99] transition-all duration-150 disabled:bg-zinc-200 disabled:text-zinc-400"
                       disabled={cart.length === 0}
                       onClick={() => setIsCheckout(true)}
