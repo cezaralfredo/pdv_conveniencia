@@ -713,7 +713,7 @@ export default function Catalog() {
                       <div className="mt-2">
                         <div className="flex items-end justify-between mb-2">
                           <div>
-                            <p className={`font-black tracking-tight ${isSuperPromo ? 'text-[19px] sm:text-xl text-orange-500' : isPromo ? 'text-[15px] sm:text-base text-red-500' : 'text-[15px] sm:text-base text-zinc-900'}`}>
+                            <p className={`font-black text-[19px] sm:text-xl tracking-tight ${isSuperPromo ? 'text-orange-500' : isPromo ? 'text-red-500' : 'text-zinc-900'}`}>
                               {formatCurrency(isPromo ? product.promoPrice! : product.sellPrice)}
                             </p>
                             {isPromo && (
