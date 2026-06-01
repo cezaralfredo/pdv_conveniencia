@@ -59,6 +59,41 @@ export default function CatalogAtacado() {
 
   const isOffline = settings?.catalogOnline === false;
 
+  const ATAC_DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
+  const ATAC_DAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const parsedHours = useMemo((): Record<string, { open: boolean; from: string; to: string }> => {
+    try { return JSON.parse(settings?.businessHours || '{}'); } catch { return {}; }
+  }, [settings?.businessHours]);
+  const storeStatus = useMemo(() => {
+    if (!settings?.businessHours) return null;
+    const now = new Date();
+    const todayKey = ATAC_DAYS[now.getDay()];
+    const day = parsedHours[todayKey];
+    if (day?.open && day.from && day.to) {
+      const [fh, fm] = day.from.split(':').map(Number);
+      const [th, tm] = day.to.split(':').map(Number);
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      if (nowMins >= fh * 60 + fm && nowMins <= th * 60 + tm) return { open: true, text: `Aberto · Fecha às ${day.to}` };
+    }
+    for (let i = 1; i <= 7; i++) {
+      const nextIdx = (now.getDay() + i) % 7;
+      const nextDay = parsedHours[ATAC_DAYS[nextIdx]];
+      if (nextDay?.open && nextDay.from) {
+        const label = i === 1 ? 'amanhã' : ATAC_DAY_NAMES[nextIdx];
+        return { open: false, text: `Fechado · Abre ${label} às ${nextDay.from}` };
+      }
+    }
+    return { open: false, text: 'Fechado' };
+  }, [parsedHours, settings?.businessHours]);
+
+  const isClosedByHours = storeStatus !== null && !storeStatus.open;
+  const isOrderingBlocked = isOffline || isClosedByHours;
+
+  const offlineToast = () => {
+    if (isOffline) toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 });
+    else toast('🕐 Loja fechada no momento. Volte no horário de funcionamento!', { duration: 3500 });
+  };
+
   // Only show products with wholesale price
   const wholesaleProducts = useMemo(() =>
     products.filter(p => p.isActive !== false && p.wholesalePrice && p.wholesalePrice > 0 && p.stock > 0),
@@ -280,14 +315,18 @@ export default function CatalogAtacado() {
           </div>
         </header>
 
-        {/* Banner offline */}
-        {isOffline && (
+        {/* Banner offline / loja fechada */}
+        {isOrderingBlocked && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3">
             <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
-              <span className="text-xl shrink-0">🔒</span>
+              <span className="text-xl shrink-0">{isOffline ? '🔒' : '🕐'}</span>
               <div>
-                <p className="text-sm font-bold text-amber-800">Pedidos temporariamente desativados</p>
-                <p className="text-xs text-amber-600 mt-0.5">O catálogo está em modo de visualização. Em breve voltamos a aceitar pedidos!</p>
+                <p className="text-sm font-bold text-amber-800">
+                  {isOffline ? 'Pedidos temporariamente desativados' : 'Loja fechada no momento'}
+                </p>
+                <p className="text-xs text-amber-600 mt-0.5">
+                  {isOffline ? 'O catálogo está em modo de visualização. Em breve voltamos a aceitar pedidos!' : `${storeStatus?.text || 'Fora do horário de funcionamento'} — pedidos liberados quando abrirmos!`}
+                </p>
               </div>
             </div>
           </div>
@@ -414,7 +453,7 @@ export default function CatalogAtacado() {
 
                       {/* Add button */}
                       <div className="mt-auto pt-1">
-                        {!isOffline && cartItem ? (
+                        {!isOrderingBlocked && cartItem ? (
                           <div className="flex items-center justify-between bg-zinc-50 rounded-xl p-1">
                             <button
                               onClick={() => updateQty(product.id, -minQty)}
@@ -432,11 +471,8 @@ export default function CatalogAtacado() {
                           </div>
                         ) : (
                           <button
-                            onClick={() => {
-                              if (isOffline) { toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 }); return; }
-                              addToCart(product);
-                            }}
-                            className={`w-full h-10 rounded-xl text-[13px] font-bold transition-all ${isOffline ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed' : 'bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white'}`}
+                            onClick={() => { if (isOrderingBlocked) { offlineToast(); return; } addToCart(product); }}
+                            className={`w-full h-10 rounded-xl text-[13px] font-bold transition-all ${isOrderingBlocked ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed' : 'bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white'}`}
                           >
                             {minQty > 1 ? `Pedir ${minQty} UN` : 'Adicionar'}
                           </button>
@@ -596,7 +632,16 @@ export default function CatalogAtacado() {
                     <span className="text-sm text-zinc-500">Total</span>
                     <span className="text-xl font-black text-amber-600">{formatCurrency(cartTotal)}</span>
                   </div>
-                  {!isCheckout ? (
+                  {isOrderingBlocked ? (
+                    <div className="w-full rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-center">
+                      <p className="text-sm font-bold text-amber-800">
+                        {isOffline ? '🔒 Pedidos temporariamente indisponíveis' : '🕐 Loja fechada no momento'}
+                      </p>
+                      <p className="text-xs text-amber-600 mt-0.5">
+                        {isOffline ? 'Em breve voltamos a aceitar pedidos!' : storeStatus?.text || 'Volte no horário de funcionamento!'}
+                      </p>
+                    </div>
+                  ) : !isCheckout ? (
                     <button
                       className="w-full h-12 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold active:scale-[0.99] transition-all disabled:opacity-40"
                       disabled={cart.length === 0}

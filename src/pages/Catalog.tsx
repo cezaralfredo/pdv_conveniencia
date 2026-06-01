@@ -113,6 +113,16 @@ export default function Catalog() {
   };
 
   const isOffline = settings?.catalogOnline === false;
+  const isClosedByHours = storeStatus !== null && !storeStatus.open;
+  const isOrderingBlocked = isOffline || isClosedByHours;
+
+  const offlineToast = () => {
+    if (isOffline) {
+      toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 });
+    } else {
+      toast('🕐 Loja fechada no momento. Volte no horário de funcionamento!', { duration: 3500 });
+    }
+  };
 
   const isOutOfStock = (product: Product): boolean => {
     const effectivePrice = product.promoActive && product.promoPrice && product.promoPrice > 0
@@ -533,14 +543,18 @@ export default function Catalog() {
           </div>
         </header>
 
-        {/* Banner offline */}
-        {isOffline && (
+        {/* Banner offline / loja fechada */}
+        {isOrderingBlocked && (
           <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3">
             <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
-              <span className="text-xl shrink-0">🔒</span>
+              <span className="text-xl shrink-0">{isOffline ? '🔒' : '🕐'}</span>
               <div>
-                <p className="text-sm font-bold text-amber-800">Pedidos temporariamente desativados</p>
-                <p className="text-xs text-amber-600 mt-0.5">O catálogo está em modo de visualização. Em breve voltamos a aceitar pedidos!</p>
+                <p className="text-sm font-bold text-amber-800">
+                  {isOffline ? 'Pedidos temporariamente desativados' : 'Loja fechada no momento'}
+                </p>
+                <p className="text-xs text-amber-600 mt-0.5">
+                  {isOffline ? 'O catálogo está em modo de visualização. Em breve voltamos a aceitar pedidos!' : `${storeStatus?.text || 'Fora do horário de funcionamento'} — pedidos liberados quando abrirmos!`}
+                </p>
               </div>
             </div>
           </div>
@@ -634,7 +648,7 @@ export default function Catalog() {
                           )}
                         </div>
 
-                        {!isOffline && cartItem ? (
+                        {!isOrderingBlocked && cartItem ? (
                           <div className="flex items-center justify-between bg-zinc-50 rounded-xl p-1">
                             <button onClick={() => updateQuantity(product.id, -1)} className="w-9 h-9 flex items-center justify-center bg-white rounded-lg shadow-sm text-zinc-700 hover:bg-zinc-100 active:scale-95 transition-all">
                               <Minus className="w-3.5 h-3.5" />
@@ -647,11 +661,11 @@ export default function Catalog() {
                         ) : (
                           <button
                             onClick={() => {
-                              if (isOffline) { toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 }); return; }
+                              if (isOrderingBlocked) { offlineToast(); return; }
                               if (!outOfStock) openModal(product);
                             }}
                             disabled={outOfStock}
-                            className={`w-full h-10 rounded-xl text-[13px] font-semibold transition-all duration-150 ${outOfStock ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : isOffline ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed' : 'bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white'}`}
+                            className={`w-full h-10 rounded-xl text-[13px] font-semibold transition-all duration-150 ${outOfStock ? 'bg-zinc-100 text-zinc-400 cursor-not-allowed' : isOrderingBlocked ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed' : 'bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white'}`}
                           >
                             {outOfStock ? 'Esgotado' : 'Adicionar'}
                           </button>
@@ -944,10 +958,14 @@ export default function Catalog() {
                     <span className="text-sm text-zinc-500">Total</span>
                     <span className="text-xl font-bold text-zinc-900">{formatCurrency(cartTotal)}</span>
                   </div>
-                  {isOffline ? (
+                  {isOrderingBlocked ? (
                     <div className="w-full rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-center">
-                      <p className="text-sm font-bold text-amber-800">🔒 Pedidos temporariamente indisponíveis</p>
-                      <p className="text-xs text-amber-600 mt-0.5">Em breve voltamos a aceitar pedidos!</p>
+                      <p className="text-sm font-bold text-amber-800">
+                        {isOffline ? '🔒 Pedidos temporariamente indisponíveis' : '🕐 Loja fechada no momento'}
+                      </p>
+                      <p className="text-xs text-amber-600 mt-0.5">
+                        {isOffline ? 'Em breve voltamos a aceitar pedidos!' : storeStatus?.text || 'Volte no horário de funcionamento!'}
+                      </p>
                     </div>
                   ) : !isCheckout ? (
                     <button
@@ -1199,7 +1217,7 @@ export default function Catalog() {
                       </div>
                       <button
                         onClick={() => {
-                          if (isOffline) { toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 }); return; }
+                          if (isOrderingBlocked) { offlineToast(); return; }
                           addToCartFromModal();
                         }}
                         disabled={isOutOfStock(selectedProduct)}
