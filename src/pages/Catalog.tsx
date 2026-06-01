@@ -678,7 +678,7 @@ export default function Catalog() {
                       {isPromo && !outOfStock && (
                         <div className="absolute top-2 left-2">
                           {isSuperPromo ? (
-                            <span className="flex items-center gap-0.5 bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide uppercase shadow-md animate-pulse">
+                            <span className="flex items-center gap-1 bg-gradient-to-r from-orange-500 to-red-500 text-white px-3 py-1 rounded-xl text-[11px] font-black tracking-wide uppercase shadow-lg" style={{boxShadow:'0 4px 14px rgba(234,88,12,0.5)'}}>
                               ⚡ Super Promoção
                             </span>
                           ) : (
@@ -709,7 +709,7 @@ export default function Catalog() {
                       <div className="mt-2">
                         <div className="flex items-end justify-between mb-2">
                           <div>
-                            <p className={`font-bold text-[15px] sm:text-base tracking-tight ${isPromo ? 'text-red-500' : 'text-zinc-900'}`}>
+                            <p className={`font-black tracking-tight ${isSuperPromo ? 'text-[19px] sm:text-xl text-orange-500' : isPromo ? 'text-[15px] sm:text-base text-red-500' : 'text-[15px] sm:text-base text-zinc-900'}`}>
                               {formatCurrency(isPromo ? product.promoPrice! : product.sellPrice)}
                             </p>
                             {isPromo && (
