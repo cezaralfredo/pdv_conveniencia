@@ -210,10 +210,14 @@ export default function Catalog() {
       .sort((a, b) => {
         // Quando pesquisando: ordem alfabética para facilitar encontrar
         if (deferredSearch.trim()) return a.name.localeCompare(b.name);
-        // Promoções sempre primeiro
+        const aSuper = !!(a.promoActive && a.promoPrice && a.promoPrice > 0 && a.superPromo);
+        const bSuper = !!(b.promoActive && b.promoPrice && b.promoPrice > 0 && b.superPromo);
         const aPromo = !!(a.promoActive && a.promoPrice && a.promoPrice > 0);
         const bPromo = !!(b.promoActive && b.promoPrice && b.promoPrice > 0);
-        if (aPromo !== bPromo) return aPromo ? -1 : 1;
+        // Super promoções primeiro, depois promoções normais, depois o resto
+        const aRank = aSuper ? 0 : aPromo ? 1 : 2;
+        const bRank = bSuper ? 0 : bPromo ? 1 : 2;
+        if (aRank !== bRank) return aRank - bRank;
         // Dentro de cada grupo: ordem aleatória estável por sessão
         const rand = (id: string) => {
           let h = shuffleSeed * 2654435761;
