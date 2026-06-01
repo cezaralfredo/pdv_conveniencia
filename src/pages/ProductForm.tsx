@@ -818,57 +818,64 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* ── Código de Barras ── */}
-          <div>
-            <label className="block text-sm font-semibold text-gray-600 mb-1.5">
-              Código de Barras <span className="font-normal text-gray-400">(opcional)</span>
-            </label>
-            <Input
-              value={barcode}
-              onChange={e => setBarcode(e.target.value)}
-              placeholder="7891091001237"
-              className="h-11 rounded-xl border-gray-200 font-mono text-sm max-w-xs"
-            />
-          </div>
+          {/* ── Código de Barras + Simulador ── */}
+          <div className="flex items-end gap-4 flex-wrap">
+            <div>
+              <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                Código de Barras <span className="font-normal text-gray-400">(opcional)</span>
+              </label>
+              <Input
+                value={barcode}
+                onChange={e => setBarcode(e.target.value)}
+                placeholder="7891091001237"
+                className="h-11 rounded-xl border-gray-200 font-mono text-sm w-48"
+              />
+            </div>
 
-          {/* ── Simulador de Preço ── */}
-          {(() => {
-            const simPrice = parseCurrency(simPriceInput) || 0;
-            const simLucro = buyPrice > 0 && simPrice > 0 ? simPrice - buyPrice : null;
-            const simMargem = simLucro !== null && simPrice > 0 ? (simLucro / simPrice) * 100 : null;
-            return (
-              <div className="flex items-center gap-3 bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3">
-                <Calculator className="w-4 h-4 text-gray-400 shrink-0" />
-                <div className="relative flex-1">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="Simular preço de venda..."
-                    value={simPriceInput}
-                    onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-all"
-                  />
-                </div>
-                {simLucro !== null && simMargem !== null && (
-                  <div className="flex items-center gap-4 shrink-0">
-                    <div className="text-center">
-                      <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Lucro</p>
-                      <p className={`text-sm font-black mt-0.5 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
-                        {simLucro >= 0 ? '+' : ''}{formatCurrency(simLucro)}
-                      </p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Margem</p>
-                      <p className={`text-sm font-black mt-0.5 ${simMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
-                        {simMargem.toFixed(1)}%
-                      </p>
+            {/* Simulador inline */}
+            {(() => {
+              const simPrice = parseCurrency(simPriceInput) || 0;
+              const simLucro = buyPrice > 0 && simPrice > 0 ? simPrice - buyPrice : null;
+              const simMargem = simLucro !== null && simPrice > 0 ? (simLucro / simPrice) * 100 : null;
+              return (
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="flex-1 min-w-0">
+                    <label className="block text-sm font-semibold text-gray-600 mb-1.5 flex items-center gap-1.5">
+                      <Calculator className="w-3.5 h-3.5 text-gray-400" />
+                      Simular Preço de Venda
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0,00"
+                        value={simPriceInput}
+                        onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
+                        className="w-full h-11 pl-9 pr-3 rounded-xl border border-gray-200 bg-gray-50 text-sm font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:bg-white transition-all"
+                      />
                     </div>
                   </div>
-                )}
-              </div>
-            );
-          })()}
+                  {simLucro !== null && simMargem !== null && (
+                    <div className="flex items-center gap-3 pb-0.5 pt-6 shrink-0">
+                      <div className="text-center">
+                        <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Lucro</p>
+                        <p className={`text-sm font-black mt-1 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                          {simLucro >= 0 ? '+' : ''}{formatCurrency(simLucro)}
+                        </p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Margem</p>
+                        <p className={`text-sm font-black mt-1 ${simMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
+                          {simMargem.toFixed(1)}%
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
 
           <div className="border-t border-gray-100 pt-1">
             <p className="text-xs font-black text-gray-400 uppercase tracking-wider mb-4">Preços</p>
