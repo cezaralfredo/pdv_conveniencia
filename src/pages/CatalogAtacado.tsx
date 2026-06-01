@@ -32,6 +32,8 @@ export default function CatalogAtacado() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerCompany, setCustomerCompany] = useState('');
 
+  const [clockTick, setClockTick] = useState(0);
+
   useEffect(() => {
     const load = async () => {
       try {
@@ -44,9 +46,14 @@ export default function CatalogAtacado() {
       } catch {}
     };
     load();
-    const interval = setInterval(load, 30_000);
+    const dataInterval = setInterval(load, 15_000);
+    const clockInterval = setInterval(() => setClockTick(t => t + 1), 60_000);
     window.addEventListener('focus', load);
-    return () => { clearInterval(interval); window.removeEventListener('focus', load); };
+    return () => {
+      clearInterval(dataInterval);
+      clearInterval(clockInterval);
+      window.removeEventListener('focus', load);
+    };
   }, []);
 
   useEffect(() => {
@@ -102,7 +109,7 @@ export default function CatalogAtacado() {
       }
     }
     return { open: false, text: 'Fechado' };
-  }, [parsedHours, settings?.businessHours]);
+  }, [parsedHours, settings?.businessHours, clockTick]);
 
   const isClosedByHours = storeStatus !== null && !storeStatus.open;
   const isOrderingBlocked = isOffline || isClosedByHours;
