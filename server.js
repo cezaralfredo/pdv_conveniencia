@@ -2880,10 +2880,53 @@ async function applyMigrations() {
   }
 }
 
+// Cria roles e usuário admin padrão se o banco estiver vazio (primeiro deploy)
+async function seedDefaultData() {
+  try {
+    const DEFAULT_ROLES = [
+      { id: 'admin',         name: 'Administrador',  permissions: ['dashboard','pdv','produtos','clientes','pedidos','caixa','relatorios','consumo','vendas','configuracoes','editar_produto','taxas_cartao'] },
+      { id: 'gerente',       name: 'Gerente',         permissions: ['dashboard','pdv','produtos','clientes','pedidos','caixa','relatorios','consumo','vendas','configuracoes','editar_produto','taxas_cartao'] },
+      { id: 'vendedor',      name: 'Vendedor',        permissions: ['pdv','pedidos','clientes'] },
+      { id: 'caixa_vendedor',name: 'Caixa Vendedor',  permissions: ['pdv','pedidos','clientes'] },
+      { id: 'estoquista',    name: 'Estoquista',      permissions: ['dashboard','produtos','editar_produto'] },
+    ];
+
+    // Garante que todos os roles padrão existam
+    for (const role of DEFAULT_ROLES) {
+      await prisma.role.upsert({
+        where: { id: role.id },
+        update: {},
+        create: role,
+      });
+    }
+
+    // Só cria o admin se não existir nenhum usuário
+    const userCount = await prisma.user.count();
+    if (userCount === 0) {
+      await prisma.user.create({
+        data: {
+          id: 'admin_default',
+          name: 'Administrador',
+          username: 'admin',
+          password: hashPassword('admin123'),
+          active: true,
+          roleId: 'admin',
+        },
+      });
+      console.log('✅ Usuário admin padrão criado. Login: admin / Senha: admin123');
+      console.log('⚠️  Altere a senha após o primeiro acesso!');
+    }
+  } catch (e) {
+    console.warn('⚠️ Seed:', e.message);
+  }
+}
+
 const PORT = process.env.PORT || 3001;
-applyMigrations().then(() => {
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 API Express + Socket.io rodando em: http://localhost:${PORT}`);
-    console.log(`🔌 Conectado ao banco: ${process.env.DATABASE_URL?.split('@')[1] || process.env.DATABASE_URL}`);
+applyMigrations()
+  .then(() => seedDefaultData())
+  .then(() => {
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`🚀 API Express + Socket.io rodando em: http://localhost:${PORT}`);
+      console.log(`🔌 Conectado ao banco: ${process.env.DATABASE_URL?.split('@')[1] || process.env.DATABASE_URL}`);
+    });
   });
-});
