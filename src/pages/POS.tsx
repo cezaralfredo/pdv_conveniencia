@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, getCurrentUser, computeCardFee } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, getCurrentUser, computeCardFee, isDataReady } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,9 @@ import { toast } from 'sonner';
 export default function POS() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [products, setProducts] = useState<Product[]>(() => getProducts());
+  const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
+  const [productsLoaded, setProductsLoaded] = useState(() => isDataReady());
   const [currentRegister, setCurrentRegister] = useState<CashRegister | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
@@ -93,12 +94,13 @@ export default function POS() {
     }
   }, [location.state]);
 
-  const syncEvents = useMemo(() => ['productsUpdated', 'customersUpdated', 'registersUpdated', 'settingsUpdated'], []);
+  const syncEvents = useMemo(() => ['productsUpdated', 'customersUpdated', 'registersUpdated', 'settingsUpdated', 'dataReady'], []);
   useDataSync(syncEvents, () => {
     setProducts(getProducts());
     setCustomers(getCustomers());
     setCurrentRegister(getCurrentRegister());
     setCompanySettings(getCompanySettings());
+    setProductsLoaded(true);
   });
 
   // Reset selected index when search changes
@@ -1481,10 +1483,18 @@ export default function POS() {
           {/* Grade de produtos */}
           <div className="flex-1 overflow-y-auto p-2 bg-gray-50">
             {filteredProducts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-40 py-8">
-                <Package className="w-10 h-10 mb-2 opacity-40 text-gray-400" />
-                <p className="text-sm text-gray-400">Nenhum produto encontrado</p>
-              </div>
+              !productsLoaded ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-24 rounded-xl bg-gray-100 animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-40 py-8">
+                  <Package className="w-10 h-10 mb-2 opacity-40 text-gray-400" />
+                  <p className="text-sm text-gray-400">Nenhum produto encontrado</p>
+                </div>
+              )
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {filteredProducts.map((product, index) => {
