@@ -934,7 +934,7 @@ export default function Cashier() {
                 {/* Dinheiro */}
                 <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                   <p className="text-[10px] text-gray-500 uppercase font-bold">Dinheiro / Outros</p>
-                  <p className="text-base font-black text-gray-900 mt-1">{formatCurrency(totalDinheiroIn - (currentRegister?.openingBalance || 0))}</p>
+                  <p className="text-base font-black text-gray-900 mt-1">{formatCurrency(totalDinheiroIn)}</p>
                 </div>
                 {/* Pix */}
                 {totalPix > 0 && (
@@ -1741,7 +1741,7 @@ export default function Cashier() {
                         {vrDinheiro > 0 && (
                           <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <p className="text-[10px] text-gray-500 uppercase font-bold">Dinheiro</p>
-                            <p className="text-sm font-black text-gray-900 mt-1">{formatCurrency(vrDinheiro - vr.openingBalance)}</p>
+                            <p className="text-sm font-black text-gray-900 mt-1">{formatCurrency(vrDinheiro)}</p>
                           </div>
                         )}
                         {vrPix > 0 && (
