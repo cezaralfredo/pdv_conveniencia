@@ -839,12 +839,12 @@ export default function ProductForm() {
               const simMargem = simLucro !== null && simPrice > 0 ? (simLucro / simPrice) * 100 : null;
               return (
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div className="flex-1 min-w-0">
+                  <div>
                     <label className="block text-sm font-semibold text-gray-600 mb-1.5 flex items-center gap-1.5">
                       <Calculator className="w-3.5 h-3.5 text-gray-400" />
                       Simular Preço de Venda
                     </label>
-                    <div className="relative">
+                    <div className="relative w-40">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                       <input
                         type="text"
