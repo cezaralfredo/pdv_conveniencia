@@ -336,7 +336,8 @@ export default function Catalog() {
       customerName,
       customerPhone,
       customerAddress: finalAddress,
-      status: 'pending'
+      status: 'pending',
+      source: 'catalog',
     };
 
     // Save to system

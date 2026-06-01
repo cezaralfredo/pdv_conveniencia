@@ -244,10 +244,14 @@ export default function Orders() {
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 items-center">
                         {order.source && (
                           <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter shadow-sm border ${
-                            order.source === 'ifood' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-yellow-50 text-yellow-700 border-yellow-200'
+                            order.source === 'ifood' ? 'bg-red-50 text-red-600 border-red-100' :
+                            order.source === 'catalog' ? 'bg-blue-50 text-blue-600 border-blue-100' :
+                            'bg-yellow-50 text-yellow-700 border-yellow-200'
                           }`}>
                             {order.source === 'ifood' ? (
                               <><div className="w-3 h-3 rounded-sm bg-red-600 flex items-center justify-center text-white text-[6px]">iF</div> iFood</>
+                            ) : order.source === 'catalog' ? (
+                              <><div className="w-3 h-3 rounded-full bg-blue-500 flex items-center justify-center text-white text-[6px]">🌐</div> Pedido Online</>
                             ) : (
                               <><div className="w-3 h-3 rounded-sm bg-yellow-400 flex items-center justify-center text-black text-[6px]">Zé</div> Zé Delivery</>
                             )}

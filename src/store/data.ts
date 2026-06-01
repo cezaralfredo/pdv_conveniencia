@@ -138,7 +138,7 @@ export type Order = {
   deliveryFee?: number;
   discount?: number;
   status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched';
-  source?: 'local' | 'ifood' | 'ze';
+  source?: 'local' | 'ifood' | 'ze' | 'catalog';
   externalId?: string;
   payments?: OrderPayment[];
   pinned?: boolean;
