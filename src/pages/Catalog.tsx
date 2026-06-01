@@ -305,8 +305,27 @@ export default function Catalog() {
       setCepData(cd);
 
       if (deliveryEnabled) {
-        const custLat = data?.location?.coordinates?.latitude;
-        const custLng = data?.location?.coordinates?.longitude;
+        let custLat = data?.location?.coordinates?.latitude;
+        let custLng = data?.location?.coordinates?.longitude;
+
+        // Fallback: BrasilAPI sem coordenadas → Nominatim
+        if (!custLat || !custLng) {
+          try {
+            const parts = [data.street, data.neighborhood, data.city, data.state, 'Brasil'].filter(Boolean);
+            if (parts.length >= 2) {
+              const q = encodeURIComponent(parts.join(', '));
+              const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1`, {
+                headers: { 'Accept-Language': 'pt-BR' }
+              });
+              const nomData = await nomRes.json();
+              if (nomData?.[0]?.lat && nomData?.[0]?.lon) {
+                custLat = parseFloat(nomData[0].lat);
+                custLng = parseFloat(nomData[0].lon);
+              }
+            }
+          } catch { /* segue sem coordenadas */ }
+        }
+
         if (custLat && custLng) {
           const dist = haversineKm(settings!.storeLatitude!, settings!.storeLongitude!, custLat, custLng);
           const sorted = [...deliveryTiers].sort((a, b) => a.maxKm - b.maxKm);
