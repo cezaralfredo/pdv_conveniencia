@@ -76,17 +76,42 @@ export default function Catalog() {
   const storeStatus = useMemo(() => {
     if (!settings?.businessHours) return null;
     const now = new Date();
-    const todayKey = CATALOG_DAYS[now.getDay()];
-    const day = parsedHours[todayKey];
-    if (day?.open && day.from && day.to) {
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    // Verifica se hoje está aberto (suporta fechamento após meia-noite, ex: 09:00–02:00)
+    const checkOpen = (dayKey: string): boolean => {
+      const day = parsedHours[dayKey];
+      if (!day?.open || !day.from || !day.to) return false;
+      const openMins = parseInt(day.from) * 60 + parseInt(day.from.split(':')[1]);
+      const closeMins = parseInt(day.to) * 60 + parseInt(day.to.split(':')[1]);
       const [fh, fm] = day.from.split(':').map(Number);
       const [th, tm] = day.to.split(':').map(Number);
-      const nowMins = now.getHours() * 60 + now.getMinutes();
-      if (nowMins >= fh * 60 + fm && nowMins <= th * 60 + tm) {
-        return { open: true, text: `Aberto · Fecha às ${day.to}` };
+      const open = fh * 60 + fm;
+      const close = th * 60 + tm;
+      // Se fecha após meia-noite (close < open): aberto se nowMins >= open OU nowMins <= close
+      return close < open ? (nowMins >= open || nowMins <= close) : (nowMins >= open && nowMins <= close);
+    };
+
+    const todayKey = CATALOG_DAYS[now.getDay()];
+    if (checkOpen(todayKey)) {
+      return { open: true, text: `Aberto · Fecha às ${parsedHours[todayKey].to}` };
+    }
+
+    // Verifica se está no horário after-midnight do dia anterior
+    const yestIdx = (now.getDay() + 6) % 7;
+    const yestKey = CATALOG_DAYS[yestIdx];
+    const yest = parsedHours[yestKey];
+    if (yest?.open && yest.from && yest.to) {
+      const [th, tm] = yest.to.split(':').map(Number);
+      const [fh, fm] = yest.from.split(':').map(Number);
+      const close = th * 60 + tm;
+      const open = fh * 60 + fm;
+      if (close < open && nowMins <= close) {
+        return { open: true, text: `Aberto · Fecha às ${yest.to}` };
       }
     }
-    // Find next opening
+
+    // Próxima abertura
     for (let i = 1; i <= 7; i++) {
       const nextIdx = (now.getDay() + i) % 7;
       const nextKey = CATALOG_DAYS[nextIdx];

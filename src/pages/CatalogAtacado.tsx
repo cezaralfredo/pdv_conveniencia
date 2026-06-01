@@ -67,14 +67,32 @@ export default function CatalogAtacado() {
   const storeStatus = useMemo(() => {
     if (!settings?.businessHours) return null;
     const now = new Date();
-    const todayKey = ATAC_DAYS[now.getDay()];
-    const day = parsedHours[todayKey];
-    if (day?.open && day.from && day.to) {
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    const checkOpen = (dayKey: string): boolean => {
+      const day = parsedHours[dayKey];
+      if (!day?.open || !day.from || !day.to) return false;
       const [fh, fm] = day.from.split(':').map(Number);
       const [th, tm] = day.to.split(':').map(Number);
-      const nowMins = now.getHours() * 60 + now.getMinutes();
-      if (nowMins >= fh * 60 + fm && nowMins <= th * 60 + tm) return { open: true, text: `Aberto · Fecha às ${day.to}` };
+      const open = fh * 60 + fm;
+      const close = th * 60 + tm;
+      return close < open ? (nowMins >= open || nowMins <= close) : (nowMins >= open && nowMins <= close);
+    };
+
+    const todayKey = ATAC_DAYS[now.getDay()];
+    if (checkOpen(todayKey)) return { open: true, text: `Aberto · Fecha às ${parsedHours[todayKey].to}` };
+
+    // After-midnight do dia anterior
+    const yestKey = ATAC_DAYS[(now.getDay() + 6) % 7];
+    const yest = parsedHours[yestKey];
+    if (yest?.open && yest.from && yest.to) {
+      const [th, tm] = yest.to.split(':').map(Number);
+      const [fh, fm] = yest.from.split(':').map(Number);
+      if ((th * 60 + tm) < (fh * 60 + fm) && nowMins <= th * 60 + tm) {
+        return { open: true, text: `Aberto · Fecha às ${yest.to}` };
+      }
     }
+
     for (let i = 1; i <= 7; i++) {
       const nextIdx = (now.getDay() + i) % 7;
       const nextDay = parsedHours[ATAC_DAYS[nextIdx]];
