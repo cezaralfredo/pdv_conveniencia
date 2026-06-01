@@ -135,14 +135,33 @@ export default function Settings() {
       const res = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
-      const lat = data?.location?.coordinates?.latitude;
-      const lng = data?.location?.coordinates?.longitude;
+      let lat = data?.location?.coordinates?.latitude;
+      let lng = data?.location?.coordinates?.longitude;
+
+      // Fallback: BrasilAPI não tem coordenadas → tenta Nominatim com o endereço
+      if (!lat || !lng) {
+        const parts = [data.street, data.neighborhood, data.city, data.state, 'Brasil'].filter(Boolean);
+        if (parts.length >= 2) {
+          try {
+            const q = encodeURIComponent(parts.join(', '));
+            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1`, {
+              headers: { 'Accept-Language': 'pt-BR' }
+            });
+            const nomData = await nomRes.json();
+            if (nomData?.[0]?.lat && nomData?.[0]?.lon) {
+              lat = parseFloat(nomData[0].lat);
+              lng = parseFloat(nomData[0].lon);
+            }
+          } catch { /* ignora — mostrará erro abaixo */ }
+        }
+      }
+
       if (lat && lng) {
         setIsDirty(true);
         setSettings(s => ({ ...s, storeLatitude: lat, storeLongitude: lng }));
         toast.success(`Localização salva: ${[data.street, data.neighborhood, data.city, data.state].filter(Boolean).join(', ')}`);
       } else {
-        toast.error('CEP encontrado, mas sem coordenadas. Use um CEP de rua.');
+        toast.error('Não foi possível obter coordenadas para este CEP. Tente um CEP de rua próximo.');
       }
     } catch {
       toast.error('CEP não encontrado. Verifique e tente novamente.');
