@@ -55,6 +55,7 @@ export default function Catalog() {
   const [deliveryOutOfRange, setDeliveryOutOfRange] = useState(false);
 
   const [clockTick, setClockTick] = useState(0);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -64,12 +65,12 @@ export default function Catalog() {
           const data = await res.json();
           setProducts(data.products || []);
           setSettings(data.settings || null);
+          setDataLoaded(true);
         }
       } catch {}
     };
     load();
     const dataInterval = setInterval(load, 15_000);
-    // Atualiza o relógio a cada minuto para recalcular storeStatus em tempo real
     const clockInterval = setInterval(() => setClockTick(t => t + 1), 60_000);
     window.addEventListener('focus', load);
     return () => {
@@ -748,11 +749,19 @@ export default function Catalog() {
           </div>
 
           {filteredProducts.length === 0 && (
-            <div className="text-center py-20">
-              <Package className="w-12 h-12 mx-auto mb-4 text-zinc-200" />
-              <p className="text-zinc-400 text-sm font-medium">Nenhum produto encontrado</p>
-              <p className="text-zinc-300 text-xs mt-1">Tente buscar por outro termo</p>
-            </div>
+            !dataLoaded ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+                {Array.from({ length: 10 }).map((_, i) => (
+                  <div key={i} className="rounded-2xl bg-zinc-100 animate-pulse aspect-[3/4]" />
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-20">
+                <Package className="w-12 h-12 mx-auto mb-4 text-zinc-200" />
+                <p className="text-zinc-400 text-sm font-medium">Nenhum produto encontrado</p>
+                <p className="text-zinc-300 text-xs mt-1">Tente buscar por outro termo</p>
+              </div>
+            )
           )}
         </main>
 
