@@ -67,6 +67,7 @@ export type Product = {
   ifoodCommission?: number;
   promoPrice?: number;
   promoActive?: boolean;
+  superPromo?: boolean;
   isActive?: boolean;
 };
 

@@ -645,6 +645,7 @@ export default function Catalog() {
               const cartItem = cart.find(item => item.productId === product.id);
               const outOfStock = isOutOfStock(product);
               const isPromo = product.promoActive && product.promoPrice && product.promoPrice > 0;
+              const isSuperPromo = isPromo && !!product.superPromo;
               return (
                 <div
                   key={product.id}
@@ -676,9 +677,15 @@ export default function Catalog() {
                       )}
                       {isPromo && !outOfStock && (
                         <div className="absolute top-2 left-2">
-                          <span className="bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase shadow-sm">
-                            Promoção
-                          </span>
+                          {isSuperPromo ? (
+                            <span className="flex items-center gap-0.5 bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide uppercase shadow-md animate-pulse">
+                              ⚡ Super Promoção
+                            </span>
+                          ) : (
+                            <span className="bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase shadow-sm">
+                              Promoção
+                            </span>
+                          )}
                         </div>
                       )}
                       {cartItem && (

@@ -51,6 +51,7 @@ model Product {
   ifoodCommission Float?  @default(0)
   promoPrice     Float?   @default(0)
   promoActive    Boolean  @default(false)
+  superPromo     Boolean  @default(false)
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

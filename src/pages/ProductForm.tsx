@@ -186,6 +186,7 @@ export default function ProductForm() {
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
+  const [superPromo, setSuperPromo] = useState(false);
   const [isActive,    setIsActive]    = useState(true);
   const [minStockInput, setMinStockInput] = useState('0');
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
@@ -281,6 +282,7 @@ export default function ProductForm() {
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     setPromoActive(!!p.promoActive);
+    setSuperPromo(!!p.superPromo);
     setIsActive(p.isActive !== false); // default true
     setMinStockInput(p.minStock ? String(p.minStock) : '0');
     setBoxQuantityInput(p.boxQuantity ? String(p.boxQuantity) : '1');
@@ -593,6 +595,7 @@ export default function ProductForm() {
       ifoodCommission: existingProduct?.ifoodCommission ?? 26.5,
       promoPrice: parseCurrency(promoPriceInput) || 0,
       promoActive,
+      superPromo,
       isActive,
       stock: currentStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
@@ -1081,6 +1084,19 @@ export default function ProductForm() {
                   }
                   return null;
                 })()}
+                {promoActive && (
+                  <button
+                    type="button"
+                    onClick={() => setSuperPromo(v => !v)}
+                    className={`mt-2 flex items-center gap-2 h-8 px-3 rounded-xl text-xs font-black border-2 transition-all ${
+                      superPromo
+                        ? 'bg-orange-500 text-white border-orange-500'
+                        : 'bg-white text-gray-400 border-gray-200 hover:border-orange-300 hover:text-orange-500'
+                    }`}
+                  >
+                    ⚡ {superPromo ? 'SUPER PROMOÇÃO ATIVA' : 'Marcar como Super Promoção'}
+                  </button>
+                )}
               </div>
             </div>
           </div>

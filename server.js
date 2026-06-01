@@ -267,6 +267,7 @@ app.get('/api/products', async (req, res) => {
       purchaseHistory: p.purchaseHistory || [],
       promoPrice: p.promoPrice || 0,
       promoActive: !!p.promoActive,
+      superPromo: !!p.superPromo,
       isActive: p.isActive !== false,
     }));
     
@@ -345,6 +346,7 @@ app.post('/api/products/sync', async (req, res) => {
           ifoodCommission: safeParseFloat(item.ifoodCommission),
           promoPrice: safeParseFloat(item.promoPrice),
           promoActive: !!item.promoActive,
+          superPromo: !!item.superPromo,
           isActive: item.isActive !== false,
           categoryId,
           unitId
@@ -513,6 +515,7 @@ app.put('/api/products/:id', async (req, res) => {
       ifoodCommission: safeParseFloat(item.ifoodCommission),
       promoPrice: safeParseFloat(item.promoPrice),
       promoActive: !!item.promoActive,
+      superPromo: !!item.superPromo,
       isActive: item.isActive !== false,
       categoryId,
       unitId,
@@ -929,6 +932,7 @@ app.get('/api/public/catalog', async (req, res) => {
       unit: p.unit?.abbreviation || '',
       promoPrice: p.promoPrice || 0,
       promoActive: !!p.promoActive,
+      superPromo: !!p.superPromo,
     }));
     res.json({ products: formattedProducts, settings: settings || {} });
   } catch (error) {
