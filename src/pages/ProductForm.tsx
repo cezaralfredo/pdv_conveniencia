@@ -175,8 +175,6 @@ export default function ProductForm() {
   const [sellPriceInput, setSellPriceInput] = useState('');
   const [simPriceInput, setSimPriceInput] = useState('');
   const [simOpen, setSimOpen] = useState(false);
-  const [simMode, setSimMode] = useState<'markup' | 'margem'>('markup');
-  const [simPctInput, setSimPctInput] = useState('');
   const [wholesalePriceInput, setWholesalePriceInput] = useState('');
   const [wholesaleMinQtyInput, setWholesaleMinQtyInput] = useState('');
   const [atacarejoPriceInput, setAtacarejoPriceInput] = useState('');
@@ -199,7 +197,7 @@ export default function ProductForm() {
   const [activePriceTab, setActivePriceTab] = useState('varejo');
   const [expandedPriceSections, setExpandedPriceSections] = useState<string[]>([]);
   const [simMarginInput, setSimMarginInput] = useState('');
-  const [simMode, setSimMode] = useState<'markup' | 'margem' | 'preco'>('preco');
+  const [simMode, setSimMode] = useState<'markup' | 'margem'>('markup');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [stockDisplayInput, setStockDisplayInput] = useState('0');
 
@@ -838,8 +836,8 @@ export default function ProductForm() {
 
           {/* ── Simulador de Preço ── */}
           {(() => {
-            const simResult = buyPrice > 0 && simPctInput
-              ? calcSimulatorPrice(buyPrice, parseFloat(simPctInput.replace(',', '.')) || 0, simMode)
+            const simResult = buyPrice > 0 && simMarginInput
+              ? calcSimulatorPrice(buyPrice, parseFloat(simMarginInput.replace(',', '.')) || 0, simMode)
               : null;
             return (
               <div className="border border-blue-100 rounded-2xl bg-blue-50/40 overflow-hidden">
@@ -864,7 +862,7 @@ export default function ProductForm() {
                         <button
                           key={m}
                           type="button"
-                          onClick={() => { setSimMode(m); setSimPctInput(''); }}
+                          onClick={() => { setSimMode(m); setSimMarginInput(''); }}
                           className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all ${simMode === m ? 'bg-blue-600 text-white' : 'bg-white border border-blue-200 text-blue-600 hover:bg-blue-50'}`}
                         >
                           {m === 'markup' ? '% Markup' : '% Margem Real'}
@@ -880,8 +878,8 @@ export default function ProductForm() {
                           min="0"
                           max={simMode === 'margem' ? '99' : '999'}
                           step="0.1"
-                          value={simPctInput}
-                          onChange={e => setSimPctInput(e.target.value)}
+                          value={simMarginInput}
+                          onChange={e => setSimMarginInput(e.target.value)}
                           placeholder={simMode === 'markup' ? 'ex: 57,6' : 'ex: 36,5'}
                           className="w-full h-10 pl-3 pr-8 rounded-xl border border-blue-200 bg-white text-sm font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
                         />
@@ -920,9 +918,9 @@ export default function ProductForm() {
                           Aplicar {formatCurrency(simResult.price)} no Preço de Venda
                         </button>
                       </div>
-                    ) : simPctInput && buyPrice <= 0 ? (
+                    ) : simMarginInput && buyPrice <= 0 ? (
                       <p className="text-xs text-amber-600 text-center">Informe o preço de custo primeiro.</p>
-                    ) : simPctInput ? (
+                    ) : simMarginInput ? (
                       <p className="text-xs text-red-500 text-center">Percentual inválido para o modo selecionado.</p>
                     ) : null}
                   </div>
