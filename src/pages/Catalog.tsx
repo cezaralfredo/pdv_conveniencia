@@ -29,6 +29,22 @@ export default function Catalog() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
+  const [customerAutoFilled, setCustomerAutoFilled] = useState(false);
+
+  const lookupCustomerByPhone = async (phone: string) => {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length < 8) return;
+    try {
+      const res = await fetch(`/api/public/customer-lookup?phone=${digits}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.name) {
+        if (!customerName) setCustomerName(data.name);
+        setCustomerAutoFilled(true);
+        setTimeout(() => setCustomerAutoFilled(false), 3000);
+      }
+    } catch { /* silencioso */ }
+  };
 
   // Delivery CEP state
   const [cep, setCep] = useState('');
@@ -857,22 +873,28 @@ export default function Catalog() {
                         <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Seus dados</label>
                         <div className="space-y-2.5">
                           <div className="relative">
-                            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-300" />
-                            <input 
-                              placeholder="Nome completo" 
-                              className="w-full h-11 pl-10 pr-4 bg-zinc-50 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white transition-all"
-                              value={customerName}
-                              onChange={e => setCustomerName(e.target.value)}
-                            />
-                          </div>
-                          <div className="relative">
                             <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-300" />
-                            <input 
-                              placeholder="WhatsApp" 
+                            <input
+                              placeholder="WhatsApp"
                               className="w-full h-11 pl-10 pr-4 bg-zinc-50 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white transition-all"
                               value={customerPhone}
                               onChange={e => setCustomerPhone(e.target.value)}
+                              onBlur={e => lookupCustomerByPhone(e.target.value)}
                             />
+                          </div>
+                          <div className="relative">
+                            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-300" />
+                            <input
+                              placeholder="Nome completo"
+                              className={`w-full h-11 pl-10 pr-4 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all ${customerAutoFilled ? 'bg-green-50 ring-2 ring-green-200' : 'bg-zinc-50 focus:bg-white'}`}
+                              value={customerName}
+                              onChange={e => { setCustomerName(e.target.value); setCustomerAutoFilled(false); }}
+                            />
+                            {customerAutoFilled && (
+                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-green-600 bg-green-100 px-1.5 py-0.5 rounded-full">
+                                ✓ Cadastrado
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>

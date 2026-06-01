@@ -936,6 +936,21 @@ app.get('/api/public/catalog', async (req, res) => {
   }
 });
 
+// Busca pública por telefone — retorna só nome e endereço para pré-preencher checkout
+app.get('/api/public/customer-lookup', async (req, res) => {
+  try {
+    const phone = (req.query.phone || '').replace(/\D/g, '');
+    if (phone.length < 8) return res.json(null);
+    const customer = await prisma.customer.findFirst({
+      where: { phone: { contains: phone } },
+      select: { name: true, address: true },
+    });
+    res.json(customer || null);
+  } catch {
+    res.json(null);
+  }
+});
+
 app.post('/api/auth/login', async (req, res) => {
   const parsed = LoginSchema.safeParse(req.body);
   if (!parsed.success) {
