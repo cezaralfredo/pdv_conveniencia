@@ -682,7 +682,7 @@ export default function Catalog() {
                       {isPromo && !outOfStock && (
                         <div className="absolute top-2 left-2">
                           {isSuperPromo ? (
-                            <span className="flex items-center gap-1 bg-gradient-to-r from-orange-500 to-red-500 text-white px-3 py-1 rounded-xl text-[11px] font-black tracking-wide uppercase shadow-lg" style={{boxShadow:'0 4px 14px rgba(234,88,12,0.5)'}}>
+                            <span className="flex items-center gap-1 bg-gradient-to-r from-orange-500 to-red-500 text-white px-3 py-1 rounded-xl text-[11px] font-black tracking-wide uppercase shadow-lg animate-pulse" style={{boxShadow:'0 4px 14px rgba(234,88,12,0.5)'}}>
                               ⚡ Super Promoção
                             </span>
                           ) : (
