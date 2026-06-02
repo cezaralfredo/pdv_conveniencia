@@ -19,7 +19,7 @@ export default function POS() {
   const location = useLocation();
   const [products, setProducts] = useState<Product[]>(() => getProducts());
   const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
-  const [productsLoaded, setProductsLoaded] = useState(() => isDataReady());
+  const [productsLoaded, setProductsLoaded] = useState(() => getProducts().length > 0);
   const [currentRegister, setCurrentRegister] = useState<CashRegister | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
