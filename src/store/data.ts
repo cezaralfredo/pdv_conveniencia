@@ -444,6 +444,11 @@ export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {})
   if (response.status === 401) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     if (!url.includes('/api/auth') && currentSessionId) {
+      // Aguarda 3s e tenta novamente antes de deslogar — protege contra restart momentâneo do servidor
+      await new Promise(r => setTimeout(r, 3000));
+      const retry = await fetch(input, { ...init, headers }).catch(() => null);
+      if (retry && retry.status !== 401) return retry;
+      // Só desloga se o retry também falhar com 401
       clearSession();
       window.dispatchEvent(new CustomEvent('session:expired'));
     }

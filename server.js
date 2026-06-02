@@ -107,10 +107,15 @@ const requireAuth = async (req, res, next) => {
     if (!session || new Date(session.expiresAt) < new Date()) {
       return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
     }
-    const data = { userId: session.userId, username: session.username, expiresAt: new Date(session.expiresAt).getTime() };
+    const newExpiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
+    const data = { userId: session.userId, username: session.username, expiresAt: newExpiresAt.getTime() };
     activeSessions.set(sessionId, data);
     req.sessionData = data;
-    prisma.$executeRawUnsafe(`UPDATE "Session" SET "lastSeen" = NOW() WHERE "id" = $1`, sessionId).catch(() => {});
+    // Sliding window: renova expiresAt a cada uso para usuários ativos nunca serem deslogados
+    prisma.$executeRawUnsafe(
+      `UPDATE "Session" SET "lastSeen" = NOW(), "expiresAt" = $2 WHERE "id" = $1`,
+      sessionId, newExpiresAt
+    ).catch(() => {});
     next();
   } catch {
     // Tabela Session ainda não existe (migration pendente) — comportamento legado
@@ -185,7 +190,8 @@ const createStockMovement = async (client, data) => {
 };
 
 // --- SESSÕES PERSISTENTES ---
-const SESSION_TTL_HOURS = 24;
+// 30 dias — sessão se renova automaticamente a cada uso (sliding window em requireAuth)
+const SESSION_TTL_HOURS = 720;
 
 const createSession = async (userId, username, ip) => {
   const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
