@@ -413,6 +413,9 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   currentSessionId = sessionId;
   currentUserData = user;
   localStorage.setItem('geladao_session_id', sessionId);
+  _fastSyncDone = false; // garante que o fast sync rode na próxima chamada a refreshAllData
+  // Dispara sync imediato após login (initializeDataPolling não roda de novo)
+  void refreshAllData();
   localStorage.setItem('geladao_user', JSON.stringify(user));
 };
 
@@ -729,8 +732,8 @@ export const refreshAllData = async () => {
   isRefreshingAllData = true;
 
   try {
-    // Na primeira carga, busca dados prioritários primeiro para o PDV ser usável imediatamente
-    if (!_fastSyncDone) {
+    // Na primeira carga COM sessão, busca dados prioritários para o PDV ser usável imediatamente
+    if (!_fastSyncDone && currentSessionId) {
       _fastSyncDone = true;
       try { await applyFastSync(); } catch {}
     }
