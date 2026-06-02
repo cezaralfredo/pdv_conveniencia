@@ -730,7 +730,7 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
 
 // Cache de resposta para /api/sync — evita consultas repetidas ao banco
 const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl }
-const SYNC_CACHE_TTL_MS      = 12_000;  // 12s para sync/all (polling a cada 30s)
+const SYNC_CACHE_TTL_MS      = 60_000;  // 60s para sync/all (socket invalida em toda mutação)
 const SYNC_FAST_CACHE_TTL_MS = 60_000;  // 60s para sync/fast (produtos mudam pouco)
 
 function getSyncCache(key) {
@@ -2726,16 +2726,28 @@ app.post('/api/upload-image', (req, res) => {
 });
 
 // ---------- MODO PRODUÇÃO ----------
-// Serve arquivos estáticos sem cache
+// Assets com hash no nome (ex: POS-BGP0huFO.js) são imutáveis enquanto o hash for o mesmo.
+// O Vite gera novo hash a cada build, então cache de 1 ano é seguro e elimina re-downloads.
+// index.html e arquivos sem hash continuam com no-store (comportamento original mantido).
+const HASHED_ASSET_RE = /-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|ttf|eot|png|svg|ico|webp)$/;
 app.use(express.static(path.join(__dirname, 'dist'), {
   index: false,
   etag: false,
   maxAge: 0,
-  setHeaders: (res) => {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    res.set('Surrogate-Control', 'no-store');
+  setHeaders: (res, filePath) => {
+    if (HASHED_ASSET_RE.test(filePath)) {
+      // Arquivo com hash: conteúdo imutável — cache de 1 ano no browser
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      res.removeHeader('Pragma');
+      res.removeHeader('Expires');
+      res.removeHeader('Surrogate-Control');
+    } else {
+      // Sem hash (index.html, manifests): comportamento original — sempre revalidar
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+      res.set('Surrogate-Control', 'no-store');
+    }
   }
 }));
 

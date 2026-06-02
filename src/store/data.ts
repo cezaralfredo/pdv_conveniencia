@@ -562,6 +562,7 @@ const fetchFromPrisma = async (collection: string) => {
 const REALTIME_POLLING_INTERVAL_MS = 120000; // 2 min — socket.io handles realtime; polling is fallback only
 let pollingInterval: NodeJS.Timeout | null = null;
 let isRefreshingAllData = false;
+let _lastFullSync = 0; // timestamp do último sync/all completo (para debounce de focus)
 let removeRealtimeRefreshListeners: (() => void) | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _socket: any = null;
@@ -663,7 +664,12 @@ export const initializeDataPolling = async () => {
   if (!removeRealtimeRefreshListeners && typeof window !== 'undefined') {
     const handleRealtimeRefresh = () => {
       if (document.visibilityState === 'visible') {
-        void refreshAllData();
+        // Só re-sincroniza se passaram pelo menos 60s desde o último sync/all.
+        // O Socket.io já cobre atualizações em tempo real; este handler é apenas
+        // um safety net para reconexões — não precisa disparar em toda troca de aba.
+        if (Date.now() - _lastFullSync > 60_000) {
+          void refreshAllData();
+        }
       }
     };
 
@@ -806,6 +812,7 @@ export const refreshAllData = async () => {
     console.error("Falha a puxar dados unificados: ", err);
   } finally {
     isRefreshingAllData = false;
+    _lastFullSync = Date.now(); // registra conclusão para debounce do focus/visibilitychange
     if (!_dataReady) {
       _dataReady = true;
       window.dispatchEvent(new Event('dataReady'));
