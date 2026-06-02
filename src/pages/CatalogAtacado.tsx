@@ -197,11 +197,35 @@ export default function CatalogAtacado() {
   const cartTotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const cartItemsCount = cart.reduce((s, i) => s + i.quantity, 0);
 
-  const handleSendOrder = () => {
+  const handleSendOrder = async () => {
     if (!customerName || !customerPhone) {
       toast.warning('Preencha seu nome e telefone.');
       return;
     }
+
+    // Registra pedido no sistema (tempo real para todos os operadores)
+    try {
+      await fetch('/api/public/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName,
+          customerPhone,
+          customerCompany,
+          items: cart.map(i => ({
+            productId: i.productId,
+            name: i.name,
+            quantity: i.quantity,
+            price: i.price,
+            unit: 'UN',
+            code: i.code,
+          })),
+          total: cartTotal,
+        }),
+      });
+    } catch {}
+
+    // Abre WhatsApp com resumo do pedido
     if (settings?.phone) {
       const phoneStr = settings.phone.replace(/\D/g, '');
       let msg = `*PEDIDO ATACADO - ${settings.name}*\n\n`;
@@ -214,9 +238,9 @@ export default function CatalogAtacado() {
       });
       msg += `\n*Total: ${formatCurrency(cartTotal)}*`;
       window.open(`https://wa.me/55${phoneStr}?text=${encodeURIComponent(msg)}`, '_blank');
-    } else {
-      toast.success('Pedido enviado!');
     }
+
+    toast.success('Pedido enviado! Entraremos em contato em breve.');
     setCart([]);
     setIsCartOpen(false);
     setIsCheckout(false);

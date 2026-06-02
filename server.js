@@ -846,11 +846,9 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany(),
-      // Presales: pendentes/ativos + últimos 90 dias
+      // Presales: todos os usuários veem todos os pedidos (gestão de fila em equipe)
       prisma.presale.findMany({
-        where: scope.canViewAll
-          ? { OR: [{ status: { in: ['pending','confirming','preparing','dispatched'] } }, { date: { gte: since90 } }] }
-          : { AND: [presaleWhere, { OR: [{ status: { in: ['pending','confirming','preparing','dispatched'] } }, { date: { gte: since90 } }] }] },
+        where: { OR: [{ status: { in: ['pending','confirming','preparing','dispatched'] } }, { date: { gte: since90 } }] },
         include: { items: true }
       }),
       // Sales: últimos 90 dias
@@ -1007,6 +1005,45 @@ app.get('/api/public/company', async (req, res) => {
     res.json(settings || { name: 'MR Bebidas', logoUrl: null, subtitle: 'Sistema de Gestão e PDV' });
   } catch {
     res.json({ name: 'MR Bebidas', logoUrl: null, subtitle: 'Sistema de Gestão e PDV' });
+  }
+});
+
+// Pedido público do catálogo atacado — sem autenticação, clientes submetem direto
+app.post('/api/public/order', async (req, res) => {
+  try {
+    const { customerName, customerPhone, customerCompany, items, total } = req.body;
+    if (!customerName || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Dados incompletos.' });
+    }
+    const presale = await prisma.presale.create({
+      data: {
+        status: 'pending',
+        source: 'atacado',
+        customerName: String(customerName).slice(0, 200),
+        customerPhone: customerPhone ? String(customerPhone).slice(0, 50) : null,
+        customerAddress: customerCompany ? String(customerCompany).slice(0, 200) : null,
+        total: Number(total) || 0,
+        subtotal: Number(total) || 0,
+        items: {
+          create: items.map(item => ({
+            productId: item.productId || null,
+            productName: String(item.name || item.productName || '').slice(0, 300),
+            quantity: Number(item.quantity) || 1,
+            unitPrice: Number(item.price) || 0,
+            total: (Number(item.quantity) || 1) * (Number(item.price) || 0),
+            unit: item.unit || 'UN',
+            code: item.code ? Number(item.code) : null,
+            isWholesale: true,
+          })),
+        },
+      },
+      include: { items: true },
+    });
+    io.emit('data:changed', { model: 'presale' }); // notifica todos os clientes em tempo real
+    res.json({ success: true, orderId: presale.id });
+  } catch (error) {
+    console.error('[PUBLIC ORDER]', error);
+    res.status(500).json({ error: 'Erro ao registrar pedido.' });
   }
 });
 
