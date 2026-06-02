@@ -729,10 +729,32 @@ export default function Sales() {
               </div>
 
               <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-                <div className="flex justify-between font-black">
-                  <span>PAGO ({selectedSale.paymentMethod.toUpperCase()}):</span>
-                  <span>{formatCurrency(selectedSale.total)}</span>
-                </div>
+                {selectedSale.splitAmount1 != null && selectedSale.splitAmount2 != null ? (() => {
+                  const parts = selectedSale.paymentMethod.split(' + ');
+                  const method1 = (parts[0] || '').toUpperCase();
+                  const method2 = (parts[1] || '').toUpperCase();
+                  return (
+                    <>
+                      <div className="flex justify-between">
+                        <span>PAGO ({method1}):</span>
+                        <span>{formatCurrency(selectedSale.splitAmount1!)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>PAGO ({method2}):</span>
+                        <span>{formatCurrency(selectedSale.splitAmount2!)}</span>
+                      </div>
+                      <div className="flex justify-between font-black border-t border-black mt-1 pt-1">
+                        <span>TOTAL PAGO:</span>
+                        <span>{formatCurrency(selectedSale.total)}</span>
+                      </div>
+                    </>
+                  );
+                })() : (
+                  <div className="flex justify-between font-black">
+                    <span>PAGO ({selectedSale.paymentMethod.toUpperCase()}):</span>
+                    <span>{formatCurrency(selectedSale.total)}</span>
+                  </div>
+                )}
               </div>
             </div>
 
