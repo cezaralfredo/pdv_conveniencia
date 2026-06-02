@@ -161,6 +161,8 @@ model Sale {
   cardFee       Float?   @default(0)
   usedCredit    Float?   @default(0)
   amountReceived Float?
+  splitAmount1  Float?   // Valor pago na 1ª forma (pagamento dividido)
+  splitAmount2  Float?   // Valor pago na 2ª forma (pagamento dividido)
   source        String?  // E.g., 'pos', 'ze', 'ifood'
   externalId    String?  // E.g., Order ID from Zé or iFood
   paymentMethod String?

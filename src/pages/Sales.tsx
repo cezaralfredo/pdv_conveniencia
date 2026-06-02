@@ -583,6 +583,15 @@ export default function Sales() {
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
                       {selectedSale.paymentMethod}
                     </span>
+                    {selectedSale.splitAmount1 != null && selectedSale.splitAmount2 != null && (() => {
+                      const parts = selectedSale.paymentMethod.split(' + ');
+                      return (
+                        <div className="mt-1.5 text-xs text-gray-600 space-y-0.5">
+                          <div>{parts[0]}: <span className="font-semibold text-gray-800">{formatCurrency(selectedSale.splitAmount1!)}</span></div>
+                          <div>{parts[1]}: <span className="font-semibold text-gray-800">{formatCurrency(selectedSale.splitAmount2!)}</span></div>
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div>
                     <span className="text-gray-500 block mb-1">Total</span>

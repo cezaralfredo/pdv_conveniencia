@@ -36,6 +36,13 @@ const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 const prisma = new PrismaClient();
 
+// Invalida cache sempre que dados mudam via socket
+const _ioEmit = io.emit.bind(io);
+io.emit = (event, ...args) => {
+  if (event === 'data:changed') invalidateSyncCache();
+  return _ioEmit(event, ...args);
+};
+
 io.on('connection', (socket) => {
   console.log('🔌 Cliente conectado via socket:', socket.id);
   socket.on('disconnect', () => console.log('❌ Socket desconectado:', socket.id));
@@ -715,10 +722,36 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
+// Cache de resposta para /api/sync/all — evita consultas repetidas ao banco
+// quando múltiplos clientes carregam ao mesmo tempo
+const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt }
+const SYNC_CACHE_TTL_MS = 12_000; // 12 segundos (menor que o polling de 15s)
+
+function getSyncCache(key) {
+  const entry = syncAllCache.get(key);
+  if (entry && Date.now() < entry.expiresAt) return entry.data;
+  syncAllCache.delete(key);
+  return null;
+}
+function setSyncCache(key, data) {
+  syncAllCache.set(key, { data, expiresAt: Date.now() + SYNC_CACHE_TTL_MS });
+}
+// Invalida cache quando dados mudam (chamado pelos endpoints de mutação via socket)
+function invalidateSyncCache() {
+  syncAllCache.clear();
+}
+
 // --- ROTA MESTRA DE SINCRONIZAÇÃO (BUSCA TUDO DE UMA VEZ) ---
 app.get('/api/sync/all', requireAuth, async (req, res) => {
   try {
     const scope = await getAccessScope(req);
+    const cacheKey = scope.canViewAll ? 'admin' : `op_${scope.userId}`;
+
+    // Serve do cache se disponível — evita consulta demorada ao banco
+    const cached = getSyncCache(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
 
     // Filtros por operador para dados sensíveis
     // Admin/Gerente: canViewAll=true → sem filtro
@@ -808,22 +841,24 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       superPromo: !!p.superPromo,
     }));
 
-    res.json({
+    const payload = {
       products: formattedProducts,
       category,
       unit,
       customer,
-      presale: presale.map(formatRecordWithItems), // Mapeia unitPrice para price
-      sale: sale.map(formatRecordWithItems),       // Mapeia unitPrice para price
+      presale: presale.map(formatRecordWithItems),
+      sale: sale.map(formatRecordWithItems),
       cashRegister,
       cashFlow,
-      internalConsumption: internalConsumption.map(formatRecordWithItems), // Mapeia unitPrice para price
+      internalConsumption: internalConsumption.map(formatRecordWithItems),
       user,
       role,
       companySettings: companySettings ? [companySettings] : [],
       managerAuthLog,
       returns
-    });
+    };
+    setSyncCache(cacheKey, payload);
+    res.json(payload);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

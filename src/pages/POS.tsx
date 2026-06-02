@@ -722,6 +722,10 @@ export default function POS() {
       ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
       ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
       ...(editingOrderId ? { presaleId: editingOrderId } : {}),
+      ...(isSplitPayment ? {
+        splitAmount1: parseCurrency(splitAmount1),
+        splitAmount2: roundCurrency(total - parseCurrency(splitAmount1)),
+      } : {}),
     } as any;
 
     // Monta lançamentos de caixa que entram na mesma transação

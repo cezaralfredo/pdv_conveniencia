@@ -113,6 +113,8 @@ export type Sale = {
   discount?: number;
   cardFee?: number;
   usedCredit?: number;
+  splitAmount1?: number;
+  splitAmount2?: number;
   status?: string;
   registerId?: string;
   operatorId?: string;
