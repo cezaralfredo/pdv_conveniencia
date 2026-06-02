@@ -166,7 +166,8 @@ export default function Orders() {
         ? { ...o, payments: [...(o.payments || []), newPayment] }
         : o
     );
-    saveOrders(updatedOrders);
+    const changedOrder = updatedOrders.find(o => o.id === paymentOrderId);
+    if (changedOrder) saveOrderFast(changedOrder);
 
     const orderNum = `#${paymentOrderId.slice(-6).toUpperCase()}`;
     const cashFlow = getCashFlow();
@@ -359,8 +360,7 @@ export default function Orders() {
                           size="sm"
                           className="flex-1 lg:flex-none bg-blue-600 hover:bg-blue-700 text-white h-10 px-6 rounded-lg font-bold"
                           onClick={() => {
-                            const updatedOrders = getOrders().map(o => o.id === order.id ? { ...o, status: 'preparing' as const } : o);
-                            saveOrders(updatedOrders);
+                            saveOrderFast({ ...order, status: 'preparing' });
                             if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'CONFIRM');
                           }}
                         >
@@ -373,8 +373,7 @@ export default function Orders() {
                           size="sm"
                           className="flex-1 lg:flex-none bg-orange-600 hover:bg-orange-700 text-white h-10 px-6 rounded-lg font-bold"
                           onClick={() => {
-                            const updatedOrders = getOrders().map(o => o.id === order.id ? { ...o, status: 'dispatched' as const } : o);
-                            saveOrders(updatedOrders);
+                            saveOrderFast({ ...order, status: 'dispatched' });
                             if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'DISPATCH');
                           }}
                         >

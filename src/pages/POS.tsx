@@ -847,13 +847,8 @@ export default function POS() {
     if (customerName.trim()) newOrder.customerName = customerName.trim();
     if (deliveryAddress.trim()) newOrder.customerAddress = deliveryAddress.trim();
     
-    if (editingOrderId) {
-      saveOrders(orders.map(o => o.id === editingOrderId ? newOrder : o));
-      showAlert('Pedido atualizado com sucesso!');
-    } else {
-      saveOrders([...orders, newOrder]);
-      showAlert('Pedido salvo com sucesso!');
-    }
+    saveOrderFast(newOrder);
+    showAlert(editingOrderId ? 'Pedido atualizado com sucesso!' : 'Pedido salvo com sucesso!');
     resetPOS();
   };
 

@@ -1189,9 +1189,12 @@ export const saveOrders = (orders: Order[]) => {
   window.dispatchEvent(new Event('ordersUpdated'));
 };
 
-// Fast single order update — only sends the changed order via PUT (no bulk sync)
+// Fast single order upsert — sends only the changed/new order via PUT (no bulk sync)
 export const saveOrderFast = (order: Order): Promise<boolean> => {
-  state.orders = state.orders.map((o: Order) => o.id === order.id ? order : o);
+  const exists = state.orders.some((o: Order) => o.id === order.id);
+  state.orders = exists
+    ? state.orders.map((o: Order) => o.id === order.id ? order : o)
+    : [...state.orders, order];
   window.dispatchEvent(new Event('ordersUpdated'));
   return upsertOne('presale', order);
 };
