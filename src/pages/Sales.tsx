@@ -20,6 +20,7 @@ export default function Sales() {
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
+  const [printSale, setPrintSale] = useState<Sale | null>(null);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
@@ -385,7 +386,7 @@ export default function Sales() {
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">{sale.paymentMethod}</span>
                 <div className="flex gap-1.5">
                   <Button variant="outline" size="icon" className="h-8 w-8 text-blue-600 hover:bg-blue-50 border-blue-200" onClick={() => setSelectedSale(sale)}><Eye className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" className="h-8 w-8 text-gray-600 hover:bg-gray-100 border-gray-200" onClick={() => { setSelectedSale(sale); setTimeout(() => printReceipt('printable-receipt'), 200); }}><Printer className="h-4 w-4" /></Button>
+                  <Button variant="outline" size="icon" className="h-8 w-8 text-gray-600 hover:bg-gray-100 border-gray-200" onClick={() => { setPrintSale(sale); setTimeout(() => { printReceipt('printable-receipt'); setTimeout(() => setPrintSale(null), 1000); }, 200); }}><Printer className="h-4 w-4" /></Button>
                   <Button variant="outline" size="icon" className="h-8 w-8 text-amber-600 hover:bg-amber-50 border-amber-200" onClick={() => { const d = JSON.parse(JSON.stringify(sale)); setPendingAuthAction({ type: 'edit', sale: d }); }}><Edit2 className="h-4 w-4" /></Button>
                   <Button variant="outline" size="icon" className="h-8 w-8 text-green-600 hover:bg-green-50 border-green-200" onClick={() => setPendingAuthAction({ type: 'pdv-trade', sale })} title="Abrir no PDV para Troca"><ArrowLeftRight className="h-4 w-4" /></Button>
                   <Button variant="outline" size="icon" className="h-8 w-8 text-red-600 hover:bg-red-50 border-red-200" onClick={() => setPendingAuthAction({ type: 'delete', sale })}><Trash2 className="h-4 w-4" /></Button>
@@ -482,8 +483,8 @@ export default function Sales() {
                         size="icon"
                         className="h-8 w-8 text-gray-600 hover:text-gray-900 hover:bg-gray-100 border-gray-200"
                         onClick={() => {
-                          setSelectedSale(sale);
-                          setTimeout(() => printReceipt('printable-receipt'), 200);
+                          setPrintSale(sale);
+                          setTimeout(() => { printReceipt('printable-receipt'); setTimeout(() => setPrintSale(null), 1000); }, 200);
                         }}
                         title="Imprimir Recibo"
                       >
@@ -657,13 +658,16 @@ export default function Sales() {
 
       {/* Printable Receipt */}
       <div id="printable-receipt" className="hidden print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]">
-        {selectedSale && (
+        {(() => {
+          const receiptSale = printSale ?? selectedSale;
+          if (!receiptSale) return null;
+          return (
           <>
             <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
               <p>Documento Auxiliar de Venda (DAV)</p>
               <p>Nao e Documento Fiscal</p>
             </div>
-            
+
             <div className="text-center mb-1">
               <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'MR BEBIDAS'}</h1>
               {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
@@ -675,10 +679,10 @@ export default function Sales() {
             </div>
 
             <div className="border-t border-dashed border-black my-1 pt-1 text-[11px] font-bold">
-              <p>No: {String(selectedSale.id).slice(-8).padStart(8, '0')}</p>
-              <p>Data: {new Date(selectedSale.date).toLocaleDateString('pt-BR')} {new Date(selectedSale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
-              <p>Pag: {selectedSale.paymentMethod}</p>
-              <p className="truncate">Cli: {getCustomerName(selectedSale).toUpperCase()}</p>
+              <p>No: {String(receiptSale.id).slice(-8).padStart(8, '0')}</p>
+              <p>Data: {new Date(receiptSale.date).toLocaleDateString('pt-BR')} {new Date(receiptSale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+              <p>Pag: {receiptSale.paymentMethod}</p>
+              <p className="truncate">Cli: {getCustomerName(receiptSale).toUpperCase()}</p>
             </div>
 
             <div className="border-t border-black mt-1 pt-1">
@@ -692,7 +696,7 @@ export default function Sales() {
             </div>
 
             <div className="w-full py-1">
-              {[...selectedSale.items].sort((a, b) => {
+              {[...receiptSale.items].sort((a, b) => {
                 const codeA = Number(a.code) || 0;
                 const codeB = Number(b.code) || 0;
                 if (codeA !== codeB) return codeA - codeB;
@@ -714,54 +718,54 @@ export default function Sales() {
             </div>
 
             <div className="border-t border-black pt-1 mt-1">
-              {selectedSale.deliveryFee ? (
+              {receiptSale.deliveryFee ? (
                 <div className="flex justify-between text-[11px] font-bold">
                   <span>TAXA ENTREGA:</span>
-                  <span>{formatCurrency(selectedSale.deliveryFee)}</span>
+                  <span>{formatCurrency(receiptSale.deliveryFee)}</span>
                 </div>
               ) : null}
-              {selectedSale.discount ? (
+              {receiptSale.discount ? (
                 <div className="flex justify-between text-[11px] font-bold">
                   <span>DESCONTO:</span>
-                  <span>-{formatCurrency(selectedSale.discount)}</span>
+                  <span>-{formatCurrency(receiptSale.discount)}</span>
                 </div>
               ) : null}
-              {(selectedSale as any).cardFee ? (
+              {(receiptSale as any).cardFee ? (
                 <div className="flex justify-between text-[11px] font-bold">
-                  <span>TAXA {selectedSale.paymentMethod.toUpperCase()}:</span>
-                  <span>+{formatCurrency((selectedSale as any).cardFee)}</span>
+                  <span>TAXA {receiptSale.paymentMethod.toUpperCase()}:</span>
+                  <span>+{formatCurrency((receiptSale as any).cardFee)}</span>
                 </div>
               ) : null}
               <div className="flex justify-between font-black text-[14px] mt-1">
                 <span>TOTAL GERAL:</span>
-                <span>{formatCurrency(selectedSale.total)}</span>
+                <span>{formatCurrency(receiptSale.total)}</span>
               </div>
 
               <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-                {selectedSale.splitAmount1 != null && selectedSale.splitAmount2 != null ? (() => {
-                  const parts = selectedSale.paymentMethod.split(' + ');
+                {receiptSale.splitAmount1 != null && receiptSale.splitAmount2 != null ? (() => {
+                  const parts = receiptSale.paymentMethod.split(' + ');
                   const method1 = (parts[0] || '').toUpperCase();
                   const method2 = (parts[1] || '').toUpperCase();
                   return (
                     <>
                       <div className="flex justify-between">
                         <span>PAGO ({method1}):</span>
-                        <span>{formatCurrency(selectedSale.splitAmount1!)}</span>
+                        <span>{formatCurrency(receiptSale.splitAmount1!)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span>PAGO ({method2}):</span>
-                        <span>{formatCurrency(selectedSale.splitAmount2!)}</span>
+                        <span>{formatCurrency(receiptSale.splitAmount2!)}</span>
                       </div>
                       <div className="flex justify-between font-black border-t border-black mt-1 pt-1">
                         <span>TOTAL PAGO:</span>
-                        <span>{formatCurrency(selectedSale.total)}</span>
+                        <span>{formatCurrency(receiptSale.total)}</span>
                       </div>
                     </>
                   );
                 })() : (
                   <div className="flex justify-between font-black">
-                    <span>PAGO ({selectedSale.paymentMethod.toUpperCase()}):</span>
-                    <span>{formatCurrency(selectedSale.total)}</span>
+                    <span>PAGO ({receiptSale.paymentMethod.toUpperCase()}):</span>
+                    <span>{formatCurrency(receiptSale.total)}</span>
                   </div>
                 )}
               </div>
@@ -770,7 +774,7 @@ export default function Sales() {
             <div className="flex justify-center mt-3">
               <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
                 <div style={{ fontSize: '26px', fontWeight: '900', letterSpacing: '6px', lineHeight: 1.1 }}>PAGO</div>
-                <div style={{ fontSize: '10px', fontWeight: '700', textAlign: 'center', letterSpacing: '2px' }}>{selectedSale.paymentMethod.toUpperCase()}</div>
+                <div style={{ fontSize: '10px', fontWeight: '700', textAlign: 'center', letterSpacing: '2px' }}>{receiptSale.paymentMethod.toUpperCase()}</div>
               </div>
             </div>
 
@@ -778,7 +782,8 @@ export default function Sales() {
               <p>Obrigado pela preferência!</p>
             </div>
           </>
-        )}
+          );
+        })()}
       </div>
 
       {/* Edit Sale Modal */}
