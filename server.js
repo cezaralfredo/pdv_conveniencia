@@ -741,6 +741,55 @@ function invalidateSyncCache() {
   syncAllCache.clear();
 }
 
+// --- SINCRONIZAÇÃO PRIORITÁRIA (PRODUTOS + CLIENTES + CONFIGURAÇÕES) ---
+// Chamada no primeiro carregamento para tornar o PDV utilizável imediatamente,
+// antes do sync completo que busca histórico de vendas, caixa, pedidos etc.
+app.get('/api/sync/fast', requireAuth, async (req, res) => {
+  try {
+    const scope = await getAccessScope(req);
+    const cacheKey = `fast_${scope.canViewAll ? 'admin' : `op_${scope.userId}`}`;
+    const cached = getSyncCache(cacheKey);
+    if (cached) return res.json(cached);
+
+    const registerWhere = scope.canViewAll ? {} : {
+      OR: [{ operatorId: scope.userId }, { operatorId: null }],
+    };
+
+    const [products, category, unit, customer, cashRegister, companySettings] = await Promise.all([
+      prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
+      prisma.category.findMany(),
+      prisma.unit.findMany(),
+      prisma.customer.findMany(),
+      prisma.cashRegister.findMany({ where: { ...registerWhere, status: 'open' } }),
+      prisma.companySettings.findUnique({ where: { id: 'company' } }),
+    ]);
+
+    const formattedProducts = products.map(p => ({
+      ...p,
+      category: p.category?.name || '',
+      unit: p.unit?.abbreviation || '',
+      purchaseHistory: [],
+      promoPrice: p.promoPrice || 0,
+      promoActive: !!p.promoActive,
+      superPromo: !!p.superPromo,
+    }));
+
+    const payload = {
+      products: formattedProducts,
+      category,
+      unit,
+      customer,
+      cashRegister,
+      companySettings: companySettings ? [companySettings] : [],
+    };
+
+    setSyncCache(cacheKey, payload);
+    res.json(payload);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // --- ROTA MESTRA DE SINCRONIZAÇÃO (BUSCA TUDO DE UMA VEZ) ---
 app.get('/api/sync/all', requireAuth, async (req, res) => {
   try {

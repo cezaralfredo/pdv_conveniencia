@@ -395,6 +395,7 @@ let currentSessionId: string | null = typeof window !== 'undefined' ? localStora
 let currentUserData: (User & { settings?: any }) | null = null;
 let temporarySessionId: string | null = null;
 let _dataReady = false;
+let _fastSyncDone = false;
 export const isDataReady = () => _dataReady;
 
 if (typeof window !== 'undefined') {
@@ -691,11 +692,49 @@ export const syncInitialData = async () => {
   await refreshAllData();
 };
 
+const FAST_SYNC_KEYS: Record<string, string> = {
+  products: 'products',
+  category: 'categories',
+  unit: 'units',
+  customer: 'customers',
+  cashRegister: 'registers',
+  companySettings: 'settings',
+};
+
+// Aplica dados do /api/sync/fast ao estado e dispara eventos
+const applyFastSync = async () => {
+  const res = await fetchWithTimeout('/api/sync/fast', { headers: { 'X-Session-Id': currentSessionId || '' } }, 10000);
+  if (!res.ok) return;
+  const fastData = await res.json();
+  for (const [apiName, stateKey] of Object.entries(FAST_SYNC_KEYS)) {
+    const data = fastData[apiName];
+    if (!data) continue;
+    if (stateKey === 'settings') {
+      const s = Array.isArray(data) ? data[0] : data;
+      if (s) state.settings = withCompanySettingsDefaults(s);
+    } else {
+      (state as any)[stateKey] = data;
+      if (stateKey === 'products' || stateKey === 'customers') {
+        try { sessionStorage.setItem(`_gc_${stateKey}`, JSON.stringify(data)); } catch {}
+      }
+    }
+    window.dispatchEvent(new Event(`${stateKey}Updated`));
+  }
+  window.dispatchEvent(new Event('settingsUpdated'));
+  if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
+};
+
 export const refreshAllData = async () => {
   if (isRefreshingAllData) return;
   isRefreshingAllData = true;
 
   try {
+    // Na primeira carga, busca dados prioritários primeiro para o PDV ser usável imediatamente
+    if (!_fastSyncDone) {
+      _fastSyncDone = true;
+      try { await applyFastSync(); } catch {}
+    }
+
     const res = await fetchWithTimeout('/api/sync/all', { headers: { 'X-Session-Id': currentSessionId || '' } }, 60000); // 60s — banco com muitos dados pode demorar
     if (!res.ok) return;
 
