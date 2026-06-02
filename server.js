@@ -735,6 +735,9 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       OR: [{ operatorId: scope.userId }, { operatorId: null }],
     };
 
+    // Limite de data para dados históricos — últimos 90 dias no sync inicial
+    const since90 = new Date(Date.now() - 90 * 24 * 3600 * 1000);
+
     const [
       products,
       category,
@@ -751,29 +754,42 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       managerAuthLog,
       returns
     ] = await Promise.all([
+      // purchaseHistory removido do sync inicial — carregado sob demanda em /api/products
       prisma.product.findMany({
-        include: { category: true, unit: true, purchaseHistory: true },
+        include: { category: true, unit: true },
         orderBy: { name: 'asc' }
       }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany(),
-      prisma.presale.findMany({ where: presaleWhere, include: { items: true } }),
-      prisma.sale.findMany({ where: saleWhere, include: { items: true } }),
+      // Presales: pendentes/ativos + últimos 90 dias
+      prisma.presale.findMany({
+        where: scope.canViewAll
+          ? { OR: [{ status: { in: ['pending','confirming','preparing','dispatched'] } }, { date: { gte: since90 } }] }
+          : { AND: [presaleWhere, { OR: [{ status: { in: ['pending','confirming','preparing','dispatched'] } }, { date: { gte: since90 } }] }] },
+        include: { items: true }
+      }),
+      // Sales: últimos 90 dias
+      prisma.sale.findMany({
+        where: { ...saleWhere, date: { gte: since90 } },
+        include: { items: true },
+        orderBy: { date: 'desc' }
+      }),
       prisma.cashRegister.findMany({ where: registerWhere, include: { flows: true } }),
       prisma.cashFlow.findMany({ where: cashFlowWhere }),
       prisma.internalConsumption.findMany({ include: { items: true } }),
-      // Operador comum recebe apenas seu próprio perfil; admin recebe todos
       scope.canViewAll
         ? prisma.user.findMany({ include: { settings: true } })
         : prisma.user.findMany({ where: { id: scope.userId }, include: { settings: true } }),
       prisma.role.findMany(),
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
-      // Logs de autorização de gerente: somente admin/gerente
+      // Logs: reduzido de 500 para 100
       scope.canViewAll
-        ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' }, take: 500 })
+        ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 })
         : Promise.resolve([]),
+      // Devoluções: últimos 90 dias
       prisma.productReturn.findMany({
+        where: { date: { gte: since90 } },
         include: { returnItems: true, exchangeItems: true },
         orderBy: { date: 'desc' }
       })
@@ -784,9 +800,10 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       ...p,
       category: p.category?.name || '',
       unit: p.unit?.abbreviation || '',
-      purchaseHistory: p.purchaseHistory || [],
+      purchaseHistory: [], // carregado sob demanda em /api/products/:id
       promoPrice: p.promoPrice || 0,
-      promoActive: !!p.promoActive
+      promoActive: !!p.promoActive,
+      superPromo: !!p.superPromo,
     }));
 
     res.json({
