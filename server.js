@@ -1410,6 +1410,8 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
         cardFee:       safeParseFloat(saleData.cardFee),
         usedCredit:    safeParseFloat(saleData.usedCredit),
         amountReceived: saleData.amountReceived != null ? safeParseFloat(saleData.amountReceived) : null,
+        splitAmount1:  saleData.splitAmount1  != null ? safeParseFloat(saleData.splitAmount1)  : null,
+        splitAmount2:  saleData.splitAmount2  != null ? safeParseFloat(saleData.splitAmount2)  : null,
         paymentMethod: saleData.paymentMethod || null,
         customerName:  saleData.customerName || null,
         customerId:    saleData.customerId || null,
