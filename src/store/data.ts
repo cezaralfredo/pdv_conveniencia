@@ -622,6 +622,21 @@ export const initializeDataPolling = async () => {
   if (currentSessionId && !_dataReady) {
     _dataReady = true;
     window.dispatchEvent(new Event('dataReady'));
+
+    // Restaura cache do sync anterior para exibição imediata (stale-while-revalidate)
+    // O sync completo que vem logo abaixo irá sobrescrever com dados frescos
+    for (const stateKey of ['products', 'customers'] as const) {
+      try {
+        const cached = sessionStorage.getItem(`_gc_${stateKey}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            (state as any)[stateKey] = parsed;
+            window.dispatchEvent(new Event(`${stateKey}Updated`));
+          }
+        }
+      } catch {}
+    }
   }
 
   // Carrega dados (em background se já tinha sessão, bloqueante se é primeiro login)
@@ -722,6 +737,11 @@ export const refreshAllData = async () => {
             if (mergedRoles.length !== data.length) {
               syncWithPrisma('role', mergedRoles);
             }
+          }
+
+          // Cache produtos e clientes em sessionStorage para exibir instantaneamente no próximo reload
+          if (stateKey === 'products' || stateKey === 'customers') {
+            try { sessionStorage.setItem(`_gc_${stateKey}`, JSON.stringify(data)); } catch {}
           }
         }
         window.dispatchEvent(new Event(`${stateKey}Updated`));
