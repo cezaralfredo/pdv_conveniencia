@@ -2178,22 +2178,8 @@ models.forEach(modelName => {
         if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
       }
       else if (modelName === 'presale') {
-        // Verificação de ownership antes de qualquer alteração
-        const putScope = await getAccessScope(req);
-        if (!putScope.canViewAll) {
-          const existingPresale = await prisma.presale.findUnique({ where: { id }, select: { operatorId: true } });
-          if (!existingPresale) return res.status(404).json({ error: 'Pedido não encontrado.' });
-          // operatorId null (pedido externo/legado) ou de outro operador → somente admin pode alterar
-          if (existingPresale.operatorId === null || existingPresale.operatorId !== putScope.userId) {
-            auditLog({
-              userId: req.sessionData?.userId, username: req.sessionData?.username,
-              action: 'PRESALE_EDIT_BLOCKED', entityType: 'presale', entityId: id,
-              meta: { reason: existingPresale.operatorId === null ? 'no_owner' : 'not_owner', presaleOperatorId: existingPresale.operatorId },
-              ip: req.ip
-            });
-            return res.status(403).json({ error: 'Você não tem permissão para alterar este pedido.' });
-          }
-        }
+        // Qualquer operador autenticado pode atualizar qualquer pedido
+        // (fila compartilhada — todos veem e gerenciam todos os pedidos)
         cleanItem.total       = safeParseFloat(cleanItem.total);
         cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
