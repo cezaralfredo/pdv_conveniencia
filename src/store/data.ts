@@ -679,7 +679,7 @@ export const refreshAllData = async () => {
   isRefreshingAllData = true;
 
   try {
-    const res = await apiFetch('/api/sync/all');
+    const res = await fetchWithTimeout('/api/sync/all', { headers: { 'X-Session-Id': currentSessionId || '' } }, 60000); // 60s — banco com muitos dados pode demorar
     if (!res.ok) return;
 
     const allData = await res.json();

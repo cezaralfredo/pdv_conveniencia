@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import { PrismaClient } from '@prisma/client';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -60,6 +61,7 @@ const formatRecordWithItems = (record) => {
   return formatted;
 };
 
+app.use(compression()); // gzip — reduz tamanho das respostas em ~80%
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
