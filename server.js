@@ -2957,20 +2957,6 @@ async function applyMigrations() {
 
     await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "expiresAt" < NOW()`).catch(() => {});
 
-    // Constraint: impede que stock fique negativo no banco (segunda linha de defesa após a validação no checkout)
-    await prisma.$executeRawUnsafe(`
-      DO $$ BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint
-          WHERE conname = 'Product_stock_non_negative'
-            AND conrelid = '"Product"'::regclass
-        ) THEN
-          ALTER TABLE "Product"
-            ADD CONSTRAINT "Product_stock_non_negative" CHECK (stock >= 0);
-        END IF;
-      END $$;
-    `).catch(err => console.warn('⚠️ Stock constraint (ignorar se já existe):', err.message));
-
     console.log('✅ ERP v2: AuditLog, Session, CashFlowVoid e campos de imutabilidade aplicados.');
 
     // ── Sprint 3B: indexes e backfill (colunas já adicionadas no bloco pré-try acima) ──
@@ -3068,6 +3054,69 @@ async function applyMigrations() {
       await prisma.$executeRawUnsafe(sql).catch(() => {});
     }
     console.log('✅ Índices de performance adicionais aplicados.');
+
+    // ── Correção de estoques negativos (REGRA MÁXIMA: nunca zerar sem registrar) ──
+    // Executa ANTES de aplicar a constraint stock >= 0
+    // Para cada produto negativo: StockMovement + AuditLog + UPDATE — sem deletar nada
+    try {
+      const negativos = await prisma.$queryRawUnsafe(
+        `SELECT id, name, stock FROM "Product" WHERE stock < 0`
+      );
+      for (const p of negativos) {
+        const estoqueAtual = Number(p.stock);
+        const delta = Math.abs(estoqueAtual); // quantidade a somar para atingir 0
+        const movId   = crypto.randomBytes(16).toString('hex');
+        const auditId = crypto.randomBytes(16).toString('hex');
+
+        // 1. StockMovement rastreável
+        await prisma.$executeRawUnsafe(`
+          INSERT INTO "StockMovement"
+            ("id","productId","productName","operatorId","operatorName",
+             "type","quantity","previousStock","newStock","reason","createdAt")
+          VALUES ($1,$2,$3,'system','Sistema (Correção Automática)',
+                  'manual_adjustment',$4,$5,0,
+                  'Ajuste automático: correção de estoque negativo',NOW())
+        `, movId, p.id, p.name, delta, estoqueAtual);
+
+        // 2. Zera estoque (sem deletar registro do produto)
+        await prisma.$executeRawUnsafe(
+          `UPDATE "Product" SET stock = 0 WHERE id = $1 AND stock < 0`, p.id
+        );
+
+        // 3. AuditLog imutável
+        await prisma.$executeRawUnsafe(`
+          INSERT INTO "AuditLog"
+            ("id","createdAt","userId","username","action","entityType","entityId","oldValue","newValue","meta")
+          VALUES ($1,NOW(),'system','Sistema','STOCK_CHANGED','product',$2,$3::jsonb,$4::jsonb,$5::jsonb)
+        `, auditId, p.id,
+          JSON.stringify({ stock: estoqueAtual }),
+          JSON.stringify({ stock: 0 }),
+          JSON.stringify({ reason: 'Correção de estoque negativo', type: 'AJUSTE_CORRECAO', adjustmentId: movId })
+        );
+
+        console.log(`✅ Estoque corrigido: "${p.name}" (${estoqueAtual} → 0) | mov: ${movId}`);
+      }
+      if (negativos.length > 0) {
+        console.log(`✅ ${negativos.length} produto(s) com estoque negativo corrigidos com rastreio completo.`);
+      }
+    } catch (e) {
+      console.warn('⚠️ Correção de estoque negativo:', e.message);
+    }
+
+    // ── Constraint stock >= 0 — aplicada DEPOIS de corrigir dados existentes ──
+    await prisma.$executeRawUnsafe(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'Product_stock_non_negative'
+            AND conrelid = '"Product"'::regclass
+        ) THEN
+          ALTER TABLE "Product"
+            ADD CONSTRAINT "Product_stock_non_negative" CHECK (stock >= 0);
+        END IF;
+      END $$;
+    `).catch(err => console.warn('⚠️ Stock constraint:', err.message));
+    console.log('✅ Constraint stock >= 0 aplicada (após correção de negativos).');
 
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
