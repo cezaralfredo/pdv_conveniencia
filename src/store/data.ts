@@ -728,6 +728,7 @@ const applyFastSync = async () => {
 };
 
 export const refreshAllData = async () => {
+  if (!currentSessionId) return; // sem sessão não há o que sincronizar
   if (isRefreshingAllData) return;
   isRefreshingAllData = true;
 
