@@ -614,7 +614,15 @@ const connectSocket = () => {
 };
 
 export const initializeDataPolling = async () => {
-  // Chamamos o fetch inicial
+  // Se já existe sessão salva, libera a UI imediatamente e carrega dados em background.
+  // Isso elimina o spinner longo em recarregamentos — o usuário vê a tela de imediato
+  // com skeletons enquanto os dados chegam, em vez de uma tela branca por vários segundos.
+  if (currentSessionId && !_dataReady) {
+    _dataReady = true;
+    window.dispatchEvent(new Event('dataReady'));
+  }
+
+  // Carrega dados (em background se já tinha sessão, bloqueante se é primeiro login)
   await refreshAllData();
 
   // Conecta via Socket.io para push em tempo real
