@@ -1046,13 +1046,38 @@ app.post('/api/auth/logout', async (req, res) => {
 app.get('/api/auth/me', async (req, res) => {
   try {
     const sessionId = req.headers['x-session-id'];
-    if (!sessionId || !activeSessions.has(sessionId)) {
-      return res.status(401).json({ error: 'Sessão inválida' });
+    if (!sessionId) return res.status(401).json({ error: 'Sessão inválida' });
+
+    // Tenta memória primeiro (rápido)
+    let sessionData = activeSessions.get(sessionId);
+
+    // Fallback: consulta banco — mesma lógica do requireAuth
+    // Garante que restart do servidor não derruba sessões válidas
+    if (!sessionData) {
+      try {
+        const rows = await prisma.$queryRawUnsafe(
+          `SELECT "id", "userId", "username", "expiresAt" FROM "Session" WHERE "id" = $1 LIMIT 1`,
+          sessionId
+        );
+        const dbSession = Array.isArray(rows) ? rows[0] : null;
+        if (!dbSession || new Date(dbSession.expiresAt) < new Date()) {
+          return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
+        }
+        sessionData = { userId: dbSession.userId, username: dbSession.username, expiresAt: new Date(dbSession.expiresAt).getTime() };
+        activeSessions.set(sessionId, sessionData); // restaura na memória
+        prisma.$executeRawUnsafe(`UPDATE "Session" SET "lastSeen" = NOW() WHERE "id" = $1`, sessionId).catch(() => {});
+      } catch {
+        return res.status(401).json({ error: 'Sessão inválida' });
+      }
     }
 
-    const session = activeSessions.get(sessionId);
+    if (sessionData.expiresAt && Date.now() > sessionData.expiresAt) {
+      activeSessions.delete(sessionId);
+      return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
+    }
+
     const user = await prisma.user.findUnique({
-      where: { id: session.userId },
+      where: { id: sessionData.userId },
       include: { role: true, settings: true }
     });
 
@@ -1065,7 +1090,7 @@ app.get('/api/auth/me', async (req, res) => {
       id: user.id,
       name: user.name,
       username: user.username,
-      roleId: user.roleId, // Incluído roleId para compatibilidade
+      roleId: user.roleId,
       role: user.role,
       active: user.active,
       settings: user.settings
