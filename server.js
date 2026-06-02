@@ -728,10 +728,10 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
-// Cache de resposta para /api/sync/all — evita consultas repetidas ao banco
-// quando múltiplos clientes carregam ao mesmo tempo
-const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt }
-const SYNC_CACHE_TTL_MS = 12_000; // 12 segundos (menor que o polling de 15s)
+// Cache de resposta para /api/sync — evita consultas repetidas ao banco
+const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl }
+const SYNC_CACHE_TTL_MS      = 12_000;  // 12s para sync/all (polling a cada 30s)
+const SYNC_FAST_CACHE_TTL_MS = 60_000;  // 60s para sync/fast (produtos mudam pouco)
 
 function getSyncCache(key) {
   const entry = syncAllCache.get(key);
@@ -739,8 +739,8 @@ function getSyncCache(key) {
   syncAllCache.delete(key);
   return null;
 }
-function setSyncCache(key, data) {
-  syncAllCache.set(key, { data, expiresAt: Date.now() + SYNC_CACHE_TTL_MS });
+function setSyncCache(key, data, ttl = SYNC_CACHE_TTL_MS) {
+  syncAllCache.set(key, { data, expiresAt: Date.now() + ttl });
 }
 // Invalida cache quando dados mudam (chamado pelos endpoints de mutação via socket)
 function invalidateSyncCache() {
@@ -789,7 +789,7 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
       companySettings: companySettings ? [companySettings] : [],
     };
 
-    setSyncCache(cacheKey, payload);
+    setSyncCache(cacheKey, payload, SYNC_FAST_CACHE_TTL_MS);
     res.json(payload);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -3150,9 +3150,45 @@ async function seedDefaultData() {
   }
 }
 
+// Pré-aquece o cache de sync/fast no startup para que o primeiro usuário
+// não espere pela query pesada de produtos — já serve do cache imediatamente
+async function warmSyncCache() {
+  try {
+    const [products, category, unit, customer, companySettings] = await Promise.all([
+      prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
+      prisma.category.findMany(),
+      prisma.unit.findMany(),
+      prisma.customer.findMany(),
+      prisma.companySettings.findUnique({ where: { id: 'company' } }),
+    ]);
+    const formattedProducts = products.map(p => ({
+      ...p,
+      category: p.category?.name || '',
+      unit: p.unit?.abbreviation || '',
+      purchaseHistory: [],
+      promoPrice: p.promoPrice || 0,
+      promoActive: !!p.promoActive,
+      superPromo: !!p.superPromo,
+    }));
+    const payload = {
+      products: formattedProducts,
+      category,
+      unit,
+      customer,
+      cashRegister: [], // caixas abertos variam por operador — não cacheamos aqui
+      companySettings: companySettings ? [companySettings] : [],
+    };
+    setSyncCache('fast_admin', payload, SYNC_FAST_CACHE_TTL_MS);
+    console.log(`✅ Cache aquecido: ${products.length} produtos prontos para servir imediatamente`);
+  } catch (e) {
+    console.warn('⚠️ Falha ao aquecer cache (não crítico):', e.message);
+  }
+}
+
 const PORT = process.env.PORT || 3001;
 applyMigrations()
   .then(() => seedDefaultData())
+  .then(() => warmSyncCache())
   .then(() => {
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 API Express + Socket.io rodando em: http://localhost:${PORT}`);
