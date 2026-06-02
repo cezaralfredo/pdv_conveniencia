@@ -96,6 +96,8 @@ model Customer {
 
   sales    Sale[]
   presales Presale[]
+
+  @@index([phone])
 }
 
 model Presale {
@@ -125,6 +127,7 @@ model Presale {
 
   @@index([operatorId])
   @@index([date])
+  @@index([status])
 }
 
 model PresaleItem {
@@ -180,6 +183,7 @@ model Sale {
   @@index([operatorId])
   @@index([registerId])
   @@index([date])
+  @@index([status])
 }
 
 model SaleItem {
@@ -262,6 +266,7 @@ model CashFlow {
   register      CashRegister? @relation(fields: [registerId], references: [id])
 
   @@index([operatorId])
+  @@index([date])
 }
 
 model InternalConsumption {

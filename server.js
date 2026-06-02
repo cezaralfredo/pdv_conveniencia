@@ -810,9 +810,9 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
         include: { items: true },
         orderBy: { date: 'desc' }
       }),
-      prisma.cashRegister.findMany({ where: registerWhere, include: { flows: true } }),
-      prisma.cashFlow.findMany({ where: cashFlowWhere }),
-      prisma.internalConsumption.findMany({ include: { items: true } }),
+      prisma.cashRegister.findMany({ where: { ...registerWhere, openedAt: { gte: since90 } }, orderBy: { openedAt: 'desc' } }),
+      prisma.cashFlow.findMany({ where: { ...cashFlowWhere, date: { gte: since90 } }, orderBy: { date: 'desc' } }),
+      prisma.internalConsumption.findMany({ where: { date: { gte: since90 } }, include: { items: true }, orderBy: { date: 'desc' } }),
       scope.canViewAll
         ? prisma.user.findMany({ include: { settings: true } })
         : prisma.user.findMany({ where: { id: scope.userId }, include: { settings: true } }),
@@ -2959,6 +2959,23 @@ async function applyMigrations() {
     // ── isActive em Product ──────────────────────────────────────────────────
     await prisma.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true`);
     console.log('✅ Product.isActive: coluna aplicada.');
+
+    // ── splitAmount em Sale (pagamento dividido) ──────────────────────────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Sale" ADD COLUMN IF NOT EXISTS "splitAmount1" DOUBLE PRECISION`).catch(() => {});
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Sale" ADD COLUMN IF NOT EXISTS "splitAmount2" DOUBLE PRECISION`).catch(() => {});
+    console.log('✅ Sale.splitAmount1/2: colunas aplicadas.');
+
+    // ── Índices de performance adicionais ────────────────────────────────────
+    const perfIndexes = [
+      `CREATE INDEX IF NOT EXISTS "idx_presale_status"  ON "Presale"("status")`,
+      `CREATE INDEX IF NOT EXISTS "idx_sale_status"     ON "Sale"("status")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_date"   ON "CashFlow"("date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_customer_phone"  ON "Customer"("phone")`,
+    ];
+    for (const sql of perfIndexes) {
+      await prisma.$executeRawUnsafe(sql).catch(() => {});
+    }
+    console.log('✅ Índices de performance adicionais aplicados.');
 
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
