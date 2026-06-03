@@ -834,11 +834,13 @@ export const saveProducts = (products: Product[]) => {
   return promise;
 };
 
-// Fast single-product update — only sends the changed product via PUT (no bulk sync)
-// Rollback: if the server call fails, the previous state is restored
+// Fast single-product save — PUT /api/products/:id (upsert no banco, suporta create e update)
+// Rollback: se o servidor falhar, estado anterior é restaurado
 export const saveProductFast = async (product: Product): Promise<boolean> => {
   const prevProducts = [...state.products];
-  state.products = state.products.map((p: Product) => p.id === product.id ? product : p);
+  state.products = state.products.some((p: Product) => p.id === product.id)
+    ? state.products.map((p: Product) => p.id === product.id ? product : p)
+    : [...state.products, product];
   window.dispatchEvent(new Event('productsUpdated'));
   const ok = await upsertOne('products', product);
   if (!ok) {

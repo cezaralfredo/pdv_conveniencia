@@ -275,17 +275,18 @@ const paymentToCashType = (method) => {
 // --- PRODUTOS ---
 app.get('/api/products', async (req, res) => {
   try {
-    const products = await prisma.product.findMany({ 
-      include: { category: true, unit: true, purchaseHistory: true },
-      orderBy: { name: 'asc' } 
+    const products = await prisma.product.findMany({
+      include: { category: true, unit: true },
+      orderBy: { name: 'asc' }
     });
-    
+
     // Mapeia de volta para o formato que o frontend espera (strings em vez de objetos)
+    // purchaseHistory não é carregado aqui — buscar sob demanda via GET /api/products/:id
     const formatted = products.map(p => ({
       ...p,
       category: p.category?.name || '',
       unit: p.unit?.abbreviation || '',
-      purchaseHistory: p.purchaseHistory || [],
+      purchaseHistory: [], // dados permanecem no banco; carregados sob demanda
       promoPrice: p.promoPrice || 0,
       promoActive: !!p.promoActive,
       superPromo: !!p.superPromo,
@@ -385,10 +386,10 @@ app.post('/api/products/sync', async (req, res) => {
           }
         });
 
-        // Sincroniza Histórico de Compras se existir
-        if (item.purchaseHistory && Array.isArray(item.purchaseHistory)) {
-          for (const historyItem of item.purchaseHistory) {
-            await tx.purchaseRecord.upsert({
+        // Sincroniza Histórico de Compras em paralelo (upsert por id — não apaga registros existentes)
+        if (item.purchaseHistory && Array.isArray(item.purchaseHistory) && item.purchaseHistory.length > 0) {
+          await Promise.all(item.purchaseHistory.map(historyItem =>
+            tx.purchaseRecord.upsert({
               where: { id: historyItem.id.toString() },
               update: {
                 date: new Date(historyItem.date),
@@ -407,8 +408,8 @@ app.post('/api/products/sync', async (req, res) => {
                 unitCost: safeParseFloat(historyItem.unitCost),
                 productId: item.id.toString()
               }
-            });
-          }
+            })
+          ));
         }
 
         // Registra movimentação se houver hint e estoque mudou
@@ -469,6 +470,31 @@ app.delete('/api/products/:id', async (req, res) => {
     await prisma.product.delete({ where: { id: req.params.id } });
     io.emit('data:changed', { model: 'products' });
     res.json({ success: true });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+// Busca produto único com purchaseHistory completo — chamado sob demanda ao abrir edição
+app.get('/api/products/:id', requireAuth, async (req, res) => {
+  try {
+    const product = await prisma.product.findUnique({
+      where: { id: req.params.id },
+      include: {
+        category: true,
+        unit: true,
+        purchaseHistory: { orderBy: { date: 'desc' } },
+      },
+    });
+    if (!product) return res.status(404).json({ error: 'Produto não encontrado' });
+    res.json({
+      ...product,
+      category: product.category?.name || '',
+      unit: product.unit?.abbreviation || '',
+      purchaseHistory: product.purchaseHistory || [],
+      promoPrice: product.promoPrice || 0,
+      promoActive: !!product.promoActive,
+      superPromo: !!product.superPromo,
+      isActive: product.isActive !== false,
+    });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
@@ -551,14 +577,15 @@ app.put('/api/products/:id', async (req, res) => {
       create: { id, ...productData },
     });
 
-    if (item.purchaseHistory && Array.isArray(item.purchaseHistory)) {
-      for (const record of item.purchaseHistory) {
-        await prisma.purchaseRecord.upsert({
+    // Sincroniza purchaseHistory em paralelo (upsert por id — não apaga registros existentes)
+    if (item.purchaseHistory && Array.isArray(item.purchaseHistory) && item.purchaseHistory.length > 0) {
+      await Promise.all(item.purchaseHistory.map(record =>
+        prisma.purchaseRecord.upsert({
           where: { id: record.id.toString() },
           update: { date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
           create: { id: record.id.toString(), date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
-        });
-      }
+        })
+      ));
     }
 
     // Registra movimentação de estoque se solicitado e o estoque mudou
@@ -2729,14 +2756,14 @@ app.get('/api/resolve-image-url', async (req, res) => {
   }
 });
 
-app.post('/api/upload-image', (req, res) => {
+app.post('/api/upload-image', async (req, res) => {
   try {
     const { image } = req.body;
     if (!image || typeof image !== 'string') return res.status(400).json({ error: 'Imagem não fornecida' });
     const base64Data = image.replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
     const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.jpg`;
-    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+    await fs.promises.writeFile(path.join(uploadsDir, filename), buffer);
     res.json({ url: `/uploads/${filename}` });
   } catch (err) {
     console.error('Erro no upload de imagem:', err);

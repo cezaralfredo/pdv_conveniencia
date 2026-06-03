@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getProducts, saveProducts, saveProduct, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings } from '@/store/data';
+import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -865,6 +865,18 @@ export default function Products() {
   const handleEdit = (product: Product) => {
     setImageUrlError(false);
     setCurrentProduct(product);
+    // purchaseHistory não vem na listagem — busca sob demanda para não atrasar abertura do form
+    apiFetch(`/api/products/${product.id}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(full => {
+        if (!full) return;
+        setCurrentProduct(prev => {
+          // Não sobrescreve se o usuário já trocou de produto ou começou edições
+          if (prev.id !== product.id) return prev;
+          return { ...prev, purchaseHistory: full.purchaseHistory || [] };
+        });
+      })
+      .catch(err => console.warn('Falha ao buscar histórico do produto:', err));
     setBuyPriceInput(formatCurrency(product.buyPrice).replace('R$', '').trim());
     setSellPriceInput(formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice).replace('R$', '').trim());
     setWholesalePriceInput(formatCurrency(product.wholesalePrice || 0).replace('R$', '').trim());
@@ -972,12 +984,16 @@ export default function Products() {
       finalProduct = { ...productToSave, id: productToSave.id || Date.now().toString(), code: maxCode + 1 } as Product;
     }
 
+    const isExisting = products.some(p => p.id === finalProduct.id);
+
     // Optimistic update — UI is instant, server sync happens in background
     setProducts(prev => prev.some(p => p.id === finalProduct.id)
       ? prev.map(p => p.id === finalProduct.id ? finalProduct : p)
       : [...prev, finalProduct]
     );
-    const ok = await saveProduct(finalProduct);
+    // Produto existente: PUT /api/products/:id (mais rápido, sem transaction de 30s)
+    // Produto novo: POST /api/products/sync (rota canônica de criação)
+    const ok = isExisting ? await saveProductFast(finalProduct) : await saveProduct(finalProduct);
     if (!ok) {
       toast.error('Falha ao salvar no servidor. Verifique se o banco foi atualizado e reinicie o servidor.');
       setIsSaving(false);
