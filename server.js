@@ -55,15 +55,21 @@ if (!process.env.DATABASE_URL) {
 }
 
 // Helper function to format records with items (mapping unitPrice to price for frontend compatibility)
-const formatRecordWithItems = (record) => {
+// stripImageUrl: quando true, omite imageUrl dos itens no payload (Fase 3B — sync only).
+// O campo continua salvo no banco; o frontend resolve via productId → state.products.
+const formatRecordWithItems = (record, { stripImageUrl = false } = {}) => {
   if (!record) return record;
   const formatted = { ...record };
   if (record.items) {
-    formatted.items = record.items.map(item => ({
-      ...item,
-      price: item.price ?? item.unitPrice ?? 0,
-      name: item.name || item.productName || ''
-    }));
+    formatted.items = record.items.map(item => {
+      const mapped = {
+        ...item,
+        price: item.price ?? item.unitPrice ?? 0,
+        name: item.name || item.productName || ''
+      };
+      if (stripImageUrl) delete mapped.imageUrl;
+      return mapped;
+    });
   }
   return formatted;
 };
@@ -907,8 +913,8 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       category,
       unit,
       customer,
-      presale: presale.map(formatRecordWithItems),
-      sale: sale.map(formatRecordWithItems),
+      presale: presale.map(r => formatRecordWithItems(r, { stripImageUrl: true })),
+      sale: sale.map(r => formatRecordWithItems(r, { stripImageUrl: true })),
       cashRegister,
       cashFlow,
       internalConsumption: internalConsumption.map(formatRecordWithItems),
