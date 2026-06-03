@@ -633,24 +633,6 @@ export const initializeDataPolling = async () => {
     _dataReady = true;
     window.dispatchEvent(new Event('dataReady'));
 
-    // Restaura cache para exibição imediata (stale-while-revalidate)
-    // Tenta sessionStorage (mesma aba) → localStorage (mesmo navegador, 5 min TTL)
-    const CACHE_TTL_MS = 5 * 60 * 1000;
-    for (const stateKey of ['products', 'customers'] as const) {
-      try {
-        const fromSession = sessionStorage.getItem(`_gc_${stateKey}`);
-        const raw = fromSession ?? localStorage.getItem(`_gc_${stateKey}`);
-        if (raw) {
-          const entry = JSON.parse(raw);
-          const data = Array.isArray(entry) ? entry : entry?.data;
-          const ts   = Array.isArray(entry) ? 0    : (entry?.ts ?? 0);
-          if (Array.isArray(data) && data.length > 0 && (fromSession || Date.now() - ts < CACHE_TTL_MS)) {
-            (state as any)[stateKey] = data;
-            window.dispatchEvent(new Event(`${stateKey}Updated`));
-          }
-        }
-      } catch {}
-    }
   }
 
   // Carrega dados (em background se já tinha sessão, bloqueante se é primeiro login)
@@ -732,10 +714,6 @@ const applyFastSync = async () => {
       if (s) state.settings = withCompanySettingsDefaults(s);
     } else {
       (state as any)[stateKey] = data;
-      if (stateKey === 'products' || stateKey === 'customers') {
-        try { sessionStorage.setItem(`_gc_${stateKey}`, JSON.stringify(data)); } catch {}
-        try { localStorage.setItem(`_gc_${stateKey}`, JSON.stringify({ data, ts: Date.now() })); } catch {}
-      }
     }
     window.dispatchEvent(new Event(`${stateKey}Updated`));
   }
@@ -798,11 +776,6 @@ export const refreshAllData = async () => {
             }
           }
 
-          // Cache produtos e clientes em sessionStorage + localStorage (com TTL de 5 min)
-          if (stateKey === 'products' || stateKey === 'customers') {
-            try { sessionStorage.setItem(`_gc_${stateKey}`, JSON.stringify(data)); } catch {}
-            try { localStorage.setItem(`_gc_${stateKey}`, JSON.stringify({ data, ts: Date.now() })); } catch {}
-          }
         }
         window.dispatchEvent(new Event(`${stateKey}Updated`));
       }
