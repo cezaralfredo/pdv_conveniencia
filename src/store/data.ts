@@ -396,7 +396,9 @@ let currentUserData: (User & { settings?: any }) | null = null;
 let temporarySessionId: string | null = null;
 let _dataReady = false;
 let _fastSyncDone = false;
+let _initialSyncComplete = false;
 export const isDataReady = () => _dataReady;
+export const isInitialSyncComplete = () => _initialSyncComplete;
 
 if (typeof window !== 'undefined') {
   const savedUser = localStorage.getItem('geladao_user');
@@ -719,6 +721,10 @@ const applyFastSync = async () => {
   }
   window.dispatchEvent(new Event('settingsUpdated'));
   if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
+  if (!_initialSyncComplete) {
+    _initialSyncComplete = true;
+    window.dispatchEvent(new Event('initialSyncComplete'));
+  }
 };
 
 export const refreshAllData = async () => {

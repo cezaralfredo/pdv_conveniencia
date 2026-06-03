@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch } from '@/store/data';
+import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete } from '@/store/data';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -345,6 +346,7 @@ export default function Products() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
+  const [syncReady, setSyncReady] = useState(isInitialSyncComplete());
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [filterPromo, setFilterPromo] = useState(false);
@@ -803,6 +805,12 @@ export default function Products() {
       });
     }
   }, [isEditing]));
+
+  useEffect(() => {
+    const onSync = () => setSyncReady(true);
+    window.addEventListener('initialSyncComplete', onSync);
+    return () => window.removeEventListener('initialSyncComplete', onSync);
+  }, []);
 
   const handleBulkZeroStock = () => {
     if (!window.confirm('Deseja zerar o estoque de TODOS os produtos que possuem exatamente 100 unidades?')) {
@@ -2701,10 +2709,26 @@ export default function Products() {
                 </div>
 
                 {filteredProducts.length === 0 && (
-                  <div className="px-6 py-12 text-center text-gray-400">
-                    <Package className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p className="text-lg">Nenhum produto encontrado.</p>
-                  </div>
+                  !syncReady ? (
+                    <div className="divide-y divide-gray-50">
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} className="flex items-center gap-3 px-4 py-3">
+                          <Skeleton className="h-10 w-10 rounded-xl shrink-0" />
+                          <div className="flex-1 space-y-2">
+                            <Skeleton className="h-3 w-40" />
+                            <Skeleton className="h-3 w-24" />
+                          </div>
+                          <Skeleton className="h-3 w-16" />
+                          <Skeleton className="h-3 w-16" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="px-6 py-12 text-center text-gray-400">
+                      <Package className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                      <p className="text-lg">Nenhum produto encontrado.</p>
+                    </div>
+                  )
                 )}
               </>
               )}

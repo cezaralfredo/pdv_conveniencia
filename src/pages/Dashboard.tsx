@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock } from "lucide-react";
-import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister } from '@/store/data';
+import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete } from '@/store/data';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
 
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const [registers, setRegisters] = useState<CashRegister[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [syncReady, setSyncReady] = useState(isInitialSyncComplete());
 
   useEffect(() => {
     const loadUser = () => {
@@ -49,11 +51,14 @@ export default function Dashboard() {
       loadData();
     };
 
+    const onSyncComplete = () => { setSyncReady(true); loadData(); };
+
     window.addEventListener('salesUpdated', loadData);
     window.addEventListener('productsUpdated', loadData);
     window.addEventListener('cashflowUpdated', loadData);
     window.addEventListener('registersUpdated', loadData);
     window.addEventListener('rolesUpdated', handleRolesUpdated);
+    window.addEventListener('initialSyncComplete', onSyncComplete);
 
     return () => {
       window.removeEventListener('salesUpdated', loadData);
@@ -61,6 +66,7 @@ export default function Dashboard() {
       window.removeEventListener('cashflowUpdated', loadData);
       window.removeEventListener('registersUpdated', loadData);
       window.removeEventListener('rolesUpdated', handleRolesUpdated);
+      window.removeEventListener('initialSyncComplete', onSyncComplete);
     };
   }, []);
 
@@ -366,11 +372,10 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
-            <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full">
-              <ArrowUpRight className="w-3 h-3 mr-1" />
-              Faturamento do dia
-            </p>
+            {syncReady ? <>
+              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
+              <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full"><ArrowUpRight className="w-3 h-3 mr-1" />Faturamento do dia</p>
+            </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
           </CardContent>
         </Card>
 
@@ -382,8 +387,10 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{totalOrdersToday}</div>
-            <p className="text-xs font-medium text-purple-600 mt-2 bg-purple-50 w-fit px-2 py-1 rounded-full tracking-wide">Total de pedidos</p>
+            {syncReady ? <>
+              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{totalOrdersToday}</div>
+              <p className="text-xs font-medium text-purple-600 mt-2 bg-purple-50 w-fit px-2 py-1 rounded-full tracking-wide">Total de pedidos</p>
+            </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
           </CardContent>
         </Card>
 
@@ -395,8 +402,10 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
-            <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
+            {syncReady ? <>
+              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
+              <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
+            </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
           </CardContent>
         </Card>
 
@@ -408,8 +417,10 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(averageTicket)}</div>
-            <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
+            {syncReady ? <>
+              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(averageTicket)}</div>
+              <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
+            </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-20" /></>}
           </CardContent>
         </Card>
         
@@ -421,17 +432,13 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className={`text-lg sm:text-3xl font-black tracking-tight ${balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
-              {formatCurrency(balance)}
-            </div>
-            <div className="flex gap-3 mt-2">
-              <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1">
-                <ArrowUpRight className="w-2 h-2" /> {formatCurrency(totalIn)}
-              </span>
-              <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full flex items-center gap-1">
-                <ArrowDownRight className="w-2 h-2" /> {formatCurrency(totalOut)}
-              </span>
-            </div>
+            {syncReady ? <>
+              <div className={`text-lg sm:text-3xl font-black tracking-tight ${balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>{formatCurrency(balance)}</div>
+              <div className="flex gap-3 mt-2">
+                <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1"><ArrowUpRight className="w-2 h-2" /> {formatCurrency(totalIn)}</span>
+                <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full flex items-center gap-1"><ArrowDownRight className="w-2 h-2" /> {formatCurrency(totalOut)}</span>
+              </div>
+            </> : <><Skeleton className="h-8 w-28 mb-2" /><div className="flex gap-2"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-16" /></div></>}
           </CardContent>
         </Card>
 
@@ -443,15 +450,13 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-sm sm:text-xl font-black text-gray-900 tracking-tight line-clamp-2 sm:line-clamp-1">
-              {bestSellers[0]?.name || 'Nenhum'}
-            </div>
-            <div className="flex items-center justify-between mt-2">
-              <p className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-1 rounded-full tracking-wide">Top de vendas</p>
-              {bestSellers[0] && (
-                <p className="text-xs font-black text-gray-900">{formatCurrency(bestSellers[0].total)}</p>
-              )}
-            </div>
+            {syncReady ? <>
+              <div className="text-sm sm:text-xl font-black text-gray-900 tracking-tight line-clamp-2 sm:line-clamp-1">{bestSellers[0]?.name || 'Nenhum'}</div>
+              <div className="flex items-center justify-between mt-2">
+                <p className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-1 rounded-full tracking-wide">Top de vendas</p>
+                {bestSellers[0] && <p className="text-xs font-black text-gray-900">{formatCurrency(bestSellers[0].total)}</p>}
+              </div>
+            </> : <><Skeleton className="h-6 w-36 mb-2" /><Skeleton className="h-4 w-20" /></>}
           </CardContent>
         </Card>
 
@@ -463,8 +468,10 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
-            <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados</p>
+            {syncReady ? <>
+              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
+              <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados</p>
+            </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-20" /></>}
           </CardContent>
         </Card>
 
@@ -476,11 +483,10 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStock}</div>
-            <p className="text-xs font-medium text-orange-600 flex items-center mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full">
-              <ArrowDownRight className="w-3 h-3 mr-1" />
-              Requer atenção
-            </p>
+            {syncReady ? <>
+              <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStock}</div>
+              <p className="text-xs font-medium text-orange-600 flex items-center mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full"><ArrowDownRight className="w-3 h-3 mr-1" />Requer atenção</p>
+            </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
           </CardContent>
         </Card>
           </div>
