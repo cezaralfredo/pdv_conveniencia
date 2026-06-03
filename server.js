@@ -733,6 +733,14 @@ const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl 
 const SYNC_CACHE_TTL_MS      = 60_000;  // 60s para sync/all (socket invalida em toda mutação)
 const SYNC_FAST_CACHE_TTL_MS = 60_000;  // 60s para sync/fast (produtos mudam pouco)
 
+// Fase 3A — select explícito de Customer para sync (omite createdAt/updatedAt: não usados no frontend)
+// avatarUrl, purchases, credit, phone, address, name, id: todos usados em PDV / Clientes / Vendas
+// createdAt e updatedAt: ausentes do tipo TS Customer e nunca lidos pelo frontend
+const CUSTOMER_SYNC_SELECT = {
+  id: true, name: true, phone: true, address: true,
+  credit: true, purchases: true, avatarUrl: true,
+};
+
 function getSyncCache(key) {
   const entry = syncAllCache.get(key);
   if (entry && Date.now() < entry.expiresAt) return entry.data;
@@ -765,7 +773,7 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
       prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
-      prisma.customer.findMany(),
+      prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
       prisma.cashRegister.findMany({ where: { ...registerWhere, status: 'open' } }),
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
     ]);
@@ -851,7 +859,7 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
-      prisma.customer.findMany(),
+      prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
       // Presales: todos os usuários veem todos os pedidos (gestão de fila em equipe)
       prisma.presale.findMany({
         where: { OR: [{ status: { in: ['pending','confirming','preparing','dispatched'] } }, { date: { gte: since90 } }] },
@@ -3170,7 +3178,7 @@ async function warmSyncCache() {
       prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
-      prisma.customer.findMany(),
+      prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
     ]);
     const formattedProducts = products.map(p => ({
