@@ -1068,10 +1068,13 @@ app.post('/api/public/order', async (req, res) => {
 });
 
 app.get('/api/public/catalog', async (req, res) => {
+  const cached = getSyncCache('public_catalog');
+  if (cached) return res.json(cached);
+
   try {
     const [products, settings] = await Promise.all([
       prisma.product.findMany({
-        where: { isActive: { not: false } },   // exclui produtos desativados do catálogo público
+        where: { isActive: { not: false } },
         include: { category: true, unit: true },
         orderBy: { name: 'asc' },
       }),
@@ -1079,7 +1082,7 @@ app.get('/api/public/catalog', async (req, res) => {
         where: { id: 'company' },
         select: {
           name: true, subtitle: true, logoUrl: true, phone: true, address: true,
-          businessHours: true, acceptedPayments: true,
+          businessHours: true, acceptedPayments: true, businessDescription: true,
           deliveryEnabled: true, deliveryTiers: true,
           storeLatitude: true, storeLongitude: true,
           catalogOnline: true,
@@ -1094,7 +1097,9 @@ app.get('/api/public/catalog', async (req, res) => {
       promoActive: !!p.promoActive,
       superPromo: !!p.superPromo,
     }));
-    res.json({ products: formattedProducts, settings: settings || {} });
+    const payload = { products: formattedProducts, settings: settings || {} };
+    setSyncCache('public_catalog', payload, 60_000);
+    res.json(payload);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

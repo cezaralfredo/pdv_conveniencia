@@ -459,8 +459,6 @@ export default function Catalog() {
     <div className="min-h-screen bg-[#fafafa] font-sans antialiased">
       {/* Inline styles for custom animations */}
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-        
         .catalog-root {
           font-family: 'Inter', system-ui, -apple-system, sans-serif;
         }
