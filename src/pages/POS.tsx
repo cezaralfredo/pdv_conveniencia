@@ -2370,8 +2370,8 @@ export default function POS() {
                   </div>
                 )}
 
-                {/* Valor recebido (Dinheiro/Pix) */}
-                {(paymentMethod === 'Dinheiro' || paymentMethod === 'Pix') && !isSplitPayment && (
+                {/* Valor recebido — apenas Dinheiro (Pix é digital, sem troco) */}
+                {paymentMethod === 'Dinheiro' && !isSplitPayment && (
                   <div>
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Valor Recebido</label>
                     <div className="flex gap-2 items-center mt-1.5">
