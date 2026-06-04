@@ -59,6 +59,40 @@ export default function POS() {
   const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | null>(null);
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
+
+  const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
+
+  // Sincroniza índice focado ao abrir o modal
+  useEffect(() => {
+    if (isPaymentModalOpen) {
+      const idx = PAYMENT_MODAL_KEYS.indexOf(paymentMethod as typeof PAYMENT_MODAL_KEYS[number]);
+      setFocusedPaymentIndex(idx >= 0 ? idx : 0);
+    }
+  }, [isPaymentModalOpen]);
+
+  // Navegação por teclado no modal de pagamento
+  useEffect(() => {
+    if (!isPaymentModalOpen) return;
+    const handle = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedPaymentIndex(i => Math.min(i + 1, PAYMENT_MODAL_KEYS.length - 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedPaymentIndex(i => Math.max(i - 1, 0));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const key = PAYMENT_MODAL_KEYS[focusedPaymentIndex];
+        setPaymentMethod(key);
+        if (key !== 'Dinheiro') setAmountReceived('');
+      } else if (e.key === 'Escape') {
+        setIsPaymentModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [isPaymentModalOpen, focusedPaymentIndex]);
 
   useEffect(() => {
     setProducts(getProducts());
@@ -2206,13 +2240,17 @@ export default function POS() {
                   { key: 'Débito',           label: 'Cartão de Débito', Icon: CreditCard,    bg: 'bg-blue-100',    ic: 'text-blue-600'   },
                   { key: 'Crédito',          label: 'Cartão de Crédito',Icon: CreditCard,    bg: 'bg-purple-100',  ic: 'text-purple-600' },
                   { key: 'Crédito Parcelado',label: 'Parcelado',        Icon: Wallet,        bg: 'bg-indigo-100',  ic: 'text-indigo-600' },
-                ] as const).map(({ key, label, Icon, bg, ic }) => {
+                ] as const).map(({ key, label, Icon, bg, ic }, idx) => {
                   const selected = paymentMethod === key;
+                  const focused = focusedPaymentIndex === idx;
                   return (
                     <button
                       key={key}
-                      onClick={() => { setPaymentMethod(key); if (key !== 'Dinheiro') setAmountReceived(''); }}
-                      className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left ${selected ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
+                      onClick={() => { setPaymentMethod(key); setFocusedPaymentIndex(idx); if (key !== 'Dinheiro') setAmountReceived(''); }}
+                      onMouseEnter={() => setFocusedPaymentIndex(idx)}
+                      className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left outline-none ${
+                        selected ? 'bg-blue-50' : focused ? 'bg-gray-50' : 'hover:bg-gray-50'
+                      } ${focused && !selected ? 'ring-2 ring-inset ring-gray-300' : ''}`}
                     >
                       <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
                         <Icon className={`w-5 h-5 ${ic}`} />
