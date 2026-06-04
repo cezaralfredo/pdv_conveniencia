@@ -2234,42 +2234,89 @@ export default function POS() {
 
               {/* Lista de formas de pagamento */}
               <div className="flex-1 overflow-y-auto border-t border-gray-100">
+                {isSplitPayment && (
+                  <div className="flex items-center justify-between px-4 py-2 bg-blue-50 border-b border-blue-100">
+                    <span className="text-xs font-bold text-blue-600">Pagamento dividido</span>
+                    <button onClick={() => { setIsSplitPayment(false); setSplitAmount1(''); }} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
+                  </div>
+                )}
                 {([
-                  { key: 'Pix',              label: 'Pix',              Icon: QrCode,        bg: 'bg-teal-100',    ic: 'text-teal-600'   },
-                  { key: 'Dinheiro',         label: 'Dinheiro',         Icon: Banknote,      bg: 'bg-green-100',   ic: 'text-green-600'  },
-                  { key: 'Débito',           label: 'Cartão de Débito', Icon: CreditCard,    bg: 'bg-blue-100',    ic: 'text-blue-600'   },
-                  { key: 'Crédito',          label: 'Cartão de Crédito',Icon: CreditCard,    bg: 'bg-purple-100',  ic: 'text-purple-600' },
-                  { key: 'Crédito Parcelado',label: 'Parcelado',        Icon: Wallet,        bg: 'bg-indigo-100',  ic: 'text-indigo-600' },
+                  { key: 'Pix',              label: 'Pix',              Icon: QrCode,     bg: 'bg-teal-100',   ic: 'text-teal-600'   },
+                  { key: 'Dinheiro',         label: 'Dinheiro',         Icon: Banknote,   bg: 'bg-green-100',  ic: 'text-green-600'  },
+                  { key: 'Débito',           label: 'Cartão de Débito', Icon: CreditCard, bg: 'bg-blue-100',   ic: 'text-blue-600'   },
+                  { key: 'Crédito',          label: 'Cartão de Crédito',Icon: CreditCard, bg: 'bg-purple-100', ic: 'text-purple-600' },
+                  { key: 'Crédito Parcelado',label: 'Parcelado',        Icon: Wallet,     bg: 'bg-indigo-100', ic: 'text-indigo-600' },
                 ] as const).map(({ key, label, Icon, bg, ic }, idx) => {
-                  const selected = paymentMethod === key;
-                  const focused = focusedPaymentIndex === idx;
+                  const isPrimary   = paymentMethod === key;
+                  const isSecondary = isSplitPayment && paymentMethod2 === key;
+                  const focused     = focusedPaymentIndex === idx;
+                  const amt1        = parseCurrency(splitAmount1);
+                  const remainder   = roundCurrency(Math.max(0, total - amt1));
+
+                  const handleClick = () => {
+                    setFocusedPaymentIndex(idx);
+                    if (isPrimary) {
+                      // clicou na primária: se tem split, cancela
+                      if (isSplitPayment) { setIsSplitPayment(false); setSplitAmount1(''); }
+                      return;
+                    }
+                    if (isSecondary) {
+                      // clicou na secundária: cancela split
+                      setIsSplitPayment(false); setSplitAmount1(''); return;
+                    }
+                    if (!isSplitPayment) {
+                      // segunda forma: ativa split
+                      setIsSplitPayment(true);
+                      setPaymentMethod2(key);
+                      if (!splitAmount1) setSplitAmount1(formatCurrencyInput(String(Math.round(total / 2 * 100) / 100).replace('.', ',')));
+                    } else {
+                      // troca a secundária
+                      setPaymentMethod2(key);
+                    }
+                  };
+
                   return (
                     <button
                       key={key}
-                      onClick={() => { setPaymentMethod(key); setFocusedPaymentIndex(idx); if (key !== 'Dinheiro') setAmountReceived(''); }}
+                      onClick={handleClick}
                       onMouseEnter={() => setFocusedPaymentIndex(idx)}
                       className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left outline-none ${
-                        selected ? 'bg-blue-50' : focused ? 'bg-gray-50' : 'hover:bg-gray-50'
-                      } ${focused && !selected ? 'ring-2 ring-inset ring-gray-300' : ''}`}
+                        isPrimary   ? 'bg-blue-50' :
+                        isSecondary ? 'bg-violet-50' :
+                        focused     ? 'bg-gray-50' : 'hover:bg-gray-50'
+                      } ${focused && !isPrimary && !isSecondary ? 'ring-2 ring-inset ring-gray-200' : ''}`}
                     >
                       <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
                         <Icon className={`w-5 h-5 ${ic}`} />
                       </div>
-                      <span className={`flex-1 text-sm font-semibold ${selected ? 'text-blue-700' : 'text-gray-700'}`}>{label}</span>
-                      {selected ? (
-                        <div className={`flex items-center gap-1 border-2 rounded-lg px-2 h-10 min-w-[90px] ${selected ? 'border-blue-400 bg-white' : 'border-gray-200'}`}>
+                      <span className={`flex-1 text-sm font-semibold ${isPrimary ? 'text-blue-700' : isSecondary ? 'text-violet-700' : 'text-gray-700'}`}>{label}</span>
+
+                      {isPrimary && isSplitPayment ? (
+                        // Primária no split: valor editável
+                        <div className="flex items-center gap-1 border-2 border-blue-400 bg-white rounded-lg px-2 h-10 min-w-[90px]">
                           <span className="text-gray-400 text-sm">R$</span>
-                          <input
-                            type="text"
-                            inputMode="numeric"
+                          <input type="text" inputMode="numeric"
                             className="w-full bg-transparent text-right text-base font-bold text-gray-900 outline-none"
-                            value={key === 'Dinheiro' ? (amountReceived || '') : amountReceived || formatCurrencyInput(String(total).replace('.', ','))}
+                            value={splitAmount1 || ''}
+                            onChange={(e) => setSplitAmount1(formatCurrencyInput(e.target.value))}
+                            autoFocus onClick={(e) => e.stopPropagation()} />
+                        </div>
+                      ) : isPrimary && !isSplitPayment ? (
+                        // Primária single: total (Dinheiro tem campo editável para troco)
+                        <div className="flex items-center gap-1 border-2 border-blue-400 bg-white rounded-lg px-2 h-10 min-w-[90px]">
+                          <span className="text-gray-400 text-sm">R$</span>
+                          <input type="text" inputMode="numeric"
+                            className="w-full bg-transparent text-right text-base font-bold text-gray-900 outline-none"
+                            value={key === 'Dinheiro' ? (amountReceived || '') : formatCurrencyInput(String(total).replace('.', ','))}
                             onChange={key === 'Dinheiro' ? (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); } : undefined}
-                            readOnly={key !== 'Dinheiro'}
-                            placeholder={String(total).replace('.', ',')}
-                            autoFocus
-                            onClick={(e) => e.stopPropagation()}
-                          />
+                            readOnly={key !== 'Dinheiro'} placeholder={String(total).replace('.', ',')}
+                            autoFocus onClick={(e) => e.stopPropagation()} />
+                        </div>
+                      ) : isSecondary ? (
+                        // Secundária: mostra o restante (calculado automaticamente)
+                        <div className="flex items-center gap-1 border-2 border-violet-300 bg-white rounded-lg px-2 h-10 min-w-[90px]">
+                          <span className="text-gray-400 text-sm">R$</span>
+                          <span className="w-full text-right text-base font-bold text-violet-700">{formatCurrencyInput(String(remainder).replace('.', ','))}</span>
                         </div>
                       ) : (
                         <span className="text-sm text-gray-300 font-medium">{formatCurrency(total)}</span>
@@ -2278,8 +2325,8 @@ export default function POS() {
                   );
                 })}
 
-                {/* Troco (só Dinheiro) */}
-                {paymentMethod === 'Dinheiro' && parseCurrency(amountReceived) > 0 && (() => {
+                {/* Troco — Dinheiro single mode */}
+                {paymentMethod === 'Dinheiro' && !isSplitPayment && parseCurrency(amountReceived) > 0 && (() => {
                   const change = roundCurrency(parseCurrency(amountReceived) - total);
                   const c = customers.find(cu => cu.id === selectedCustomer);
                   return (
@@ -2308,6 +2355,14 @@ export default function POS() {
                     </div>
                   );
                 })()}
+
+                {/* Restante no split — quando primária < total */}
+                {isSplitPayment && parseCurrency(splitAmount1) > 0 && (
+                  <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex justify-between text-sm">
+                    <span className="text-violet-600 font-semibold">Restante ({paymentMethod2 || 'selecione abaixo'})</span>
+                    <span className="font-black text-violet-700">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1)))}</span>
+                  </div>
+                )}
               </div>
 
               {/* Rodapé: Fiado + Concluir */}
