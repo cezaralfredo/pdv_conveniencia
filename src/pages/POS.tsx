@@ -35,6 +35,7 @@ export default function POS() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [paymentMethod2, setPaymentMethod2] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Pagar Depois'>('Dinheiro');
   const [splitAmount1, setSplitAmount1] = useState<string>('');
+  const [splitAmount2, setSplitAmount2] = useState<string>('');
   const [isCompleted, setIsCompleted] = useState(false);
   const [btStatus, setBtStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
   const [usbStatus, setUsbStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
@@ -1416,7 +1417,7 @@ export default function POS() {
                 </div>
                 <div className="flex items-center justify-between px-3 py-2 bg-white rounded-lg border border-gray-200">
                   <span className="text-xs text-gray-500">Restante</span>
-                  <span className="font-bold text-blue-700">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1)))}</span>
+                  <span className="font-bold text-blue-700">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1 || '0')))}</span>
                 </div>
               </div>
             </div>
@@ -2237,7 +2238,7 @@ export default function POS() {
                 {isSplitPayment && (
                   <div className="flex items-center justify-between px-4 py-2 bg-blue-50 border-b border-blue-100">
                     <span className="text-xs font-bold text-blue-600">Pagamento dividido</span>
-                    <button onClick={() => { setIsSplitPayment(false); setSplitAmount1(''); }} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
+                    <button onClick={() => { setIsSplitPayment(false); setSplitAmount1(''); setSplitAmount2(''); }} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
                   </div>
                 )}
                 {([
@@ -2250,25 +2251,30 @@ export default function POS() {
                   const isPrimary   = paymentMethod === key;
                   const isSecondary = isSplitPayment && paymentMethod2 === key;
                   const focused     = focusedPaymentIndex === idx;
-                  const amt1        = parseCurrency(splitAmount1);
-                  const remainder   = roundCurrency(Math.max(0, total - amt1));
 
                   const handleClick = () => {
                     setFocusedPaymentIndex(idx);
                     if (isPrimary) {
                       // clicou na primária: se tem split, cancela
-                      if (isSplitPayment) { setIsSplitPayment(false); setSplitAmount1(''); }
+                      if (isSplitPayment) { setIsSplitPayment(false); setSplitAmount1(''); setSplitAmount2(''); }
                       return;
                     }
                     if (isSecondary) {
                       // clicou na secundária: cancela split
-                      setIsSplitPayment(false); setSplitAmount1(''); return;
+                      setIsSplitPayment(false); setSplitAmount1(''); setSplitAmount2(''); return;
                     }
                     if (!isSplitPayment) {
                       // segunda forma: ativa split
                       setIsSplitPayment(true);
                       setPaymentMethod2(key);
-                      if (!splitAmount1) setSplitAmount1(formatCurrencyInput(String(Math.round(total / 2 * 100) / 100).replace('.', ',')));
+                      if (!splitAmount1) {
+                        const half = formatCurrencyInput(String(Math.round(total / 2 * 100) / 100).replace('.', ','));
+                        const other = formatCurrencyInput(String(roundCurrency(total - Math.round(total / 2 * 100) / 100)).replace('.', ','));
+                        setSplitAmount1(half);
+                        setSplitAmount2(other);
+                      } else {
+                        setSplitAmount2(formatCurrencyInput(String(roundCurrency(total - parseCurrency(splitAmount1))).replace('.', ',')));
+                      }
                     } else {
                       // troca a secundária
                       setPaymentMethod2(key);
@@ -2298,7 +2304,7 @@ export default function POS() {
                           <input type="text" inputMode="numeric"
                             className="w-full bg-transparent text-right text-base font-bold text-gray-900 outline-none"
                             value={splitAmount1 || ''}
-                            onChange={(e) => setSplitAmount1(formatCurrencyInput(e.target.value))}
+                            onChange={(e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount1(v); setSplitAmount2(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); }}
                             autoFocus onClick={(e) => e.stopPropagation()} />
                         </div>
                       ) : isPrimary && !isSplitPayment ? (
@@ -2313,10 +2319,14 @@ export default function POS() {
                             autoFocus onClick={(e) => e.stopPropagation()} />
                         </div>
                       ) : isSecondary ? (
-                        // Secundária: mostra o restante (calculado automaticamente)
-                        <div className="flex items-center gap-1 border-2 border-violet-300 bg-white rounded-lg px-2 h-10 min-w-[90px]">
+                        // Secundária: editável — ao digitar aqui atualiza a primária
+                        <div className="flex items-center gap-1 border-2 border-violet-400 bg-white rounded-lg px-2 h-10 min-w-[90px]" onClick={(e) => e.stopPropagation()}>
                           <span className="text-gray-400 text-sm">R$</span>
-                          <span className="w-full text-right text-base font-bold text-violet-700">{formatCurrencyInput(String(remainder).replace('.', ','))}</span>
+                          <input type="text" inputMode="numeric"
+                            className="w-full bg-transparent text-right text-base font-bold text-violet-700 outline-none"
+                            value={splitAmount2 || ''}
+                            onChange={(e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount2(v); setSplitAmount1(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); }}
+                            onClick={(e) => e.stopPropagation()} />
                         </div>
                       ) : (
                         <span className="text-sm text-gray-300 font-medium">{formatCurrency(total)}</span>
