@@ -58,6 +58,7 @@ export default function POS() {
   const [alertMessage, setAlertMessage] = useState('');
   const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | null>(null);
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
   useEffect(() => {
     setProducts(getProducts());
@@ -126,11 +127,11 @@ export default function POS() {
         }
       }
       
-      // F8: Finalizar Venda
+      // F8: Finalizar Venda — abre modal de pagamento
       if (e.key === 'F8') {
         e.preventDefault();
         if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
-          handleCheckout();
+          setIsPaymentModalOpen(true);
         }
       }
 
@@ -1412,7 +1413,7 @@ export default function POS() {
                   : 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/20'
             }`}
             disabled={cart.length === 0}
-            onClick={() => { if (!isCheckoutOpen) { setIsCheckoutOpen(true); return; } handleCheckout(); }}
+            onClick={() => setIsPaymentModalOpen(true)}
           >
             <div className="flex flex-col items-center justify-center leading-tight">
               <span className="truncate">{paymentMethod === 'Pagar Depois' ? 'Pagar Depois' : 'Finalizar Venda'}</span>
@@ -1858,11 +1859,11 @@ export default function POS() {
                     : 'bg-gray-900 hover:bg-black text-white'
                   }`}
                   disabled={cart.length === 0 || isCheckoutProcessing}
-                  onClick={handleCheckout}
+                  onClick={() => setIsPaymentModalOpen(true)}
                 >
                   <span className="flex flex-col items-center leading-tight">
                     <span>
-                      {isCheckoutProcessing ? 'Processando…' : paymentMethod === 'Pagar Depois' ? 'Pagar Depois' : tradeFromSaleId ? 'Concluir Troca' : 'Finalizar Venda'}
+                      {isCheckoutProcessing ? 'Processando…' : tradeFromSaleId ? 'Concluir Troca' : 'Finalizar Venda'}
                       {!isCheckoutProcessing && <span className="text-[9px] bg-white/20 px-1.5 py-0.5 rounded ml-1">F8</span>}
                     </span>
                     {!currentRegister && paymentMethod !== 'Pagar Depois' && <span className="text-[9px] font-normal opacity-60">Caixa Fechado</span>}
@@ -2264,6 +2265,196 @@ export default function POS() {
               <Button className="w-full h-12 text-lg rounded-xl" onClick={() => showAlert('')}>
                 Entendi
               </Button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal de Pagamento */}
+      <AnimatePresence>
+        {isPaymentModalOpen && (
+          <motion.div
+            key="payment-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
+            onClick={(e) => { if (e.target === e.currentTarget) setIsPaymentModalOpen(false); }}
+          >
+            <motion.div
+              key="payment-modal-panel"
+              initial={{ y: '100%', opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: '100%', opacity: 0 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+              className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
+                <div>
+                  <h2 className="text-lg font-black text-gray-900">Forma de Pagamento</h2>
+                  <p className="text-xs text-gray-400">{totalItems} {totalItems === 1 ? 'item' : 'itens'} no carrinho</p>
+                </div>
+                <button onClick={() => setIsPaymentModalOpen(false)} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+
+              <div className="px-5 py-4 space-y-4">
+                {/* Total */}
+                <div className="flex items-center justify-between bg-gray-50 rounded-2xl px-4 py-3">
+                  <span className="text-sm text-gray-500 font-medium">Total</span>
+                  <span className="text-3xl font-black text-gray-900 tabular-nums">{formatCurrency(total)}</span>
+                </div>
+
+                {/* Cliente */}
+                {customerName && (
+                  <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 rounded-xl border border-blue-100">
+                    <svg className="w-4 h-4 text-blue-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                    <span className="text-sm font-semibold text-blue-700">{customerName}</span>
+                    {usedCredit > 0 && <span className="ml-auto text-xs font-bold text-green-600">-{formatCurrency(usedCredit)} crédito</span>}
+                  </div>
+                )}
+
+                {/* Toggle dividir */}
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-gray-700">Forma de pagamento</span>
+                  <button
+                    onClick={() => { setIsSplitPayment(v => !v); setSplitAmount1(''); }}
+                    className={`text-xs font-bold px-3 py-1 rounded-full border transition-all ${isSplitPayment ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 text-gray-400 hover:text-blue-500 hover:border-blue-300'}`}
+                  >
+                    Dividir
+                  </button>
+                </div>
+
+                {/* Botões de pagamento simples */}
+                {!isSplitPayment ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'] as const).map((m) => (
+                      <button
+                        key={m}
+                        onClick={() => { setPaymentMethod(m); if (m !== 'Dinheiro' && m !== 'Pix') setAmountReceived(''); }}
+                        className={`py-3 text-sm font-semibold rounded-xl border transition-all ${
+                          m === 'Pagar Depois'
+                            ? paymentMethod === m ? 'bg-orange-500 border-orange-500 text-white shadow-md shadow-orange-200' : 'bg-white border-orange-200 text-orange-600 hover:border-orange-400'
+                            : paymentMethod === m ? 'bg-mr-red border-mr-red text-white shadow-md shadow-red-200' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
+                        }`}
+                      >
+                        {m === 'Crédito Parcelado' ? 'Parcelado' : m}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-3 p-3 bg-blue-50 rounded-2xl border border-blue-100">
+                    <div>
+                      <label className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">1ª Forma</label>
+                      <div className="grid grid-cols-3 gap-1.5 mt-1.5">
+                        {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado','Pagar Depois'] as const).map(m => (
+                          <button key={m} onClick={() => setPaymentMethod(m)} className={`py-2 text-xs rounded-xl border transition-colors font-semibold ${paymentMethod === m ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
+                        ))}
+                      </div>
+                      <Input type="text" inputMode="numeric" className="h-9 mt-2 text-sm bg-white" value={splitAmount1 || ''} onChange={(e) => setSplitAmount1(formatCurrencyInput(e.target.value))} placeholder="Valor da 1ª forma" />
+                    </div>
+                    <div className="border-t border-blue-200 pt-3">
+                      <label className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">2ª Forma</label>
+                      <div className="grid grid-cols-3 gap-1.5 mt-1.5">
+                        {(['Pix','Dinheiro','Débito','Crédito','Crédito Parcelado','Pagar Depois'] as const).map(m => (
+                          <button key={m} onClick={() => setPaymentMethod2(m)} className={`py-2 text-xs rounded-xl border transition-colors font-semibold ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
+                        ))}
+                      </div>
+                      <div className="flex justify-between items-center px-3 py-2 bg-white rounded-xl border border-gray-200 mt-2 text-sm">
+                        <span className="text-gray-500">Restante</span>
+                        <span className="font-bold text-blue-700">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1)))}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Valor recebido (Dinheiro/Pix) */}
+                {(paymentMethod === 'Dinheiro' || paymentMethod === 'Pix') && !isSplitPayment && (
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Valor Recebido</label>
+                    <div className="flex gap-2 items-center mt-1.5">
+                      <div className="relative flex-1">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-medium pointer-events-none">R$</span>
+                        <Input
+                          id="payment-modal-amount"
+                          type="text"
+                          inputMode="numeric"
+                          className="h-11 pl-9 text-base font-bold border-gray-200"
+                          value={amountReceived || ''}
+                          onChange={(e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); }}
+                          placeholder="0,00"
+                          autoFocus
+                        />
+                      </div>
+                      {[10, 20, 50, 100].map(amt => (
+                        <button key={amt} onClick={() => { setAmountReceived(`${amt},00`); setAddChangeAsCredit(false); }}
+                          className="h-11 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition-colors shrink-0 border border-gray-200">
+                          R${amt}
+                        </button>
+                      ))}
+                    </div>
+                    {parseCurrency(amountReceived) > 0 && (() => {
+                      const change = roundCurrency(parseCurrency(amountReceived) - total);
+                      const c = customers.find(cu => cu.id === selectedCustomer);
+                      return (
+                        <div className="mt-2 space-y-2">
+                          <div className="flex justify-between text-sm font-bold px-1">
+                            <span className="text-gray-500">{paymentMethod === 'Dinheiro' ? 'Troco' : 'Diferença'}</span>
+                            <span className={change >= 0 ? 'text-green-600' : 'text-red-600'}>{formatCurrency(change)}</span>
+                          </div>
+                          {change > 0 && c && (
+                            <button onClick={() => setAddChangeAsCredit(v => !v)}
+                              className={`w-full text-left px-3 py-2 rounded-xl border text-sm font-bold flex items-center gap-2 transition-all ${addChangeAsCredit ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-green-500'}`}>
+                              <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${addChangeAsCredit ? 'border-white' : 'border-gray-400'}`}>
+                                {addChangeAsCredit && <span className="text-green-600 text-[9px] font-black">✓</span>}
+                              </span>
+                              +{formatCurrency(change)} como crédito → {c.name.split(' ')[0]}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {/* Taxas e crédito */}
+                {(cardFee > 0 || usedCredit > 0) && (
+                  <div className="space-y-1 px-1">
+                    {cardFee > 0 && <div className="flex justify-between text-sm"><span className="text-purple-600">Taxa {paymentMethod}</span><span className="font-bold text-purple-600">+{formatCurrency(cardFee)}</span></div>}
+                    {usedCredit > 0 && <div className="flex justify-between text-sm"><span className="text-green-600">Crédito aplicado</span><span className="font-bold text-green-600">-{formatCurrency(usedCredit)}</span></div>}
+                  </div>
+                )}
+              </div>
+
+              {/* Botões de ação */}
+              <div className="px-5 pb-6 pt-2 flex gap-3 shrink-0">
+                <Button
+                  variant="outline"
+                  className="flex-1 h-12 rounded-xl border-gray-200 text-gray-600 font-bold"
+                  onClick={() => setIsPaymentModalOpen(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className={`flex-1 h-12 rounded-xl font-bold text-white transition-all ${
+                    paymentMethod === 'Pagar Depois'
+                      ? 'bg-orange-500 hover:bg-orange-600'
+                      : isCheckoutProcessing
+                        ? 'bg-gray-400 cursor-not-allowed'
+                        : 'bg-gray-900 hover:bg-black'
+                  }`}
+                  disabled={isCheckoutProcessing || (!currentRegister && paymentMethod !== 'Pagar Depois')}
+                  onClick={() => { setIsPaymentModalOpen(false); handleCheckout(); }}
+                >
+                  {isCheckoutProcessing ? 'Processando…' : paymentMethod === 'Pagar Depois' ? 'Confirmar — Pagar Depois' : tradeFromSaleId ? 'Concluir Troca' : 'Confirmar Pagamento'}
+                </Button>
+              </div>
+
+              {!currentRegister && paymentMethod !== 'Pagar Depois' && (
+                <p className="text-center text-xs text-red-500 font-semibold pb-4 -mt-2">Abra o caixa antes de finalizar</p>
+              )}
             </motion.div>
           </motion.div>
         )}
