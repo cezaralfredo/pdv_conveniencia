@@ -2324,6 +2324,13 @@ export default function POS() {
                     }
                   };
 
+                  const handleInputActivate = () => {
+                    setFocusedPaymentIndex(idx);
+                    if (!isActive && paymentEntries.length === 1 && !parseCurrency(paymentEntries[0].amount)) {
+                      setPaymentEntries([{ method: key, amount: '' }]);
+                    }
+                  };
+
                   return (
                     <button
                       key={key}
@@ -2384,14 +2391,20 @@ export default function POS() {
                           };
                         }
                         return (
-                          <div className={`flex items-center gap-1 border-2 ${border} bg-white rounded-lg px-2 h-10 min-w-[90px]`} onClick={(e) => e.stopPropagation()}>
+                          <div
+                            className={`flex items-center gap-1 border-2 ${border} bg-white rounded-lg px-2 h-10 min-w-[90px]`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleInputActivate();
+                            }}
+                          >
                             <span className="text-gray-400 text-sm">R$</span>
                             <input type="text" inputMode="numeric"
                               data-payment-key={key}
                               className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
                               value={value}
                               onChange={handleChange}
-                              onFocus={() => setFocusedPaymentIndex(idx)}
+                              onFocus={handleInputActivate}
                               placeholder={formatCurrencyInput(String(total).replace('.', ','))}
                             />
                           </div>
