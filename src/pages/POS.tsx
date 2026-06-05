@@ -213,6 +213,45 @@ export default function POS() {
     };
   }, [currentRegister]);
 
+  useEffect(() => {
+    let cancelled = false;
+    let syncing = false;
+
+    const refreshRegisterState = async (force = false) => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        await ensureCashFlowLoaded(force);
+        if (!cancelled) {
+          setCurrentRegister(getCurrentRegister());
+        }
+      } catch {
+        // Keep the last known register state if the refresh fails.
+      } finally {
+        syncing = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshRegisterState(true);
+      }
+    };
+
+    const handleWindowFocus = () => {
+      void refreshRegisterState(true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, []);
+
   // Reset selected index when search changes
   useEffect(() => {
     setSelectedIndex(0);
