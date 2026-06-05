@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, saveProductFast, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, saveProductFast, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, ensureOrdersLoaded, isOrdersLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,8 +36,10 @@ export default function Orders() {
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
+  const [dataLoading, setDataLoading] = useState(() => !isOrdersLoaded());
 
   useEffect(() => {
+    void ensureOrdersLoaded().then(() => setDataLoading(false));
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -216,7 +218,11 @@ export default function Orders() {
           </div>
         </CardHeader>
         <CardContent>
-          {filteredOrders.length === 0 ? (
+          {dataLoading ? (
+            <div className="text-center py-12 text-gray-500">
+              <p className="text-lg font-medium">Carregando pedidos...</p>
+            </div>
+          ) : filteredOrders.length === 0 ? (
             <div className="text-center py-12 text-gray-500">
               <ShoppingBag className="w-12 h-12 mx-auto mb-4 opacity-20" />
               <p className="text-lg font-medium">Nenhum pedido pendente</p>

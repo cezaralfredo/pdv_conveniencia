@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn } from '@/store/data';
+import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, ensureSalesLoaded, isSalesLoaded } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -31,6 +31,7 @@ export default function Sales() {
   const [editSearch, setEditSearch] = useState('');
   const [showEditResults, setShowEditResults] = useState(false);
   const [currentRegister, setCurrentRegister] = useState(getCurrentRegister());
+  const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded());
   const toLocalDateStr = (d: Date) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -51,6 +52,7 @@ export default function Sales() {
   const [returnShowExchangeResults, setReturnShowExchangeResults] = useState(false);
 
   useEffect(() => {
+    void ensureSalesLoaded().then(() => setDataLoading(false));
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -394,7 +396,8 @@ export default function Sales() {
               </div>
             </motion.div>
           ))}
-          {filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Nenhuma venda encontrada.</p></div>}
+          {dataLoading && <div className="py-16 text-center text-gray-400"><p>Carregando vendas...</p></div>}
+          {!dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Nenhuma venda encontrada.</p></div>}
         </div>
 
         {/* Desktop table */}
@@ -528,7 +531,14 @@ export default function Sales() {
                   </td>
                 </motion.tr>
               ))}
-              {filteredSales.length === 0 && (
+              {dataLoading && (
+                <tr>
+                  <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
+                    <p className="text-lg">Carregando vendas...</p>
+                  </td>
+                </tr>
+              )}
+              {!dataLoading && filteredSales.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
                     <Receipt className="w-12 h-12 mx-auto mb-3 text-mr-red opacity-50" />

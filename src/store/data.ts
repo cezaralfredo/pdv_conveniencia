@@ -415,8 +415,11 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   currentSessionId = sessionId;
   currentUserData = user;
   localStorage.setItem('geladao_session_id', sessionId);
-  _fastSyncDone = false; // garante que o fast sync rode na próxima chamada a refreshAllData
-  // Dispara sync imediato após login (initializeDataPolling não roda de novo)
+  _fastSyncDone = false;
+  _salesLoaded = false;
+  _ordersLoaded = false;
+  _cashflowLoaded = false;
+  _logsLoaded = false;
   void refreshAllData();
   localStorage.setItem('geladao_user', JSON.stringify(user));
 };
@@ -564,10 +567,15 @@ const fetchFromPrisma = async (collection: string) => {
 const REALTIME_POLLING_INTERVAL_MS = 120000; // 2 min — socket.io handles realtime; polling is fallback only
 let pollingInterval: NodeJS.Timeout | null = null;
 let isRefreshingAllData = false;
-let _lastFullSync = 0; // timestamp do último sync/all completo (para debounce de focus)
+let _lastFullSync = 0;
 let removeRealtimeRefreshListeners: (() => void) | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _socket: any = null;
+// Lazy loading flags — true após o primeiro fetch; resetados no login/logout ou invalidação por socket
+let _salesLoaded = false;
+let _ordersLoaded = false;
+let _cashflowLoaded = false;
+let _logsLoaded = false;
 
 // Targeted sync: fetch only the model that changed instead of all 14 tables
 const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
@@ -588,8 +596,32 @@ const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
 const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
 
 const refreshSingleModel = async (model: string) => {
+  // Modelos lazy: atualiza só se já carregado; senão marca como sujo para próxima abertura da tela
+  if (model === 'sale' || model === 'productReturn') {
+    if (_salesLoaded) void ensureSalesLoaded(true); else _salesLoaded = false;
+    return;
+  }
+  if (model === 'presale') {
+    if (_ordersLoaded) void ensureOrdersLoaded(true); else _ordersLoaded = false;
+    return;
+  }
+  if (model === 'cashFlow' || model === 'internalConsumption') {
+    if (_cashflowLoaded) void ensureCashFlowLoaded(true); else _cashflowLoaded = false;
+    return;
+  }
+  if (model === 'managerAuthLog') {
+    if (_logsLoaded) void ensureLogsLoaded(true); else _logsLoaded = false;
+    return;
+  }
+  // cashRegister: atualiza fast sync imediatamente + cashflow se já carregado
+  if (model === 'cashRegister') {
+    void applyFastSync();
+    if (_cashflowLoaded) void ensureCashFlowLoaded(true);
+    return;
+  }
+  // Modelos do fast sync: atualiza direto
   const cfg = MODEL_REFRESH[model];
-  if (!cfg) { void refreshAllData(); return; }
+  if (!cfg) return;
   try {
     const res = await apiFetch(cfg.url);
     if (!res.ok) return;
@@ -701,6 +733,8 @@ const FAST_SYNC_KEYS: Record<string, string> = {
   customer: 'customers',
   cashRegister: 'registers',
   companySettings: 'settings',
+  user: 'users',
+  role: 'roles',
 };
 
 // Aplica dados do /api/sync/fast ao estado e dispara eventos
@@ -714,6 +748,10 @@ const applyFastSync = async () => {
     if (stateKey === 'settings') {
       const s = Array.isArray(data) ? data[0] : data;
       if (s) state.settings = withCompanySettingsDefaults(s);
+    } else if (stateKey === 'roles') {
+      const merged = ensureDefaultRoles(Array.isArray(data) ? data : []);
+      state.roles = merged;
+      if (merged.length !== (data as any[]).length) void syncWithPrisma('role', merged);
     } else {
       (state as any)[stateKey] = data;
     }
@@ -727,71 +765,99 @@ const applyFastSync = async () => {
   }
 };
 
+// --- CARREGAMENTO LAZY (sob demanda por tela) ---
+
+export const ensureSalesLoaded = async (force = false) => {
+  if (_salesLoaded && !force) return;
+  _salesLoaded = true; // otimista — evita fetches concorrentes
+  try {
+    const [salesRes, returnsRes] = await Promise.all([
+      apiFetch('/api/sale'),
+      apiFetch('/api/returns'),
+    ]);
+    if (salesRes.ok) {
+      state.sales = await salesRes.json();
+      window.dispatchEvent(new Event('salesUpdated'));
+    }
+    if (returnsRes.ok) {
+      state.returns = await returnsRes.json();
+      window.dispatchEvent(new Event('returnsUpdated'));
+    }
+  } catch {
+    _salesLoaded = false; // permite retry em caso de falha
+  }
+};
+
+export const ensureOrdersLoaded = async (force = false) => {
+  if (_ordersLoaded && !force) return;
+  _ordersLoaded = true;
+  try {
+    const res = await apiFetch('/api/presale');
+    if (res.ok) {
+      state.orders = await res.json();
+      window.dispatchEvent(new Event('ordersUpdated'));
+    }
+  } catch {
+    _ordersLoaded = false;
+  }
+};
+
+export const ensureCashFlowLoaded = async (force = false) => {
+  if (_cashflowLoaded && !force) return;
+  _cashflowLoaded = true;
+  try {
+    const [cashFlowRes, registersRes, consumptionsRes] = await Promise.all([
+      apiFetch('/api/cashFlow'),
+      apiFetch('/api/cashRegister'),
+      apiFetch('/api/internalConsumption'),
+    ]);
+    if (cashFlowRes.ok) {
+      state.cashflow = await cashFlowRes.json();
+      window.dispatchEvent(new Event('cashflowUpdated'));
+    }
+    if (registersRes.ok) {
+      state.registers = await registersRes.json();
+      window.dispatchEvent(new Event('registersUpdated'));
+    }
+    if (consumptionsRes.ok) {
+      state.consumptions = await consumptionsRes.json();
+      window.dispatchEvent(new Event('consumptionsUpdated'));
+    }
+  } catch {
+    _cashflowLoaded = false;
+  }
+};
+
+export const ensureLogsLoaded = async (force = false) => {
+  if (_logsLoaded && !force) return;
+  _logsLoaded = true;
+  try {
+    const res = await apiFetch('/api/managerAuthLog');
+    if (res.ok) {
+      state.managerAuthLogs = await res.json();
+      window.dispatchEvent(new Event('managerAuthLogsUpdated'));
+    }
+  } catch {
+    _logsLoaded = false;
+  }
+};
+
+export const isSalesLoaded = () => _salesLoaded;
+export const isOrdersLoaded = () => _ordersLoaded;
+export const isCashFlowDataLoaded = () => _cashflowLoaded;
+export const isLogsDataLoaded = () => _logsLoaded;
+
 export const refreshAllData = async () => {
-  if (!currentSessionId) return; // sem sessão não há o que sincronizar
+  if (!currentSessionId) return;
   if (isRefreshingAllData) return;
   isRefreshingAllData = true;
-
   try {
-    // Na primeira carga COM sessão, busca dados prioritários para o PDV ser usável imediatamente
-    if (!_fastSyncDone && currentSessionId) {
-      _fastSyncDone = true;
-      try { await applyFastSync(); } catch {}
-    }
-
-    const res = await fetchWithTimeout('/api/sync/all', { headers: { 'X-Session-Id': currentSessionId || '' } }, 60000); // 60s — banco com muitos dados pode demorar
-    if (!res.ok) return;
-
-    const allData = await res.json();
-
-    // Mapeamento das chaves do backend (JSON) para o estado do Frontend
-    const paramMap: Record<string, string> = {
-      products: 'products',
-      category: 'categories',
-      unit: 'units',
-      customer: 'customers',
-      sale: 'sales',
-      cashRegister: 'registers',
-      cashFlow: 'cashflow',
-      internalConsumption: 'consumptions',
-      presale: 'orders',
-      user: 'users',
-      role: 'roles',
-      companySettings: 'settings',
-      integrations: 'integrations',
-      managerAuthLog: 'managerAuthLogs',
-      returns: 'returns'
-    };
-
-    for (const [apiName, stateKey] of Object.entries(paramMap)) {
-      const data = allData[apiName];
-      if (data) {
-        if (stateKey === 'settings') {
-          const settingsData = Array.isArray(data) ? data[0] : data;
-          if (settingsData) {
-            state.settings = withCompanySettingsDefaults(settingsData);
-          }
-        } else {
-          state[stateKey] = data;
-
-          if (stateKey === 'roles') {
-            const mergedRoles = ensureDefaultRoles(Array.isArray(data) ? data : []);
-            state.roles = mergedRoles;
-            if (mergedRoles.length !== data.length) {
-              syncWithPrisma('role', mergedRoles);
-            }
-          }
-
-        }
-        window.dispatchEvent(new Event(`${stateKey}Updated`));
-      }
-    }
-    window.dispatchEvent(new Event('settingsUpdated'));
+    await applyFastSync();
   } catch (err) {
-    console.error("Falha a puxar dados unificados: ", err);
+    console.error("Falha a puxar dados: ", err);
   } finally {
     isRefreshingAllData = false;
-    _lastFullSync = Date.now(); // registra conclusão para debounce do focus/visibilitychange
+    _lastFullSync = Date.now();
     if (!_dataReady) {
       _dataReady = true;
       window.dispatchEvent(new Event('dataReady'));

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { getManagerAuthLogs, ManagerAuthLog } from '@/store/data';
+import { getManagerAuthLogs, ManagerAuthLog, ensureLogsLoaded, isLogsDataLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -8,8 +8,10 @@ import { ShieldCheck, Search, Clock, CheckCircle2, XCircle } from 'lucide-react'
 export default function ManagerAuthLogsPage() {
   const [logs, setLogs] = useState<ManagerAuthLog[]>([]);
   const [search, setSearch] = useState('');
+  const [dataLoading, setDataLoading] = useState(() => !isLogsDataLoaded());
 
   useEffect(() => {
+    void ensureLogsLoaded().then(() => setDataLoading(false));
     setLogs(getManagerAuthLogs());
   }, []);
 
@@ -57,7 +59,11 @@ export default function ManagerAuthLogsPage() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          {filteredLogs.length === 0 ? (
+          {dataLoading ? (
+            <div className="p-10 text-center text-gray-400">
+              Carregando autorizações...
+            </div>
+          ) : filteredLogs.length === 0 ? (
             <div className="p-10 text-center text-gray-400">
               Nenhuma solicitação encontrada.
             </div>

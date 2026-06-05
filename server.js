@@ -802,13 +802,15 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
       OR: [{ operatorId: scope.userId }, { operatorId: null }],
     };
 
-    const [products, category, unit, customer, cashRegister, companySettings] = await Promise.all([
+    const [products, category, unit, customer, cashRegister, companySettings, user, role] = await Promise.all([
       prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
       prisma.cashRegister.findMany({ where: { ...registerWhere, status: 'open' } }),
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
+      prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
+      prisma.role.findMany(),
     ]);
 
     const formattedProducts = products.map(p => ({
@@ -828,6 +830,8 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
       customer,
       cashRegister,
       companySettings: companySettings ? [companySettings] : [],
+      user,
+      role,
     };
 
     setSyncCache(cacheKey, payload, SYNC_FAST_CACHE_TTL_MS);
@@ -3212,12 +3216,14 @@ async function seedDefaultData() {
 // não espere pela query pesada de produtos — já serve do cache imediatamente
 async function warmSyncCache() {
   try {
-    const [products, category, unit, customer, companySettings] = await Promise.all([
+    const [products, category, unit, customer, companySettings, user, role] = await Promise.all([
       prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
       prisma.companySettings.findUnique({ where: { id: 'company' } }),
+      prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
+      prisma.role.findMany(),
     ]);
     const formattedProducts = products.map(p => ({
       ...p,
@@ -3235,6 +3241,8 @@ async function warmSyncCache() {
       customer,
       cashRegister: [], // caixas abertos variam por operador — não cacheamos aqui
       companySettings: companySettings ? [companySettings] : [],
+      user,
+      role,
     };
     setSyncCache('fast_admin', payload, SYNC_FAST_CACHE_TTL_MS);
     console.log(`✅ Cache aquecido: ${products.length} produtos prontos para servir imediatamente`);

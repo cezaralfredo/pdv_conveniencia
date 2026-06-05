@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, Sale, Product, InternalConsumption, CashFlow } from '@/store/data';
+import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, Sale, Product, InternalConsumption, CashFlow, ensureSalesLoaded, ensureCashFlowLoaded, isSalesLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ export default function Reports() {
   const [consumptions, setConsumptions] = useState<InternalConsumption[]>([]);
   const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
   const reportRef = useRef<HTMLDivElement>(null);
+  const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded());
 
   // Filter states
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year' | 'custom'>('today');
@@ -30,6 +31,7 @@ export default function Reports() {
   const [companySettings, setCompanySettings] = useState<any>(null);
 
   useEffect(() => {
+    void Promise.all([ensureSalesLoaded(), ensureCashFlowLoaded()]).then(() => setDataLoading(false));
     setSales(getSales());
     setProducts(getProducts());
     setConsumptions(getInternalConsumptions());
@@ -367,7 +369,14 @@ export default function Reports() {
         </div>
       </Card>
 
-      <div ref={reportRef} className="space-y-6 bg-mr-bg p-2 rounded-xl">
+      {dataLoading && (
+        <div className="py-16 text-center text-gray-400 bg-white rounded-2xl border border-gray-100 shadow-sm">
+          <BarChart3 className="w-12 h-12 mx-auto mb-3 opacity-20" />
+          <p className="text-lg font-medium">Carregando relatórios...</p>
+        </div>
+      )}
+
+      <div ref={reportRef} className={`space-y-6 bg-mr-bg p-2 rounded-xl${dataLoading ? ' hidden' : ''}`}>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
           <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 overflow-hidden relative">

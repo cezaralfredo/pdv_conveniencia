@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch, ensureCashFlowLoaded, ensureSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,8 +43,10 @@ export default function Cashier() {
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
   // Contagem física de dinheiro informada pelo operador no fechamento
   const [countedCash, setCountedCash] = useState<string>('');
+  const [dataLoading, setDataLoading] = useState(() => !isCashFlowDataLoaded());
 
   useEffect(() => {
+    void Promise.all([ensureCashFlowLoaded(), ensureSalesLoaded()]).then(() => setDataLoading(false));
     setCashFlow(getCashFlow());
     setRegisters(getRegisters());
     setCurrentRegister(getCurrentRegister());
@@ -1563,7 +1565,10 @@ export default function Cashier() {
 
                 <div className="flex-1 overflow-y-auto p-3 sm:p-6">
                   <div className="grid grid-cols-1 gap-3">
-                    {visibleClosedRegisters.map(reg => (
+                    {dataLoading && (
+                      <div className="text-center py-8 text-gray-400">Carregando histórico...</div>
+                    )}
+                    {!dataLoading && visibleClosedRegisters.map(reg => (
                       <div key={reg.id} className="bg-gray-50 p-3 sm:p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col gap-3">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 sm:w-14 sm:h-14 bg-white rounded-xl flex items-center justify-center text-gray-400 shrink-0 shadow-sm">
