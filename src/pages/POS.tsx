@@ -388,13 +388,6 @@ export default function POS() {
         el?.select();
       }
 
-      // F5: Limpar busca e focar
-      if (e.key === 'F5') {
-        e.preventDefault();
-        setSearch('');
-        document.getElementById('pos-search-input')?.focus();
-      }
-
       // Ctrl+D: Focar campo de desconto
       if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
         e.preventDefault();
@@ -1651,7 +1644,6 @@ export default function POS() {
             value={search || ''}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            autoFocus
             autoComplete="off"
           />
           {search.length > 0 && (
@@ -1856,7 +1848,7 @@ export default function POS() {
                     {parseCurrency(discount) > 0 ? ` -${formatCurrency(parseCurrency(discount))}` : ''}
                   </span>
                 )}
-                <span className="text-[10px] font-bold bg-blue-200 text-blue-600 px-1.5 py-0.5 rounded">F5</span>
+                <span className="text-[10px] font-bold bg-blue-200 text-blue-600 px-1.5 py-0.5 rounded">F2</span>
               </div>
             </button>
 
