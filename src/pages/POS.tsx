@@ -134,6 +134,21 @@ export default function POS() {
   }, [isPaymentModalOpen, focusedPaymentIndex]);
 
   useEffect(() => {
+    if (!isPaymentModalOpen) return;
+    const key = PAYMENT_MODAL_KEYS[focusedPaymentIndex];
+    if (!key) return;
+    const input = document.querySelector<HTMLInputElement>(`input[data-payment-key="${key}"]`);
+    if (!input || document.activeElement === input) return;
+    input.focus({ preventScroll: true });
+    const len = input.value.length;
+    try {
+      input.setSelectionRange(len, len);
+    } catch {
+      // Some input modes may not support manual selection; focus alone is enough.
+    }
+  }, [isPaymentModalOpen, focusedPaymentIndex]);
+
+  useEffect(() => {
     setProducts(getProducts());
     setCustomers(getCustomers());
     setCurrentRegister(getCurrentRegister());
@@ -2313,7 +2328,6 @@ export default function POS() {
                     <button
                       key={key}
                       onClick={handleClick}
-                      onMouseEnter={() => setFocusedPaymentIndex(idx)}
                       className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left outline-none ${
                         color ? color.bg : focused ? 'bg-gray-50' : 'hover:bg-gray-50'
                       } ${focused && !isActive ? 'ring-2 ring-inset ring-gray-200' : ''}`}
@@ -2373,11 +2387,12 @@ export default function POS() {
                           <div className={`flex items-center gap-1 border-2 ${border} bg-white rounded-lg px-2 h-10 min-w-[90px]`} onClick={(e) => e.stopPropagation()}>
                             <span className="text-gray-400 text-sm">R$</span>
                             <input type="text" inputMode="numeric"
+                              data-payment-key={key}
                               className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
                               value={value}
                               onChange={handleChange}
+                              onFocus={() => setFocusedPaymentIndex(idx)}
                               placeholder={formatCurrencyInput(String(total).replace('.', ','))}
-                              autoFocus={isPrimary}
                             />
                           </div>
                         );
