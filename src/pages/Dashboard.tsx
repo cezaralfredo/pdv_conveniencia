@@ -4,7 +4,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock } from "lucide-react";
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
 
 const getProductColor = (name: string) => {
@@ -200,6 +199,10 @@ export default function Dashboard() {
   }, [showStockDashboard, registerSales]);
 
   const averageTicket = registerSales.length > 0 ? totalToday / registerSales.length : 0;
+  const maxChartTotal = useMemo(
+    () => Math.max(1, ...chartData.map(item => Number(item.total) || 0)),
+    [chartData]
+  );
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative overflow-hidden">
@@ -502,25 +505,29 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent className="pt-4 flex-1 flex flex-col min-h-[300px]">
             <div className="w-full h-[260px]">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.8}/>
-                    <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.4}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 500}} dy={5} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 500}} />
-                <Tooltip 
-                  cursor={{fill: '#f8fafc'}}
-                  contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px'}}
-                  formatter={(value) => [formatCurrency(Number(value)), 'Total']} 
-                />
-                <Bar dataKey="total" fill="url(#barGradient)" radius={[6, 6, 0, 0]} maxBarSize={30} isAnimationActive={false} />
-              </BarChart>
-            </ResponsiveContainer>
+              <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 px-3 py-4">
+                <div className="flex h-full items-end gap-2">
+                  {chartData.map((item) => {
+                    const total = Number(item.total) || 0;
+                    const heightPercent = total <= 0 ? 4 : Math.max(8, Math.round((total / maxChartTotal) * 100));
+                    return (
+                      <div key={item.name} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-2">
+                        <div className="text-[9px] font-bold text-gray-500 truncate max-w-full">
+                          {total > 0 ? formatCurrency(total) : '-'}
+                        </div>
+                        <div className="w-full flex-1 flex items-end">
+                          <div
+                            className="w-full rounded-t-xl bg-gradient-to-t from-amber-300 to-amber-500 shadow-sm"
+                            style={{ height: `${heightPercent}%` }}
+                            title={`${item.name}: ${formatCurrency(total)}`}
+                          />
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-400">{item.name}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>

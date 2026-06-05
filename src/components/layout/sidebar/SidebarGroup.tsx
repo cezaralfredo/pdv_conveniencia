@@ -1,6 +1,5 @@
 import type React from 'react';
 import { ChevronDown } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { hasPermission } from '@/store/data';
 import { SidebarItem } from './SidebarItem';
@@ -40,22 +39,13 @@ export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle }:
         <div className="h-px bg-white/[0.12] mx-2 mb-2" />
       )}
 
-      <AnimatePresence initial={false}>
-        {(!isGroupCollapsed || isCollapsed) && (
-          <motion.div
-            key={`${group.id}-items`}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18, ease: 'easeInOut' }}
-            className="overflow-hidden space-y-0.5"
-          >
-            {visibleItems.map(item => (
-              <SidebarItem key={item.id} item={item} isCollapsed={isCollapsed} />
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {(!isGroupCollapsed || isCollapsed) && (
+        <div className="overflow-hidden space-y-0.5">
+          {visibleItems.map(item => (
+            <SidebarItem key={item.id} item={item} isCollapsed={isCollapsed} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

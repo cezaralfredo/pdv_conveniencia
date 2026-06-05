@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { Lock, X, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -97,24 +96,16 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !loading && !success) onClose();
-          }}
-        >
-          <motion.div 
-            initial={{ scale: 0.95, y: 20 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.95, y: 20 }}
-            className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden"
-          >
+    <div 
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading && !success) onClose();
+      }}
+    >
+      <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
             <div className="bg-gray-50 border-b border-gray-100 p-6 flex items-center justify-between">
               <div className="flex items-center gap-2 text-gray-800 font-bold">
                 <div className="w-10 h-10 bg-mr-red/10 rounded-xl flex items-center justify-center">
@@ -136,17 +127,13 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
             
             <div className="p-8">
               {success ? (
-                <motion.div 
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="flex flex-col items-center justify-center py-8 text-center"
-                >
+                <div className="flex flex-col items-center justify-center py-8 text-center">
                   <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6">
                     <ShieldCheck className="w-10 h-10 text-green-600" />
                   </div>
                   <h3 className="text-xl font-bold text-gray-900 mb-2">Senha Alterada!</h3>
                   <p className="text-gray-500">Sua senha foi atualizada com sucesso. Redirecionando...</p>
-                </motion.div>
+                </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div className="space-y-1.5">
@@ -220,9 +207,7 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
                 </form>
               )}
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+    </div>
   );
 }

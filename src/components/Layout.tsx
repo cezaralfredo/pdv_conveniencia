@@ -11,7 +11,6 @@ import {
 } from '@/store/data';
 import { toast } from 'sonner';
 import type { Permission, User } from '@/store/data';
-import { motion, AnimatePresence } from 'motion/react';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { Sidebar } from './layout/sidebar/Sidebar';
 import { SIDEBAR_GROUPS } from './layout/sidebar/sidebar.config';
@@ -190,24 +189,16 @@ export default function Layout() {
       </div>
 
       {/* Mobile Menu Overlay */}
-      <AnimatePresence>
-        {isMobileMenuOpen && (
-          <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-              onClick={() => setIsMobileMenuOpen(false)}
-            />
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative bg-white rounded-t-[2.5rem] shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
-              onClick={e => e.stopPropagation()}
-            >
+      {isMobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+          <div
+            className="relative bg-white rounded-t-[2.5rem] shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
+            onClick={e => e.stopPropagation()}
+          >
               <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mt-4 mb-2 shrink-0" />
               <div className="p-6 border-b border-gray-100 flex items-center justify-between shrink-0">
                 <h2 className="text-xl font-black text-gray-900">Menu Principal</h2>
@@ -267,10 +258,9 @@ export default function Layout() {
                   <span>Sair do Sistema</span>
                 </button>
               </div>
-            </motion.div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+      )}
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0 pb-20 md:pb-0">
@@ -311,16 +301,10 @@ export default function Layout() {
                 </div>
               </button>
 
-              <AnimatePresence>
-                {isUserMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setIsUserMenuOpen(false)} />
-                    <motion.div
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 z-20 overflow-hidden"
-                    >
+              {isUserMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setIsUserMenuOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 z-20 overflow-hidden">
                       <div className="px-4 py-3 border-b border-gray-50 mb-1 sm:hidden">
                         <p className="text-sm font-bold text-gray-900">{currentUser?.name || 'Admin'}</p>
                         <p className="text-[10px] font-bold text-gray-400 uppercase">{userRoleName || 'Administrador'}</p>
@@ -343,10 +327,9 @@ export default function Layout() {
                         </div>
                         Sair do Sistema
                       </button>
-                    </motion.div>
+                    </div>
                   </>
-                )}
-              </AnimatePresence>
+              )}
             </div>
           </div>
         </header>

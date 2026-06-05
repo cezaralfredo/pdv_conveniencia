@@ -52,3 +52,5 @@ Status: OPEN
 - O navegador bloqueou essas chamadas por Private Network Access/CORS ao sair de `https://geladaosul.rsetbrasil.com.br` para `127.0.0.1`.
 - Isso confirma que a ausencia de logs no coletor nao era falta de execucao do codigo, mas bloqueio do browser no ambiente remoto.
 - Correcao aplicada na instrumentacao: relatorio de debug agora so tenta enviar eventos em `localhost` ou `127.0.0.1`.
+- O `Dashboard` deixou de importar `recharts`; a verificacao do bundle compilado nao encontrou referencia a `vendor-charts` no chunk [Dashboard](file:///c:/Users/Rafael/Desktop/Gelad-o-Sul-Remix/dist/assets/Dashboard-DiLYqKLf.js).
+- O chunk `vendor-charts` continua existindo porque [Reports.tsx](file:///c:/Users/Rafael/Desktop/Gelad-o-Sul-Remix/src/pages/Reports.tsx) ainda usa graficos, o que e esperado fora da rota inicial.
