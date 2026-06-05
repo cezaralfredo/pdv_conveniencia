@@ -1502,7 +1502,7 @@ export default function POS() {
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4.5rem)] overflow-hidden bg-gray-50">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-gray-50">
 
       {/* ── BARRA SUPERIOR: BUSCA ── */}
       <div className="shrink-0 flex gap-2 items-center px-3 py-2 bg-white border-b border-gray-200">
