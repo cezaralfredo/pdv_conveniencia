@@ -46,3 +46,9 @@ Status: OPEN
 - H3 nao confirmada por runtime logs locais.
 - H4 plausivel, mas a maior evidencia atual esta no bundle inicial e na rota padrao.
 - H5 nao confirmada nesta sessao porque os logs do browser nao chegaram ao coletor.
+
+## New Evidence
+- Logs do ambiente publicado mostraram `POST http://127.0.0.1:7777/event net::ERR_FAILED`.
+- O navegador bloqueou essas chamadas por Private Network Access/CORS ao sair de `https://geladaosul.rsetbrasil.com.br` para `127.0.0.1`.
+- Isso confirma que a ausencia de logs no coletor nao era falta de execucao do codigo, mas bloqueio do browser no ambiente remoto.
+- Correcao aplicada na instrumentacao: relatorio de debug agora so tenta enviar eventos em `localhost` ou `127.0.0.1`.
