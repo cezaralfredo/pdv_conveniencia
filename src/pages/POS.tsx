@@ -61,6 +61,12 @@ export default function POS() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
 
+  const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
+    items.map(item => ({
+      ...item,
+      id: generateId(),
+    }));
+
   // Derived payment state (drop-in replacements for the old individual useState variables)
   const paymentMethod = isFiado ? 'Pagar Depois' as const : paymentEntries[0].method;
   const paymentMethod2 = paymentEntries[1]?.method ?? 'Dinheiro';
@@ -135,7 +141,7 @@ export default function POS() {
 
     if (location.state?.editOrder) {
       const order = location.state.editOrder as Order;
-      setCart(order.items);
+      setCart(cloneCartItemsWithFreshIds(order.items));
       setSelectedCustomer(order.customerId || '');
       setCustomerName(order.customerName || '');
       setDeliveryFee(order.deliveryFee != null ? Number(order.deliveryFee).toFixed(2).replace('.', ',') : '');
@@ -145,14 +151,11 @@ export default function POS() {
       // Clear state
       window.history.replaceState({}, document.title);
     } else if (location.state?.importCart) {
-      setCart(location.state.importCart);
+      setCart(cloneCartItemsWithFreshIds(location.state.importCart as SaleItem[]));
       window.history.replaceState({}, document.title);
     } else if (location.state?.tradeFromSale) {
       const sale = location.state.tradeFromSale as Sale;
-      setCart(sale.items.map(item => ({
-        ...item,
-        id: generateId()
-      })));
+      setCart(cloneCartItemsWithFreshIds(sale.items));
       setTradeFromSaleId(sale.id);
       setTradeOriginalTotal(sale.total);
       if (sale.customerId) setSelectedCustomer(sale.customerId);

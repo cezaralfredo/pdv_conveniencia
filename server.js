@@ -1591,7 +1591,7 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
         await tx.saleItem.deleteMany({ where: { saleId: id } });
         await tx.saleItem.createMany({
           data: saleItems.map(si => {
-            const subId = si.id?.toString() || `${id}_${si.productId}_${crypto.randomBytes(3).toString('hex')}`;
+            const subId = `${id}_${si.productId || 'item'}_${crypto.randomBytes(6).toString('hex')}`;
             const unitPrice = safeParseFloat(si.price || si.unitPrice);
             const qty       = safeParseFloat(si.quantity);
             return {
