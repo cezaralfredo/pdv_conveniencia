@@ -28,6 +28,52 @@ const getProductColor = (name: string) => {
   return palette[Math.abs(h) % palette.length];
 };
 
+const sameProductsSnapshot = (prev: Product[], next: Product[]) => {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    const a = prev[i];
+    const b = next[i];
+    if (
+      a.id !== b.id ||
+      a.stock !== b.stock ||
+      a.buyPrice !== b.buyPrice ||
+      a.sellPrice !== b.sellPrice ||
+      a.wholesalePrice !== b.wholesalePrice ||
+      a.boxPrice !== b.boxPrice ||
+      a.promoPrice !== b.promoPrice ||
+      a.promoActive !== b.promoActive ||
+      a.name !== b.name ||
+      a.category !== b.category
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const sameCategoriesSnapshot = (prev: Category[], next: Category[]) => {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    if (prev[i].id !== next[i].id || prev[i].name !== next[i].name || prev[i].description !== next[i].description) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const sameUnitsSnapshot = (prev: Unit[], next: Unit[]) => {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    if (prev[i].id !== next[i].id || prev[i].name !== next[i].name || prev[i].abbreviation !== next[i].abbreviation) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const ProductAvatar = React.memo(({ product, size = 'md' }: { product: Product; size?: 'sm' | 'md' }) => {
   const dim = size === 'sm' ? 32 : 40;
   if (product.imageUrl) {
@@ -775,7 +821,13 @@ export default function Products() {
   useDataSync(syncEvents, useCallback(() => {
     setCompanySettings(prev => {
       const next = getCompanySettings();
-      if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+      if (prev === next) return prev;
+      if (
+        prev.name === next.name &&
+        prev.logoUrl === next.logoUrl &&
+        prev.subtitle === next.subtitle &&
+        prev.packagesGlobalConfig === next.packagesGlobalConfig
+      ) return prev;
       return next;
     });
 
@@ -785,22 +837,19 @@ export default function Products() {
     if (!isEditing) {
       setProducts(prev => {
         const next = getProducts();
-        if (prev === next) return prev;
-        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        if (sameProductsSnapshot(prev, next)) return prev;
         return next;
       });
       
       setCategories(prev => {
         const next = getCategories().sort((a, b) => a.name.localeCompare(b.name));
-        if (prev === next) return prev;
-        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        if (sameCategoriesSnapshot(prev, next)) return prev;
         return next;
       });
       
       setUnits(prev => {
         const next = getUnits();
-        if (prev === next) return prev;
-        if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+        if (sameUnitsSnapshot(prev, next)) return prev;
         return next;
       });
     }
@@ -1045,7 +1094,7 @@ export default function Products() {
       );
     }
 
-    return result.sort((a, b) => {
+    return [...result].sort((a, b) => {
       if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
       return (a.name || '').localeCompare(b.name || '');
     });
@@ -1223,7 +1272,7 @@ export default function Products() {
     count: filteredProducts.length,
     getScrollElement: () => document.getElementById('main-scroll-container'),
     estimateSize: () => 80, // Estimativa de altura da linha
-    overscan: 5,
+    overscan: 3,
   });
 
   return (
@@ -2681,7 +2730,6 @@ export default function Products() {
                       <div
                         key={virtualRow.key}
                         data-index={virtualRow.index}
-                        ref={rowVirtualizer.measureElement}
                         className="absolute top-0 left-0 w-full"
                         style={{ transform: `translateY(${virtualRow.start}px)` }}
                       >
