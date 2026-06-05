@@ -99,6 +99,47 @@ export default function POS() {
   };
   const setSplitAmount1 = (a: string) => setPaymentEntries(prev => [{ ...prev[0], amount: a }, ...prev.slice(1)]);
   const setSplitAmount2 = (a: string) => setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, amount: a } : e) : [...prev, { method: 'Dinheiro' as PaymentKey, amount: a }]);
+  const formatPaymentEntryAmount = (value: number) =>
+    formatCurrencyInput(String(roundCurrency(Math.max(0, value))).replace('.', ','));
+  const collapseToSinglePayment = (primaryEntry: PaymentEntry) => {
+    const preservedAmount = primaryEntry.amount || '';
+    if (primaryEntry.method === 'Dinheiro') {
+      setAmountReceived(preservedAmount);
+      setPaymentEntries([{ method: primaryEntry.method, amount: '' }]);
+      return;
+    }
+    setAmountReceived('');
+    setPaymentEntries([{ method: primaryEntry.method, amount: preservedAmount }]);
+  };
+  const activatePaymentMethodOption = (key: PaymentKey) => {
+    const existingIdx = paymentEntries.findIndex(entry => entry.method === key);
+    if (existingIdx >= 0) return;
+
+    const primaryEntry = paymentEntries[0] ?? { method: key, amount: '' };
+    const singleEntry = paymentEntries.length === 1;
+    const primaryAmount = primaryEntry.method === 'Dinheiro' && singleEntry && !isSplitPayment
+      ? parseCurrency(amountReceived)
+      : parseCurrency(primaryEntry.amount);
+
+    if (singleEntry && primaryAmount > 0 && primaryAmount < total) {
+      setPaymentEntries([
+        { method: primaryEntry.method, amount: formatPaymentEntryAmount(primaryAmount) },
+        { method: key, amount: formatPaymentEntryAmount(roundCurrency(total - primaryAmount)) },
+      ]);
+      if (primaryEntry.method === 'Dinheiro') {
+        setAmountReceived('');
+      }
+      return;
+    }
+
+    if (singleEntry) {
+      setPaymentMethod(key);
+      if (key !== 'Dinheiro') setAmountReceived('');
+      return;
+    }
+
+    setPaymentEntries(prev => [...prev, { method: key, amount: '' }]);
+  };
 
   const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
 
@@ -123,15 +164,14 @@ export default function POS() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const key = PAYMENT_MODAL_KEYS[focusedPaymentIndex];
-        setPaymentMethod(key);
-        if (key !== 'Dinheiro') setAmountReceived('');
+        activatePaymentMethodOption(key);
       } else if (e.key === 'Escape') {
         setIsPaymentModalOpen(false);
       }
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [isPaymentModalOpen, focusedPaymentIndex]);
+  }, [isPaymentModalOpen, focusedPaymentIndex, paymentEntries, isSplitPayment, amountReceived, total]);
 
   useEffect(() => {
     if (!isPaymentModalOpen) return;
@@ -2354,7 +2394,7 @@ export default function POS() {
                 {paymentEntries.length > 1 && (
                   <div className="flex items-center justify-between px-4 py-2 bg-blue-50 border-b border-blue-100">
                     <span className="text-xs font-bold text-blue-600">Pagamento dividido ({paymentEntries.length} formas)</span>
-                    <button onClick={() => setPaymentEntries([{ method: paymentEntries[0].method, amount: '' }])} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
+                    <button onClick={() => collapseToSinglePayment(paymentEntries[0])} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
                   </div>
                 )}
                 {([
@@ -2373,12 +2413,7 @@ export default function POS() {
                   const handleClick = () => {
                     setFocusedPaymentIndex(idx);
                     if (isActive) return;
-                    if (paymentEntries.length === 1) {
-                      setPaymentMethod(key);
-                      if (key !== 'Dinheiro') setAmountReceived('');
-                      return;
-                    }
-                    setPaymentEntries(prev => [...prev, { method: key, amount: '' }]);
+                    activatePaymentMethodOption(key);
                   };
 
                   const handleInputActivate = () => {
@@ -2387,8 +2422,13 @@ export default function POS() {
 
                   const handleRemoveEntry = (e: React.MouseEvent<HTMLButtonElement>) => {
                     e.stopPropagation();
-                    setPaymentEntries(prev => prev.filter((_, i) => i !== entryIdx));
-                    setFocusedPaymentIndex(PAYMENT_MODAL_KEYS.indexOf(paymentEntries[0]?.method ?? 'Pix'));
+                    const nextEntries = paymentEntries.filter((_, i) => i !== entryIdx);
+                    if (nextEntries.length === 1) {
+                      collapseToSinglePayment(nextEntries[0]);
+                    } else {
+                      setPaymentEntries(nextEntries);
+                    }
+                    setFocusedPaymentIndex(PAYMENT_MODAL_KEYS.indexOf(nextEntries[0]?.method ?? 'Pix'));
                   };
 
                   return (
