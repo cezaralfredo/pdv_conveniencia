@@ -39,7 +39,7 @@ export default function Sales() {
     return `${y}-${m}-${day}`;
   };
   const todayStr = () => toLocalDateStr(new Date());
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr());
+  const [selectedDate, setSelectedDate] = useState<string>('');
 
   // Return/exchange modal state
   const [returnSale, setReturnSale] = useState<Sale | null>(null);
@@ -322,7 +322,7 @@ export default function Sales() {
             <Receipt className="w-8 h-8" />
             Vendas Realizadas
           </h2>
-          <p className="text-gray-500 text-sm mt-1">Histórico completo de todas as vendas do sistema.</p>
+          <p className="text-gray-500 text-sm mt-1">Historico completo de todas as vendas do sistema.</p>
         </div>
       </div>
 
