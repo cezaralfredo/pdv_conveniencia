@@ -123,7 +123,7 @@ export default function POS() {
   const setSplitAmount1 = (a: string) => setPaymentEntries(prev => [{ ...prev[0], amount: a }, ...prev.slice(1)]);
   const setSplitAmount2 = (a: string) => setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, amount: a } : e) : [...prev, { method: 'Dinheiro' as PaymentKey, amount: a }]);
   const formatPaymentEntryAmount = (value: number) =>
-    formatCurrencyInput(String(roundCurrency(Math.max(0, value))).replace('.', ','));
+    roundCurrency(Math.max(0, value)).toFixed(2).replace('.', ',');
   const collapseToSinglePayment = (primaryEntry: PaymentEntry) => {
     const preservedAmount = primaryEntry.amount || '';
     if (primaryEntry.method === 'Dinheiro') {
@@ -2553,7 +2553,7 @@ export default function POS() {
                                 // auto-balance só com exatamente 2 entradas
                                 if (next.length === 2) {
                                   const otherIdx = entryIdx === 0 ? 1 : 0;
-                                  const bal = formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','));
+                                  const bal = formatPaymentEntryAmount(total - parseCurrency(v));
                                   return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
                                 }
                                 return next;
@@ -2591,7 +2591,7 @@ export default function POS() {
                               const newEntry = { method: key, amount: v };
                               const next = [...meaningfulEntries, newEntry];
                               if (next.length === 2) {
-                                const bal = formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','));
+                                const bal = formatPaymentEntryAmount(total - parseCurrency(v));
                                 return [{ ...next[0], amount: bal }, newEntry];
                               }
                               return next;

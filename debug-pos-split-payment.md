@@ -33,11 +33,20 @@
   - did **not** reproduce `0,06` in this path
 
 ## Hypothesis Status
-- A: Pending
-- B: Rejected for the tested live path; mask preserved `6,00`.
-- C: Pending
+- A: Rejected as root cause.
+- B: Rejected as root cause.
+- C: Confirmed in a narrower form: the auto-balance/split conversion used an invalid formatter for computed numbers.
 - D: Pending
 - E: Pending
+
+## Root Cause
+- Computed split amounts were being converted with `formatCurrencyInput(String(number))`.
+- This function interprets raw digits as cents, so:
+  - `9` became `0,09`
+  - `8` became `0,08`
+  - `1.99` survived because `199` still maps to `1,99`
+- This explains the exact symptom reported by the user:
+  - `Dinheiro 9,00` + split with `Pix` could become `Dinheiro 0,09` and `Pix 9,90/0,99` depending on the path.
 
 ## Verification Conclusion
 - Pending
