@@ -60,6 +60,22 @@ export default function POS() {
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
+  // #region debug-point A:split-payment-runtime
+  const reportSplitPaymentDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) =>
+    fetch('http://127.0.0.1:7777/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'pos-split-payment',
+        runId: 'pre-fix',
+        hypothesisId,
+        location: 'src/pages/POS.tsx',
+        msg: `[DEBUG] ${msg}`,
+        data,
+        ts: Date.now(),
+      }),
+    }).catch(() => {});
+  // #endregion
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
     items.map(item => ({
@@ -2419,6 +2435,16 @@ export default function POS() {
                   const focused   = focusedPaymentIndex === idx;
 
                   const handleClick = () => {
+                    // #region debug-point A:split-click
+                    void reportSplitPaymentDebug('A', 'payment option clicked', {
+                      key,
+                      idx,
+                      isActive,
+                      paymentEntries,
+                      amountReceived,
+                      focusedPaymentIndex,
+                    });
+                    // #endregion
                     setFocusedPaymentIndex(idx);
                     if (isActive) return;
                     activatePaymentMethodOption(key);
@@ -2429,6 +2455,16 @@ export default function POS() {
                   };
 
                   const handleInputFocus = () => {
+                    // #region debug-point A:split-focus
+                    void reportSplitPaymentDebug('A', 'payment input focused', {
+                      key,
+                      idx,
+                      isActive,
+                      paymentEntries,
+                      amountReceived,
+                      focusedPaymentIndex,
+                    });
+                    // #endregion
                     setFocusedPaymentIndex(idx);
                     if (!isActive) {
                       return;
@@ -2494,6 +2530,17 @@ export default function POS() {
                             value = entry.amount || '';
                             handleChange = (e) => {
                               const v = formatCurrencyInput(e.target.value);
+                              // #region debug-point B:active-change
+                              void reportSplitPaymentDebug('B', 'active payment input changed', {
+                                key,
+                                idx,
+                                entryIdx,
+                                rawValue: e.target.value,
+                                formattedValue: v,
+                                paymentEntries,
+                                amountReceived,
+                              });
+                              // #endregion
                               setPaymentEntries(prev => {
                                 const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en);
                                 // auto-balance só com exatamente 2 entradas
@@ -2511,6 +2558,16 @@ export default function POS() {
                           value = '';
                           handleChange = (e) => {
                             const v = formatCurrencyInput(e.target.value);
+                            // #region debug-point C:inactive-change
+                            void reportSplitPaymentDebug('C', 'inactive payment input changed', {
+                              key,
+                              idx,
+                              rawValue: e.target.value,
+                              formattedValue: v,
+                              paymentEntries,
+                              amountReceived,
+                            });
+                            // #endregion
                             if (!v) return;
                             if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
                               if (key === 'Dinheiro') {

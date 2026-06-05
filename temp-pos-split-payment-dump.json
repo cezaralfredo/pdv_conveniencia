@@ -1,0 +1,787 @@
+{
+  "buttons": [
+    {
+      "index": 0,
+      "text": "",
+      "aria": "",
+      "title": "Recolher menu"
+    },
+    {
+      "index": 1,
+      "text": "Principal",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 2,
+      "text": "Vendas",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 3,
+      "text": "Produtos",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 4,
+      "text": "Financeiro",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 5,
+      "text": "Relatórios",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 6,
+      "text": "Configurações",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 7,
+      "text": "Outros",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 8,
+      "text": "Sair do Sistema",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 9,
+      "text": "Online",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 10,
+      "text": "Loja Online",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 11,
+      "text": "RafaelAdministradorR",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 12,
+      "text": "Todos",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 14,
+      "text": "ÁGUA",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 15,
+      "text": "BOMBONIERE",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 16,
+      "text": "CACHAÇA",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 17,
+      "text": "CARVÃO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 18,
+      "text": "CERVEJA",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 19,
+      "text": "CERVEJA LATA",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 20,
+      "text": "CERVEJA LONG NECK",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 21,
+      "text": "CIGARRO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 22,
+      "text": "ENERGETICO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 23,
+      "text": "GELO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 24,
+      "text": "ISQUEIRO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 25,
+      "text": "KIT",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 26,
+      "text": "RECICLAVEIS",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 27,
+      "text": "REFRIGERANTE MINI",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 28,
+      "text": "REFRIGERANTE 1L",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 29,
+      "text": "REFRIGERANTE 2L",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 30,
+      "text": "REFRIGERANTE LATA",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 31,
+      "text": "SALGADINHO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 32,
+      "text": "SUCO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 33,
+      "text": "VINHO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 34,
+      "text": "VODKA",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 35,
+      "text": "WHISKY",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 36,
+      "text": "Kit Tanqueray + 1 Baly 2L sabores + 1 gelo 3kR$ 134,997 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 37,
+      "text": "Cachaça 51 965mlR$ 14,993 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 38,
+      "text": "Amstel Puro Malte Lata 350mlR$ 3,6970 Unid. (11 Fardos + 4 Unid.) em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 39,
+      "text": "Baly Melancia 2LR$ 14,9912 Unid. (2 Fardos) em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 40,
+      "text": "Bohemia Puro Malte Lata 350MLR$ 3,9969 Unid. (5 Fardos + 9 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 41,
+      "text": "Brahma Duplo Malte Lata 350mlR$ 4,5971 Unid. (5 Fardos + 11 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 42,
+      "text": "Budweiser 330mlR$ 6,4939 Unid. (6 Fardos + 3 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 43,
+      "text": "Budweiser 350ml LataR$ 4,9928 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 44,
+      "text": "Bebida Ice CABARÉ Limão Long Neck 275mlR$ 6,9922 Unid. em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 45,
+      "text": "Refrigerante de Cajú São Geraldo 1LR$ 6,9912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 46,
+      "text": "Refrigerante de Cajú São Geraldo 2LR$ 11,9910 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 47,
+      "text": "Refrigerante de Cajú São Geraldo Lata 350MLR$ 3,9924 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 48,
+      "text": "Refrigerante de Cajú São Geraldo Mini 200mlR$ 2,4924 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 49,
+      "text": "Whisky White Horse 1LR$ 89,993 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 50,
+      "text": "Whisky Chivas Regal Blended Scotch 12 Years Garrafa 1lR$ 159,991 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 51,
+      "text": "COCA COLA 1LR$ 6,9910 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 52,
+      "text": "COCA COLA 1L ZEROR$ 7,0912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 53,
+      "text": "COCA COLA 2LR$ 11,995 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 54,
+      "text": "COCA COLA 2L ZEROR$ 11,9911 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 55,
+      "text": "COCA COLA LATAR$ 3,99118 Unid. (19 Fardos + 4 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 56,
+      "text": "COCA COLA LATA ZEROR$ 3,99119 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 57,
+      "text": "COCA COLA MINI PETR$ 2,4946 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 58,
+      "text": "COCA COLA MINI PET ZEROR$ 2,4924 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 59,
+      "text": "Corona Extra 330mlR$ 7,9936 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 60,
+      "text": "Devassa Puro Malte Lata 350mlR$ 2,9919 Unid. (1 Fardo + 7 Unid.) em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 61,
+      "text": "Dreher Tradição Centenária 900mlR$ 26,9931 Unid. (2 Fardos + 7 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 62,
+      "text": "Cigarro Dunhill Carlton BlendR$ 16,997 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 63,
+      "text": "FANTA LARANJA MINI PETR$ 2,4912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 64,
+      "text": "FANTA UVA 2LR$ 8,993 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 65,
+      "text": "FANTA UVA LATAR$ 2,9972 Unid. (6 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 66,
+      "text": "FANTA UVA MINI R$ 2,4912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 67,
+      "text": "GUARANÁ ANTARTICA 1LR$ 5,5912 Unid. (1 Fardo) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 68,
+      "text": "GUARANÁ ANTARTICA LATAR$ 3,3924 Unid. (2 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 69,
+      "text": "GUARANÁ ANTARTICA LATA ZERO R$ 3,3912 Unid. (1 Fardo) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 70,
+      "text": "GUARANÁ ANTARTICA MINIR$ 2,4924 Unid. (2 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 71,
+      "text": "Heineken long neck 330mlR$ 7,291637 Unid. (68 Caixas + 5 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 72,
+      "text": "Heineken Lata 350mlR$ 5,9960 Unid. (5 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 73,
+      "text": "ILUMINAGUA 500mlR$ 1,9958 Unid. (4 Fardos + 10 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 74,
+      "text": "INDAIÁ 500ml C/GÁSR$ 2,4922 Unid. (1 Fardo + 10 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 75,
+      "text": "Cerveja Pilsen Itaipava Lata 350mlR$ 2,9981 Unid. (6 Fardos + 9 Unid.) em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 76,
+      "text": "Whisky Maça Verde Jack Daniels 1L GELADOR$ 159,992 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 77,
+      "text": "Whisky Jack Daniel's 1LR$ 159,992 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 78,
+      "text": "KAPO MORAGO 200MLR$ 0,0012 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 79,
+      "text": "KAPO UVA 200mlR$ 0,0024 Unid. (2 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 80,
+      "text": "Cerveja Lokal lata 350mlR$ 2,6985 Unid. (14 Fardos + 1 Unid.) em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 81,
+      "text": "Cigarro Lucky Strike box Doubler IceR$ 15,99Esgotado",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 82,
+      "text": "MONSTER TRADICIONALR$ 10,7911 Unid. (1 Fardo + 5 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 83,
+      "text": "NATURAGUA 500MLR$ 1,9918 Unid. (1 Fardo + 6 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 84,
+      "text": "NATURAGUA 500ML C/GAS R$ 2,4928 Unid. (2 Fardos + 4 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 85,
+      "text": "NESCAU PRONTINHO 180MLR$ 0,0027 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 86,
+      "text": "Energético Energy Drink Night Power 2lR$ 10,9912 Unid. (2 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 87,
+      "text": "NISE BRANCO MAÇO R$ 5,998 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 88,
+      "text": "NISE VERMELHO MAÇO R$ 5,997 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 89,
+      "text": "PEPSI 1LR$ 5,5912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 90,
+      "text": "PETRA LATA 350 MLR$ 3,4930 Unid. (2 Fardos + 6 Unid.) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 91,
+      "text": "PINGO DE OURO OUROR$ 12,991 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 92,
+      "text": "Vinho Quinta do Morgado Tinto Suave 750mlR$ 16,994 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 93,
+      "text": "RED BULL MELANCIAR$ 10,4912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 94,
+      "text": "Redbull 250 MlR$ 10,4923 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 95,
+      "text": "RED BULL ZEROR$ 10,496 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 96,
+      "text": "Whisky Red Label Johnnie Walker 1LR$ 119,006 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 97,
+      "text": "ROTHMANS AZULR$ 12,009 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 98,
+      "text": "ROTHMANS GLOBAL AZULR$ 11,009 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 99,
+      "text": "RIROTHMANS INTER 2CAPSR$ 2,00Esgotado",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 100,
+      "text": "ROTHMANS PRATAR$ 10,998 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 101,
+      "text": "VINHO SÃO BRAZR$ 5,997 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 102,
+      "text": "SCHIN LATA 350MLR$ 2,79144 Unid. (12 Fardos) em estoquePROMO",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 103,
+      "text": "SEDA BEM BOLADO SLIM C/50 UNIDR$ 4,0048 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 104,
+      "text": "SEDA ZOMO CHOCOLATE 25UNIR$ 2,9924 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 105,
+      "text": "Cerveja Skol Pilsen 350mlR$ 3,99264 Unid. (44 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 106,
+      "text": "SLOVA AZULR$ 14,993 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 107,
+      "text": "SLOVA TRADICIONALR$ 12,993 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 108,
+      "text": "SMIRNOFF ICE GREEN APPLER$ 8,9912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 109,
+      "text": "SMIRNOFF ICE RASPBERRYR$ 8,9912 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 110,
+      "text": "SMIRNOFF ICE LONGR$ 8,9920 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 111,
+      "text": "Spaten puro malte long neck 355mlR$ 6,4929 Unid. em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 112,
+      "text": "Spaten Lata 350ml geladinhaR$ 4,9912 Unid. (1 Fardo) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 113,
+      "text": "SPRIT 2LR$ 8,996 Unid. (1 Fardo) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 114,
+      "text": "SPRIT LATAR$ 2,9960 Unid. (10 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 115,
+      "text": "SPRIT LATA ZEROR$ 2,9924 Unid. (4 Fardos) em estoque",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 119,
+      "text": "Cliente / Entrega / DescontoF2",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 120,
+      "text": "Pedido F7",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 121,
+      "text": "Finalizar VendaF8",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 122,
+      "text": "1Ver CarrinhoR$ 6,49",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 124,
+      "text": "Cancelar divisão",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 125,
+      "text": "",
+      "aria": "Remover Dinheiro",
+      "title": ""
+    },
+    {
+      "index": 126,
+      "text": "F8 CONCLUIR",
+      "aria": "",
+      "title": ""
+    },
+    {
+      "index": 127,
+      "text": "Menu",
+      "aria": "",
+      "title": ""
+    }
+  ],
+  "inputs": [
+    {
+      "index": 0,
+      "id": "pos-search-input",
+      "type": "",
+      "placeholder": "Buscar produto por nome ou código... (F2)",
+      "value": ""
+    },
+    {
+      "index": 1,
+      "id": "",
+      "type": "text",
+      "placeholder": "6,49",
+      "value": "0,49"
+    },
+    {
+      "index": 2,
+      "id": "",
+      "type": "text",
+      "placeholder": "6,49",
+      "value": "6,00"
+    },
+    {
+      "index": 3,
+      "id": "",
+      "type": "text",
+      "placeholder": "6,49",
+      "value": ""
+    },
+    {
+      "index": 4,
+      "id": "",
+      "type": "text",
+      "placeholder": "6,49",
+      "value": ""
+    },
+    {
+      "index": 5,
+      "id": "",
+      "type": "text",
+      "placeholder": "6,49",
+      "value": ""
+    }
+  ],
+  "url": "https://geladaosul.rsetbrasil.com.br/pdv"
+}
