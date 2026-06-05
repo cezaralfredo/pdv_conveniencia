@@ -73,6 +73,12 @@ export default function POS() {
   const isSplitPayment = paymentEntries.filter(e => parseCurrency(e.amount) > 0).length >= 2;
   const splitAmount1 = paymentEntries[0]?.amount ?? '';
   const splitAmount2 = paymentEntries[1]?.amount ?? '';
+  const baseTotal = roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + (parseCurrency(deliveryFee) || 0) - (parseCurrency(discount) || 0)));
+  const cardFee = !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0;
+  const total = roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit));
+  const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
+  const totalEntered = roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0));
+  const remainder = roundCurrency(Math.max(0, total - totalEntered));
   const ENTRY_COLORS = [
     { border: 'border-blue-400',   text: 'text-gray-900',   bg: 'bg-blue-50'   },
     { border: 'border-violet-400', text: 'text-violet-700', bg: 'bg-violet-50' },
@@ -746,13 +752,6 @@ export default function POS() {
     if (product) nextCart = applyUnitPriceRules(nextCart, product);
     setCart(nextCart);
   };
-
-  const baseTotal = roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + (parseCurrency(deliveryFee) || 0) - (parseCurrency(discount) || 0)));
-  const cardFee = !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0;
-  const total = roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit));
-  const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
-  const totalEntered = roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0));
-  const remainder = roundCurrency(Math.max(0, total - totalEntered));
 
   const handleCheckout = async () => {
     if (cart.length === 0 || isCheckoutProcessing) return;
