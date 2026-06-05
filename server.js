@@ -2514,6 +2514,14 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
         !f.description?.startsWith('Troca -')
       )
       .reduce((a, f) => a + Number(f.amount), 0);
+    const totalCashOut = dbFlows
+      .filter(f =>
+        f.type === 'out' &&
+        !f.description?.startsWith('Estorno Venda') &&
+        !f.description?.startsWith('Troca -') &&
+        (!f.paymentMethod || f.paymentMethod === 'Dinheiro' || f.paymentMethod === 'Outros')
+      )
+      .reduce((a, f) => a + Number(f.amount), 0);
 
     const totalCardFees = dbSales.reduce((a, s) => a + (Number(s.cardFee) || 0), 0);
     const openingBalance = Number(register.openingBalance) || 0;
@@ -2522,7 +2530,7 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
     const orderDinheiroIn = orderFlows
       .filter(f => !['Pix'].includes(f.paymentMethod || '') && !isCard(f.paymentMethod))
       .reduce((a, f) => a + Number(f.amount), 0);
-    const expectedDinheiro = openingBalance + byPM.dinheiro + manualFlowIn + orderDinheiroIn - totalOut;
+    const expectedDinheiro = openingBalance + byPM.dinheiro + manualFlowIn + orderDinheiroIn - totalCashOut;
 
     const { countedCash: countedCashRaw, closedBy: closedByBody } = req.body || {};
     const closedAt = new Date().toISOString();

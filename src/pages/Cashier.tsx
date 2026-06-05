@@ -180,6 +180,11 @@ export default function Cashier() {
     });
   };
 
+  const affectsCashDrawer = (item: { paymentMethod?: string | null }) => {
+    const pm = String(item.paymentMethod || '').trim();
+    return pm === '' || pm === 'Dinheiro' || pm === 'Outros';
+  };
+
   const handleCloseRegister = async (targetRegister: CashRegister | null = registerPendingClosure || currentRegister) => {
     if (!targetRegister || isClosingRef.current) return;
     isClosingRef.current = true;
@@ -195,8 +200,14 @@ export default function Cashier() {
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
       .reduce((acc, curr) => acc + curr.amount, 0);
+    const targetCashOut = targetFlow
+      .filter(i => i.type === 'out'
+        && affectsCashDrawer(i)
+        && !i.description.startsWith('Estorno Venda')
+        && !i.description.startsWith('Troca -'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
     const targetFin = calculateFinancials(capturedSales, targetFlow);
-    const targetExpectedDinheiro = (targetRegister.openingBalance || 0) + (targetFin.dinheiro + targetManualIn) - targetOut;
+    const targetExpectedDinheiro = (targetRegister.openingBalance || 0) + (targetFin.dinheiro + targetManualIn) - targetCashOut;
     const countedCashValue = targetRegister.id === currentRegister?.id
       ? (parseCurrency(countedCash) || targetExpectedDinheiro)
       : targetExpectedDinheiro;
@@ -321,7 +332,7 @@ export default function Cashier() {
       // cashType distingue sangria de dinheiro físico vs. ajuste digital
       // Sangria em dinheiro afeta a gaveta; PIX/cartão não afeta
       ...(entryCashType !== 'cash' && type === 'out'
-        ? { paymentMethod: entryCashType === 'pix' ? 'Pix' : entryCashType === 'debit' ? 'Débito' : 'Crédito' }
+        ? { paymentMethod: entryCashType === 'pix' ? 'Pix' : entryCashType === 'debit' ? 'Débito' : entryCashType === 'credit' ? 'Crédito' : 'Outros' }
         : {}),
     } as CashFlow;
 
@@ -404,6 +415,12 @@ export default function Cashier() {
       && !i.description.startsWith('Estorno Venda')
       && !i.description.startsWith('Troca -')) // diferença de troca já refletida no total da venda
     .reduce((acc, curr) => acc + curr.amount, 0);
+  const totalCashOut = currentFlow
+    .filter(i => i.type === 'out'
+      && affectsCashDrawer(i)
+      && !i.description.startsWith('Estorno Venda')
+      && !i.description.startsWith('Troca -'))
+    .reduce((acc, curr) => acc + curr.amount, 0);
 
   const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
 
@@ -419,7 +436,7 @@ export default function Cashier() {
   const totalCardFees = currentFin.cardFees;
   const totalDinheiroIn = currentFin.dinheiro + manualFlowIn;
 
-  const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalOut;
+  const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut;
   const balance = totalIn - totalOut;
   const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
 
@@ -497,13 +514,19 @@ export default function Cashier() {
           && !cf.description.startsWith('Estorno Venda')
           && !cf.description.startsWith('Troca -'))
         .reduce((acc, cf) => acc + cf.amount, 0);
+      const tCashOut = cashFlow
+        .filter(cf => cf.registerId === register.id && cf.type === 'out'
+          && affectsCashDrawer(cf)
+          && !cf.description.startsWith('Estorno Venda')
+          && !cf.description.startsWith('Troca -'))
+        .reduce((acc, cf) => acc + cf.amount, 0);
 
       const fFin = calculateFinancials(
         registerSales,
         cashFlow.filter(cf => cf.registerId === register.id)
       );
 
-      const tInCash = (register.openingBalance || 0) + fFin.dinheiro + manualIn - tOut;
+      const tInCash = (register.openingBalance || 0) + fFin.dinheiro + manualIn - tCashOut;
 
       let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0, tFardo = 0, pFardo = 0;
       registerSales.forEach(sale => {
@@ -1660,6 +1683,7 @@ export default function Cashier() {
           const vrManualIn = vrFlow.filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda') && !(i as any).orderId).reduce((a, i) => a + i.amount, 0);
           const vrOrderIn = vrFlow.filter(i => i.type === 'in' && (i as any).orderId).reduce((a, i) => a + i.amount, 0);
           const vrOut = vrFlow.filter(i => i.type === 'out' && !i.description.startsWith('Estorno Venda')).reduce((a, i) => a + i.amount, 0);
+          const vrCashOut = vrFlow.filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
           const vrSalesTotal = vrSales.reduce((a, s) => a + s.total, 0);
           const vrTotalIn = vrSalesTotal + vrManualIn + vrOrderIn;
           const vrTotal = vrTotalIn - vrOut + vr.openingBalance;
@@ -1670,7 +1694,7 @@ export default function Cashier() {
           const vrCredito = vrSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((a, s) => a + s.total, 0);
           const vrParcelado = vrSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((a, s) => a + s.total, 0);
           const vrCardFees = vrSales.reduce((a, s) => a + ((s as any).cardFee || 0), 0);
-          const vrDinheiro = vrSales.filter(s => !['Pix','Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || '')).reduce((a, s) => a + s.total, 0) + vrManualIn + vrOrderIn;
+          const vrDinheiro = vrSales.filter(s => !['Pix','Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || '')).reduce((a, s) => a + s.total, 0) + vrManualIn + vrOrderIn - vrCashOut;
           const vrManualFlow = vrFlow.filter(i => !i.description.startsWith('Venda ') && !i.description.startsWith('Estorno Venda')).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
           return (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
