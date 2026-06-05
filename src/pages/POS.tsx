@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -241,6 +241,14 @@ export default function POS() {
     let cancelled = false;
 
     const refreshRegisterState = async () => {
+      const localRegister = getCurrentRegister();
+      if (localRegister) {
+        if (!cancelled) setCurrentRegister(localRegister);
+        return;
+      }
+
+      if (getRegisters().length > 0) return;
+
       try {
         await ensureCashFlowLoaded();
       } catch {
@@ -261,31 +269,37 @@ export default function POS() {
 
   useEffect(() => {
     let cancelled = false;
-    let syncing = false;
+    
+    const refreshRegisterState = async () => {
+      const localRegister = getCurrentRegister();
+      if (localRegister) {
+        if (!cancelled) setCurrentRegister(localRegister);
+        return;
+      }
 
-    const refreshRegisterState = async (force = false) => {
-      if (syncing) return;
-      syncing = true;
+      if (getRegisters().length > 0) {
+        if (!cancelled) setCurrentRegister(null);
+        return;
+      }
+
       try {
-        await ensureCashFlowLoaded(force);
+        await ensureCashFlowLoaded();
         if (!cancelled) {
           setCurrentRegister(getCurrentRegister());
         }
       } catch {
         // Keep the last known register state if the refresh fails.
-      } finally {
-        syncing = false;
       }
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void refreshRegisterState(true);
+        void refreshRegisterState();
       }
     };
 
     const handleWindowFocus = () => {
-      void refreshRegisterState(true);
+      void refreshRegisterState();
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
