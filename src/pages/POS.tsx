@@ -118,11 +118,12 @@ export default function POS() {
     setPaymentEntries([{ method: primaryEntry.method, amount: preservedAmount }]);
   };
   const activatePaymentMethodOption = (key: PaymentKey) => {
-    const existingIdx = paymentEntries.findIndex(entry => entry.method === key);
+    const meaningfulEntries = paymentEntries.filter((entry, idx) => idx === 0 || parseCurrency(entry.amount) > 0);
+    const existingIdx = meaningfulEntries.findIndex(entry => entry.method === key);
     if (existingIdx >= 0) return;
 
-    const primaryEntry = paymentEntries[0] ?? { method: key, amount: '' };
-    const singleEntry = paymentEntries.length === 1;
+    const primaryEntry = meaningfulEntries[0] ?? { method: key, amount: '' };
+    const singleEntry = meaningfulEntries.length === 1;
     const primaryAmount = primaryEntry.method === 'Dinheiro' && singleEntry && !isSplitPayment
       ? parseCurrency(amountReceived)
       : parseCurrency(primaryEntry.amount);
@@ -139,12 +140,12 @@ export default function POS() {
     }
 
     if (singleEntry) {
-      setPaymentMethod(key);
+      setPaymentEntries([{ method: key, amount: '' }]);
       if (key !== 'Dinheiro') setAmountReceived('');
       return;
     }
 
-    setPaymentEntries(prev => [...prev, { method: key, amount: '' }]);
+    setPaymentEntries([...meaningfulEntries, { method: key, amount: '' }]);
   };
 
   const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
@@ -2504,9 +2505,20 @@ export default function POS() {
                           handleChange = (e) => {
                             const v = formatCurrencyInput(e.target.value);
                             if (!v) return;
+                            if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
+                              if (key === 'Dinheiro') {
+                                setAmountReceived(v);
+                                setPaymentEntries([{ method: key, amount: '' }]);
+                              } else {
+                                setAmountReceived('');
+                                setPaymentEntries([{ method: key, amount: v }]);
+                              }
+                              return;
+                            }
                             setPaymentEntries(prev => {
+                              const meaningfulEntries = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
                               const newEntry = { method: key, amount: v };
-                              const next = [...prev, newEntry];
+                              const next = [...meaningfulEntries, newEntry];
                               if (next.length === 2) {
                                 const bal = formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','));
                                 return [{ ...next[0], amount: bal }, newEntry];
