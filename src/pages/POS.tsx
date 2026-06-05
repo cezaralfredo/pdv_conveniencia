@@ -2388,7 +2388,7 @@ export default function POS() {
                   const change = roundCurrency(parseCurrency(amountReceived) - total);
                   const c = customers.find(cu => cu.id === selectedCustomer);
                   return (
-                    <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 space-y-2">
+                    <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 space-y-3">
                       <div className="flex gap-2">
                         {[10, 20, 50, 100].map(amt => (
                           <button key={amt} onClick={() => { setAmountReceived(`${amt},00`); setAddChangeAsCredit(false); }}
@@ -2397,9 +2397,33 @@ export default function POS() {
                           </button>
                         ))}
                       </div>
-                      <div className="flex justify-between text-sm font-bold">
-                        <span className="text-gray-500">Troco</span>
-                        <span className={change >= 0 ? 'text-green-600' : 'text-red-500'}>{formatCurrency(change)}</span>
+                      <div className={`rounded-xl border px-3 py-3 ${
+                        change >= 0
+                          ? 'bg-green-50 border-green-200'
+                          : 'bg-red-50 border-red-200'
+                      }`}>
+                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide">
+                          <span className="text-gray-500">Recebido</span>
+                          <span className="text-gray-700">{formatCurrency(parseCurrency(amountReceived))}</span>
+                        </div>
+                        <div className="mt-2 flex items-end justify-between gap-3">
+                          <div>
+                            <p className={`text-[11px] font-black uppercase tracking-wide ${
+                              change >= 0 ? 'text-green-700' : 'text-red-700'
+                            }`}>
+                              {change >= 0 ? 'Troco' : 'Falta'}
+                            </p>
+                            <p className={`text-2xl leading-none font-black mt-1 ${
+                              change >= 0 ? 'text-green-600' : 'text-red-600'
+                            }`}>
+                              {formatCurrency(Math.abs(change))}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Total</p>
+                            <p className="text-base font-black text-gray-700">{formatCurrency(total)}</p>
+                          </div>
+                        </div>
                       </div>
                       {change > 0 && c && (
                         <button onClick={() => setAddChangeAsCredit(v => !v)}
