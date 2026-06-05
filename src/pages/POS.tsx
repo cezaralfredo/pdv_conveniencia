@@ -2297,40 +2297,44 @@ export default function POS() {
                       </div>
                       <span className={`flex-1 text-sm font-semibold ${isPrimary ? 'text-blue-700' : isSecondary ? 'text-violet-700' : 'text-gray-700'}`}>{label}</span>
 
-                      {isPrimary && isSplitPayment ? (
-                        // Primária no split: valor editável
-                        <div className="flex items-center gap-1 border-2 border-blue-400 bg-white rounded-lg px-2 h-10 min-w-[90px]">
-                          <span className="text-gray-400 text-sm">R$</span>
-                          <input type="text" inputMode="numeric"
-                            className="w-full bg-transparent text-right text-base font-bold text-gray-900 outline-none"
-                            value={splitAmount1 || ''}
-                            onChange={(e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount1(v); setSplitAmount2(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); }}
-                            autoFocus onClick={(e) => e.stopPropagation()} />
-                        </div>
-                      ) : isPrimary && !isSplitPayment ? (
-                        // Primária single: total (Dinheiro tem campo editável para troco)
-                        <div className="flex items-center gap-1 border-2 border-blue-400 bg-white rounded-lg px-2 h-10 min-w-[90px]">
-                          <span className="text-gray-400 text-sm">R$</span>
-                          <input type="text" inputMode="numeric"
-                            className="w-full bg-transparent text-right text-base font-bold text-gray-900 outline-none"
-                            value={key === 'Dinheiro' ? (amountReceived || '') : formatCurrencyInput(String(total).replace('.', ','))}
-                            onChange={key === 'Dinheiro' ? (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); } : undefined}
-                            readOnly={key !== 'Dinheiro'} placeholder={String(total).replace('.', ',')}
-                            autoFocus onClick={(e) => e.stopPropagation()} />
-                        </div>
-                      ) : isSecondary ? (
-                        // Secundária: editável — ao digitar aqui atualiza a primária
-                        <div className="flex items-center gap-1 border-2 border-violet-400 bg-white rounded-lg px-2 h-10 min-w-[90px]" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-gray-400 text-sm">R$</span>
-                          <input type="text" inputMode="numeric"
-                            className="w-full bg-transparent text-right text-base font-bold text-violet-700 outline-none"
-                            value={splitAmount2 || ''}
-                            onChange={(e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount2(v); setSplitAmount1(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); }}
-                            onClick={(e) => e.stopPropagation()} />
-                        </div>
-                      ) : (
-                        <span className="text-sm text-gray-300 font-medium">{formatCurrency(total)}</span>
-                      )}
+                      {/* Input unificado — sempre renderizado para preservar foco na transição de estados */}
+                      {(() => {
+                        const border = isPrimary ? 'border-blue-400' : isSecondary ? 'border-violet-400' : 'border-gray-200';
+                        const textCls = isPrimary ? 'text-gray-900' : isSecondary ? 'text-violet-700' : 'text-gray-300';
+                        let value: string;
+                        let handleChange: React.ChangeEventHandler<HTMLInputElement> | undefined;
+                        let isReadOnly = false;
+                        if (isPrimary && isSplitPayment) {
+                          value = splitAmount1 || '';
+                          handleChange = (e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount1(v); setSplitAmount2(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); };
+                        } else if (isPrimary && !isSplitPayment) {
+                          value = key === 'Dinheiro' ? (amountReceived || '') : formatCurrencyInput(String(total).replace('.', ','));
+                          handleChange = key === 'Dinheiro' ? (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); } : undefined;
+                          isReadOnly = key !== 'Dinheiro';
+                        } else if (isSecondary) {
+                          value = splitAmount2 || '';
+                          handleChange = (e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount2(v); setSplitAmount1(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ',')));  };
+                        } else {
+                          value = '';
+                          handleChange = (e) => {
+                            const v = formatCurrencyInput(e.target.value);
+                            if (v) { setIsSplitPayment(true); setPaymentMethod2(key); setSplitAmount2(v); setSplitAmount1(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); }
+                          };
+                        }
+                        return (
+                          <div className={`flex items-center gap-1 border-2 ${border} bg-white rounded-lg px-2 h-10 min-w-[90px]`} onClick={(e) => e.stopPropagation()}>
+                            <span className="text-gray-400 text-sm">R$</span>
+                            <input type="text" inputMode="numeric"
+                              className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
+                              value={value}
+                              onChange={handleChange}
+                              readOnly={isReadOnly}
+                              placeholder={formatCurrencyInput(String(total).replace('.', ','))}
+                              autoFocus={isPrimary}
+                            />
+                          </div>
+                        );
+                      })()}
                     </button>
                   );
                 })}
