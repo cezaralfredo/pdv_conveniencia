@@ -60,6 +60,7 @@ export default function POS() {
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
+  const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   // #region debug-point A:split-payment-runtime
   const reportSplitPaymentDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) =>
     fetch('http://127.0.0.1:7777/event', {
@@ -205,11 +206,16 @@ export default function POS() {
     input.focus({ preventScroll: true });
     const len = input.value.length;
     try {
-      input.setSelectionRange(len, len);
+      if (pendingPaymentSelectAllKey === key) {
+        input.setSelectionRange(0, len);
+        setPendingPaymentSelectAllKey(null);
+      } else {
+        input.setSelectionRange(len, len);
+      }
     } catch {
       // Some input modes may not support manual selection; focus alone is enough.
     }
-  }, [isPaymentModalOpen, focusedPaymentIndex]);
+  }, [isPaymentModalOpen, focusedPaymentIndex, paymentEntries, pendingPaymentSelectAllKey]);
 
   useEffect(() => {
     setProducts(getProducts());
@@ -2447,6 +2453,7 @@ export default function POS() {
                     // #endregion
                     setFocusedPaymentIndex(idx);
                     if (isActive) return;
+                    setPendingPaymentSelectAllKey(key);
                     activatePaymentMethodOption(key);
                   };
 
@@ -2594,6 +2601,12 @@ export default function POS() {
                         return (
                           <div
                             className={`flex items-center gap-1 border-2 ${border} bg-white rounded-lg px-2 h-10 min-w-[90px]`}
+                            onMouseDown={(e) => {
+                              if (isActive) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleInputActivate();
+                            }}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleInputActivate();
@@ -2605,6 +2618,12 @@ export default function POS() {
                               className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
                               value={value}
                               onChange={handleChange}
+                              onMouseDown={(e) => {
+                                if (isActive) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleInputActivate();
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleInputActivate();
