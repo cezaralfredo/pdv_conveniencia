@@ -24,18 +24,17 @@ export default function POS() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [cart, setCart] = useState<SaleItem[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Pagar Depois'>('Pix');
+  type PaymentKey = 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado';
+  interface PaymentEntry { method: PaymentKey; amount: string; }
+  const [paymentEntries, setPaymentEntries] = useState<PaymentEntry[]>([{ method: 'Pix', amount: '' }]);
+  const [isFiado, setIsFiado] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>('');
   const [deliveryFee, setDeliveryFee] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [discount, setDiscount] = useState<string>('');
   const [amountReceived, setAmountReceived] = useState<string>('');
-  const [isSplitPayment, setIsSplitPayment] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [paymentMethod2, setPaymentMethod2] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Pagar Depois'>('Dinheiro');
-  const [splitAmount1, setSplitAmount1] = useState<string>('');
-  const [splitAmount2, setSplitAmount2] = useState<string>('');
   const [isCompleted, setIsCompleted] = useState(false);
   const [btStatus, setBtStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
   const [usbStatus, setUsbStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
@@ -61,6 +60,39 @@ export default function POS() {
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
+
+  // Derived payment state (drop-in replacements for the old individual useState variables)
+  const paymentMethod = isFiado ? 'Pagar Depois' as const : paymentEntries[0].method;
+  const paymentMethod2 = paymentEntries[1]?.method ?? 'Dinheiro';
+  const isSplitPayment = paymentEntries.filter(e => parseCurrency(e.amount) > 0).length >= 2;
+  const splitAmount1 = paymentEntries[0]?.amount ?? '';
+  const splitAmount2 = paymentEntries[1]?.amount ?? '';
+  const ENTRY_COLORS = [
+    { border: 'border-blue-400',   text: 'text-gray-900',   bg: 'bg-blue-50'   },
+    { border: 'border-violet-400', text: 'text-violet-700', bg: 'bg-violet-50' },
+    { border: 'border-amber-400',  text: 'text-amber-700',  bg: 'bg-amber-50'  },
+    { border: 'border-green-400',  text: 'text-green-700',  bg: 'bg-green-50'  },
+    { border: 'border-rose-400',   text: 'text-rose-700',   bg: 'bg-rose-50'   },
+  ] as const;
+  // Compat setters used throughout the component
+  const setPaymentMethod = (m: typeof paymentMethod) => {
+    if (m === 'Pagar Depois') { setIsFiado(true); return; }
+    setIsFiado(false);
+    setPaymentEntries(prev => [{ method: m, amount: prev[0].amount }, ...prev.slice(1)]);
+  };
+  const setPaymentMethod2 = (m: PaymentKey) => {
+    setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, method: m } : e) : [...prev, { method: m, amount: '' }]);
+  };
+  const setIsSplitPayment = (v: boolean | ((prev: boolean) => boolean)) => {
+    setPaymentEntries(prev => {
+      const cur = prev.filter(e => parseCurrency(e.amount) > 0).length >= 2;
+      const next = typeof v === 'function' ? v(cur) : v;
+      if (!next) return [{ method: prev[0].method, amount: '' }];
+      return prev.length < 2 ? [...prev, { method: 'Dinheiro' as PaymentKey, amount: '' }] : prev;
+    });
+  };
+  const setSplitAmount1 = (a: string) => setPaymentEntries(prev => [{ ...prev[0], amount: a }, ...prev.slice(1)]);
+  const setSplitAmount2 = (a: string) => setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, amount: a } : e) : [...prev, { method: 'Dinheiro' as PaymentKey, amount: a }]);
 
   const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
 
@@ -598,6 +630,8 @@ export default function POS() {
   const cardFee = !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0;
   const total = roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit));
   const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
+  const totalEntered = roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0));
+  const remainder = roundCurrency(Math.max(0, total - totalEntered));
 
   const handleCheckout = async () => {
     if (cart.length === 0 || isCheckoutProcessing) return;
@@ -614,9 +648,13 @@ export default function POS() {
         return;
       }
     }
+    if (totalEntered > 0 && Math.abs(totalEntered - total) > 0.01) {
+      showAlert(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(total)}).`);
+      return;
+    }
     if (isSplitPayment) {
       const amt1 = parseCurrency(splitAmount1);
-      if (!amt1 || amt1 <= 0 || amt1 >= total) {
+      if (!amt1 || amt1 <= 0) {
         showAlert('Informe um valor válido para a primeira forma de pagamento.');
         return;
       }
@@ -675,8 +713,9 @@ export default function POS() {
     }
 
     const sales = getSales();
-    const effectivePaymentMethod = isSplitPayment
-      ? `${paymentMethod} + ${paymentMethod2}` as any
+    const activeEntries = paymentEntries.filter(e => parseCurrency(e.amount) > 0);
+    const effectivePaymentMethod = activeEntries.length >= 2
+      ? activeEntries.map(e => e.method).join(' + ') as any
       : paymentMethod;
 
     // Converte Record<productId, delta> → array para o endpoint atômico
@@ -767,11 +806,11 @@ export default function POS() {
     // Monta lançamentos de caixa que entram na mesma transação
     const cashFlowEntries: CashFlow[] = [];
     if (activeRegister && paymentMethod !== 'Pagar Depois') {
-      if (isSplitPayment) {
-        const amt1 = parseCurrency(splitAmount1);
-        const amt2 = roundCurrency(total - amt1);
-        if (amt1 > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt1), description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
-        if (amt2 > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: amt2, description: `Venda - ${paymentMethod2}`, date: new Date().toISOString(), registerId: activeRegister.id });
+      if (activeEntries.length >= 2) {
+        for (const entry of activeEntries) {
+          const amt = parseCurrency(entry.amount);
+          if (amt > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt), description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        }
       } else {
         cashFlowEntries.push({ id: generateId(), type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
       }
@@ -896,12 +935,10 @@ export default function POS() {
     setDeliveryFee('');
     setDeliveryAddress('');
     setDiscount('');
-    setPaymentMethod('Pix');
+    setPaymentEntries([{ method: 'Pix', amount: '' }]);
+    setIsFiado(false);
     setIsCompleted(false);
     setEditingOrderId(null);
-    setIsSplitPayment(false);
-    setPaymentMethod2('Dinheiro');
-    setSplitAmount1('');
     setAmountReceived('');
     setAddChangeAsCredit(false);
     setUsedCredit(0);
@@ -1090,14 +1127,12 @@ export default function POS() {
             <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
               {isSplitPayment ? (
                 <>
-                  <div className="flex justify-between">
-                    <span>PAGO ({paymentMethod.toUpperCase()}):</span>
-                    <span>{formatCurrency(parseCurrency(splitAmount1))}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>PAGO ({paymentMethod2.toUpperCase()}):</span>
-                    <span>{formatCurrency(total - parseCurrency(splitAmount1))}</span>
-                  </div>
+                  {paymentEntries.filter(e => parseCurrency(e.amount) > 0).map(e => (
+                    <div key={e.method} className="flex justify-between">
+                      <span>PAGO ({e.method.toUpperCase()}):</span>
+                      <span>{formatCurrency(parseCurrency(e.amount))}</span>
+                    </div>
+                  ))}
                 </>
               ) : paymentMethod === 'Dinheiro' ? (
                 <>
@@ -1411,7 +1446,7 @@ export default function POS() {
               <div className="space-y-1.5 border-t border-blue-200 pt-3">
                 <label className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">2ª Forma</label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'] as const).map(m => (
+                  {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const).map(m => (
                     <button key={m} onClick={() => setPaymentMethod2(m)} className={`py-1.5 text-xs font-medium rounded-lg border transition-all ${paymentMethod2 === m ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-blue-400 hover:text-blue-600'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                   ))}
                 </div>
@@ -2235,10 +2270,10 @@ export default function POS() {
 
               {/* Lista de formas de pagamento */}
               <div className="flex-1 overflow-y-auto border-t border-gray-100">
-                {isSplitPayment && (
+                {paymentEntries.length > 1 && (
                   <div className="flex items-center justify-between px-4 py-2 bg-blue-50 border-b border-blue-100">
-                    <span className="text-xs font-bold text-blue-600">Pagamento dividido</span>
-                    <button onClick={() => { setIsSplitPayment(false); setSplitAmount1(''); setSplitAmount2(''); }} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
+                    <span className="text-xs font-bold text-blue-600">Pagamento dividido ({paymentEntries.length} formas)</span>
+                    <button onClick={() => setPaymentEntries([{ method: paymentEntries[0].method, amount: '' }])} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
                   </div>
                 )}
                 {([
@@ -2248,36 +2283,26 @@ export default function POS() {
                   { key: 'Crédito',          label: 'Cartão de Crédito',Icon: CreditCard, bg: 'bg-purple-100', ic: 'text-purple-600' },
                   { key: 'Crédito Parcelado',label: 'Parcelado',        Icon: Wallet,     bg: 'bg-indigo-100', ic: 'text-indigo-600' },
                 ] as const).map(({ key, label, Icon, bg, ic }, idx) => {
-                  const isPrimary   = paymentMethod === key;
-                  const isSecondary = isSplitPayment && paymentMethod2 === key;
-                  const focused     = focusedPaymentIndex === idx;
+                  const entryIdx  = paymentEntries.findIndex(e => e.method === key);
+                  const isActive  = entryIdx >= 0;
+                  const isPrimary = entryIdx === 0;
+                  const color     = isActive ? ENTRY_COLORS[Math.min(entryIdx, ENTRY_COLORS.length - 1)] : null;
+                  const focused   = focusedPaymentIndex === idx;
 
                   const handleClick = () => {
                     setFocusedPaymentIndex(idx);
-                    if (isPrimary) {
-                      // clicou na primária: se tem split, cancela
-                      if (isSplitPayment) { setIsSplitPayment(false); setSplitAmount1(''); setSplitAmount2(''); }
-                      return;
-                    }
-                    if (isSecondary) {
-                      // clicou na secundária: cancela split
-                      setIsSplitPayment(false); setSplitAmount1(''); setSplitAmount2(''); return;
-                    }
-                    if (!isSplitPayment) {
-                      // segunda forma: ativa split
-                      setIsSplitPayment(true);
-                      setPaymentMethod2(key);
-                      if (!splitAmount1) {
-                        const half = formatCurrencyInput(String(Math.round(total / 2 * 100) / 100).replace('.', ','));
-                        const other = formatCurrencyInput(String(roundCurrency(total - Math.round(total / 2 * 100) / 100)).replace('.', ','));
-                        setSplitAmount1(half);
-                        setSplitAmount2(other);
-                      } else {
-                        setSplitAmount2(formatCurrencyInput(String(roundCurrency(total - parseCurrency(splitAmount1))).replace('.', ',')));
+                    if (isActive && !isPrimary) {
+                      // remove esta entrada (não-primária)
+                      setPaymentEntries(prev => prev.filter((_, i) => i !== entryIdx));
+                    } else if (isPrimary && paymentEntries.length > 1) {
+                      // cancela tudo, mantém só a primária sem valor
+                      setPaymentEntries([{ method: key, amount: '' }]);
+                    } else if (!isActive) {
+                      // muda o método primário (se for o único) ou adiciona nova entrada
+                      if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0].amount)) {
+                        setPaymentEntries([{ method: key, amount: '' }]);
                       }
-                    } else {
-                      // troca a secundária
-                      setPaymentMethod2(key);
+                      // se já tem valor, será adicionado ao digitar no input
                     }
                   };
 
@@ -2287,38 +2312,58 @@ export default function POS() {
                       onClick={handleClick}
                       onMouseEnter={() => setFocusedPaymentIndex(idx)}
                       className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left outline-none ${
-                        isPrimary   ? 'bg-blue-50' :
-                        isSecondary ? 'bg-violet-50' :
-                        focused     ? 'bg-gray-50' : 'hover:bg-gray-50'
-                      } ${focused && !isPrimary && !isSecondary ? 'ring-2 ring-inset ring-gray-200' : ''}`}
+                        color ? color.bg : focused ? 'bg-gray-50' : 'hover:bg-gray-50'
+                      } ${focused && !isActive ? 'ring-2 ring-inset ring-gray-200' : ''}`}
                     >
                       <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
                         <Icon className={`w-5 h-5 ${ic}`} />
                       </div>
-                      <span className={`flex-1 text-sm font-semibold ${isPrimary ? 'text-blue-700' : isSecondary ? 'text-violet-700' : 'text-gray-700'}`}>{label}</span>
+                      <span className={`flex-1 text-sm font-semibold ${color ? color.text : 'text-gray-700'}`}>{label}</span>
 
-                      {/* Input unificado — sempre renderizado para preservar foco na transição de estados */}
+                      {/* Input unificado — mesmo nó DOM em todos os estados, foco preservado */}
                       {(() => {
-                        const border = isPrimary ? 'border-blue-400' : isSecondary ? 'border-violet-400' : 'border-gray-200';
-                        const textCls = isPrimary ? 'text-gray-900' : isSecondary ? 'text-violet-700' : 'text-gray-300';
+                        const border  = color ? color.border : 'border-gray-200';
+                        const textCls = color ? color.text   : 'text-gray-300';
                         let value: string;
                         let handleChange: React.ChangeEventHandler<HTMLInputElement> | undefined;
-                        let isReadOnly = false;
-                        if (isPrimary && isSplitPayment) {
-                          value = splitAmount1 || '';
-                          handleChange = (e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount1(v); setSplitAmount2(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); };
-                        } else if (isPrimary && !isSplitPayment) {
-                          value = key === 'Dinheiro' ? (amountReceived || '') : formatCurrencyInput(String(total).replace('.', ','));
-                          handleChange = key === 'Dinheiro' ? (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); } : undefined;
-                          isReadOnly = key !== 'Dinheiro';
-                        } else if (isSecondary) {
-                          value = splitAmount2 || '';
-                          handleChange = (e) => { const v = formatCurrencyInput(e.target.value); setSplitAmount2(v); setSplitAmount1(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ',')));  };
+
+                        if (isActive) {
+                          const entry = paymentEntries[entryIdx];
+                          if (isPrimary && !isSplitPayment && key === 'Dinheiro') {
+                            // Dinheiro único: campo "quanto o cliente deu"
+                            value = amountReceived || '';
+                            handleChange = (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); };
+                          } else {
+                            value = entry.amount || '';
+                            handleChange = (e) => {
+                              const v = formatCurrencyInput(e.target.value);
+                              setPaymentEntries(prev => {
+                                const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en);
+                                // auto-balance só com exatamente 2 entradas
+                                if (next.length === 2) {
+                                  const otherIdx = entryIdx === 0 ? 1 : 0;
+                                  const bal = formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','));
+                                  return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
+                                }
+                                return next;
+                              });
+                            };
+                          }
                         } else {
+                          // não está nas entradas: digitar adiciona nova entrada (sem auto-balance se já há 2+)
                           value = '';
                           handleChange = (e) => {
                             const v = formatCurrencyInput(e.target.value);
-                            if (v) { setIsSplitPayment(true); setPaymentMethod2(key); setSplitAmount2(v); setSplitAmount1(formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','))); }
+                            if (!v) return;
+                            setPaymentEntries(prev => {
+                              const newEntry = { method: key, amount: v };
+                              const next = [...prev, newEntry];
+                              if (next.length === 2) {
+                                const bal = formatCurrencyInput(String(roundCurrency(Math.max(0, total - parseCurrency(v)))).replace('.', ','));
+                                return [{ ...next[0], amount: bal }, newEntry];
+                              }
+                              return next;
+                            });
                           };
                         }
                         return (
@@ -2328,7 +2373,6 @@ export default function POS() {
                               className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
                               value={value}
                               onChange={handleChange}
-                              readOnly={isReadOnly}
                               placeholder={formatCurrencyInput(String(total).replace('.', ','))}
                               autoFocus={isPrimary}
                             />
@@ -2339,7 +2383,7 @@ export default function POS() {
                   );
                 })}
 
-                {/* Troco — Dinheiro single mode */}
+                {/* Troco — Dinheiro único */}
                 {paymentMethod === 'Dinheiro' && !isSplitPayment && parseCurrency(amountReceived) > 0 && (() => {
                   const change = roundCurrency(parseCurrency(amountReceived) - total);
                   const c = customers.find(cu => cu.id === selectedCustomer);
@@ -2370,11 +2414,11 @@ export default function POS() {
                   );
                 })()}
 
-                {/* Restante no split — quando primária < total */}
-                {isSplitPayment && parseCurrency(splitAmount1) > 0 && (
+                {/* Restante — quando a soma não cobre o total */}
+                {totalEntered > 0.005 && remainder > 0.005 && (
                   <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex justify-between text-sm">
-                    <span className="text-violet-600 font-semibold">Restante ({paymentMethod2 || 'selecione abaixo'})</span>
-                    <span className="font-black text-violet-700">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1)))}</span>
+                    <span className="text-violet-600 font-semibold">Restante</span>
+                    <span className="font-black text-violet-700">{formatCurrency(remainder)}</span>
                   </div>
                 )}
               </div>
