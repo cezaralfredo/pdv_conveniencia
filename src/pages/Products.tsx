@@ -74,6 +74,28 @@ const sameUnitsSnapshot = (prev: Unit[], next: Unit[]) => {
   return true;
 };
 
+const reportSlowLoadDebug = (
+  hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E',
+  location: string,
+  msg: string,
+  data: Record<string, unknown> = {},
+) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'slow-initial-load',
+      runId: 'pre-fix',
+      hypothesisId,
+      location,
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+
 const ProductAvatar = React.memo(({ product, size = 'md' }: { product: Product; size?: 'sm' | 'md' }) => {
   const dim = size === 'sm' ? 32 : 40;
   if (product.imageUrl) {
@@ -388,6 +410,8 @@ const ProductRowDesktop = React.memo(({
 export default function Products() {
   const location = useLocation();
   const navigate = useNavigate();
+  const pageMountedAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const firstUsablePaintLoggedRef = useRef(false);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -794,6 +818,11 @@ export default function Products() {
 
 
   useEffect(() => {
+    // #region debug-point D:products-mount
+    reportSlowLoadDebug('D', 'Products.tsx:mount', 'products page mounted', {
+      initialSyncComplete: isInitialSyncComplete(),
+    });
+    // #endregion
     setProducts(getProducts());
     setCategories(getCategories().sort((a, b) => a.name.localeCompare(b.name)));
     setUnits(getUnits());
@@ -860,6 +889,22 @@ export default function Products() {
     window.addEventListener('initialSyncComplete', onSync);
     return () => window.removeEventListener('initialSyncComplete', onSync);
   }, []);
+
+  useEffect(() => {
+    if (firstUsablePaintLoggedRef.current) return;
+    if (!syncReady || products.length === 0) return;
+    firstUsablePaintLoggedRef.current = true;
+    // #region debug-point D:products-usable
+    reportSlowLoadDebug('D', 'Products.tsx:firstUsable', 'products page became usable', {
+      durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - pageMountedAtRef.current),
+      products: products.length,
+      categories: categories.length,
+      units: units.length,
+      filterPromo,
+      searchLength: search.length,
+    });
+    // #endregion
+  }, [syncReady, products.length, categories.length, units.length, filterPromo, search.length]);
 
   const handleBulkZeroStock = () => {
     if (!window.confirm('Deseja zerar o estoque de TODOS os produtos que possuem exatamente 100 unidades?')) {

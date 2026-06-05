@@ -7,6 +7,28 @@ declare global {
 const genId = (): string =>
   `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
 
+const reportSlowLoadDebug = (
+  hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E',
+  location: string,
+  msg: string,
+  data: Record<string, unknown> = {},
+) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'slow-initial-load',
+      runId: 'pre-fix',
+      hypothesisId,
+      location,
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+
 export type Category = {
   id: string;
   name: string;
@@ -670,6 +692,15 @@ const connectSocket = () => {
 };
 
 export const initializeDataPolling = async () => {
+  const initStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // #region debug-point A:initialize-start
+  reportSlowLoadDebug('A', 'data.ts:initializeDataPolling:start', 'bootstrap started', {
+    hasSession: Boolean(currentSessionId),
+    dataReady: _dataReady,
+    initialSyncComplete: _initialSyncComplete,
+    visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'unknown',
+  });
+  // #endregion
   // Se já existe sessão salva, libera a UI imediatamente e carrega dados em background.
   // Isso elimina o spinner longo em recarregamentos — o usuário vê a tela de imediato
   // com skeletons enquanto os dados chegam, em vez de uma tela branca por vários segundos.
@@ -681,6 +712,13 @@ export const initializeDataPolling = async () => {
 
   // Carrega somente o sync leve no bootstrap. O historico pesado fica sob demanda por tela.
   await refreshAllData();
+  // #region debug-point A:initialize-after-refresh
+  reportSlowLoadDebug('A', 'data.ts:initializeDataPolling:afterRefresh', 'bootstrap refresh finished', {
+    durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - initStartedAt),
+    dataReady: _dataReady,
+    initialSyncComplete: _initialSyncComplete,
+  });
+  // #endregion
 
   // Conecta via Socket.io para push em tempo real
   if (typeof window !== 'undefined') {
@@ -689,6 +727,12 @@ export const initializeDataPolling = async () => {
 
   if (!removeRealtimeRefreshListeners && typeof window !== 'undefined') {
     const handleRealtimeRefresh = () => {
+      // #region debug-point C:realtime-refresh
+      reportSlowLoadDebug('C', 'data.ts:handleRealtimeRefresh', 'realtime refresh considered', {
+        visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'unknown',
+        sinceLastSyncMs: Date.now() - _lastFullSync,
+      });
+      // #endregion
       if (document.visibilityState === 'visible') {
         // Só re-sincroniza se passaram pelo menos 60s desde o último sync/all.
         // O Socket.io já cobre atualizações em tempo real; este handler é apenas
@@ -750,6 +794,12 @@ const FAST_SYNC_KEYS: Record<string, string> = {
 // Aplica dados do /api/sync/fast ao estado e dispara eventos
 const applyFastSync = async () => {
   if (!currentSessionId) return;
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // #region debug-point B:fast-sync-start
+  reportSlowLoadDebug('B', 'data.ts:applyFastSync:start', 'fast sync started', {
+    hasSession: Boolean(currentSessionId),
+  });
+  // #endregion
   const res = await fetchWithTimeout('/api/sync/fast', { headers: { 'X-Session-Id': currentSessionId || '' } }, 10000);
   if (!res.ok) return;
   const fastData = await res.json();
@@ -775,6 +825,16 @@ const applyFastSync = async () => {
     _initialSyncComplete = true;
     window.dispatchEvent(new Event('initialSyncComplete'));
   }
+  // #region debug-point B:fast-sync-finish
+  reportSlowLoadDebug('B', 'data.ts:applyFastSync:finish', 'fast sync finished', {
+    durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+    products: Array.isArray(fastData.products) ? fastData.products.length : 0,
+    categories: Array.isArray(fastData.category) ? fastData.category.length : 0,
+    units: Array.isArray(fastData.unit) ? fastData.unit.length : 0,
+    customers: Array.isArray(fastData.customer) ? fastData.customer.length : 0,
+    registers: Array.isArray(fastData.cashRegister) ? fastData.cashRegister.length : 0,
+  });
+  // #endregion
 };
 
 // --- CARREGAMENTO LAZY (sob demanda por tela) ---
@@ -886,13 +946,29 @@ export const isCashFlowDataLoaded = () => _cashflowLoaded;
 export const isLogsDataLoaded = () => _logsLoaded;
 
 export const refreshAllData = async () => {
-  if (!currentSessionId) return;
-  if (isRefreshingAllData) return;
+  if (!currentSessionId) {
+    // #region debug-point E:refresh-skipped-no-session
+    reportSlowLoadDebug('E', 'data.ts:refreshAllData:noSession', 'refresh skipped because there is no session');
+    // #endregion
+    return;
+  }
+  if (isRefreshingAllData) {
+    // #region debug-point E:refresh-skipped-busy
+    reportSlowLoadDebug('E', 'data.ts:refreshAllData:busy', 'refresh skipped because another refresh is running');
+    // #endregion
+    return;
+  }
   isRefreshingAllData = true;
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   try {
     await applyFastSync();
   } catch (err) {
     if (isAbortError(err)) {
+      // #region debug-point E:refresh-abort
+      reportSlowLoadDebug('E', 'data.ts:refreshAllData:abort', 'fast refresh aborted by timeout', {
+        timeoutMs: 10000,
+      });
+      // #endregion
       logFriendlyTimeout('carregamento inicial rapido', 10000);
     } else {
       console.error('Falha a puxar dados leves:', err);
@@ -900,6 +976,13 @@ export const refreshAllData = async () => {
   } finally {
     isRefreshingAllData = false;
     _lastFullSync = Date.now();
+    // #region debug-point A:refresh-finish
+    reportSlowLoadDebug('A', 'data.ts:refreshAllData:finish', 'refresh all data finished', {
+      durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+      dataReady: _dataReady,
+      initialSyncComplete: _initialSyncComplete,
+    });
+    // #endregion
     if (!_dataReady) {
       _dataReady = true;
       window.dispatchEvent(new Event('dataReady'));
