@@ -2309,32 +2309,37 @@ export default function POS() {
 
                   const handleClick = () => {
                     setFocusedPaymentIndex(idx);
-                    if (isActive && !isPrimary) {
-                      // remove esta entrada (não-primária)
-                      setPaymentEntries(prev => prev.filter((_, i) => i !== entryIdx));
-                    } else if (isPrimary && paymentEntries.length > 1) {
-                      // cancela tudo, mantém só a primária sem valor
-                      setPaymentEntries([{ method: key, amount: '' }]);
-                    } else if (!isActive) {
-                      // muda o método primário (se for o único) ou adiciona nova entrada
-                      if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0].amount)) {
-                        setPaymentEntries([{ method: key, amount: '' }]);
-                      }
-                      // se já tem valor, será adicionado ao digitar no input
+                    if (isActive) return;
+                    if (paymentEntries.length === 1) {
+                      setPaymentMethod(key);
+                      if (key !== 'Dinheiro') setAmountReceived('');
+                      return;
                     }
+                    setPaymentEntries(prev => [...prev, { method: key, amount: '' }]);
                   };
 
                   const handleInputActivate = () => {
-                    setFocusedPaymentIndex(idx);
-                    if (!isActive && paymentEntries.length === 1 && !parseCurrency(paymentEntries[0].amount)) {
-                      setPaymentEntries([{ method: key, amount: '' }]);
-                    }
+                    handleClick();
+                  };
+
+                  const handleRemoveEntry = (e: React.MouseEvent<HTMLButtonElement>) => {
+                    e.stopPropagation();
+                    setPaymentEntries(prev => prev.filter((_, i) => i !== entryIdx));
+                    setFocusedPaymentIndex(PAYMENT_MODAL_KEYS.indexOf(paymentEntries[0]?.method ?? 'Pix'));
                   };
 
                   return (
-                    <button
+                    <div
                       key={key}
                       onClick={handleClick}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleClick();
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
                       className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left outline-none ${
                         color ? color.bg : focused ? 'bg-gray-50' : 'hover:bg-gray-50'
                       } ${focused && !isActive ? 'ring-2 ring-inset ring-gray-200' : ''}`}
@@ -2343,6 +2348,16 @@ export default function POS() {
                         <Icon className={`w-5 h-5 ${ic}`} />
                       </div>
                       <span className={`flex-1 text-sm font-semibold ${color ? color.text : 'text-gray-700'}`}>{label}</span>
+                      {isActive && !isPrimary && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveEntry}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white hover:text-red-500"
+                          aria-label={`Remover ${label}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
 
                       {/* Input unificado — mesmo nó DOM em todos os estados, foco preservado */}
                       {(() => {
@@ -2404,13 +2419,17 @@ export default function POS() {
                               className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
                               value={value}
                               onChange={handleChange}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleInputActivate();
+                              }}
                               onFocus={handleInputActivate}
                               placeholder={formatCurrencyInput(String(total).replace('.', ','))}
                             />
                           </div>
                         );
                       })()}
-                    </button>
+                    </div>
                   );
                 })}
 
