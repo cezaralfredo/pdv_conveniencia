@@ -62,7 +62,11 @@ export default function POS() {
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   // #region debug-point A:split-payment-runtime
-  const reportSplitPaymentDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) =>
+  const reportSplitPaymentDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    const hostname = window.location.hostname;
+    const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (!isLocalDebugHost) return;
     fetch('http://127.0.0.1:7777/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -76,6 +80,7 @@ export default function POS() {
         ts: Date.now(),
       }),
     }).catch(() => {});
+  };
   // #endregion
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
