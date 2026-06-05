@@ -1467,6 +1467,7 @@ export default function Cashier() {
                   <tr className="border-b border-black font-bold uppercase">
                     <th className="text-left py-0.5 w-10">HORA</th>
                     <th className="text-left py-0.5">PRODUTO</th>
+                    <th className="text-left py-0.5 w-12">PAGTO</th>
                     <th className="text-right py-0.5 w-6">QTD</th>
                     <th className="text-right py-0.5 w-14">VALOR</th>
                     <th className="text-right py-0.5 w-14">TOTAL</th>
@@ -1480,6 +1481,7 @@ export default function Cashier() {
                         <tr key={`${sale.id}-${idx}`} className="border-b border-gray-100 last:border-black">
                           <td className="py-0.5 align-top">{new Date(sale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</td>
                           <td className="py-0.5 align-top">{item.name}</td>
+                          <td className="py-0.5 align-top">{sale.paymentMethod || '-'}</td>
                           <td className="py-0.5 text-right align-top">{item.quantity}</td>
                           <td className="py-0.5 text-right align-top">{formatCurrency(item.price).replace('R$', '')}</td>
                           <td className="py-0.5 text-right align-top font-bold">{formatCurrency(item.price * item.quantity).replace('R$', '')}</td>
