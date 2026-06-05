@@ -458,7 +458,9 @@ export default function POS() {
 
   const getProductUnitPrice = (product: Product) => getDefaultPrice(product);
 
-  const getItemLineTotal = (item: SaleItem) => roundCurrency(Number(item.price || 0) * Number(item.quantity || 0));
+  function getItemLineTotal(item: SaleItem) {
+    return roundCurrency(Number(item.price || 0) * Number(item.quantity || 0));
+  }
 
   const getItemQuantityLabel = (item: SaleItem) => {
     if (item.isWeighted) {
