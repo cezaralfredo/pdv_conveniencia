@@ -1,0 +1,97 @@
+[
+  {
+    "t": 1032,
+    "type": "step",
+    "name": "login-clicked"
+  },
+  {
+    "t": 1800,
+    "type": "console",
+    "level": "log",
+    "text": "⚡ Socket.io conectado — sincronização em tempo real ativa"
+  },
+  {
+    "t": 10232,
+    "type": "fast-sync-response",
+    "status": 200,
+    "url": "https://geladaosul.rsetbrasil.com.br/api/sync/fast"
+  },
+  {
+    "t": 11762,
+    "type": "step",
+    "name": "post-login",
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 51793,
+    "type": "step",
+    "name": "pdv-opened",
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 52808,
+    "type": "snapshot",
+    "atMs": 1000,
+    "cardsCount": 0,
+    "sampleCards": [],
+    "hasEmpty": false,
+    "hasOpenCash": false,
+    "hasSearch": false,
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 54811,
+    "type": "snapshot",
+    "atMs": 3000,
+    "cardsCount": 0,
+    "sampleCards": [],
+    "hasEmpty": false,
+    "hasOpenCash": false,
+    "hasSearch": false,
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 56817,
+    "type": "snapshot",
+    "atMs": 5000,
+    "cardsCount": 0,
+    "sampleCards": [],
+    "hasEmpty": false,
+    "hasOpenCash": false,
+    "hasSearch": false,
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 59820,
+    "type": "snapshot",
+    "atMs": 8000,
+    "cardsCount": 0,
+    "sampleCards": [],
+    "hasEmpty": false,
+    "hasOpenCash": false,
+    "hasSearch": false,
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 63831,
+    "type": "snapshot",
+    "atMs": 12000,
+    "cardsCount": 0,
+    "sampleCards": [],
+    "hasEmpty": false,
+    "hasOpenCash": false,
+    "hasSearch": false,
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  },
+  {
+    "t": 69844,
+    "type": "snapshot",
+    "atMs": 18000,
+    "cardsCount": 0,
+    "sampleCards": [],
+    "hasEmpty": false,
+    "hasOpenCash": false,
+    "hasSearch": false,
+    "url": "https://geladaosul.rsetbrasil.com.br/"
+  }
+]

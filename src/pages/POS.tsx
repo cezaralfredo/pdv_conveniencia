@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters } from '@/store/data';
+import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
+import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -61,6 +61,7 @@ export default function POS() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
+  const hasRetriedProductsBootstrap = useRef(false);
   // #region debug-point A:split-payment-runtime
   const reportSplitPaymentDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
@@ -262,6 +263,38 @@ export default function POS() {
     setCompanySettings(getCompanySettings());
     setProductsLoaded(true);
   });
+
+  useEffect(() => {
+    if (products.length > 0) {
+      setProductsLoaded(true);
+      return;
+    }
+    if (!isDataReady() || hasRetriedProductsBootstrap.current) return;
+
+    hasRetriedProductsBootstrap.current = true;
+    let cancelled = false;
+    setProductsLoaded(false);
+
+    const rescueProductsBootstrap = async () => {
+      try {
+        await refreshAllData();
+      } catch {
+        // Keep fallback behavior below; a failed rescue should not break the PDV.
+      }
+
+      if (cancelled) return;
+
+      const rescuedProducts = getProducts();
+      setProducts(rescuedProducts);
+      setProductsLoaded(rescuedProducts.length > 0);
+    };
+
+    void rescueProductsBootstrap();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [products.length]);
 
   useEffect(() => {
     if (currentRegister) return;

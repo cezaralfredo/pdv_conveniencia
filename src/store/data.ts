@@ -602,6 +602,7 @@ const fetchFromPrisma = async (collection: string) => {
 const REALTIME_POLLING_INTERVAL_MS = 120000; // 2 min — socket.io handles realtime; polling is fallback only
 let pollingInterval: NodeJS.Timeout | null = null;
 let isRefreshingAllData = false;
+let refreshAllDataQueued = false;
 let _lastFullSync = 0;
 let removeRealtimeRefreshListeners: (() => void) | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -956,6 +957,7 @@ export const refreshAllData = async () => {
     return;
   }
   if (isRefreshingAllData) {
+    refreshAllDataQueued = true;
     // #region debug-point E:refresh-skipped-busy
     reportSlowLoadDebug('E', 'data.ts:refreshAllData:busy', 'refresh skipped because another refresh is running');
     // #endregion
@@ -989,6 +991,12 @@ export const refreshAllData = async () => {
     if (!_dataReady) {
       _dataReady = true;
       window.dispatchEvent(new Event('dataReady'));
+    }
+    if (refreshAllDataQueued) {
+      refreshAllDataQueued = false;
+      queueMicrotask(() => {
+        void refreshAllData();
+      });
     }
   }
 };
