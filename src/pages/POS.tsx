@@ -1502,7 +1502,7 @@ export default function POS() {
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-gray-50">
+    <div className="flex flex-col h-[calc(100vh-4.5rem)] overflow-hidden bg-gray-50">
 
       {/* ── BARRA SUPERIOR: BUSCA ── */}
       <div className="shrink-0 flex gap-2 items-center px-3 py-2 bg-white border-b border-gray-200">
@@ -1799,21 +1799,21 @@ export default function POS() {
             </AnimatePresence>
 
             {/* Total + botões de ação */}
-            <div className="px-4 pt-2.5 pb-3 bg-white border-t border-gray-100">
-              <div className="flex justify-between items-center mb-3">
+            <div className="px-4 pt-2 pb-2.5 bg-white border-t border-gray-100 shrink-0">
+              <div className="flex justify-between items-center mb-2.5">
                 <span className="text-sm text-gray-500">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
-                <span className="text-3xl font-black text-gray-900 tabular-nums">{formatCurrency(total)}</span>
+                <span className="text-[1.75rem] font-black text-gray-900 tabular-nums leading-none">{formatCurrency(total)}</span>
               </div>
               <div className="flex gap-2">
                 <Button
-                  className="h-12 px-4 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+                  className="h-11 px-4 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shrink-0"
                   disabled={cart.length === 0}
                   onClick={handleSaveOrder}
                 >
                   Pedido <span className="ml-1 text-[9px] bg-black/20 px-1 py-0.5 rounded">F7</span>
                 </Button>
                 <Button
-                  className={`flex-1 h-12 text-sm font-bold rounded-xl transition-all ${
+                  className={`flex-1 h-11 text-sm font-bold rounded-xl transition-all ${
                     paymentMethod === 'Pagar Depois' ? 'bg-orange-500 hover:bg-orange-600 text-white'
                     : !currentRegister ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                     : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700 text-white'
