@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { getManagerAuthLogs, ManagerAuthLog, ensureLogsLoaded, isLogsDataLoaded } from '@/store/data';
+import { getManagerAuthLogs, ManagerAuthLog, loadHistoricalData, isLogsDataLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,7 +11,7 @@ export default function ManagerAuthLogsPage() {
   const [dataLoading, setDataLoading] = useState(() => !isLogsDataLoaded());
 
   useEffect(() => {
-    void ensureLogsLoaded().then(() => setDataLoading(false));
+    void loadHistoricalData(['logs']).then(() => setDataLoading(false));
     setLogs(getManagerAuthLogs());
   }, []);
 

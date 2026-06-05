@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, saveProductFast, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, ensureOrdersLoaded, isOrdersLoaded } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, saveProductFast, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,7 +39,7 @@ export default function Orders() {
   const [dataLoading, setDataLoading] = useState(() => !isOrdersLoaded());
 
   useEffect(() => {
-    void ensureOrdersLoaded().then(() => setDataLoading(false));
+    void loadHistoricalData(['orders']).then(() => setDataLoading(false));
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());

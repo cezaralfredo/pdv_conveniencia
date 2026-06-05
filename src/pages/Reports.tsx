@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, Sale, Product, InternalConsumption, CashFlow, ensureSalesLoaded, ensureCashFlowLoaded, isSalesLoaded } from '@/store/data';
+import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, Sale, Product, InternalConsumption, CashFlow, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ export default function Reports() {
   const [consumptions, setConsumptions] = useState<InternalConsumption[]>([]);
   const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
   const reportRef = useRef<HTMLDivElement>(null);
-  const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded());
+  const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded() || !isCashFlowDataLoaded());
 
   // Filter states
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year' | 'custom'>('today');
@@ -31,7 +31,7 @@ export default function Reports() {
   const [companySettings, setCompanySettings] = useState<any>(null);
 
   useEffect(() => {
-    void Promise.all([ensureSalesLoaded(), ensureCashFlowLoaded()]).then(() => setDataLoading(false));
+    void loadHistoricalData(['sales', 'cashflow']).then(() => setDataLoading(false));
     setSales(getSales());
     setProducts(getProducts());
     setConsumptions(getInternalConsumptions());

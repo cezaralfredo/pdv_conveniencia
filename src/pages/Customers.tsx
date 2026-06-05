@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getCustomers, saveCustomers, deleteCustomer, Customer, getSales, Sale } from '@/store/data';
+import { getCustomers, saveCustomers, deleteCustomer, Customer, getSales, Sale, loadHistoricalData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ export default function Customers() {
   const [viewingHistory, setViewingHistory] = useState<Customer | null>(null);
 
   useEffect(() => {
+    void loadHistoricalData(['sales']);
     setCustomers(getCustomers());
     setSales(getSales());
   }, []);

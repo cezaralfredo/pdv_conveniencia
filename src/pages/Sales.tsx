@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, ensureSalesLoaded, isSalesLoaded } from '@/store/data';
+import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -52,7 +52,7 @@ export default function Sales() {
   const [returnShowExchangeResults, setReturnShowExchangeResults] = useState(false);
 
   useEffect(() => {
-    void ensureSalesLoaded().then(() => setDataLoading(false));
+    void loadHistoricalData(['sales', 'returns']).then(() => setDataLoading(false));
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     setCustomers(getCustomers());
     setProducts(getProducts());

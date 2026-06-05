@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getProducts, saveProducts, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption, apiFetch, ensureCashFlowLoaded } from '@/store/data';
+import { getProducts, saveProducts, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption, apiFetch, loadHistoricalData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,7 +32,7 @@ export default function InternalConsumptionPage() {
   const [pendingDeleteConsumption, setPendingDeleteConsumption] = useState<InternalConsumption | null>(null);
 
   useEffect(() => {
-    void ensureCashFlowLoaded();
+    void loadHistoricalData(['cashflow']);
     setProducts(getProducts());
     setConsumptions(getInternalConsumptions());
     setCurrentRegister(getCurrentRegister());

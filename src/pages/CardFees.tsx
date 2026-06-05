@@ -3,7 +3,7 @@ import { CreditCard, Save, CheckCircle2, Loader2, TrendingDown } from 'lucide-re
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getCompanySettings, saveCompanySettings, CompanySettings, getSales, getRegisters, Sale, CashRegister } from '@/store/data';
+import { getCompanySettings, saveCompanySettings, CompanySettings, getSales, getRegisters, Sale, CashRegister, loadHistoricalData } from '@/store/data';
 import { toast } from 'sonner';
 import { formatCurrencyInput, parseCurrency } from '@/lib/utils';
 
@@ -21,6 +21,7 @@ export default function CardFees() {
   };
 
   useEffect(() => {
+    void loadHistoricalData(['sales']);
     // Only reload settings from external sync if user hasn't made local changes
     const reloadSettings = () => { if (!isDirtyRef.current) setSettings(getCompanySettings()); };
     const reloadRegisters = () => setRegisters(getRegisters());

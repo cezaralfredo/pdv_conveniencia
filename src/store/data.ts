@@ -495,6 +495,16 @@ let state: AppState = {
 };
 
 // --- API SYNC HELPERS ---
+const isAbortError = (err: unknown) =>
+  !!err && (
+    (err as any).name === 'AbortError' ||
+    (err instanceof DOMException && err.name === 'AbortError')
+  );
+
+const logFriendlyTimeout = (context: string, timeoutMs: number) => {
+  console.warn(`[sync] Timeout amigavel em ${context} apos ${Math.round(timeoutMs / 1000)}s. O sistema continuara usando os dados leves e pode tentar novamente depois.`);
+};
+
 const fetchWithTimeout = async (input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 15000) => {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -524,8 +534,8 @@ const syncWithPrisma = async (collection: string, data: any) => {
     }
     return res.ok;
   } catch (err) {
-    if ((err as any)?.name === 'AbortError') {
-      console.error(`Timeout ao sincronizar ${collection} (15s).`);
+    if (isAbortError(err)) {
+      logFriendlyTimeout(`sincronizar ${collection}`, 15000);
       return false;
     }
     console.error(`Falha ao sincronizar ${collection}:`, err);
@@ -540,8 +550,8 @@ const deleteFromPrisma = async (collection: string, id: string) => {
     });
     return res.ok;
   } catch (err) {
-    if ((err as any)?.name === 'AbortError') {
-      console.error(`Timeout ao excluir ${collection}/${id} (15s).`);
+    if (isAbortError(err)) {
+      logFriendlyTimeout(`excluir ${collection}/${id}`, 15000);
       return false;
     }
     console.error(`Falha ao excluir ${collection}/${id}:`, err);
@@ -554,8 +564,8 @@ const fetchFromPrisma = async (collection: string) => {
     const res = await fetchWithTimeout(`/api/${collection}`, {}, 15000);
     if (res.ok) return await res.json();
   } catch (err) {
-    if ((err as any)?.name === 'AbortError') {
-      console.error(`Timeout ao buscar ${collection} (15s).`);
+    if (isAbortError(err)) {
+      logFriendlyTimeout(`buscar ${collection}`, 15000);
       return null;
     }
     console.error(`Falha ao buscar ${collection}:`, err);
@@ -669,7 +679,7 @@ export const initializeDataPolling = async () => {
 
   }
 
-  // Carrega dados (em background se já tinha sessão, bloqueante se é primeiro login)
+  // Carrega somente o sync leve no bootstrap. O historico pesado fica sob demanda por tela.
   await refreshAllData();
 
   // Conecta via Socket.io para push em tempo real
@@ -739,6 +749,7 @@ const FAST_SYNC_KEYS: Record<string, string> = {
 
 // Aplica dados do /api/sync/fast ao estado e dispara eventos
 const applyFastSync = async () => {
+  if (!currentSessionId) return;
   const res = await fetchWithTimeout('/api/sync/fast', { headers: { 'X-Session-Id': currentSessionId || '' } }, 10000);
   if (!res.ok) return;
   const fastData = await res.json();
@@ -758,6 +769,7 @@ const applyFastSync = async () => {
     window.dispatchEvent(new Event(`${stateKey}Updated`));
   }
   window.dispatchEvent(new Event('settingsUpdated'));
+  _fastSyncDone = true;
   if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
   if (!_initialSyncComplete) {
     _initialSyncComplete = true;
@@ -766,6 +778,32 @@ const applyFastSync = async () => {
 };
 
 // --- CARREGAMENTO LAZY (sob demanda por tela) ---
+
+export type HistoricalDataSection = 'sales' | 'orders' | 'cashflow' | 'logs' | 'returns';
+
+export const loadHistoricalData = async (
+  sections: HistoricalDataSection[] = ['sales', 'orders', 'cashflow', 'logs', 'returns'],
+  options: { force?: boolean } = {}
+) => {
+  const uniqueSections = Array.from(new Set(sections));
+  const { force = false } = options;
+  const tasks: Promise<void>[] = [];
+
+  if (uniqueSections.includes('sales') || uniqueSections.includes('returns')) {
+    tasks.push(ensureSalesLoaded(force));
+  }
+  if (uniqueSections.includes('orders')) {
+    tasks.push(ensureOrdersLoaded(force));
+  }
+  if (uniqueSections.includes('cashflow')) {
+    tasks.push(ensureCashFlowLoaded(force));
+  }
+  if (uniqueSections.includes('logs')) {
+    tasks.push(ensureLogsLoaded(force));
+  }
+
+  await Promise.all(tasks);
+};
 
 export const ensureSalesLoaded = async (force = false) => {
   if (_salesLoaded && !force) return;
@@ -854,7 +892,11 @@ export const refreshAllData = async () => {
   try {
     await applyFastSync();
   } catch (err) {
-    console.error("Falha a puxar dados: ", err);
+    if (isAbortError(err)) {
+      logFriendlyTimeout('carregamento inicial rapido', 10000);
+    } else {
+      console.error('Falha a puxar dados leves:', err);
+    }
   } finally {
     isRefreshingAllData = false;
     _lastFullSync = Date.now();

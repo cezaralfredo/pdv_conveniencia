@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch, ensureCashFlowLoaded, ensureSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,10 +43,10 @@ export default function Cashier() {
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
   // Contagem física de dinheiro informada pelo operador no fechamento
   const [countedCash, setCountedCash] = useState<string>('');
-  const [dataLoading, setDataLoading] = useState(() => !isCashFlowDataLoaded());
+  const [dataLoading, setDataLoading] = useState(() => !isCashFlowDataLoaded() || !isSalesLoaded());
 
   useEffect(() => {
-    void Promise.all([ensureCashFlowLoaded(), ensureSalesLoaded()]).then(() => setDataLoading(false));
+    void loadHistoricalData(['cashflow', 'sales', 'orders']).then(() => setDataLoading(false));
     setCashFlow(getCashFlow());
     setRegisters(getRegisters());
     setCurrentRegister(getCurrentRegister());
