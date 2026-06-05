@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -188,6 +188,30 @@ export default function POS() {
     setCompanySettings(getCompanySettings());
     setProductsLoaded(true);
   });
+
+  useEffect(() => {
+    if (currentRegister) return;
+
+    let cancelled = false;
+
+    const refreshRegisterState = async () => {
+      try {
+        await ensureCashFlowLoaded();
+      } catch {
+        return;
+      }
+
+      if (!cancelled) {
+        setCurrentRegister(getCurrentRegister());
+      }
+    };
+
+    void refreshRegisterState();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentRegister]);
 
   // Reset selected index when search changes
   useEffect(() => {
