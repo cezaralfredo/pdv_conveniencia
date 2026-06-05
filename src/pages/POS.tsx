@@ -2428,6 +2428,13 @@ export default function POS() {
                     handleClick();
                   };
 
+                  const handleInputFocus = () => {
+                    setFocusedPaymentIndex(idx);
+                    if (!isActive) {
+                      return;
+                    }
+                  };
+
                   const handleRemoveEntry = (e: React.MouseEvent<HTMLButtonElement>) => {
                     e.stopPropagation();
                     const nextEntries = paymentEntries.filter((_, i) => i !== entryIdx);
@@ -2545,7 +2552,7 @@ export default function POS() {
                                 e.stopPropagation();
                                 handleInputActivate();
                               }}
-                              onFocus={handleInputActivate}
+                              onFocus={handleInputFocus}
                               placeholder={formatCurrencyInput(String(total).replace('.', ','))}
                             />
                           </div>
