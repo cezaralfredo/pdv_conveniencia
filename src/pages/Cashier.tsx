@@ -419,15 +419,17 @@ export default function Cashier() {
     setAmount('');
   };
 
+  const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+
   // Filter sales for the current register (by registerId, fallback to date + operatorId)
-  const allCurrentRegisterSales = getSalesForRegister(currentRegister);
-  const cancelledRegisterSales = allCurrentRegisterSales.filter(s => (s as any).status === 'cancelled');
-  const currentRegisterSales = allCurrentRegisterSales.filter(s => (s as any).status !== 'cancelled');
+  const allCurrentRegisterSales = useMemo(() => getSalesForRegister(currentRegister), [sales, currentRegister]);
+  const cancelledRegisterSales = useMemo(() => allCurrentRegisterSales.filter(s => (s as any).status === 'cancelled'), [allCurrentRegisterSales]);
+  const currentRegisterSales = useMemo(() => allCurrentRegisterSales.filter(s => (s as any).status !== 'cancelled'), [allCurrentRegisterSales]);
 
   // Only show flow for the current open register
-  const currentFlow = cashFlow.filter(item =>
+  const currentFlow = useMemo(() => cashFlow.filter(item =>
     currentRegister && item.registerId === currentRegister.id
-  );
+  ), [cashFlow, currentRegister]);
 
   // Manual cashFlow entries (not auto-generated sale entries, not order payments)
   // --- Start Helper for Calculation ---
@@ -482,69 +484,61 @@ export default function Cashier() {
   };
   // --- End Helper ---
 
-  const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
-  const manualFlowIn = currentFlow
-    .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
-    .reduce((acc, curr) => acc + curr.amount, 0);
-  const totalOut = currentFlow
-    .filter(i => i.type === 'out'
-      && !i.description.startsWith('Estorno Venda')
-      && !i.description.startsWith('Troca -')) // diferença de troca já refletida no total da venda
-    .reduce((acc, curr) => acc + curr.amount, 0);
-  const totalCashOut = currentFlow
-    .filter(i => i.type === 'out'
-      && affectsCashDrawer(i)
-      && !i.description.startsWith('Estorno Venda')
-      && !i.description.startsWith('Troca -'))
-    .reduce((acc, curr) => acc + curr.amount, 0);
+  const {
+    orderPaymentFlow, manualFlowIn, totalOut, totalCashOut, currentFin,
+    totalPagarDepois, salesIn, totalIn, totalPix, totalCartao, totalDebito,
+    totalCredito, totalParcelado, totalCardFees, totalDinheiroIn,
+    expectedDinheiro, balance, expectedTotal,
+    totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
+  } = useMemo(() => {
+    const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
+    const manualFlowIn = currentFlow
+      .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
+    const totalOut = currentFlow
+      .filter(i => i.type === 'out'
+        && !i.description.startsWith('Estorno Venda')
+        && !i.description.startsWith('Troca -'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
+    const totalCashOut = currentFlow
+      .filter(i => i.type === 'out'
+        && affectsCashDrawer(i)
+        && !i.description.startsWith('Estorno Venda')
+        && !i.description.startsWith('Troca -'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
 
-  const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
+    const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
+    const totalPagarDepois = currentFin.pagarDepois;
+    const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total, 0) - totalPagarDepois;
+    const totalIn = salesIn + manualFlowIn + currentFin.orderPaymentsTotal;
+    const totalDinheiroIn = currentFin.dinheiro + manualFlowIn;
+    const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut;
+    const balance = totalIn - totalOut;
+    const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
 
-  const totalPagarDepois = currentFin.pagarDepois;
-  const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total, 0) - totalPagarDepois;
-  const totalIn = salesIn + manualFlowIn + currentFin.orderPaymentsTotal;
-
-  const totalPix = currentFin.pix;
-  const totalCartao = currentFin.cartao;
-  const totalDebito = currentFin.debito;
-  const totalCredito = currentFin.credito;
-  const totalParcelado = currentFin.parcelado;
-  const totalCardFees = currentFin.cardFees;
-  const totalDinheiroIn = currentFin.dinheiro + manualFlowIn;
-
-  const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut;
-  const balance = totalIn - totalOut;
-  const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
-
-  // Sales breakdown: VAREJO = retail unit price, ATACADO = bulk/wholesale, FARDO = box price
-  let totalVarejo = 0; let profitVarejo = 0;
-  let totalAtacado = 0; let profitAtacado = 0;
-  let totalFardo = 0; let profitFardo = 0;
-
-  currentRegisterSales.forEach(sale => {
-    sale.items.forEach(rawItem => {
-      const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
-      const product = products.find(p => p.id === item.productId);
-      const itemRevenue = item.price * item.quantity;
-      const itemCost = product ? (product.buyPrice || 0) * item.quantity : 0;
-      const itemProfit = itemRevenue - itemCost;
-
-      const isWholesaleItem = !!(item as any).isWholesale;
-      const isAtacarejoItem = !!(item as any).isAtacarejo;
-      const isBoxItem = !!(item as any).isBox;
-
-      if (isBoxItem) {
-        totalFardo += itemRevenue;
-        profitFardo += itemProfit;
-      } else if (isWholesaleItem || isAtacarejoItem) {
-        totalAtacado += itemRevenue;
-        profitAtacado += itemProfit;
-      } else {
-        totalVarejo += itemRevenue;
-        profitVarejo += itemProfit;
-      }
+    let totalVarejo = 0, profitVarejo = 0, totalAtacado = 0, profitAtacado = 0, totalFardo = 0, profitFardo = 0;
+    currentRegisterSales.forEach(sale => {
+      sale.items.forEach(rawItem => {
+        const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
+        const product = productMap.get(item.productId);
+        const itemRevenue = item.price * item.quantity;
+        const itemCost = product ? (product.buyPrice || 0) * item.quantity : 0;
+        const itemProfit = itemRevenue - itemCost;
+        if (!!(item as any).isBox) { totalFardo += itemRevenue; profitFardo += itemProfit; }
+        else if (!!(item as any).isWholesale || !!(item as any).isAtacarejo) { totalAtacado += itemRevenue; profitAtacado += itemProfit; }
+        else { totalVarejo += itemRevenue; profitVarejo += itemProfit; }
+      });
     });
-  });
+
+    return {
+      orderPaymentFlow, manualFlowIn, totalOut, totalCashOut, currentFin,
+      totalPagarDepois, salesIn, totalIn,
+      totalPix: currentFin.pix, totalCartao: currentFin.cartao, totalDebito: currentFin.debito,
+      totalCredito: currentFin.credito, totalParcelado: currentFin.parcelado, totalCardFees: currentFin.cardFees,
+      totalDinheiroIn, expectedDinheiro, balance, expectedTotal,
+      totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
+    };
+  }, [currentFlow, currentRegisterSales, currentRegister, productMap]);
 
   const handlePrintClosedRegister = (register: any, type: 'summary' | 'sales' | 'both' = 'summary') => {
     const registerSales = sales.filter(s => {

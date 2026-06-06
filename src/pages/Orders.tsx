@@ -120,14 +120,19 @@ export default function Orders() {
     };
   };
 
-  const filteredOrders = orders
-    .filter(order => {
-      const customer = customers.find(c => c.id === order.customerId);
-      const customerName = order.customerName ? order.customerName.toLowerCase() : (customer ? (customer.name || '').toLowerCase() : '');
-      const orderId = (order.id || '').toLowerCase();
-      return customerName.includes(search.toLowerCase()) || orderId.includes(search.toLowerCase());
-    })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const customerMap = useMemo(() => new Map(customers.map(c => [c.id, c])), [customers]);
+
+  const filteredOrders = useMemo(() => {
+    const lc = search.toLowerCase();
+    return orders
+      .filter(order => {
+        const customer = customerMap.get(order.customerId || '');
+        const customerName = order.customerName ? order.customerName.toLowerCase() : (customer ? (customer.name || '').toLowerCase() : '');
+        const orderId = (order.id || '').toLowerCase();
+        return customerName.includes(lc) || orderId.includes(lc);
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [orders, customerMap, search]);
 
   const handleCancelOrder = (id: string) => {
     const user = getCurrentUser();
@@ -282,7 +287,7 @@ export default function Orders() {
           ) : (
             <div className="space-y-3">
               {filteredOrders.map(order => {
-                const customer = customers.find(c => c.id === order.customerId);
+                const customer = customerMap.get(order.customerId || '');
                 const displayName = order.customerName || (customer ? customer.name : 'Cliente Padrão');
                 return (
                   <div key={order.id} className={`bg-white border rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:shadow-md transition-shadow ${order.pinned ? 'border-amber-300 bg-amber-50/30' : ''}`}>
