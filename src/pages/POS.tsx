@@ -6,7 +6,7 @@ const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').th
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal } from 'lucide-react';
+import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId } from '@/lib/utils';
@@ -64,6 +64,10 @@ export default function POS() {
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   const hasRetriedProductsBootstrap = useRef(false);
   const productScrollRef = useRef<HTMLDivElement>(null);
+  const [contextMenu, setContextMenu] = useState<{ product: Product; x: number; y: number } | null>(null);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, stock: '' });
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
     items.map(item => ({
@@ -768,6 +772,47 @@ export default function POS() {
 
   const addToCart = (product: Product) => {
     handleSelectProduct(product);
+  };
+
+  const openProductEdit = (product: Product) => {
+    setContextMenu(null);
+    setEditingProduct(product);
+    setEditFields({
+      name: product.name,
+      sellPrice: (product.sellPrice || 0).toFixed(2).replace('.', ','),
+      wholesalePrice: (product.wholesalePrice || 0).toFixed(2).replace('.', ','),
+      boxPrice: (product.boxPrice || 0).toFixed(2).replace('.', ','),
+      buyPrice: (product.buyPrice || 0).toFixed(2).replace('.', ','),
+      promoPrice: (product.promoPrice || 0).toFixed(2).replace('.', ','),
+      promoActive: product.promoActive || false,
+      stock: String(product.stock || 0),
+    });
+  };
+
+  const handleSaveProductEdit = async () => {
+    if (!editingProduct || isSavingProduct) return;
+    setIsSavingProduct(true);
+    try {
+      const updated: Product = {
+        ...editingProduct,
+        name: editFields.name.trim() || editingProduct.name,
+        sellPrice: parseCurrency(editFields.sellPrice),
+        wholesalePrice: parseCurrency(editFields.wholesalePrice),
+        boxPrice: parseCurrency(editFields.boxPrice),
+        buyPrice: parseCurrency(editFields.buyPrice),
+        promoPrice: parseCurrency(editFields.promoPrice),
+        promoActive: editFields.promoActive,
+        stock: parseFloat(editFields.stock) || editingProduct.stock,
+      };
+      await saveProductFast(updated);
+      setProducts(prev => prev.map(p => p.id === updated.id ? updated : p));
+      toast.success('Produto atualizado!');
+      setEditingProduct(null);
+    } catch {
+      toast.error('Erro ao salvar produto.');
+    } finally {
+      setIsSavingProduct(false);
+    }
   };
 
   const requestRemoveItem = (productId: string, price: number) => {
@@ -1777,6 +1822,7 @@ export default function POS() {
                             key={product.id}
                             id={`search-item-${index}`}
                             onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
+                            onContextMenu={e => { e.preventDefault(); setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
                             disabled={outOfStock || inactive}
                             className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
                               inactive
@@ -2771,6 +2817,137 @@ export default function POS() {
           actionLocation="PDV"
         />
       </React.Suspense>
+
+      {/* Context menu — botão direito em produto */}
+      {contextMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setContextMenu(null)} />
+          <div
+            className="fixed z-50 bg-white border border-gray-200 rounded-xl shadow-xl py-1 min-w-[160px]"
+            style={{ top: contextMenu.y, left: contextMenu.x }}
+          >
+            <button
+              className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+              onClick={() => openProductEdit(contextMenu.product)}
+            >
+              <Edit className="h-4 w-4 text-blue-500" />
+              Editar produto
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Modal de edição rápida de produto */}
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-100">
+              <div>
+                <h2 className="text-base font-bold text-gray-900">Editar Produto</h2>
+                <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{editingProduct.name}</p>
+              </div>
+              <button onClick={() => setEditingProduct(null)} className="p-1.5 rounded-lg hover:bg-gray-100">
+                <X className="h-5 w-5 text-gray-500" />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Nome</label>
+                <Input
+                  value={editFields.name}
+                  onChange={e => setEditFields(f => ({ ...f, name: e.target.value }))}
+                  className="h-9 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Varejo</label>
+                  <Input
+                    value={editFields.sellPrice}
+                    onChange={e => setEditFields(f => ({ ...f, sellPrice: e.target.value }))}
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Atacado</label>
+                  <Input
+                    value={editFields.wholesalePrice}
+                    onChange={e => setEditFields(f => ({ ...f, wholesalePrice: e.target.value }))}
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Caixa/Fardo</label>
+                  <Input
+                    value={editFields.boxPrice}
+                    onChange={e => setEditFields(f => ({ ...f, boxPrice: e.target.value }))}
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Custo</label>
+                  <Input
+                    value={editFields.buyPrice}
+                    onChange={e => setEditFields(f => ({ ...f, buyPrice: e.target.value }))}
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Promo</label>
+                  <Input
+                    value={editFields.promoPrice}
+                    onChange={e => setEditFields(f => ({ ...f, promoPrice: e.target.value }))}
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Estoque</label>
+                  <Input
+                    value={editFields.stock}
+                    onChange={e => setEditFields(f => ({ ...f, stock: e.target.value }))}
+                    className="h-9 text-sm"
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="promoActive"
+                  checked={editFields.promoActive}
+                  onChange={e => setEditFields(f => ({ ...f, promoActive: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-mr-red"
+                />
+                <label htmlFor="promoActive" className="text-xs font-medium text-gray-600 cursor-pointer">
+                  Promoção ativa
+                </label>
+              </div>
+            </div>
+            <div className="flex gap-2 px-5 pb-5 pt-3 border-t border-gray-100">
+              <Button
+                variant="outline"
+                className="flex-1 h-9 text-sm rounded-xl"
+                onClick={() => setEditingProduct(null)}
+                disabled={isSavingProduct}
+              >
+                Cancelar
+              </Button>
+              <Button
+                className="flex-1 h-9 text-sm rounded-xl bg-mr-red hover:bg-mr-red/90 text-white"
+                onClick={handleSaveProductEdit}
+                disabled={isSavingProduct}
+              >
+                {isSavingProduct ? 'Salvando...' : 'Salvar'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
