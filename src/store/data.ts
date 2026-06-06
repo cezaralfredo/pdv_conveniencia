@@ -811,19 +811,20 @@ const FAST_SYNC_KEYS: Record<string, string> = {
 };
 
 // Aplica dados do /api/sync/fast ao estado e dispara eventos
-const applyFastSync = async () => {
-  if (!currentSessionId) return;
+const applyFastSync = async (): Promise<boolean> => {
+  if (!currentSessionId) return false;
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   // #region debug-point B:fast-sync-start
   reportSlowLoadDebug('B', 'data.ts:applyFastSync:start', 'fast sync started', {
     hasSession: Boolean(currentSessionId),
   });
   // #endregion
-  const res = await fetchWithTimeout('/api/sync/fast', { headers: { 'X-Session-Id': currentSessionId || '' } }, 10000);
-  if (!res.ok) return;
-  const fastData = await res.json();
+  const res = await apiFetch('/api/sync/fast', { timeoutMs: 10000 });
+  if (!res.ok) return false;
+  const fastData = await res.json().catch(() => null);
+  if (!fastData || typeof fastData !== 'object') return false;
   for (const [apiName, stateKey] of Object.entries(FAST_SYNC_KEYS)) {
-    const data = fastData[apiName];
+    const data = (fastData as any)[apiName];
     if (!data) continue;
     if (stateKey === 'settings') {
       const s = Array.isArray(data) ? data[0] : data;
@@ -862,6 +863,7 @@ const applyFastSync = async () => {
     registers: Array.isArray(fastData.cashRegister) ? fastData.cashRegister.length : 0,
   });
   // #endregion
+  return true;
 };
 
 // --- CARREGAMENTO LAZY (sob demanda por tela) ---
@@ -1000,7 +1002,81 @@ export const refreshAllData = async () => {
   isRefreshingAllData = true;
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   try {
-    await applyFastSync();
+    const ok = await applyFastSync();
+    if (!ok && currentSessionId) {
+      const startedFallbackAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const [
+        productsRes,
+        categoriesRes,
+        unitsRes,
+        customersRes,
+        registersRes,
+        settingsRes,
+        usersRes,
+        rolesRes,
+      ] = await Promise.all([
+        apiFetch('/api/products', { timeoutMs: 15000 }),
+        apiFetch('/api/category', { timeoutMs: 15000 }),
+        apiFetch('/api/unit', { timeoutMs: 15000 }),
+        apiFetch('/api/customer', { timeoutMs: 15000 }),
+        apiFetch('/api/cashRegister', { timeoutMs: 15000 }),
+        apiFetch('/api/companySettings', { timeoutMs: 15000 }),
+        apiFetch('/api/user', { timeoutMs: 15000 }),
+        apiFetch('/api/role', { timeoutMs: 15000 }),
+      ]);
+
+      if (productsRes.ok) {
+        state.products = await productsRes.json().catch(() => state.products);
+        window.dispatchEvent(new Event('productsUpdated'));
+      }
+      if (categoriesRes.ok) {
+        state.categories = await categoriesRes.json().catch(() => state.categories);
+        window.dispatchEvent(new Event('categoriesUpdated'));
+      }
+      if (unitsRes.ok) {
+        state.units = await unitsRes.json().catch(() => state.units);
+        window.dispatchEvent(new Event('unitsUpdated'));
+      }
+      if (customersRes.ok) {
+        state.customers = await customersRes.json().catch(() => state.customers);
+        window.dispatchEvent(new Event('customersUpdated'));
+      }
+      if (registersRes.ok) {
+        const incomingRegisters = await registersRes.json().catch(() => state.registers);
+        if (Array.isArray(incomingRegisters)) {
+          state.registers = incomingRegisters;
+          window.dispatchEvent(new Event('registersUpdated'));
+        }
+      }
+      if (settingsRes.ok) {
+        const s = await settingsRes.json().catch(() => null);
+        if (s) state.settings = withCompanySettingsDefaults(Array.isArray(s) ? s[0] : s);
+        window.dispatchEvent(new Event('settingsUpdated'));
+      }
+      if (usersRes.ok) {
+        state.users = await usersRes.json().catch(() => state.users);
+        window.dispatchEvent(new Event('usersUpdated'));
+      }
+      if (rolesRes.ok) {
+        const roles = await rolesRes.json().catch(() => state.roles);
+        state.roles = ensureDefaultRoles(Array.isArray(roles) ? roles : []);
+        window.dispatchEvent(new Event('rolesUpdated'));
+      }
+
+      // #region debug-point B:fast-sync-fallback
+      reportSlowLoadDebug('B', 'data.ts:refreshAllData:fallback', 'fast sync fallback finished', {
+        durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedFallbackAt),
+        productsOk: productsRes.ok,
+        categoriesOk: categoriesRes.ok,
+        unitsOk: unitsRes.ok,
+        customersOk: customersRes.ok,
+        registersOk: registersRes.ok,
+        settingsOk: settingsRes.ok,
+        usersOk: usersRes.ok,
+        rolesOk: rolesRes.ok,
+      });
+      // #endregion
+    }
   } catch (err) {
     if (isAbortError(err)) {
       // #region debug-point E:refresh-abort
