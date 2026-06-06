@@ -14,6 +14,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 
+const SALES_PAGE_SIZE = 50;
+
 export default function Sales() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -32,6 +34,7 @@ export default function Sales() {
   const [showEditResults, setShowEditResults] = useState(false);
   const [currentRegister, setCurrentRegister] = useState(getCurrentRegister());
   const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded());
+  const [visibleCount, setVisibleCount] = useState(SALES_PAGE_SIZE);
   const toLocalDateStr = (d: Date) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -52,7 +55,7 @@ export default function Sales() {
   const [returnShowExchangeResults, setReturnShowExchangeResults] = useState(false);
 
   useEffect(() => {
-    void loadHistoricalData(['sales', 'returns']).then(() => setDataLoading(false));
+    void loadHistoricalData(['sales']).finally(() => setDataLoading(false));
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -285,7 +288,7 @@ export default function Sales() {
     setReturnExchangeItems([]);
   };
 
-  const filteredSales = sales.filter(sale => {
+  const filteredSales = useMemo(() => sales.filter(sale => {
     if (selectedDate) {
       const saleDate = toLocalDateStr(new Date(sale.date));
       if (saleDate !== selectedDate) return false;
@@ -298,7 +301,17 @@ export default function Sales() {
       sale.paymentMethod.toLowerCase().includes(searchLower) ||
       new Date(sale.date).toLocaleDateString('pt-BR').includes(searchLower)
     );
-  });
+  }), [sales, selectedDate, search]);
+
+  useEffect(() => {
+    setVisibleCount(SALES_PAGE_SIZE);
+  }, [search, selectedDate, sales.length]);
+
+  const visibleSales = useMemo(
+    () => filteredSales.slice(0, visibleCount),
+    [filteredSales, visibleCount]
+  );
+  const hasMoreSales = visibleSales.length < filteredSales.length;
 
   // Computed values for return modal
   type SelEntry = { selected: boolean; qty: number; reason: string };
@@ -367,12 +380,15 @@ export default function Sales() {
                 </button>
               )}
             </div>
+            <div className="text-sm text-gray-500 sm:ml-auto">
+              Mostrando {visibleSales.length} de {filteredSales.length} vendas
+            </div>
           </div>
         </div>
         
         {/* Mobile cards */}
         <div className="sm:hidden divide-y divide-gray-100">
-          {filteredSales.map((sale, index) => (
+          {visibleSales.map((sale, index) => (
             <motion.div key={sale.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }} className="p-4 space-y-2">
               <div className="flex items-start justify-between">
                 <div>
@@ -398,6 +414,17 @@ export default function Sales() {
           ))}
           {dataLoading && <div className="py-16 text-center text-gray-400"><p>Carregando vendas...</p></div>}
           {!dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Nenhuma venda encontrada.</p></div>}
+          {!dataLoading && hasMoreSales && (
+            <div className="p-4">
+              <Button
+                variant="outline"
+                className="w-full h-11"
+                onClick={() => setVisibleCount((current) => current + SALES_PAGE_SIZE)}
+              >
+                Carregar mais vendas
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Desktop table */}
@@ -414,7 +441,7 @@ export default function Sales() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {filteredSales.map((sale, index) => (
+              {visibleSales.map((sale, index) => (
                 <motion.tr
                   key={sale.id}
                   initial={{ opacity: 0, y: 10 }}
@@ -543,6 +570,19 @@ export default function Sales() {
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
                     <Receipt className="w-12 h-12 mx-auto mb-3 text-mr-red opacity-50" />
                     <p className="text-lg">Nenhuma venda encontrada.</p>
+                  </td>
+                </tr>
+              )}
+              {!dataLoading && hasMoreSales && (
+                <tr>
+                  <td colSpan={6} className="px-6 py-6 text-center">
+                    <Button
+                      variant="outline"
+                      className="h-11 px-6"
+                      onClick={() => setVisibleCount((current) => current + SALES_PAGE_SIZE)}
+                    >
+                      Carregar mais vendas
+                    </Button>
                   </td>
                 </tr>
               )}

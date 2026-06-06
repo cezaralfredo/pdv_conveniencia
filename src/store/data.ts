@@ -442,6 +442,7 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   localStorage.setItem('geladao_session_id', sessionId);
   _fastSyncDone = false;
   _salesLoaded = false;
+  _returnsLoaded = false;
   _ordersLoaded = false;
   _cashflowLoaded = false;
   _logsLoaded = false;
@@ -618,6 +619,7 @@ let removeRealtimeRefreshListeners: (() => void) | null = null;
 let _socket: any = null;
 // Lazy loading flags — true após o primeiro fetch; resetados no login/logout ou invalidação por socket
 let _salesLoaded = false;
+let _returnsLoaded = false;
 let _ordersLoaded = false;
 let _cashflowLoaded = false;
 let _logsLoaded = false;
@@ -643,7 +645,11 @@ const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
 const refreshSingleModel = async (model: string) => {
   // Modelos lazy: atualiza só se já carregado; senão marca como sujo para próxima abertura da tela
   if (model === 'sale' || model === 'productReturn') {
-    if (_salesLoaded) void ensureSalesLoaded(true); else _salesLoaded = false;
+    if (model === 'sale') {
+      if (_salesLoaded) void ensureSalesLoaded(true); else _salesLoaded = false;
+      return;
+    }
+    if (_returnsLoaded) void ensureReturnsLoaded(true); else _returnsLoaded = false;
     return;
   }
   if (model === 'presale') {
@@ -870,8 +876,11 @@ export const loadHistoricalData = async (
   const { force = false } = options;
   const tasks: Promise<void>[] = [];
 
-  if (uniqueSections.includes('sales') || uniqueSections.includes('returns')) {
+  if (uniqueSections.includes('sales')) {
     tasks.push(ensureSalesLoaded(force));
+  }
+  if (uniqueSections.includes('returns')) {
+    tasks.push(ensureReturnsLoaded(force));
   }
   if (uniqueSections.includes('orders')) {
     tasks.push(ensureOrdersLoaded(force));
@@ -890,20 +899,27 @@ export const ensureSalesLoaded = async (force = false) => {
   if (_salesLoaded && !force) return;
   _salesLoaded = true; // otimista — evita fetches concorrentes
   try {
-    const [salesRes, returnsRes] = await Promise.all([
-      apiFetch('/api/sale', { timeoutMs: 15000 }),
-      apiFetch('/api/returns', { timeoutMs: 15000 }),
-    ]);
+    const salesRes = await apiFetch('/api/sale', { timeoutMs: 15000 });
     if (salesRes.ok) {
       state.sales = await salesRes.json();
       window.dispatchEvent(new Event('salesUpdated'));
     }
+  } catch {
+    _salesLoaded = false; // permite retry em caso de falha
+  }
+};
+
+export const ensureReturnsLoaded = async (force = false) => {
+  if (_returnsLoaded && !force) return;
+  _returnsLoaded = true;
+  try {
+    const returnsRes = await apiFetch('/api/returns', { timeoutMs: 15000 });
     if (returnsRes.ok) {
       state.returns = await returnsRes.json();
       window.dispatchEvent(new Event('returnsUpdated'));
     }
   } catch {
-    _salesLoaded = false; // permite retry em caso de falha
+    _returnsLoaded = false;
   }
 };
 
@@ -962,6 +978,7 @@ export const ensureLogsLoaded = async (force = false) => {
 };
 
 export const isSalesLoaded = () => _salesLoaded;
+export const isReturnsLoaded = () => _returnsLoaded;
 export const isOrdersLoaded = () => _ordersLoaded;
 export const isCashFlowDataLoaded = () => _cashflowLoaded;
 export const isLogsDataLoaded = () => _logsLoaded;
