@@ -24,8 +24,9 @@
 - Playwright em `mrbebidas.rsetbrasil.com.br/pedidos`: `/api/sync/fast` respondeu `200` e `/api/presale` respondeu `200`; loading sumiu por volta de 3s.
 - Leitura de código em `src/pages/Orders.tsx`: a tela ficava dependente de `loadHistoricalData(['orders'])` para sair do estado `Carregando pedidos...`.
 - Leitura de código em `src/store/data.ts`: `ensureOrdersLoaded()` usava `apiFetch('/api/presale')` sem timeout, o que permitia loading indefinido se a rede pendurasse.
+- Comparação visual informada pelo usuário: `geladaosul` carrega; `mrbebidas` renderiza, mas sem dados relevantes.
 
 ## Verification Conclusion
 - Hipótese C parcialmente confirmada: a tela `Pedidos` depende totalmente da carga histórica para sair do loading.
 - Hipótese E parcialmente confirmada: há fragilidade real de rede porque leituras históricas não tinham timeout.
-- Hipóteses A/B/D ainda abertas para outras telas, mas a primeira correção segura é evitar loading infinito em leituras históricas.
+- Hipótese D voltou a ganhar força: as duas instâncias podem estar com comportamento/dados diferentes, então o bug restante precisa ser comparado por domínio.
