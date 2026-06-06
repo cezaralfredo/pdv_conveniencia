@@ -6,6 +6,28 @@ import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrent
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/utils';
 
+// #region debug-point dashboard-loading-runtime
+const reportDashboardLoadingDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  const hostname = window.location.hostname;
+  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!isLocalDebugHost) return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'data-not-loading',
+      runId: 'pre-fix-dashboard',
+      hypothesisId,
+      location: 'src/pages/Dashboard.tsx',
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+// #endregion
+
 const getProductColor = (name: string) => {
   const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
   let h = 0;
@@ -28,19 +50,32 @@ export default function Dashboard() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [syncReady, setSyncReady] = useState(isInitialSyncComplete());
+  const [historicalMetricsReady, setHistoricalMetricsReady] = useState(false);
+
+  const hydrateDashboardStateFromStore = () => {
+    setSales(getSales());
+    setProducts(getProducts());
+    setCashFlow(getCashFlow());
+    setRegisters(getRegisters());
+    setRoles(getRoles());
+  };
 
   useEffect(() => {
-    void loadHistoricalData(['sales', 'cashflow']);
+    // #region debug-point dashboard-bootstrap-start
+    void reportDashboardLoadingDebug('A', 'dashboard bootstrap started', {
+      initialSyncReady: isInitialSyncComplete(),
+      initialSales: getSales().length,
+      initialProducts: getProducts().length,
+      initialRegisters: getRegisters().length,
+      initialCashFlow: getCashFlow().length,
+    });
+    // #endregion
     const loadUser = () => {
       setCurrentUser(getCurrentUser());
     };
 
     const loadData = () => {
-      setSales(getSales());
-      setProducts(getProducts());
-      setCashFlow(getCashFlow());
-      setRegisters(getRegisters());
-      setRoles(getRoles());
+      hydrateDashboardStateFromStore();
     };
 
     loadUser();
@@ -51,7 +86,18 @@ export default function Dashboard() {
       loadData();
     };
 
-    const onSyncComplete = () => { setSyncReady(true); loadData(); };
+    const onSyncComplete = () => {
+      // #region debug-point dashboard-sync-complete
+      void reportDashboardLoadingDebug('C', 'dashboard received initialSyncComplete', {
+        sales: getSales().length,
+        products: getProducts().length,
+        registers: getRegisters().length,
+        cashFlow: getCashFlow().length,
+      });
+      // #endregion
+      setSyncReady(true);
+      loadData();
+    };
 
     window.addEventListener('salesUpdated', loadData);
     window.addEventListener('productsUpdated', loadData);
@@ -94,6 +140,55 @@ export default function Dashboard() {
   }, [isEstoquista]);
 
   const currentRegister = useMemo(() => getCurrentRegister() || null, [registers]);
+  const shouldLoadHistoricalMetrics = !showStockDashboard && Boolean(currentRegister);
+
+  useEffect(() => {
+    if (!shouldLoadHistoricalMetrics) {
+      setHistoricalMetricsReady(true);
+      // #region debug-point dashboard-historical-skip
+      void reportDashboardLoadingDebug('B', 'dashboard skipped historical metrics load', {
+        showStockDashboard,
+        currentRegisterId: currentRegister?.id || null,
+      });
+      // #endregion
+      return;
+    }
+
+    let cancelled = false;
+    setHistoricalMetricsReady(false);
+    // #region debug-point dashboard-historical-start
+    void reportDashboardLoadingDebug('B', 'dashboard historical metrics load started', {
+      currentRegisterId: currentRegister?.id || null,
+    });
+    // #endregion
+    void loadHistoricalData(['sales', 'cashflow'])
+      .then(() => {
+        if (cancelled) return;
+        hydrateDashboardStateFromStore();
+        setHistoricalMetricsReady(true);
+        // #region debug-point dashboard-historical-finished
+        void reportDashboardLoadingDebug('B', 'dashboard historical metrics load finished', {
+          sales: getSales().length,
+          cashFlow: getCashFlow().length,
+          currentRegisterId: currentRegister?.id || null,
+        });
+        // #endregion
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setHistoricalMetricsReady(true);
+        // #region debug-point dashboard-historical-error
+        void reportDashboardLoadingDebug('E', 'dashboard historical metrics load failed', {
+          message: error instanceof Error ? error.message : String(error),
+          currentRegisterId: currentRegister?.id || null,
+        });
+        // #endregion
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldLoadHistoricalMetrics, currentRegister?.id, showStockDashboard]);
 
   const registerSales = useMemo(() => {
     if (!currentRegister) return [];
@@ -203,6 +298,7 @@ export default function Dashboard() {
     () => Math.max(1, ...chartData.map(item => Number(item.total) || 0)),
     [chartData]
   );
+  const metricsReady = historicalMetricsReady && (syncReady || products.length > 0 || registers.length > 0 || cashFlow.length > 0 || sales.length > 0 || !shouldLoadHistoricalMetrics);
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative overflow-hidden">
@@ -376,7 +472,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
               <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full"><ArrowUpRight className="w-3 h-3 mr-1" />Faturamento do dia</p>
             </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
@@ -391,7 +487,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{totalOrdersToday}</div>
               <p className="text-xs font-medium text-purple-600 mt-2 bg-purple-50 w-fit px-2 py-1 rounded-full tracking-wide">Total de pedidos</p>
             </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
@@ -406,7 +502,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
               <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
             </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
@@ -421,7 +517,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(averageTicket)}</div>
               <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
             </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-20" /></>}
@@ -436,7 +532,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className={`text-lg sm:text-3xl font-black tracking-tight ${balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>{formatCurrency(balance)}</div>
               <div className="flex gap-3 mt-2">
                 <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1"><ArrowUpRight className="w-2 h-2" /> {formatCurrency(totalIn)}</span>
@@ -454,7 +550,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-sm sm:text-xl font-black text-gray-900 tracking-tight line-clamp-2 sm:line-clamp-1">{bestSellers[0]?.name || 'Nenhum'}</div>
               <div className="flex items-center justify-between mt-2">
                 <p className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-1 rounded-full tracking-wide">Top de vendas</p>
@@ -472,7 +568,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
               <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados</p>
             </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-20" /></>}
@@ -487,7 +583,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {syncReady ? <>
+            {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStock}</div>
               <p className="text-xs font-medium text-orange-600 flex items-center mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full"><ArrowDownRight className="w-3 h-3 mr-1" />Requer atenção</p>
             </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}

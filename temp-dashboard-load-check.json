@@ -1,0 +1,116 @@
+[
+  {
+    "t": 2254,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
+    "status": 200
+  },
+  {
+    "t": 3522,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashFlow",
+    "status": 200
+  },
+  {
+    "t": 3639,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashRegister",
+    "status": 200
+  },
+  {
+    "t": 5177,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sale",
+    "status": 200
+  },
+  {
+    "t": 6006,
+    "type": "step",
+    "name": "goto-dashboard",
+    "url": "https://mrbebidas.rsetbrasil.com.br/"
+  },
+  {
+    "t": 6331,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
+    "status": 200
+  },
+  {
+    "t": 6736,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashFlow",
+    "status": 200
+  },
+  {
+    "t": 7016,
+    "type": "snapshot",
+    "atMs": 1000,
+    "atText": "MR Bebidas\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260606033921\n06/06/2026, 00:39:21\nSair do Sistema\nInício\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nCaixa Fechado\n\nAbra o caixa para registrar vendas e ver as métricas financeiras de hoje.\n\nAbrir Caixa\nVENDAS (CAIXA)\nPEDIDOS (CAIXA)\nLUCRO (CAIXA)\nTICKET MÉDIO\nCAIXA (ABERTO)\nMELHOR PRODUTO\nPRODUTOS\nESTOQUE BAIXO\nVendas por Hora (Caixa)\n-\n08:00\n-\n09:00\n-\n10:00\n-\n11:00\n-\n12:00\n-\n13:00\n-\n14:00\n-\n15:00\n-\n16:00\n-\n17:00\n-\n18:00\n-\n19:00\n-\n20:00\n-\n21:00\n-\n22:00\nMais Vendidos (Caixa)\n\nSem vendas...\n\nEstoque Baixo\n\nRegularizado.",
+    "hasLoadingCards": true,
+    "hasSkeletonHint": true,
+    "hasProductsMetric": true,
+    "hasBestSellersPlaceholder": true
+  },
+  {
+    "t": 7942,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sale",
+    "status": 200
+  },
+  {
+    "t": 9028,
+    "type": "snapshot",
+    "atMs": 3000,
+    "atText": "MR BEBIDAS DISTRIBUIDORA\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260606033921\n06/06/2026, 00:39:21\nSair do Sistema\nInício\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nCaixa Fechado\n\nAbra o caixa para registrar vendas e ver as métricas financeiras de hoje.\n\nAbrir Caixa\nVENDAS (CAIXA)\nR$ 0,00\n\nFaturamento do dia\n\nPEDIDOS (CAIXA)\n0\n\nTotal de pedidos\n\nLUCRO (CAIXA)\nR$ 0,00\n\nLucro estimado\n\nTICKET MÉDIO\nR$ 0,00\n\nPor venda hoje\n\nCAIXA (ABERTO)\nR$ 0,00\nR$ 0,00\nR$ 0,00\nMELHOR PRODUTO\nNenhum\n\nTop de vendas\n\nPRODUTOS\n936\n\nCadastrados\n\nESTOQUE BAIXO\n264\n\nRequer atenção\n\nVendas por Hora (Caixa)\n-\n08:00\n-\n09:00\n-\n10:00\n-\n11:00\n-\n12:00\n-\n13:00\n-\n14:00\n-\n15:00\n-\n16:00\n-\n17:00\n-\n18:00\n-\n19:00\n-\n20:00\n-\n21:00\n-\n22:00\nMais Vendidos (Caixa)\n\nSem vendas...\n\nEstoque Baixo\n\nABRIDOR DE VINHOS E GARRAFAS\n\nUTENCILIOS DE COZINHA\n\n1 un\n\nABS.INTIMUS SUAVE S/ABAS 8UND\n\nHIG",
+    "hasLoadingCards": true,
+    "hasSkeletonHint": true,
+    "hasProductsMetric": true,
+    "hasBestSellersPlaceholder": true
+  },
+  {
+    "t": 9139,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashRegister",
+    "status": 200
+  },
+  {
+    "t": 11044,
+    "type": "snapshot",
+    "atMs": 5000,
+    "atText": "MR BEBIDAS DISTRIBUIDORA\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260606033921\n06/06/2026, 00:39:21\nSair do Sistema\nInício\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nCaixa Fechado\n\nAbra o caixa para registrar vendas e ver as métricas financeiras de hoje.\n\nAbrir Caixa\nVENDAS (CAIXA)\nR$ 0,00\n\nFaturamento do dia\n\nPEDIDOS (CAIXA)\n0\n\nTotal de pedidos\n\nLUCRO (CAIXA)\nR$ 0,00\n\nLucro estimado\n\nTICKET MÉDIO\nR$ 0,00\n\nPor venda hoje\n\nCAIXA (ABERTO)\nR$ 0,00\nR$ 0,00\nR$ 0,00\nMELHOR PRODUTO\nNenhum\n\nTop de vendas\n\nPRODUTOS\n936\n\nCadastrados\n\nESTOQUE BAIXO\n264\n\nRequer atenção\n\nVendas por Hora (Caixa)\n-\n08:00\n-\n09:00\n-\n10:00\n-\n11:00\n-\n12:00\n-\n13:00\n-\n14:00\n-\n15:00\n-\n16:00\n-\n17:00\n-\n18:00\n-\n19:00\n-\n20:00\n-\n21:00\n-\n22:00\nMais Vendidos (Caixa)\n\nSem vendas...\n\nEstoque Baixo\n\nABRIDOR DE VINHOS E GARRAFAS\n\nUTENCILIOS DE COZINHA\n\n1 un\n\nABS.INTIMUS SUAVE S/ABAS 8UND\n\nHIG",
+    "hasLoadingCards": true,
+    "hasSkeletonHint": true,
+    "hasProductsMetric": true,
+    "hasBestSellersPlaceholder": true
+  },
+  {
+    "t": 14052,
+    "type": "snapshot",
+    "atMs": 8000,
+    "atText": "MR BEBIDAS DISTRIBUIDORA\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260606033921\n06/06/2026, 00:39:21\nSair do Sistema\nInício\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nCaixa Fechado\n\nAbra o caixa para registrar vendas e ver as métricas financeiras de hoje.\n\nAbrir Caixa\nVENDAS (CAIXA)\nR$ 0,00\n\nFaturamento do dia\n\nPEDIDOS (CAIXA)\n0\n\nTotal de pedidos\n\nLUCRO (CAIXA)\nR$ 0,00\n\nLucro estimado\n\nTICKET MÉDIO\nR$ 0,00\n\nPor venda hoje\n\nCAIXA (ABERTO)\nR$ 0,00\nR$ 0,00\nR$ 0,00\nMELHOR PRODUTO\nNenhum\n\nTop de vendas\n\nPRODUTOS\n936\n\nCadastrados\n\nESTOQUE BAIXO\n264\n\nRequer atenção\n\nVendas por Hora (Caixa)\n-\n08:00\n-\n09:00\n-\n10:00\n-\n11:00\n-\n12:00\n-\n13:00\n-\n14:00\n-\n15:00\n-\n16:00\n-\n17:00\n-\n18:00\n-\n19:00\n-\n20:00\n-\n21:00\n-\n22:00\nMais Vendidos (Caixa)\n\nSem vendas...\n\nEstoque Baixo\n\nABRIDOR DE VINHOS E GARRAFAS\n\nUTENCILIOS DE COZINHA\n\n1 un\n\nABS.INTIMUS SUAVE S/ABAS 8UND\n\nHIG",
+    "hasLoadingCards": true,
+    "hasSkeletonHint": true,
+    "hasProductsMetric": true,
+    "hasBestSellersPlaceholder": true
+  },
+  {
+    "t": 18067,
+    "type": "snapshot",
+    "atMs": 12000,
+    "atText": "MR BEBIDAS DISTRIBUIDORA\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260606033921\n06/06/2026, 00:39:21\nSair do Sistema\nInício\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nCaixa Fechado\n\nAbra o caixa para registrar vendas e ver as métricas financeiras de hoje.\n\nAbrir Caixa\nVENDAS (CAIXA)\nR$ 0,00\n\nFaturamento do dia\n\nPEDIDOS (CAIXA)\n0\n\nTotal de pedidos\n\nLUCRO (CAIXA)\nR$ 0,00\n\nLucro estimado\n\nTICKET MÉDIO\nR$ 0,00\n\nPor venda hoje\n\nCAIXA (ABERTO)\nR$ 0,00\nR$ 0,00\nR$ 0,00\nMELHOR PRODUTO\nNenhum\n\nTop de vendas\n\nPRODUTOS\n936\n\nCadastrados\n\nESTOQUE BAIXO\n264\n\nRequer atenção\n\nVendas por Hora (Caixa)\n-\n08:00\n-\n09:00\n-\n10:00\n-\n11:00\n-\n12:00\n-\n13:00\n-\n14:00\n-\n15:00\n-\n16:00\n-\n17:00\n-\n18:00\n-\n19:00\n-\n20:00\n-\n21:00\n-\n22:00\nMais Vendidos (Caixa)\n\nSem vendas...\n\nEstoque Baixo\n\nABRIDOR DE VINHOS E GARRAFAS\n\nUTENCILIOS DE COZINHA\n\n1 un\n\nABS.INTIMUS SUAVE S/ABAS 8UND\n\nHIG",
+    "hasLoadingCards": true,
+    "hasSkeletonHint": true,
+    "hasProductsMetric": true,
+    "hasBestSellersPlaceholder": true
+  },
+  {
+    "t": 24071,
+    "type": "snapshot",
+    "atMs": 18000,
+    "atText": "MR BEBIDAS DISTRIBUIDORA\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260606033921\n06/06/2026, 00:39:21\nSair do Sistema\nInício\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nCaixa Fechado\n\nAbra o caixa para registrar vendas e ver as métricas financeiras de hoje.\n\nAbrir Caixa\nVENDAS (CAIXA)\nR$ 0,00\n\nFaturamento do dia\n\nPEDIDOS (CAIXA)\n0\n\nTotal de pedidos\n\nLUCRO (CAIXA)\nR$ 0,00\n\nLucro estimado\n\nTICKET MÉDIO\nR$ 0,00\n\nPor venda hoje\n\nCAIXA (ABERTO)\nR$ 0,00\nR$ 0,00\nR$ 0,00\nMELHOR PRODUTO\nNenhum\n\nTop de vendas\n\nPRODUTOS\n936\n\nCadastrados\n\nESTOQUE BAIXO\n264\n\nRequer atenção\n\nVendas por Hora (Caixa)\n-\n08:00\n-\n09:00\n-\n10:00\n-\n11:00\n-\n12:00\n-\n13:00\n-\n14:00\n-\n15:00\n-\n16:00\n-\n17:00\n-\n18:00\n-\n19:00\n-\n20:00\n-\n21:00\n-\n22:00\nMais Vendidos (Caixa)\n\nSem vendas...\n\nEstoque Baixo\n\nABRIDOR DE VINHOS E GARRAFAS\n\nUTENCILIOS DE COZINHA\n\n1 un\n\nABS.INTIMUS SUAVE S/ABAS 8UND\n\nHIG",
+    "hasLoadingCards": true,
+    "hasSkeletonHint": true,
+    "hasProductsMetric": true,
+    "hasBestSellersPlaceholder": true
+  }
+]
