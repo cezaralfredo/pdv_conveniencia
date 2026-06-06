@@ -774,7 +774,7 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
 // Cache de resposta para /api/sync — evita consultas repetidas ao banco
 const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl }
 const SYNC_CACHE_TTL_MS      = 60_000;  // 60s para sync/all (socket invalida em toda mutação)
-const SYNC_FAST_CACHE_TTL_MS = 60_000;  // 60s para sync/fast (produtos mudam pouco)
+const SYNC_FAST_CACHE_TTL_MS = 300_000; // 5min para sync/fast — checkouts atualizam o cache in-place
 
 // Fase 3A — select explícito de Customer para sync (omite createdAt/updatedAt: não usados no frontend)
 // avatarUrl, purchases, credit, phone, address, name, id: todos usados em PDV / Clientes / Vendas
@@ -1670,9 +1670,20 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
     });
 
     io.emit('data:changed', { model: 'sale' });
-    io.emit('data:changed', { model: 'product' });
     io.emit('data:changed', { model: 'cashFlow' });
     if (result.presaleId) io.emit('data:changed', { model: 'presale' });
+
+    // Atualiza estoque no fast_shared cache em vez de limpar — outros terminais servem do cache atualizado
+    // sem precisar recarregar todos os produtos do banco a cada venda.
+    const sharedCache = getSyncCache('fast_shared');
+    if (sharedCache) {
+      for (const { productId, delta } of stockChanges) {
+        const p = sharedCache.products.find(p => p.id === productId);
+        if (p) p.stock = Math.max(0, Math.round((p.stock - delta) * 1000) / 1000);
+      }
+    }
+    // Notifica outros terminais para re-sincronizar produtos (sem limpar o cache do servidor)
+    io.emit('data:changed', { model: 'productStock' });
 
     res.json({ success: true, saleId: result.id, total: result.total });
   } catch (error) {

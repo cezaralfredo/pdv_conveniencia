@@ -651,6 +651,11 @@ const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
 const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
 
 const refreshSingleModel = async (model: string) => {
+  // productStock: emitido pelo checkout — cache já foi atualizado no servidor, só re-sincroniza
+  if (model === 'productStock') {
+    void applyFastSync();
+    return;
+  }
   // Modelos lazy: atualiza só se já carregado; senão marca como sujo para próxima abertura da tela
   if (model === 'sale' || model === 'productReturn') {
     if (model === 'sale') {
