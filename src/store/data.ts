@@ -462,21 +462,30 @@ export const getCurrentUser = (): (User & { settings?: any }) | null => {
   return currentUserData;
 };
 
-export const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+type ApiFetchInit = RequestInit & {
+  timeoutMs?: number;
+};
+
+export const apiFetch = async (input: RequestInfo | URL, init: ApiFetchInit = {}) => {
+  const { timeoutMs, ...requestInit } = init;
   const headers: Record<string, string> = {
-    ...(init.headers as Record<string, string> || {}),
+    ...(requestInit.headers as Record<string, string> || {}),
   };
   const sessionIdToUse = temporarySessionId || currentSessionId;
   if (sessionIdToUse) {
     headers['X-Session-Id'] = sessionIdToUse;
   }
-  const response = await fetch(input, { ...init, headers });
+  const doFetch = () =>
+    timeoutMs && timeoutMs > 0
+      ? fetchWithTimeout(input, { ...requestInit, headers }, timeoutMs)
+      : fetch(input, { ...requestInit, headers });
+  const response = await doFetch();
   if (response.status === 401) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     if (!url.includes('/api/auth') && currentSessionId) {
       // Aguarda 3s e tenta novamente antes de deslogar — protege contra restart momentâneo do servidor
       await new Promise(r => setTimeout(r, 3000));
-      const retry = await fetch(input, { ...init, headers }).catch(() => null);
+      const retry = await doFetch().catch(() => null);
       if (retry && retry.status !== 401) return retry;
       // Só desloga se o retry também falhar com 401
       clearSession();
@@ -874,8 +883,8 @@ export const ensureSalesLoaded = async (force = false) => {
   _salesLoaded = true; // otimista — evita fetches concorrentes
   try {
     const [salesRes, returnsRes] = await Promise.all([
-      apiFetch('/api/sale'),
-      apiFetch('/api/returns'),
+      apiFetch('/api/sale', { timeoutMs: 15000 }),
+      apiFetch('/api/returns', { timeoutMs: 15000 }),
     ]);
     if (salesRes.ok) {
       state.sales = await salesRes.json();
@@ -894,7 +903,7 @@ export const ensureOrdersLoaded = async (force = false) => {
   if (_ordersLoaded && !force) return;
   _ordersLoaded = true;
   try {
-    const res = await apiFetch('/api/presale');
+    const res = await apiFetch('/api/presale', { timeoutMs: 15000 });
     if (res.ok) {
       state.orders = await res.json();
       window.dispatchEvent(new Event('ordersUpdated'));
@@ -909,9 +918,9 @@ export const ensureCashFlowLoaded = async (force = false) => {
   _cashflowLoaded = true;
   try {
     const [cashFlowRes, registersRes, consumptionsRes] = await Promise.all([
-      apiFetch('/api/cashFlow'),
-      apiFetch('/api/cashRegister'),
-      apiFetch('/api/internalConsumption'),
+      apiFetch('/api/cashFlow', { timeoutMs: 15000 }),
+      apiFetch('/api/cashRegister', { timeoutMs: 15000 }),
+      apiFetch('/api/internalConsumption', { timeoutMs: 15000 }),
     ]);
     if (cashFlowRes.ok) {
       state.cashflow = await cashFlowRes.json();
@@ -934,7 +943,7 @@ export const ensureLogsLoaded = async (force = false) => {
   if (_logsLoaded && !force) return;
   _logsLoaded = true;
   try {
-    const res = await apiFetch('/api/managerAuthLog');
+    const res = await apiFetch('/api/managerAuthLog', { timeoutMs: 15000 });
     if (res.ok) {
       state.managerAuthLogs = await res.json();
       window.dispatchEvent(new Event('managerAuthLogsUpdated'));

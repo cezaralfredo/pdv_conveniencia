@@ -21,6 +21,28 @@ import { toast } from 'sonner';
 const isPending = (status: string) =>
   ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
 
+// #region debug-point orders-loading-runtime
+const reportOrdersLoadingDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  const hostname = window.location.hostname;
+  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!isLocalDebugHost) return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'data-not-loading',
+      runId: 'pre-fix',
+      hypothesisId,
+      location: 'src/pages/Orders.tsx',
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+// #endregion
+
 export default function Orders() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -39,7 +61,30 @@ export default function Orders() {
   const [dataLoading, setDataLoading] = useState(() => !isOrdersLoaded());
 
   useEffect(() => {
-    void loadHistoricalData(['orders']).then(() => setDataLoading(false));
+    // #region debug-point orders-bootstrap
+    void reportOrdersLoadingDebug('C', 'orders bootstrap started', {
+      dataLoading,
+      ordersLoaded: isOrdersLoaded(),
+      initialOrders: getOrders().length,
+    });
+    // #endregion
+    void loadHistoricalData(['orders'])
+      .then(() => {
+        // #region debug-point orders-bootstrap-success
+        void reportOrdersLoadingDebug('C', 'orders bootstrap finished', {
+          loadedOrders: getOrders().length,
+        });
+        // #endregion
+        setDataLoading(false);
+      })
+      .catch((error) => {
+        // #region debug-point orders-bootstrap-error
+        void reportOrdersLoadingDebug('E', 'orders bootstrap failed', {
+          message: error instanceof Error ? error.message : String(error),
+        });
+        // #endregion
+        setDataLoading(false);
+      });
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -48,6 +93,12 @@ export default function Orders() {
 
   const syncEvents = useMemo(() => ['ordersUpdated', 'customersUpdated', 'productsUpdated'], []);
   useDataSync(syncEvents, () => {
+    // #region debug-point orders-sync
+    void reportOrdersLoadingDebug('D', 'orders sync callback fired', {
+      ordersCount: getOrders().length,
+      pendingCount: getOrders().filter(o => isPending(o.status)).length,
+    });
+    // #endregion
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());

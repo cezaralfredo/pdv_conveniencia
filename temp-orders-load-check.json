@@ -1,0 +1,164 @@
+[
+  {
+    "t": 3324,
+    "type": "console",
+    "level": "log",
+    "text": "⚡ Socket.io conectado — sincronização em tempo real ativa"
+  },
+  {
+    "t": 3355,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
+    "status": 200
+  },
+  {
+    "t": 4444,
+    "type": "requestfailed",
+    "url": "https://m.magazineluiza.com.br/a-static/420x420/amendoim-sem-pele-torrado-salgado-500g-cada-vupi/vupifoodservice/amenspelesal500g/b8c9cbe8eb3319bf29ae1967ec0d983d.jpeg",
+    "method": "GET",
+    "failure": "net::ERR_BLOCKED_BY_ORB"
+  },
+  {
+    "t": 4762,
+    "type": "requestfailed",
+    "url": "https://m.magazineluiza.com.br/a-static/420x420/oleo-corporal-paixao-200-ml-paixo/jahmakeup/216/1a7fcca28828a87c950d4b608507cd9a.jpeg",
+    "method": "GET",
+    "failure": "net::ERR_BLOCKED_BY_ORB"
+  },
+  {
+    "t": 8034,
+    "type": "requestfailed",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sale",
+    "method": "GET",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "t": 8035,
+    "type": "requestfailed",
+    "url": "https://mrbebidas.rsetbrasil.com.br/cdn-cgi/rum?",
+    "method": "POST",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "t": 8035,
+    "type": "requestfailed",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/returns",
+    "method": "GET",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "t": 8035,
+    "type": "requestfailed",
+    "url": "https://mrbebidas.rsetbrasil.com.br/cdn-cgi/rum?",
+    "method": "POST",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "t": 8060,
+    "type": "step",
+    "name": "goto-pedidos",
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos"
+  },
+  {
+    "t": 8699,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
+    "status": 200
+  },
+  {
+    "t": 9075,
+    "type": "snapshot",
+    "atMs": 1000,
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos",
+    "hasLoading": true,
+    "hasEmpty": false,
+    "cards": []
+  },
+  {
+    "t": 9268,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/presale",
+    "status": 200
+  },
+  {
+    "t": 11088,
+    "type": "snapshot",
+    "atMs": 3000,
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos",
+    "hasLoading": false,
+    "hasEmpty": false,
+    "cards": [
+      "Pedidos Pendentes#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar"
+    ]
+  },
+  {
+    "t": 11251,
+    "type": "console",
+    "level": "log",
+    "text": "⚡ Socket.io conectado — sincronização em tempo real ativa"
+  },
+  {
+    "t": 13098,
+    "type": "snapshot",
+    "atMs": 5000,
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos",
+    "hasLoading": false,
+    "hasEmpty": false,
+    "cards": [
+      "Pedidos Pendentes#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar"
+    ]
+  },
+  {
+    "t": 16103,
+    "type": "snapshot",
+    "atMs": 8000,
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos",
+    "hasLoading": false,
+    "hasEmpty": false,
+    "cards": [
+      "Pedidos Pendentes#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar"
+    ]
+  },
+  {
+    "t": 20108,
+    "type": "snapshot",
+    "atMs": 12000,
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos",
+    "hasLoading": false,
+    "hasEmpty": false,
+    "cards": [
+      "Pedidos Pendentes#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar"
+    ]
+  },
+  {
+    "t": 26119,
+    "type": "snapshot",
+    "atMs": 18000,
+    "url": "https://mrbebidas.rsetbrasil.com.br/pedidos",
+    "hasLoading": false,
+    "hasEmpty": false,
+    "cards": [
+      "Pedidos Pendentes#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#fghk9405/06/2026 19:25JONATHAN📦 1 itemR$ 6,90Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#0x8dij05/06/2026 19:23KEL📦 3 itensR$ 9,00Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#dohy4y05/06/2026 17:25ARIEL📦 2 itensR$ 312,36Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar",
+      "#8unig205/06/2026 15:49KEL📦 2 itensR$ 6,50Total do PedidoReceberVerImprimirEditarFixarCancelarFinalizar"
+    ]
+  }
+]
