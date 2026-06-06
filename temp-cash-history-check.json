@@ -1,0 +1,58 @@
+[
+  {
+    "t": 2932,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
+    "status": 200
+  },
+  {
+    "t": 3552,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashFlow",
+    "status": 200,
+    "count": 1698,
+    "closed": 0,
+    "open": 0
+  },
+  {
+    "t": 3568,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashRegister",
+    "status": 200,
+    "count": 51,
+    "closed": 51,
+    "open": 0
+  },
+  {
+    "t": 6965,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashFlow",
+    "status": 200,
+    "count": 1698,
+    "closed": 0,
+    "open": 0
+  },
+  {
+    "t": 6980,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/cashRegister",
+    "status": 200,
+    "count": 51,
+    "closed": 51,
+    "open": 0
+  },
+  {
+    "t": 7584,
+    "type": "response",
+    "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
+    "status": 200
+  },
+  {
+    "t": 11975,
+    "type": "pageState",
+    "hasNoHistory": false,
+    "hasHistoryButton": true,
+    "hasOpenCash": true,
+    "url": "https://mrbebidas.rsetbrasil.com.br/caixa"
+  }
+]
