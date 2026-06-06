@@ -3342,6 +3342,13 @@ async function warmSyncCache() {
   }
 }
 
+// Suprime BadRequestError "request aborted" — ocorre quando o cliente desconecta durante upload do body
+// (refresh de página, timeout de rede, upgrade WebSocket do Socket.io). Não é um erro real do servidor.
+app.use((err, req, res, next) => {
+  if (err && (err.type === 'request.aborted' || err.message === 'request aborted')) return res.end();
+  next(err);
+});
+
 const PORT = process.env.PORT || 3001;
 applyMigrations()
   .then(() => seedDefaultData())
