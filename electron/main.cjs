@@ -1,27 +1,49 @@
 'use strict';
 
-const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog, Menu } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs   = require('fs');
 
 let mainWindow    = null;
+let selectorWindow = null;
 let selectedPrinter = null;
+let currentApiBase  = '';
 
-const VPS_URL = 'https://geladaosul.rsetbrasil.com.br';
+// ─── lojas disponíveis ────────────────────────────────────────────────────────
+const STORES = [
+  { id: 'geladaosul', name: 'Geladão Sul', url: 'https://geladaosul.rsetbrasil.com.br', icon: '🍦' },
+  { id: 'mrbebidas',  name: 'MR Bebidas',  url: 'https://mrbebidas.rsetbrasil.com.br',  icon: '🍺' },
+];
 
-// ─── persistência da impressora escolhida ─────────────────────────────────────
-function configPath() {
+// ─── persistência da impressora escolhida ────────────────────────────────────
+function printerConfigPath() {
   return path.join(app.getPath('userData'), 'printer-config.json');
 }
 function loadPrinterConfig() {
   try {
-    const data = JSON.parse(fs.readFileSync(configPath(), 'utf-8'));
+    const data = JSON.parse(fs.readFileSync(printerConfigPath(), 'utf-8'));
     selectedPrinter = data.printer || null;
   } catch {}
 }
 function savePrinterConfig() {
-  try { fs.writeFileSync(configPath(), JSON.stringify({ printer: selectedPrinter })); } catch {}
+  try { fs.writeFileSync(printerConfigPath(), JSON.stringify({ printer: selectedPrinter })); } catch {}
+}
+
+// ─── persistência da loja selecionada ────────────────────────────────────────
+function serverConfigPath() {
+  return path.join(app.getPath('userData'), 'server-config.json');
+}
+function loadServerConfig() {
+  try {
+    const data = JSON.parse(fs.readFileSync(serverConfigPath(), 'utf-8'));
+    return data.url || null;
+  } catch {
+    return null;
+  }
+}
+function saveServerConfig(url) {
+  try { fs.writeFileSync(serverConfigPath(), JSON.stringify({ url })); } catch {}
 }
 
 // ─── IPC: listagem e seleção de impressora ────────────────────────────────────
@@ -86,6 +108,38 @@ ipcMain.on('silent-print', () => {
   });
 });
 
+// ─── IPC: seleção de loja ─────────────────────────────────────────────────────
+ipcMain.on('store-selected', (_e, url) => {
+  saveServerConfig(url);
+  currentApiBase = url;
+  if (selectorWindow) {
+    selectorWindow.close();
+    selectorWindow = null;
+  }
+  createMainWindow();
+});
+
+// ─── janela de seleção de loja ────────────────────────────────────────────────
+function createSelectorWindow() {
+  selectorWindow = new BrowserWindow({
+    width: 520,
+    height: 400,
+    resizable: false,
+    center: true,
+    title: 'Geladão Sul — Selecionar Loja',
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload-selector.cjs'),
+    },
+  });
+
+  selectorWindow.setMenuBarVisibility(false);
+  selectorWindow.loadFile(path.join(__dirname, 'select-store.html'));
+  selectorWindow.on('closed', () => { selectorWindow = null; });
+}
+
 // ─── janela principal ─────────────────────────────────────────────────────────
 function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -100,10 +154,28 @@ function createMainWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.cjs'),
+      additionalArguments: [`--api-base=${currentApiBase}`],
     },
   });
 
   mainWindow.setMenuBarVisibility(false);
+
+  // Menu de contexto com opção para trocar de loja
+  mainWindow.webContents.on('context-menu', () => {
+    const menu = Menu.buildFromTemplate([
+      {
+        label: 'Trocar de loja',
+        click: () => {
+          mainWindow.close();
+          createSelectorWindow();
+        },
+      },
+      { type: 'separator' },
+      { role: 'reload', label: 'Recarregar' },
+      { role: 'toggleDevTools', label: 'DevTools' },
+    ]);
+    menu.popup({ window: mainWindow });
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -119,7 +191,12 @@ function createMainWindow() {
     if (input.key === 'F12') mainWindow.webContents.openDevTools();
   });
 
-  mainWindow.loadURL(VPS_URL);
+  if (app.isPackaged) {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  } else {
+    mainWindow.loadURL('http://localhost:3000');
+  }
+
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
@@ -150,8 +227,16 @@ function setupAutoUpdater() {
 // ─── ciclo de vida ────────────────────────────────────────────────────────────
 app.whenReady().then(() => {
   loadPrinterConfig();
-  createMainWindow();
-  setupAutoUpdater();
+
+  const savedUrl = loadServerConfig();
+  if (savedUrl) {
+    currentApiBase = savedUrl;
+    createMainWindow();
+    setupAutoUpdater();
+  } else {
+    createSelectorWindow();
+    setupAutoUpdater();
+  }
 });
 
 app.on('window-all-closed', () => {

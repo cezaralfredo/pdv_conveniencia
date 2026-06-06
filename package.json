@@ -16,7 +16,9 @@
     "import:firebase-live": "node importar_dados.js",
     "electron:dev": "electron electron/main.cjs",
     "electron:build": "electron-builder --win",
-    "electron:release": "electron-builder --win --publish always"
+    "electron:release": "electron-builder --win --publish always",
+    "electron:package": "npm run build && electron-builder --win",
+    "electron:package:release": "npm run build && electron-builder --win --publish always"
   },
   "build": {
     "appId": "br.com.geladaosul.app",
@@ -27,6 +29,7 @@
     },
     "files": [
       "electron/**/*",
+      "dist/**/*",
       "node_modules/**/*",
       "!node_modules/electron/**/*",
       "!node_modules/electron-builder/**/*"

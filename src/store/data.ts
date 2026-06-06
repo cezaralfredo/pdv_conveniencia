@@ -467,7 +467,15 @@ type ApiFetchInit = RequestInit & {
   timeoutMs?: number;
 };
 
+// Electron: URL base do servidor da loja selecionada (vazio no browser normal)
+const API_BASE: string = (() => {
+  try { return (window as any).electronAPI?.apiBase ?? ''; } catch { return ''; }
+})();
+
 export const apiFetch = async (input: RequestInfo | URL, init: ApiFetchInit = {}) => {
+  if (API_BASE && typeof input === 'string' && input.startsWith('/')) {
+    input = API_BASE + input;
+  }
   const { timeoutMs, ...requestInit } = init;
   const headers: Record<string, string> = {
     ...(requestInit.headers as Record<string, string> || {}),
@@ -695,7 +703,7 @@ const connectSocket = () => {
   if (_socket) return;
   // Dynamic import so socket.io-client doesn't break SSR/build
   import('socket.io-client').then(({ io }) => {
-    _socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+    _socket = io(API_BASE || window.location.origin, { transports: ['websocket', 'polling'] });
     _socket.on('data:changed', ({ model }: { model?: string }) => {
       if (!model) { void refreshAllData(); return; }
       // Debounce 250ms per model — collapses rapid-fire events into one fetch
