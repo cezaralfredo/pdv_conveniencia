@@ -1438,7 +1438,10 @@ app.post('/api/stock-movements/batch', requireAuth, async (req, res) => {
 
 app.get('/api/returns', async (req, res) => {
   try {
+    const since90 = new Date();
+    since90.setDate(since90.getDate() - 90);
     const returns = await prisma.productReturn.findMany({
+      where: { date: { gte: since90 } },
       orderBy: { date: 'desc' }
     });
     res.json(returns);
@@ -1882,16 +1885,35 @@ models.forEach(modelName => {
         }
       }
 
-      // CashFlow é imutável e cresce sem parar — limita a 90 dias para não trazer anos de dados.
-      // Dados mais antigos nunca são apagados; o filtro é só de consulta.
-      if (modelName === 'cashFlow') {
-        const since90 = new Date();
-        since90.setDate(since90.getDate() - 90);
+      // Modelos históricos crescem sem parar — limita a 90 dias para não trazer anos de dados.
+      // Dados mais antigos nunca são apagados; o filtro é só de consulta (seguro).
+      const since90 = new Date();
+      since90.setDate(since90.getDate() - 90);
+
+      if (modelName === 'sale' || modelName === 'internalConsumption' || modelName === 'productReturn') {
+        // Spread simples: Prisma faz AND implícito com o filtro de operador já em `where`
         where = { ...where, date: { gte: since90 } };
+      } else if (modelName === 'cashFlow') {
+        where = { ...where, date: { gte: since90 } };
+      } else if (modelName === 'cashRegister') {
+        where = { ...where, openedAt: { gte: since90 } };
+      } else if (modelName === 'presale') {
+        // Presales: sempre inclui pendentes/em andamento mesmo que mais antigos que 90 dias
+        const dateOrStatus = {
+          OR: [
+            { status: { in: ['pending', 'confirming', 'preparing', 'dispatched'] } },
+            { date: { gte: since90 } },
+          ],
+        };
+        // Combina com filtro de operador já em `where` usando AND explícito
+        where = Object.keys(where).length ? { AND: [where, dateOrStatus] } : dateOrStatus;
       }
 
-      // Ordenação por data decrescente para cashFlow (registros mais recentes primeiro)
-      const orderBy = modelName === 'cashFlow' ? { date: 'desc' } : undefined;
+      // Ordenação por data decrescente para modelos históricos
+      const DATE_ORDERED_MODELS = new Set(['cashFlow', 'sale', 'cashRegister', 'internalConsumption', 'productReturn']);
+      const orderBy = DATE_ORDERED_MODELS.has(modelName)
+        ? { [modelName === 'cashRegister' ? 'openedAt' : 'date']: 'desc' }
+        : undefined;
 
       const data = await prisma[modelName].findMany({
         where: Object.keys(where).length ? where : undefined,
@@ -3136,6 +3158,14 @@ async function applyMigrations() {
       `CREATE INDEX IF NOT EXISTS "idx_productreturn_customerid"  ON "ProductReturn"("customerId")`,
       `CREATE INDEX IF NOT EXISTS "idx_cashflow_voided"           ON "CashFlow"(voided)`,
       `CREATE INDEX IF NOT EXISTS "idx_cashflow_registerid"       ON "CashFlow"("registerId")`,
+      // Compostos: aceleram queries filtradas por data + operador (evitam seq scan em tabelas grandes)
+      `CREATE INDEX IF NOT EXISTS "idx_sale_date_desc"            ON "Sale"("date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_sale_operatorid_date"      ON "Sale"("operatorId", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_presale_date_desc"         ON "Presale"("date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_presale_operatorid_date"   ON "Presale"("operatorId", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_presale_status_date"       ON "Presale"("status", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_operatorid_date"  ON "CashFlow"("operatorId", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_operatorid_openedat" ON "CashRegister"("operatorId", "openedAt" DESC)`,
     ];
     for (const sql of perfIndexes) {
       await prisma.$executeRawUnsafe(sql).catch(() => {});
