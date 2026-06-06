@@ -415,6 +415,7 @@ export default function Products() {
   const navigate = useNavigate();
   const pageMountedAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
   const firstUsablePaintLoggedRef = useRef(false);
+  const productDetailCacheRef = useRef<Map<string, Product>>(new Map());
 
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
   const [products, setProducts] = useState<Product[]>([]);
@@ -977,18 +978,23 @@ export default function Products() {
   const handleEdit = (product: Product) => {
     setImageUrlError(false);
     setCurrentProduct(product);
-    // purchaseHistory não vem na listagem — busca sob demanda para não atrasar abertura do form
-    apiFetch(`/api/products/${product.id}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(full => {
-        if (!full) return;
-        setCurrentProduct(prev => {
-          // Não sobrescreve se o usuário já trocou de produto ou começou edições
-          if (prev.id !== product.id) return prev;
-          return { ...prev, purchaseHistory: full.purchaseHistory || [] };
-        });
-      })
-      .catch(err => console.warn('Falha ao buscar histórico do produto:', err));
+    // purchaseHistory não vem na listagem — busca sob demanda (com cache de sessão para re-edição rápida)
+    const cached = productDetailCacheRef.current.get(product.id);
+    if (cached) {
+      setCurrentProduct(prev => prev.id === product.id ? { ...prev, purchaseHistory: cached.purchaseHistory || [] } : prev);
+    } else {
+      apiFetch(`/api/products/${product.id}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(full => {
+          if (!full) return;
+          productDetailCacheRef.current.set(product.id, full);
+          setCurrentProduct(prev => {
+            if (prev.id !== product.id) return prev;
+            return { ...prev, purchaseHistory: full.purchaseHistory || [] };
+          });
+        })
+        .catch(err => console.warn('Falha ao buscar histórico do produto:', err));
+    }
     setBuyPriceInput(formatCurrency(product.buyPrice).replace('R$', '').trim());
     setSellPriceInput(formatCurrency(product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice).replace('R$', '').trim());
     setWholesalePriceInput(formatCurrency(product.wholesalePrice || 0).replace('R$', '').trim());
@@ -1111,6 +1117,7 @@ export default function Products() {
       setIsSaving(false);
       return;
     }
+    productDetailCacheRef.current.delete(finalProduct.id);
     setIsEditing(false);
     setCurrentProduct({});
     setIsSaving(false);

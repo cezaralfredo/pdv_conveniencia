@@ -67,6 +67,16 @@ export default function Customers() {
     ),
   [customers, deferredSearch]);
 
+  const salesByCustomer = useMemo(() => {
+    const m = new Map<string, Sale[]>();
+    for (const s of sales) {
+      if (!s.customerId || (s as any).status === 'cancelled') continue;
+      const arr = m.get(s.customerId);
+      if (arr) arr.push(s); else m.set(s.customerId, [s]);
+    }
+    return m;
+  }, [sales]);
+
   const openWhatsApp = (phone: string) => {
     const cleanPhone = phone.replace(/\D/g, '');
     window.open(`https://wa.me/55${cleanPhone}`, '_blank');
@@ -184,7 +194,7 @@ export default function Customers() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredCustomers.map(customer => {
-                const customerSales = sales.filter(s => s.customerId === customer.id && (s as any).status !== 'cancelled');
+                const customerSales = salesByCustomer.get(customer.id) ?? [];
                 const totalSpent = customerSales.reduce((sum, s) => sum + s.total, 0);
                 
                 return (
@@ -349,7 +359,7 @@ export default function Customers() {
 
               <div className="p-6 border-t border-gray-100 bg-gray-50 flex justify-between items-center">
                 <div className="text-sm text-gray-600">
-                  Total de <span className="font-bold text-gray-900">{sales.filter(s => s.customerId === viewingHistory.id && (s as any).status !== 'cancelled').length}</span> compras
+                  Total de <span className="font-bold text-gray-900">{(salesByCustomer.get(viewingHistory.id) ?? []).length}</span> compras
                 </div>
                 <Button onClick={() => setViewingHistory(null)} className="bg-mr-red hover:bg-mr-red-dark text-white font-bold rounded-xl px-8">
                   Fechar
