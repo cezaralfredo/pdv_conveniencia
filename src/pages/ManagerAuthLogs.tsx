@@ -19,19 +19,24 @@ export default function ManagerAuthLogsPage() {
     setLogs(getManagerAuthLogs());
   });
 
+  const dateMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const log of logs) m.set(log.id, new Date(log.createdAt).toLocaleString('pt-BR'));
+    return m;
+  }, [logs]);
+
   const filteredLogs = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return logs;
-
     return logs.filter(log =>
       log.action.toLowerCase().includes(term) ||
       (log.details || '').toLowerCase().includes(term) ||
       (log.location || '').toLowerCase().includes(term) ||
       log.requesterName.toLowerCase().includes(term) ||
       log.authorizerName.toLowerCase().includes(term) ||
-      new Date(log.createdAt).toLocaleString('pt-BR').toLowerCase().includes(term)
+      (dateMap.get(log.id) ?? '').toLowerCase().includes(term)
     );
-  }, [logs, search]);
+  }, [logs, search, dateMap]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -96,7 +101,7 @@ export default function ManagerAuthLogsPage() {
                     </div>
                     <div className="text-xs font-semibold text-gray-500 flex items-center gap-1 shrink-0">
                       <Clock className="w-4 h-4" />
-                      {new Date(log.createdAt).toLocaleString('pt-BR')}
+                      {dateMap.get(log.id) ?? new Date(log.createdAt).toLocaleString('pt-BR')}
                     </div>
                   </div>
                 </div>

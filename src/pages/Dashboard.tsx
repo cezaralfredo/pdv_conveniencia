@@ -6,27 +6,6 @@ import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrent
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/utils';
 
-// #region debug-point dashboard-loading-runtime
-const reportDashboardLoadingDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
-  const hostname = window.location.hostname;
-  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (!isLocalDebugHost) return;
-  fetch('http://127.0.0.1:7777/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: 'data-not-loading',
-      runId: 'pre-fix-dashboard',
-      hypothesisId,
-      location: 'src/pages/Dashboard.tsx',
-      msg: `[DEBUG] ${msg}`,
-      data,
-      ts: Date.now(),
-    }),
-  }).catch(() => {});
-};
-// #endregion
 
 const getProductColor = (name: string) => {
   const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
@@ -61,15 +40,6 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    // #region debug-point dashboard-bootstrap-start
-    void reportDashboardLoadingDebug('A', 'dashboard bootstrap started', {
-      initialSyncReady: isInitialSyncComplete(),
-      initialSales: getSales().length,
-      initialProducts: getProducts().length,
-      initialRegisters: getRegisters().length,
-      initialCashFlow: getCashFlow().length,
-    });
-    // #endregion
     const loadUser = () => {
       setCurrentUser(getCurrentUser());
     };
@@ -87,14 +57,6 @@ export default function Dashboard() {
     };
 
     const onSyncComplete = () => {
-      // #region debug-point dashboard-sync-complete
-      void reportDashboardLoadingDebug('C', 'dashboard received initialSyncComplete', {
-        sales: getSales().length,
-        products: getProducts().length,
-        registers: getRegisters().length,
-        cashFlow: getCashFlow().length,
-      });
-      // #endregion
       setSyncReady(true);
       loadData();
     };
@@ -145,44 +107,20 @@ export default function Dashboard() {
   useEffect(() => {
     if (!shouldLoadHistoricalMetrics) {
       setHistoricalMetricsReady(true);
-      // #region debug-point dashboard-historical-skip
-      void reportDashboardLoadingDebug('B', 'dashboard skipped historical metrics load', {
-        showStockDashboard,
-        currentRegisterId: currentRegister?.id || null,
-      });
-      // #endregion
       return;
     }
 
     let cancelled = false;
     setHistoricalMetricsReady(false);
-    // #region debug-point dashboard-historical-start
-    void reportDashboardLoadingDebug('B', 'dashboard historical metrics load started', {
-      currentRegisterId: currentRegister?.id || null,
-    });
-    // #endregion
     void loadHistoricalData(['sales', 'cashflow'])
       .then(() => {
         if (cancelled) return;
         hydrateDashboardStateFromStore();
         setHistoricalMetricsReady(true);
-        // #region debug-point dashboard-historical-finished
-        void reportDashboardLoadingDebug('B', 'dashboard historical metrics load finished', {
-          sales: getSales().length,
-          cashFlow: getCashFlow().length,
-          currentRegisterId: currentRegister?.id || null,
-        });
-        // #endregion
       })
       .catch((error) => {
         if (cancelled) return;
         setHistoricalMetricsReady(true);
-        // #region debug-point dashboard-historical-error
-        void reportDashboardLoadingDebug('E', 'dashboard historical metrics load failed', {
-          message: error instanceof Error ? error.message : String(error),
-          currentRegisterId: currentRegister?.id || null,
-        });
-        // #endregion
       });
 
     return () => {

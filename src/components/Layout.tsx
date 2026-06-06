@@ -4,7 +4,7 @@ import {
   MoreHorizontal, ChevronDown, X, Beer, Lock, LogOut,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   getCompanySettings, saveCompanySettings, CompanySettings, hasPermission, getRoles,
   getCurrentUser, clearSession, apiFetch,
@@ -131,23 +131,26 @@ export default function Layout() {
   }, []);
 
   // Flat list for mobile menu and topbar title — excludes coming-soon items
-  const allNavItems = SIDEBAR_GROUPS.flatMap(g =>
-    g.items.filter(item => !item.comingSoon && hasPermission(item.permission)),
-  );
+  const allNavItems = useMemo(() =>
+    SIDEBAR_GROUPS.flatMap(g =>
+      g.items.filter(item => !item.comingSoon && hasPermission(item.permission)),
+    ),
+  [currentUser]);
 
-  const pageTitle = allNavItems.find(item =>
-    location.pathname === item.path ||
-    location.pathname.startsWith(item.path + '/'),
-  )?.label || companySettings?.name || 'MR Bebidas';
+  const pageTitle = useMemo(() =>
+    allNavItems.find(item =>
+      location.pathname === item.path ||
+      location.pathname.startsWith(item.path + '/'),
+    )?.label || companySettings?.name || 'MR Bebidas',
+  [allNavItems, location.pathname, companySettings?.name]);
 
-  const bottomNavItems: { name: string; path: string; icon: any; permission: Permission; isFab?: boolean; isMenu?: boolean }[] = [
-    { name: 'Início',   path: '/',        icon: LayoutDashboard, permission: 'dashboard' },
-    { name: 'Pedidos',  path: '/pedidos', icon: ShoppingBag,     permission: 'pedidos'  },
-    { name: 'PDV',      path: '/pdv',     icon: ShoppingCart,    permission: 'pdv',     isFab: true },
-    { name: 'Caixa',    path: '/caixa',   icon: Wallet,          permission: 'caixa'    },
-    { name: 'Menu',     path: 'menu',     icon: MoreHorizontal,  permission: 'dashboard', isMenu: true },
-  ];
-  const filteredBottomNavItems = bottomNavItems.filter(item => hasPermission(item.permission as Permission));
+  const filteredBottomNavItems = useMemo(() => [
+    { name: 'Início',   path: '/',        icon: LayoutDashboard, permission: 'dashboard' as Permission },
+    { name: 'Pedidos',  path: '/pedidos', icon: ShoppingBag,     permission: 'pedidos'  as Permission },
+    { name: 'PDV',      path: '/pdv',     icon: ShoppingCart,    permission: 'pdv'      as Permission, isFab: true },
+    { name: 'Caixa',    path: '/caixa',   icon: Wallet,          permission: 'caixa'    as Permission },
+    { name: 'Menu',     path: 'menu',     icon: MoreHorizontal,  permission: 'dashboard' as Permission, isMenu: true },
+  ].filter(item => hasPermission(item.permission)), [currentUser]);
 
   return (
     <div className="flex h-screen bg-mr-bg overflow-hidden">

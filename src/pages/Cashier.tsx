@@ -13,27 +13,6 @@ import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
 
-// #region debug-point cash-history-runtime
-const reportCashHistoryDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
-  const hostname = window.location.hostname;
-  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (!isLocalDebugHost) return;
-  fetch('http://127.0.0.1:7777/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: 'cash-history-missing',
-      runId: 'pre-fix',
-      hypothesisId,
-      location: 'src/pages/Cashier.tsx',
-      msg: `[DEBUG] ${msg}`,
-      data,
-      ts: Date.now(),
-    }),
-  }).catch(() => {});
-};
-// #endregion
 
 export default function Cashier() {
   const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
@@ -77,35 +56,12 @@ export default function Cashier() {
   };
 
   useEffect(() => {
-    // #region debug-point cashier-bootstrap-start
-    void reportCashHistoryDebug('E', 'cashier bootstrap started', {
-      initialRegisters: getRegisters().length,
-      initialClosed: getRegisters().filter(r => r.status === 'closed').length,
-      initialCashFlow: getCashFlow().length,
-      initialSales: getSales().length,
-    });
-    // #endregion
     void loadHistoricalData(['cashflow', 'sales', 'orders'])
       .then(() => {
         hydrateCashierStateFromStore();
-        // #region debug-point cashier-bootstrap-finished
-        void reportCashHistoryDebug('B', 'cashier bootstrap finished', {
-          registers: getRegisters().length,
-          closed: getRegisters().filter(r => r.status === 'closed').length,
-          cashFlow: getCashFlow().length,
-          sales: getSales().length,
-        });
-        // #endregion
       })
       .catch((error) => {
         hydrateCashierStateFromStore();
-        // #region debug-point cashier-bootstrap-error
-        void reportCashHistoryDebug('E', 'cashier bootstrap failed', {
-          message: error instanceof Error ? error.message : String(error),
-          registers: getRegisters().length,
-          closed: getRegisters().filter(r => r.status === 'closed').length,
-        });
-        // #endregion
       })
       .finally(() => setDataLoading(false));
     hydrateCashierStateFromStore();
@@ -126,19 +82,6 @@ export default function Cashier() {
     [registers, isManagerialUser, currentUser?.id]
   );
 
-  useEffect(() => {
-    // #region debug-point cashier-visible-history
-    void reportCashHistoryDebug('A', 'cashier visible history recalculated', {
-      registers: registers.length,
-      closedRegisters: registers.filter(r => r.status === 'closed').length,
-      visibleClosedRegisters: visibleClosedRegisters.length,
-      isManagerialUser,
-      currentUserId: currentUser?.id || null,
-      currentRoleId: currentUser?.roleId || null,
-    });
-    // #endregion
-  }, [registers, visibleClosedRegisters.length, isManagerialUser, currentUser?.id, currentUser?.roleId]);
-
   const otherOpenRegisters = useMemo(() =>
     isManagerialUser
       ? registers.filter(r => r.status === 'open' && r.id !== (getCurrentRegister()?.id))
@@ -148,13 +91,6 @@ export default function Cashier() {
 
   const syncEvents = useMemo(() => ['cashflowUpdated', 'registersUpdated', 'salesUpdated', 'productsUpdated', 'settingsUpdated', 'rolesUpdated'], []);
   useDataSync(syncEvents, () => {
-    // #region debug-point cashier-sync-callback
-    void reportCashHistoryDebug('A', 'cashier sync callback fired', {
-      registers: getRegisters().length,
-      closed: getRegisters().filter(r => r.status === 'closed').length,
-      currentRegisterId: getCurrentRegister()?.id || null,
-    });
-    // #endregion
     setCashFlow(getCashFlow());
     setRegisters(getRegisters());
     // Don't re-open the register if we just closed it and the save is still propagating

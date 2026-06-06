@@ -63,13 +63,18 @@ export default function CardFees() {
       : [],
     [openRegister, sales]
   );
-  const totalDebito = registerSales.filter((s: any) => s.paymentMethod === 'Débito').reduce((a, s) => a + s.total, 0);
-  const totalCredito = registerSales.filter((s: any) => s.paymentMethod === 'Crédito').reduce((a, s) => a + s.total, 0);
-  const totalParcelado = registerSales.filter((s: any) => s.paymentMethod === 'Crédito Parcelado').reduce((a, s) => a + s.total, 0);
-  const totalCardFees = registerSales.reduce((a, s) => a + ((s as any).cardFee || 0), 0);
-  const qtDebito = registerSales.filter((s: any) => s.paymentMethod === 'Débito').length;
-  const qtCredito = registerSales.filter((s: any) => s.paymentMethod === 'Crédito').length;
-  const qtParcelado = registerSales.filter((s: any) => s.paymentMethod === 'Crédito Parcelado').length;
+  const { totalDebito, totalCredito, totalParcelado, totalCardFees, qtDebito, qtCredito, qtParcelado } = useMemo(() => {
+    let totalDebito = 0, totalCredito = 0, totalParcelado = 0, totalCardFees = 0;
+    let qtDebito = 0, qtCredito = 0, qtParcelado = 0;
+    for (const s of registerSales as any[]) {
+      const pm = s.paymentMethod;
+      totalCardFees += s.cardFee || 0;
+      if (pm === 'Débito')                 { totalDebito    += s.total; qtDebito++; }
+      else if (pm === 'Crédito')           { totalCredito   += s.total; qtCredito++; }
+      else if (pm === 'Crédito Parcelado') { totalParcelado += s.total; qtParcelado++; }
+    }
+    return { totalDebito, totalCredito, totalParcelado, totalCardFees, qtDebito, qtCredito, qtParcelado };
+  }, [registerSales]);
 
   const fmtBRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 

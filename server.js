@@ -465,17 +465,7 @@ app.post('/api/products/sync', async (req, res) => {
   }
 });
 
-app.delete('/api/products', async (req, res) => {
-  try {
-    await prisma.product.deleteMany({});
-    io.emit('data:changed', { model: 'products' });
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.delete('/api/products/:id', async (req, res) => {
+app.delete('/api/products/:id', requireAuth, async (req, res) => {
   try {
     await prisma.product.delete({ where: { id: req.params.id } });
     io.emit('data:changed', { model: 'products' });
@@ -509,7 +499,7 @@ app.get('/api/products/:id', requireAuth, async (req, res) => {
 });
 
 // Fast single-record PUT for products (needs category/unit name→id resolution)
-app.put('/api/products/:id', async (req, res) => {
+app.put('/api/products/:id', requireAuth, async (req, res) => {
   const parsedProduct = ProductPutSchema.safeParse(req.body);
   if (!parsedProduct.success) {
     return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsedProduct.error) });
@@ -793,9 +783,10 @@ function getSyncCache(key) {
 function setSyncCache(key, data, ttl = SYNC_CACHE_TTL_MS) {
   syncAllCache.set(key, { data, expiresAt: Date.now() + ttl });
 }
-// Invalida cache quando dados mudam (chamado pelos endpoints de mutação via socket)
+// Invalida apenas o cache compartilhado (produtos, clientes, configs).
+// Caches por usuário (op_${userId}) são independentes e não precisam ser limpos.
 function invalidateSyncCache() {
-  syncAllCache.clear();
+  syncAllCache.delete('fast_shared');
 }
 
 // --- SINCRONIZAÇÃO PRIORITÁRIA (PRODUTOS + CLIENTES + CONFIGURAÇÕES) ---
@@ -2763,6 +2754,10 @@ app.get('/api/backup', async (req, res) => {
 // ---------- ZERAR DADOS TRANSACIONAIS ----------
 app.delete('/api/transaction-data', requireAuth, async (req, res) => {
   try {
+    const scope = await getAccessScope(req);
+    if (!scope.canViewAll) {
+      return res.status(403).json({ error: 'Apenas administradores podem zerar dados transacionais.' });
+    }
     // Delete children before parents to respect FK constraints
     await prisma.cashFlow.deleteMany({});
     await prisma.cashRegister.deleteMany({});
@@ -3090,33 +3085,22 @@ async function applyMigrations() {
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashFlow_operatorId_idx" ON "CashFlow"("operatorId")`).catch(() => {});
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashRegister_operatorId_idx" ON "CashRegister"("operatorId")`).catch(() => {});
 
-    // Backfill: Sale.operatorId ← User.id WHERE username = createdBy
-    await prisma.$executeRawUnsafe(`
-      UPDATE "Sale" s
-      SET "operatorId" = u.id
-      FROM "User" u
-      WHERE s."createdBy" = u.username
-        AND s."operatorId" IS NULL
-    `).catch(() => {});
-
-    // Backfill: Presale.operatorId ← User.id WHERE username = createdBy
-    await prisma.$executeRawUnsafe(`
-      UPDATE "Presale" p
-      SET "operatorId" = u.id
-      FROM "User" u
-      WHERE p."createdBy" = u.username
-        AND p."operatorId" IS NULL
-    `).catch(() => {});
-
-    // Backfill: CashFlow.operatorId ← CashRegister.operatorId via registerId
-    await prisma.$executeRawUnsafe(`
-      UPDATE "CashFlow" cf
-      SET "operatorId" = cr."operatorId"
-      FROM "CashRegister" cr
-      WHERE cf."registerId" = cr.id
-        AND cf."operatorId" IS NULL
-        AND cr."operatorId" IS NOT NULL
-    `).catch(() => {});
+    // Backfills paralelos: Sale, Presale e CashFlow operatorId — independentes entre si
+    await Promise.all([
+      prisma.$executeRawUnsafe(`
+        UPDATE "Sale" s SET "operatorId" = u.id FROM "User" u
+        WHERE s."createdBy" = u.username AND s."operatorId" IS NULL
+      `).catch(() => {}),
+      prisma.$executeRawUnsafe(`
+        UPDATE "Presale" p SET "operatorId" = u.id FROM "User" u
+        WHERE p."createdBy" = u.username AND p."operatorId" IS NULL
+      `).catch(() => {}),
+      prisma.$executeRawUnsafe(`
+        UPDATE "CashFlow" cf SET "operatorId" = cr."operatorId"
+        FROM "CashRegister" cr
+        WHERE cf."registerId" = cr.id AND cf."operatorId" IS NULL AND cr."operatorId" IS NOT NULL
+      `).catch(() => {}),
+    ]);
 
     console.log('✅ Sprint 3B: campos operatorId/registerId e backfill aplicados.');
 
