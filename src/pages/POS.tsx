@@ -98,12 +98,15 @@ export default function POS() {
   const isSplitPayment = paymentEntries.filter(e => parseCurrency(e.amount) > 0).length >= 2;
   const splitAmount1 = paymentEntries[0]?.amount ?? '';
   const splitAmount2 = paymentEntries[1]?.amount ?? '';
-  const baseTotal = roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + (parseCurrency(deliveryFee) || 0) - (parseCurrency(discount) || 0)));
-  const cardFee = !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0;
-  const total = roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit));
-  const totalItems = cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0);
-  const totalEntered = roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0));
-  const remainder = roundCurrency(Math.max(0, total - totalEntered));
+  const deliveryFeeParsed = useMemo(() => parseCurrency(deliveryFee) || 0, [deliveryFee]);
+  const discountParsed    = useMemo(() => parseCurrency(discount)     || 0, [discount]);
+  const baseTotal = useMemo(() => roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + deliveryFeeParsed - discountParsed)), [cart, deliveryFeeParsed, discountParsed]);
+  const cardFee   = useMemo(() => !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0, [isSplitPayment, baseTotal, paymentMethod, companySettings]);
+  const total     = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
+  const totalItems         = useMemo(() => cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0), [cart]);
+  const totalEntered       = useMemo(() => roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0)), [paymentEntries]);
+  const remainder          = useMemo(() => roundCurrency(Math.max(0, total - totalEntered)), [total, totalEntered]);
+  const amountReceivedNum  = useMemo(() => parseCurrency(amountReceived), [amountReceived]);
   const ENTRY_COLORS = [
     { border: 'border-blue-400',   text: 'text-gray-900',   bg: 'bg-blue-50'   },
     { border: 'border-violet-400', text: 'text-violet-700', bg: 'bg-violet-50' },
@@ -517,7 +520,7 @@ export default function POS() {
 
   // Removido o bloqueio total do PDV para permitir "Salvar Pedido" mesmo com caixa fechado
 
-  const categories = ['Todos', ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))];
+  const categories = useMemo(() => ['Todos', ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))], [products]);
 
   const priceLabels = useMemo(() => ({
     retail: companySettings?.retailPriceLabel || 'Varejo',
@@ -1344,12 +1347,12 @@ export default function POS() {
                 <>
                   <div className="flex justify-between">
                     <span>PAGO (DINHEIRO):</span>
-                    <span>{formatCurrency(parseCurrency(amountReceived) || total)}</span>
+                    <span>{formatCurrency(amountReceivedNum || total)}</span>
                   </div>
-                  {parseCurrency(amountReceived) > total && (
+                  {amountReceivedNum > total && (
                     <div className="flex justify-between font-black">
                       <span>TROCO:</span>
-                      <span>{formatCurrency(parseCurrency(amountReceived) - total)}</span>
+                      <span>{formatCurrency(amountReceivedNum - total)}</span>
                     </div>
                   )}
                 </>
@@ -1624,10 +1627,10 @@ export default function POS() {
                       <Input type="text" inputMode="numeric" className="w-full h-12 pl-10 rounded-lg border-gray-200 bg-white text-lg font-bold focus:ring-2 focus:ring-mr-red focus:border-transparent" value={amountReceived || ''} onChange={(e) => setAmountReceived(formatCurrencyInput(e.target.value))} placeholder="0,00" autoFocus />
                     </div>
                   </div>
-                  {parseCurrency(amountReceived) > 0 && (
+                  {amountReceivedNum > 0 && (
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
                       <span className="text-sm font-semibold text-gray-600">Troco</span>
-                      <span className={`text-lg font-bold ${parseCurrency(amountReceived) - total >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(parseCurrency(amountReceived) - total)}</span>
+                      <span className={`text-lg font-bold ${amountReceivedNum - total >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(amountReceivedNum - total)}</span>
                     </div>
                   )}
                 </div>
@@ -2711,8 +2714,8 @@ export default function POS() {
                 })}
 
                 {/* Troco — Dinheiro único */}
-                {paymentMethod === 'Dinheiro' && !isSplitPayment && parseCurrency(amountReceived) > 0 && (() => {
-                  const change = roundCurrency(parseCurrency(amountReceived) - total);
+                {paymentMethod === 'Dinheiro' && !isSplitPayment && amountReceivedNum > 0 && (() => {
+                  const change = roundCurrency(amountReceivedNum - total);
                   const c = customers.find(cu => cu.id === selectedCustomer);
                   return (
                     <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 space-y-3">
@@ -2731,7 +2734,7 @@ export default function POS() {
                       }`}>
                         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide">
                           <span className="text-gray-500">Recebido</span>
-                          <span className="text-gray-700">{formatCurrency(parseCurrency(amountReceived))}</span>
+                          <span className="text-gray-700">{formatCurrency(amountReceivedNum)}</span>
                         </div>
                         <div className="mt-2 flex items-end justify-between gap-3">
                           <div>

@@ -10,44 +10,29 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export const formatCurrency = (value: number) => {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL'
-  }).format(value);
-};
+// Instâncias criadas uma única vez — Intl.NumberFormat é pesado e não deve ser recriado por chamada
+const _fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const _fmtDec = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const _reNonDigit = /\D/g;
+const _reDot = /\./g;
+const _reComma = /,/;
+const _reNonNum = /[^0-9.-]/g;
+
+export const formatCurrency = (value: number) => _fmtBRL.format(value);
 
 export const parseCurrency = (value: string | number) => {
   if (typeof value === 'number') return value;
   if (!value) return 0;
-  
-  // Remove dots (thousand separators)
-  let cleanStr = value.toString().replace(/\./g, '');
-  // Replace comma with dot for parsing
-  cleanStr = cleanStr.replace(',', '.');
-  // Remove any other non-numeric characters except dot and minus
-  cleanStr = cleanStr.replace(/[^0-9.-]/g, '');
-  
-  const number = parseFloat(cleanStr);
-  return isNaN(number) ? 0 : number;
+  let s = value.toString().replace(_reDot, '').replace(_reComma, '.').replace(_reNonNum, '');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
 };
 
 export const formatCurrencyInput = (value: string) => {
   if (!value) return '';
-
-  // Remove tudo que não é dígito
-  const digits = value.replace(/\D/g, '');
-
+  const digits = value.replace(_reNonDigit, '');
   if (!digits) return '';
-
-  // Converte para número e divide por 100 para ter os centavos
-  const numberValue = parseInt(digits, 10) / 100;
-
-  // Formata no padrão brasileiro (ex: 1.000,00)
-  return new Intl.NumberFormat('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(numberValue);
+  return _fmtDec.format(parseInt(digits, 10) / 100);
 };
 
 export const formatPhone = (value: string) => {

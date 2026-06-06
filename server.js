@@ -286,7 +286,7 @@ const paymentToCashType = (method) => {
 app.get('/api/products', async (req, res) => {
   try {
     const products = await prisma.product.findMany({
-      include: { category: true, unit: true },
+      include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
       orderBy: { name: 'asc' }
     });
 
@@ -808,7 +808,7 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
     let sharedData = getSyncCache('fast_shared');
     if (!sharedData) {
       const [products, category, unit, customer, companySettings, user, role] = await Promise.all([
-        prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
+        prisma.product.findMany({ include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } }, orderBy: { name: 'asc' } }),
         prisma.category.findMany(),
         prisma.unit.findMany(),
         prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
@@ -901,7 +901,7 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
     ] = await Promise.all([
       // purchaseHistory removido do sync inicial — carregado sob demanda em /api/products
       prisma.product.findMany({
-        include: { category: true, unit: true },
+        include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
         orderBy: { name: 'asc' }
       }),
       prisma.category.findMany(),
@@ -1116,7 +1116,7 @@ app.get('/api/public/catalog', async (req, res) => {
     const [products, settings] = await Promise.all([
       prisma.product.findMany({
         where: { isActive: { not: false } },
-        include: { category: true, unit: true },
+        include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
         orderBy: { name: 'asc' },
       }),
       prisma.companySettings.findUnique({
@@ -1677,8 +1677,12 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
     // sem precisar recarregar todos os produtos do banco a cada venda.
     const sharedCache = getSyncCache('fast_shared');
     if (sharedCache) {
+      // Indexa por id na primeira vez (O(1) lookup em vez de O(n) .find por venda)
+      if (!sharedCache._productIdx) {
+        sharedCache._productIdx = new Map(sharedCache.products.map(p => [p.id, p]));
+      }
       for (const { productId, delta } of stockChanges) {
-        const p = sharedCache.products.find(p => p.id === productId);
+        const p = sharedCache._productIdx.get(productId);
         if (p) p.stock = Math.max(0, Math.round((p.stock - delta) * 1000) / 1000);
       }
     }
@@ -3297,7 +3301,7 @@ async function seedDefaultData() {
 async function warmSyncCache() {
   try {
     const [products, category, unit, customer, companySettings, user, role] = await Promise.all([
-      prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
+      prisma.product.findMany({ include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } }, orderBy: { name: 'asc' } }),
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
