@@ -36,10 +36,20 @@ const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 const prisma = new PrismaClient();
 
-// Invalida cache sempre que dados mudam via socket
+// Modelos cujos dados estão no fast sync — só esses invalidam o cache compartilhado
+const FAST_SYNC_MODELS = new Set([
+  'product', 'products', 'category', 'unit',
+  'customer', 'companySettings', 'user', 'role',
+]);
+
+// Invalida cache SOMENTE quando modelos do fast sync mudam.
+// Vendas, pedidos, cashFlow etc. NÃO limpam o cache de produtos/clientes.
 const _ioEmit = io.emit.bind(io);
 io.emit = (event, ...args) => {
-  if (event === 'data:changed') invalidateSyncCache();
+  if (event === 'data:changed') {
+    const model = args[0]?.model;
+    if (!model || FAST_SYNC_MODELS.has(model)) invalidateSyncCache();
+  }
   return _ioEmit(event, ...args);
 };
 
@@ -789,53 +799,53 @@ function invalidateSyncCache() {
 }
 
 // --- SINCRONIZAÇÃO PRIORITÁRIA (PRODUTOS + CLIENTES + CONFIGURAÇÕES) ---
-// Chamada no primeiro carregamento para tornar o PDV utilizável imediatamente,
-// antes do sync completo que busca histórico de vendas, caixa, pedidos etc.
+// Cache compartilhado entre todos os usuários (dados globais) + registro aberto por usuário (query barata).
 app.get('/api/sync/fast', requireAuth, async (req, res) => {
   try {
     const scope = await getAccessScope(req);
-    const cacheKey = `fast_${scope.canViewAll ? 'admin' : `op_${scope.userId}`}`;
-    const cached = getSyncCache(cacheKey);
-    if (cached) return res.json(cached);
 
-    const registerWhere = scope.canViewAll ? {} : {
-      OR: [{ operatorId: scope.userId }, { operatorId: null }],
-    };
+    // Dados compartilhados — iguais para todos os usuários, cache único
+    let sharedData = getSyncCache('fast_shared');
+    if (!sharedData) {
+      const [products, category, unit, customer, companySettings, user, role] = await Promise.all([
+        prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
+        prisma.category.findMany(),
+        prisma.unit.findMany(),
+        prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
+        prisma.companySettings.findUnique({ where: { id: 'company' } }),
+        prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
+        prisma.role.findMany(),
+      ]);
 
-    const [products, category, unit, customer, cashRegister, companySettings, user, role] = await Promise.all([
-      prisma.product.findMany({ include: { category: true, unit: true }, orderBy: { name: 'asc' } }),
-      prisma.category.findMany(),
-      prisma.unit.findMany(),
-      prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
-      prisma.cashRegister.findMany({ where: { ...registerWhere, status: 'open' } }),
-      prisma.companySettings.findUnique({ where: { id: 'company' } }),
-      prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
-      prisma.role.findMany(),
-    ]);
+      const formattedProducts = products.map(p => ({
+        ...p,
+        category: p.category?.name || '',
+        unit: p.unit?.abbreviation || '',
+        purchaseHistory: [],
+        promoPrice: p.promoPrice || 0,
+        promoActive: !!p.promoActive,
+        superPromo: !!p.superPromo,
+      }));
 
-    const formattedProducts = products.map(p => ({
-      ...p,
-      category: p.category?.name || '',
-      unit: p.unit?.abbreviation || '',
-      purchaseHistory: [],
-      promoPrice: p.promoPrice || 0,
-      promoActive: !!p.promoActive,
-      superPromo: !!p.superPromo,
-    }));
+      sharedData = {
+        products: formattedProducts,
+        category,
+        unit,
+        customer,
+        companySettings: companySettings ? [companySettings] : [],
+        user,
+        role,
+      };
+      setSyncCache('fast_shared', sharedData, SYNC_FAST_CACHE_TTL_MS);
+    }
 
-    const payload = {
-      products: formattedProducts,
-      category,
-      unit,
-      customer,
-      cashRegister,
-      companySettings: companySettings ? [companySettings] : [],
-      user,
-      role,
-    };
+    // Caixa aberto: dado por usuário — query pequena, indexada por status + operatorId
+    const registerWhere = scope.canViewAll
+      ? { status: 'open' }
+      : { status: 'open', OR: [{ operatorId: scope.userId }, { operatorId: null }] };
+    const cashRegister = await prisma.cashRegister.findMany({ where: registerWhere });
 
-    setSyncCache(cacheKey, payload, SYNC_FAST_CACHE_TTL_MS);
-    res.json(payload);
+    res.json({ ...sharedData, cashRegister });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -3105,6 +3115,14 @@ async function applyMigrations() {
       `CREATE INDEX IF NOT EXISTS "idx_sale_status"     ON "Sale"("status")`,
       `CREATE INDEX IF NOT EXISTS "idx_cashflow_date"   ON "CashFlow"("date" DESC)`,
       `CREATE INDEX IF NOT EXISTS "idx_customer_phone"  ON "Customer"("phone")`,
+      // Novos: aceleram fast sync e consultas frequentes
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_status"       ON "CashRegister"(status)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_openedat"     ON "CashRegister"("openedAt" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_customer_name"             ON "Customer"(name)`,
+      `CREATE INDEX IF NOT EXISTS "idx_internalconsumption_date"  ON "InternalConsumption"(date DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_productreturn_date"        ON "ProductReturn"(date DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_productreturn_customerid"  ON "ProductReturn"("customerId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_voided"           ON "CashFlow"(voided)`,
     ];
     for (const sql of perfIndexes) {
       await prisma.$executeRawUnsafe(sql).catch(() => {});
@@ -3242,18 +3260,18 @@ async function warmSyncCache() {
       promoActive: !!p.promoActive,
       superPromo: !!p.superPromo,
     }));
+    // Não inclui cashRegister — varia por operador; é buscado fresh na rota
     const payload = {
       products: formattedProducts,
       category,
       unit,
       customer,
-      cashRegister: [], // caixas abertos variam por operador — não cacheamos aqui
       companySettings: companySettings ? [companySettings] : [],
       user,
       role,
     };
-    setSyncCache('fast_admin', payload, SYNC_FAST_CACHE_TTL_MS);
-    console.log(`✅ Cache aquecido: ${products.length} produtos prontos para servir imediatamente`);
+    setSyncCache('fast_shared', payload, SYNC_FAST_CACHE_TTL_MS);
+    console.log(`✅ Cache aquecido: ${products.length} produtos, ${user.length} usuários prontos para todos os operadores`);
   } catch (e) {
     console.warn('⚠️ Falha ao aquecer cache (não crítico):', e.message);
   }
