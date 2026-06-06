@@ -19,7 +19,14 @@
 | E | O frontend depende de uma carga histórica sob demanda que não está sendo disparada na tela de `Caixa`. | High | Medium | Pending |
 
 ## Log Evidence
-- Pending
+- API real em `mrbebidas.rsetbrasil.com.br/api/cashRegister` retornou `51` registros, todos `closed`.
+- Teste automatizado em `Caixa -> Histórico` reproduziu o modal vazio mesmo com os registros existentes.
+- `geladao_user` do navegador mostrou `roleId: admin`, então o filtro por permissões não é a causa principal.
+- Leitura de código em `src/pages/Cashier.tsx`: o componente copiava `getRegisters()` para estado local no mount, mas dependia de eventos assíncronos para sincronizar depois da carga histórica.
+- Correção aplicada: reidratar explicitamente o estado local ao final de `loadHistoricalData(...)` e reagir também a `rolesUpdated`.
 
 ## Verification Conclusion
-- Pending
+- Hipótese A confirmada: o estado local da tela podia ficar desatualizado em relação ao store global.
+- Hipótese B parcialmente confirmada: a carga histórica/assíncrona chegava, mas a tela nem sempre refletia os registros no estado local.
+- Hipótese D rejeitada: o usuário testado é `admin`.
+- Hipótese E confirmada: o problema é de exibição/sincronização da tela de `Caixa`, não de perda dos registros.

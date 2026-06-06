@@ -1,12 +1,12 @@
 [
   {
-    "t": 2932,
+    "t": 3386,
     "type": "response",
     "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
     "status": 200
   },
   {
-    "t": 3552,
+    "t": 3896,
     "type": "response",
     "url": "https://mrbebidas.rsetbrasil.com.br/api/cashFlow",
     "status": 200,
@@ -15,7 +15,7 @@
     "open": 0
   },
   {
-    "t": 3568,
+    "t": 3913,
     "type": "response",
     "url": "https://mrbebidas.rsetbrasil.com.br/api/cashRegister",
     "status": 200,
@@ -24,7 +24,7 @@
     "open": 0
   },
   {
-    "t": 6965,
+    "t": 7621,
     "type": "response",
     "url": "https://mrbebidas.rsetbrasil.com.br/api/cashFlow",
     "status": 200,
@@ -33,7 +33,7 @@
     "open": 0
   },
   {
-    "t": 6980,
+    "t": 7636,
     "type": "response",
     "url": "https://mrbebidas.rsetbrasil.com.br/api/cashRegister",
     "status": 200,
@@ -42,17 +42,49 @@
     "open": 0
   },
   {
-    "t": 7584,
+    "t": 8816,
     "type": "response",
     "url": "https://mrbebidas.rsetbrasil.com.br/api/sync/fast",
     "status": 200
   },
   {
-    "t": 11975,
+    "t": 12201,
     "type": "pageState",
     "hasNoHistory": false,
     "hasHistoryButton": true,
     "hasOpenCash": true,
-    "url": "https://mrbebidas.rsetbrasil.com.br/caixa"
+    "url": "https://mrbebidas.rsetbrasil.com.br/caixa",
+    "savedUser": {
+      "id": "1776729394173",
+      "name": "Rafael",
+      "username": "rafael",
+      "roleId": "admin",
+      "role": {
+        "id": "admin",
+        "name": "Administrador",
+        "permissions": [
+          "dashboard",
+          "pdv",
+          "produtos",
+          "clientes",
+          "pedidos",
+          "caixa",
+          "relatorios",
+          "consumo",
+          "vendas",
+          "configuracoes",
+          "taxas_cartao"
+        ]
+      },
+      "active": true,
+      "settings": {
+        "id": "250970d0-aea0-4d06-b2ab-85b4771d151e",
+        "userId": "1776729394173",
+        "sidebarCollapsed": false,
+        "sidebarExpandedMenus": [],
+        "createdAt": "2026-05-14T14:30:30.076Z",
+        "updatedAt": "2026-06-03T04:30:52.860Z"
+      }
+    }
   }
 ]

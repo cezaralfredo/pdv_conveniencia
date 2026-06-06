@@ -47,6 +47,14 @@ try {
     hasHistoryButton: document.body.innerText.includes('Histórico'),
     hasOpenCash: document.body.innerText.includes('Abrir Caixa'),
     url: window.location.href,
+    savedUser: (() => {
+      try {
+        const raw = localStorage.getItem('geladao_user');
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    })(),
   }));
   log('pageState', pageState);
 

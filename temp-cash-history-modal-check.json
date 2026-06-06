@@ -1,0 +1,42 @@
+[
+  {
+    "t": 19628,
+    "type": "modalState",
+    "hasNoHistory": true,
+    "hasLoading": true,
+    "summaryButtons": 0,
+    "savedUser": {
+      "id": "1776729394173",
+      "name": "Rafael",
+      "username": "rafael",
+      "roleId": "admin",
+      "role": {
+        "id": "admin",
+        "name": "Administrador",
+        "permissions": [
+          "dashboard",
+          "pdv",
+          "produtos",
+          "clientes",
+          "pedidos",
+          "caixa",
+          "relatorios",
+          "consumo",
+          "vendas",
+          "configuracoes",
+          "taxas_cartao"
+        ]
+      },
+      "active": true,
+      "settings": {
+        "id": "250970d0-aea0-4d06-b2ab-85b4771d151e",
+        "userId": "1776729394173",
+        "sidebarCollapsed": false,
+        "sidebarExpandedMenus": [],
+        "createdAt": "2026-05-14T14:30:30.076Z",
+        "updatedAt": "2026-06-03T04:30:52.860Z"
+      }
+    },
+    "textSample": "MR Bebidas\n\nDISTRIBUIDORA\n\nPRINCIPAL\nInício\nVENDAS\nPDV\nPedidos\nVendas\nClientes\nPRODUTOS\nProdutos\nRecebimento\nEstoque\nExtrato de Estoque\nFINANCEIRO\nCaixa\nContas a Pagar\nBREVE\nContas a Receber\nBREVE\nFluxo de Caixa\nBREVE\nConsumo\nRELATÓRIOS\nRelatórios\nDashboards\nBREVE\nCONFIGURAÇÕES\nTaxas de Cartão\nConfigurações\nUsuários e Permissões\nOUTROS\nFlyer Promoções\nCatálogo\nAtacado\nSistema\nBREVE\nv1.0.3 · Build 20260605212955\n05/06/2026, 18:29:55\nSair do Sistema\nCaixa\nLoja Online\n\nRafael\n\nADMINISTRADOR\n\nR\nHistórico\nCaixa Fechado\n\nAbra o caixa para começar a registrar vendas e movimentações.\n\nTROCO INICIAL (R$)\nAbrir Caixa\nHistórico de Caixas\n\nTodos os caixas finalizados\n\nCarregando histórico...\n\nNenhum caixa finalizado.\n\nFechar"
+  }
+]
