@@ -731,6 +731,10 @@ export const initializeDataPolling = async () => {
 
   // Carrega somente o sync leve no bootstrap. O historico pesado fica sob demanda por tela.
   await refreshAllData();
+
+  // Pré-carrega histórico de caixa em background após o sync inicial para eliminar o delay
+  // ao abrir a tela de Caixa. Não bloqueia — acontece 2,5s depois que a UI já está visível.
+  setTimeout(() => { if (currentSessionId && !_cashflowLoaded) void ensureCashFlowLoaded(); }, 2500);
   // #region debug-point A:initialize-after-refresh
   reportSlowLoadDebug('A', 'data.ts:initializeDataPolling:afterRefresh', 'bootstrap refresh finished', {
     durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - initStartedAt),

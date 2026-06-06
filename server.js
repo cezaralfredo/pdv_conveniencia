@@ -1882,9 +1882,21 @@ models.forEach(modelName => {
         }
       }
 
+      // CashFlow é imutável e cresce sem parar — limita a 90 dias para não trazer anos de dados.
+      // Dados mais antigos nunca são apagados; o filtro é só de consulta.
+      if (modelName === 'cashFlow') {
+        const since90 = new Date();
+        since90.setDate(since90.getDate() - 90);
+        where = { ...where, date: { gte: since90 } };
+      }
+
+      // Ordenação por data decrescente para cashFlow (registros mais recentes primeiro)
+      const orderBy = modelName === 'cashFlow' ? { date: 'desc' } : undefined;
+
       const data = await prisma[modelName].findMany({
         where: Object.keys(where).length ? where : undefined,
         include: Object.keys(include).length ? include : undefined,
+        orderBy,
       });
 
       // Mapeamento extra para compatibilidade com o frontend
@@ -3123,6 +3135,7 @@ async function applyMigrations() {
       `CREATE INDEX IF NOT EXISTS "idx_productreturn_date"        ON "ProductReturn"(date DESC)`,
       `CREATE INDEX IF NOT EXISTS "idx_productreturn_customerid"  ON "ProductReturn"("customerId")`,
       `CREATE INDEX IF NOT EXISTS "idx_cashflow_voided"           ON "CashFlow"(voided)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_registerid"       ON "CashFlow"("registerId")`,
     ];
     for (const sql of perfIndexes) {
       await prisma.$executeRawUnsafe(sql).catch(() => {});
