@@ -679,11 +679,41 @@ const refreshSingleModel = async (model: string) => {
   } catch { /* silent — fallback polling will recover */ }
 };
 
+// Push direto: recebe o registro alterado e atualiza o estado local sem HTTP extra
+const applyDataPush = (model: string, action: 'create' | 'update' | 'delete', record: any) => {
+  if (model === 'companySettings') {
+    if (action !== 'delete' && record) state.settings = withCompanySettingsDefaults(record);
+    window.dispatchEvent(new Event('settingsUpdated'));
+    window.dispatchEvent(new Event('companySettingsUpdated'));
+    return;
+  }
+  const cfg = MODEL_REFRESH[model];
+  if (!cfg || cfg.key === 'settings') return; // desconhecido → fallback via data:changed
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const arr: any[] = (state as any)[cfg.key];
+  if (!Array.isArray(arr)) return;
+  if (action === 'create') {
+    if (!arr.some((item: any) => item.id === record.id)) (state as any)[cfg.key] = [...arr, record];
+  } else if (action === 'update') {
+    const exists = arr.some((item: any) => item.id === record.id);
+    (state as any)[cfg.key] = exists
+      ? arr.map((item: any) => item.id === record.id ? record : item)
+      : [...arr, record];
+    if (cfg.key === 'roles') state.roles = ensureDefaultRoles(state.roles);
+  } else if (action === 'delete') {
+    (state as any)[cfg.key] = arr.filter((item: any) => item.id !== record.id);
+  }
+  window.dispatchEvent(new Event(`${cfg.key}Updated`));
+};
+
 const connectSocket = () => {
   if (_socket) return;
   // Dynamic import so socket.io-client doesn't break SSR/build
   import('socket.io-client').then(({ io }) => {
     _socket = io(API_BASE || window.location.origin, { transports: ['websocket', 'polling'] });
+    _socket.on('data:push', ({ model, action, record }: { model: string; action: 'create' | 'update' | 'delete'; record: any }) => {
+      applyDataPush(model, action, record);
+    });
     _socket.on('data:changed', ({ model }: { model?: string }) => {
       if (!model) { void refreshAllData(); return; }
       // Debounce 250ms per model — collapses rapid-fire events into one fetch

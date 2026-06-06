@@ -53,6 +53,13 @@ io.emit = (event, ...args) => {
   return _ioEmit(event, ...args);
 };
 
+// Push do registro específico → clientes atualizam estado local sem HTTP extra (~10x mais rápido)
+const SIMPLE_PUSH_MODELS = new Set(['product', 'customer', 'category', 'unit', 'user', 'role', 'companySettings']);
+const emitPush = (model, action, record) => {
+  if (FAST_SYNC_MODELS.has(model)) invalidateSyncCache();
+  _ioEmit('data:push', { model, action, record });
+};
+
 io.on('connection', (socket) => {
   console.log('🔌 Cliente conectado via socket:', socket.id);
   socket.on('disconnect', () => console.log('❌ Socket desconectado:', socket.id));
@@ -468,7 +475,7 @@ app.post('/api/products/sync', async (req, res) => {
 app.delete('/api/products/:id', requireAuth, async (req, res) => {
   try {
     await prisma.product.delete({ where: { id: req.params.id } });
-    io.emit('data:changed', { model: 'products' });
+    emitPush('product', 'delete', { id: req.params.id });
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
@@ -622,7 +629,9 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
       }
     }
 
-    io.emit('data:changed', { model: 'products' });
+    const _updProd = await prisma.product.findUnique({ where: { id } }).catch(() => null);
+    if (_updProd) emitPush('product', 'update', _updProd);
+    else io.emit('data:changed', { model: 'products' });
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
@@ -729,7 +738,9 @@ app.post('/api/companySettings/sync', async (req, res) => {
       create: { id: 'company', ...settingsData }
     });
 
-    io.emit('data:changed', { model: 'companySettings' });
+    const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
+    if (_updCfg) emitPush('companySettings', 'update', _updCfg);
+    else io.emit('data:changed', { model: 'companySettings' });
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
@@ -743,7 +754,9 @@ app.patch('/api/companySettings/packagesGlobalConfig', async (req, res) => {
       update: { packagesGlobalConfig: packagesGlobalConfig || null },
       create: { id: 'company', name: 'MR Bebidas', packagesGlobalConfig: packagesGlobalConfig || null }
     });
-    io.emit('data:changed', { model: 'companySettings' });
+    const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
+    if (_updCfg) emitPush('companySettings', 'update', _updCfg);
+    else io.emit('data:changed', { model: 'companySettings' });
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
@@ -756,7 +769,9 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
       update: { priceFieldsConfig: priceFieldsConfig || null },
       create: { id: 'company', name: 'MR Bebidas', priceFieldsConfig: priceFieldsConfig || null }
     });
-    io.emit('data:changed', { model: 'companySettings' });
+    const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
+    if (_updCfg) emitPush('companySettings', 'update', _updCfg);
+    else io.emit('data:changed', { model: 'companySettings' });
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
@@ -2419,7 +2434,13 @@ models.forEach(modelName => {
         });
       }
 
-      io.emit('data:changed', { model: modelName });
+      if (SIMPLE_PUSH_MODELS.has(modelName)) {
+        const _pushed = await prisma[modelName].findUnique({ where: { id } }).catch(() => null);
+        if (_pushed) emitPush(modelName, 'update', _pushed);
+        else io.emit('data:changed', { model: modelName });
+      } else {
+        io.emit('data:changed', { model: modelName });
+      }
       res.json({ success: true });
     } catch (error) {
       if (isOpenRegisterConflict(error)) {
@@ -2480,7 +2501,8 @@ models.forEach(modelName => {
         ip: req.ip
       });
 
-      io.emit('data:changed', { model: modelName });
+      if (SIMPLE_PUSH_MODELS.has(modelName)) emitPush(modelName, 'delete', { id: req.params.id });
+      else io.emit('data:changed', { model: modelName });
       res.json({ success: true });
     } catch (error) {
       console.error(`Erro ao deletar ${modelName} ${req.params.id}:`, error);
