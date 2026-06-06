@@ -2927,6 +2927,48 @@ export default function POS() {
                   Promoção ativa
                 </label>
               </div>
+
+              {/* Simulador de margem */}
+              {(() => {
+                const custo = parseCurrency(editFields.buyPrice);
+                const calcMargem = (preco: number) => {
+                  if (!custo || !preco) return null;
+                  return ((preco - custo) / preco) * 100;
+                };
+                const calcLucro = (preco: number) => preco && custo ? preco - custo : null;
+                const rows: { label: string; preco: number }[] = [
+                  { label: 'Varejo', preco: parseCurrency(editFields.sellPrice) },
+                  { label: 'Atacado', preco: parseCurrency(editFields.wholesalePrice) },
+                  { label: 'Caixa/Fardo', preco: parseCurrency(editFields.boxPrice) },
+                  { label: 'Promo', preco: parseCurrency(editFields.promoPrice) },
+                ].filter(r => r.preco > 0);
+                if (!custo || rows.length === 0) return null;
+                return (
+                  <div className="mt-1 rounded-xl border border-blue-100 bg-blue-50 p-3">
+                    <p className="text-[11px] font-semibold text-blue-700 mb-2 uppercase tracking-wide">Simulador de Margem</p>
+                    <div className="space-y-1.5">
+                      {rows.map(r => {
+                        const margem = calcMargem(r.preco);
+                        const lucro = calcLucro(r.preco);
+                        const cor = margem === null ? 'text-gray-400' : margem < 0 ? 'text-red-600' : margem < 10 ? 'text-orange-500' : 'text-green-600';
+                        return (
+                          <div key={r.label} className="flex items-center justify-between">
+                            <span className="text-xs text-gray-600 w-24">{r.label}</span>
+                            <span className="text-xs text-gray-500">{formatCurrency(r.preco)}</span>
+                            <span className={`text-xs font-bold w-16 text-right ${cor}`}>
+                              {margem !== null ? `${margem.toFixed(1)}%` : '—'}
+                            </span>
+                            <span className={`text-xs font-medium w-16 text-right ${cor}`}>
+                              {lucro !== null ? `+${formatCurrency(lucro)}` : '—'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10px] text-blue-400 mt-2">Custo: {formatCurrency(custo)} · Margem = (preço − custo) ÷ preço</p>
+                  </div>
+                );
+              })()}
             </div>
             <div className="flex gap-2 px-5 pb-5 pt-3 border-t border-gray-100">
               <Button
