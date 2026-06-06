@@ -1299,14 +1299,6 @@ export default function Products() {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <Button
-            type="button"
-            variant="outline"
-            onClick={handleOpenBulkStockModal}
-            className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 font-bold rounded-xl h-10 px-3 sm:px-6"
-          >
-            <Package className="h-4 w-4 sm:mr-2" /> <span className="hidden sm:inline">Somar Estoque</span>
-          </Button>
-          <Button
             onClick={() => {
               const user = getCurrentUser();
               const roles = getRoles();
