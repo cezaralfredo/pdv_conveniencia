@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   fetchStockMovements, getProducts, getUsers,
   type StockMovement, type StockMovementType, type Product, type User,
@@ -93,11 +93,11 @@ export default function StockLedger() {
     setProducts(getProducts()); setUsers(getUsers());
   });
 
-  const filteredProductOptions = products.filter(p =>
+  const filteredProductOptions = useMemo(() => products.filter(p =>
     !productSearch ||
     p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
     String(p.code || '').includes(productSearch)
-  ).slice(0, 20);
+  ).slice(0, 20), [products, productSearch]);
 
   const load = useCallback(async (pg: number) => {
     setLoading(true);

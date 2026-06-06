@@ -421,6 +421,17 @@ export default function Cashier() {
 
   const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
+  const salesByRegisterId = useMemo(() => {
+    const m = new Map<string, Sale[]>();
+    for (const s of sales) {
+      const rid = (s as any).registerId;
+      if (!rid) continue;
+      const arr = m.get(rid);
+      if (arr) arr.push(s); else m.set(rid, [s]);
+    }
+    return m;
+  }, [sales]);
+
   // Filter sales for the current register (by registerId, fallback to date + operatorId)
   const allCurrentRegisterSales = useMemo(() => getSalesForRegister(currentRegister), [sales, currentRegister]);
   const cancelledRegisterSales = useMemo(() => allCurrentRegisterSales.filter(s => (s as any).status === 'cancelled'), [allCurrentRegisterSales]);
@@ -708,11 +719,8 @@ export default function Cashier() {
               </div>
               <div className="space-y-3">
                 {otherOpen.map(reg => {
-                  const regSales = sales.filter(s => {
-                    if ((s as any).registerId) return (s as any).registerId === reg.id;
-                    const openDate = new Date(reg.openedAt).getTime();
-                    return new Date(s.date).getTime() >= openDate;
-                  }).filter(s => (s as any).status !== 'cancelled' && (s as any).paymentMethod !== 'Pagar Depois');
+                  const regSales = (salesByRegisterId.get(reg.id) ?? [])
+                    .filter(s => (s as any).status !== 'cancelled' && (s as any).paymentMethod !== 'Pagar Depois');
                   const totalVendas = regSales.reduce((a, s) => a + s.total, 0);
                   const qtdVendas = regSales.length;
                   return (

@@ -123,78 +123,62 @@ export default function Reports() {
     setCashFlow(getCashFlow());
   });
 
-  const totalRevenue = filteredSales.reduce((acc, sale) => acc + sale.total, 0);
-  
-  // Calculate estimated profit
-  const totalCost = filteredSales.reduce((acc, sale) => {
-    return acc + sale.items.reduce((itemAcc, item) => {
-      const product = products.find(p => p.id === item.productId);
-      return itemAcc + ((product?.buyPrice || 0) * item.quantity);
-    }, 0);
-  }, 0);
-  
-  const estimatedProfit = totalRevenue - totalCost;
-  const profitMargin = totalRevenue > 0 ? (estimatedProfit / totalRevenue) * 100 : 0;
+  const {
+    totalRevenue, totalCost, estimatedProfit, profitMargin,
+    topProductsData, paymentMethodData, productProfitsData,
+  } = useMemo(() => {
+    const productMap = new Map<string, Product>(products.map(p => [p.id, p]));
 
-  // Top 5 Products
-  const productSales: Record<string, number> = {};
-  filteredSales.forEach(sale => {
-    sale.items.forEach(item => {
-      const product = products.find(p => p.id === item.productId);
-      if (product) {
-        productSales[product.name] = (productSales[product.name] || 0) + item.quantity;
-      }
-    });
-  });
+    let totalRevenue = 0;
+    let totalCost = 0;
+    const productSales: Record<string, number> = {};
+    const paymentMethodSales: Record<string, number> = {};
+    const productProfits: Record<string, { name: string, quantity: number, revenue: number, cost: number, profit: number }> = {};
 
-  const topProductsData = Object.entries(productSales)
-    .map(([name, quantity]) => ({ name, quantity }))
-    .sort((a, b) => b.quantity - a.quantity)
-    .slice(0, 5);
+    filteredSales.forEach(sale => {
+      totalRevenue += sale.total;
+      paymentMethodSales[sale.paymentMethod] = (paymentMethodSales[sale.paymentMethod] || 0) + sale.total;
 
-  // Sales by Payment Method
-  const paymentMethodSales: Record<string, number> = {};
-  filteredSales.forEach(sale => {
-    paymentMethodSales[sale.paymentMethod] = (paymentMethodSales[sale.paymentMethod] || 0) + sale.total;
-  });
+      sale.items.forEach(item => {
+        const product = productMap.get(item.productId);
+        const qty = item.quantity;
+        const buyPrice = product?.buyPrice || 0;
+        totalCost += buyPrice * qty;
 
-  const paymentMethodData = Object.entries(paymentMethodSales)
-    .map(([name, value]) => ({ name, value }));
-
-  // Product Profits
-  const productProfits: Record<string, { name: string, quantity: number, revenue: number, cost: number, profit: number }> = {};
-  
-  filteredSales.forEach(sale => {
-    sale.items.forEach(item => {
-      const product = products.find(p => p.id === item.productId);
-      if (product) {
-        const revenue = (item.price ?? item.unitPrice ?? 0) * item.quantity;
-        const cost = (product.buyPrice || 0) * item.quantity;
-        const profit = revenue - cost;
-        
-        if (!productProfits[product.id]) {
-          productProfits[product.id] = {
-            name: product.name,
-            quantity: 0,
-            revenue: 0,
-            cost: 0,
-            profit: 0
-          };
+        if (product) {
+          productSales[product.name] = (productSales[product.name] || 0) + qty;
+          const revenue = (item.price ?? (item as any).unitPrice ?? 0) * qty;
+          const cost = buyPrice * qty;
+          if (!productProfits[product.id]) {
+            productProfits[product.id] = { name: product.name, quantity: 0, revenue: 0, cost: 0, profit: 0 };
+          }
+          productProfits[product.id].quantity += qty;
+          productProfits[product.id].revenue += revenue;
+          productProfits[product.id].cost += cost;
+          productProfits[product.id].profit += revenue - cost;
         }
-        
-        productProfits[product.id].quantity += item.quantity;
-        productProfits[product.id].revenue += revenue;
-        productProfits[product.id].cost += cost;
-        productProfits[product.id].profit += profit;
-      }
+      });
     });
-  });
 
-  const productProfitsData = Object.values(productProfits)
-    .sort((a, b) => b.profit - a.profit);
+    const estimatedProfit = totalRevenue - totalCost;
+    return {
+      totalRevenue,
+      totalCost,
+      estimatedProfit,
+      profitMargin: totalRevenue > 0 ? (estimatedProfit / totalRevenue) * 100 : 0,
+      topProductsData: Object.entries(productSales)
+        .map(([name, quantity]) => ({ name, quantity }))
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, 5),
+      paymentMethodData: Object.entries(paymentMethodSales).map(([name, value]) => ({ name, value })),
+      productProfitsData: Object.values(productProfits).sort((a, b) => b.profit - a.profit),
+    };
+  }, [filteredSales, products]);
+
+  const productMapRef = useMemo(() => new Map<string, Product>(products.map(p => [p.id, p])), [products]);
 
   const resolveItemData = (item: any) => {
-    const product = products.find(p => p.id === item.productId);
+    const product = productMapRef.get(item.productId);
     const price = Number(item.price ?? item.unitPrice ?? product?.sellPrice ?? 0);
     return {
       ...item,

@@ -45,13 +45,13 @@ export default function InternalConsumptionPage() {
     setCurrentRegister(getCurrentRegister());
   });
 
-  const categories = ['Todos', ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))];
+  const categories = useMemo(() => ['Todos', ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))], [products]);
 
-  const filteredProducts = products.filter(p => {
+  const filteredProducts = useMemo(() => products.filter(p => {
     const matchesSearch = (p.name || '').toLowerCase().includes(search.toLowerCase()) || p.barcode?.includes(search);
     const matchesCategory = selectedCategory === 'Todos' || p.category === selectedCategory;
     return matchesSearch && matchesCategory;
-  });
+  }), [products, search, selectedCategory]);
 
   const addToCart = (product: Product) => {
     if (product.stock <= 0) {

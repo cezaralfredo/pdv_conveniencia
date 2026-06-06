@@ -229,7 +229,9 @@ export default function Dashboard() {
 
   const balance = totalIn - totalOut;
 
-  const lowStock = products.filter(p => p.stock > 0 && p.stock < 10).length;
+  const lowStockProducts  = useMemo(() => products.filter(p => p.stock > 0 && p.stock < 10).sort((a, b) => a.stock - b.stock), [products]);
+  const outOfStockProducts = useMemo(() => products.filter(p => p.stock <= 0), [products]);
+  const lowStock = lowStockProducts.length;
 
   // Best Sellers Calculation (TODAY ONLY)
   const bestSellers = useMemo(() => {
@@ -366,7 +368,7 @@ export default function Dashboard() {
                 </div>
               </CardHeader>
               <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-                <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{products.filter(p => p.stock > 0 && p.stock < 10).length}</div>
+                <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStockProducts.length}</div>
                 <p className="text-xs font-medium text-orange-600 mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full tracking-wide">Menos de 10 unidades</p>
               </CardContent>
             </Card>
@@ -379,7 +381,7 @@ export default function Dashboard() {
                 </div>
               </CardHeader>
               <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-                <div className="text-lg sm:text-3xl font-black text-red-600 tracking-tight">{products.filter(p => p.stock <= 0).length}</div>
+                <div className="text-lg sm:text-3xl font-black text-red-600 tracking-tight">{outOfStockProducts.length}</div>
                 <p className="text-xs font-medium text-red-600 mt-2 bg-red-50 w-fit px-2 py-1 rounded-full tracking-wide">Estoque zerado</p>
               </CardContent>
             </Card>
@@ -395,7 +397,7 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent className="pt-6 h-[400px] overflow-y-auto custom-scrollbar">
                 <div className="space-y-3">
-                  {products.filter(p => p.stock > 0 && p.stock < 10).sort((a,b) => a.stock - b.stock).map(product => (
+                  {lowStockProducts.map(product => (
                     <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-orange-200 transition-colors group">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 flex items-center justify-center">
@@ -413,7 +415,7 @@ export default function Dashboard() {
                       </div>
                     </div>
                   ))}
-                  {products.filter(p => p.stock > 0 && p.stock < 10).length === 0 && (
+                  {lowStockProducts.length === 0 && (
                     <div className="flex flex-col items-center justify-center h-full text-gray-400">
                       <Package className="w-12 h-12 mb-2 opacity-20" />
                       <p>Nenhum produto com estoque baixo.</p>
@@ -432,7 +434,7 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent className="pt-6 h-[400px] overflow-y-auto custom-scrollbar">
                 <div className="space-y-3">
-                  {products.filter(p => p.stock <= 0).map(product => (
+                  {outOfStockProducts.map(product => (
                     <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-red-200 transition-colors group">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 flex items-center justify-center">

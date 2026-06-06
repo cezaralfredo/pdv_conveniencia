@@ -930,11 +930,12 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       scope.canViewAll
         ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 })
         : Promise.resolve([]),
-      // Devoluções: últimos 90 dias
+      // Devoluções: últimos 90 dias, máx 500 registros
       prisma.productReturn.findMany({
         where: { date: { gte: since90 } },
         include: { returnItems: true, exchangeItems: true },
-        orderBy: { date: 'desc' }
+        orderBy: { date: 'desc' },
+        take: 500,
       })
     ]);
 
@@ -1449,7 +1450,8 @@ app.get('/api/returns', async (req, res) => {
     since90.setDate(since90.getDate() - 90);
     const returns = await prisma.productReturn.findMany({
       where: { date: { gte: since90 } },
-      orderBy: { date: 'desc' }
+      orderBy: { date: 'desc' },
+      take: 500,
     });
     res.json(returns);
   } catch (error) {
