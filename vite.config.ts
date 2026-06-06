@@ -28,6 +28,10 @@ export default defineConfig(({mode}) => {
       hmr: process.env.DISABLE_HMR !== 'true',
     },
     build: {
+      modulePreload: {
+        resolveDependencies: (_filename, deps) =>
+          deps.filter(d => !d.includes('vendor-pdf')),
+      },
       rollupOptions: {
         output: {
           entryFileNames: 'assets/[name]-[hash].js',

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -62,6 +63,7 @@ export default function POS() {
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   const hasRetriedProductsBootstrap = useRef(false);
+  const productScrollRef = useRef<HTMLDivElement>(null);
   // #region debug-point A:split-payment-runtime
   const reportSplitPaymentDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
@@ -578,6 +580,20 @@ export default function POS() {
       })
       .slice(0, 80);
   }, [deferredSearch, products, selectedCategory]);
+
+  const productRows = useMemo(() => {
+    const rows: Product[][] = [];
+    for (let i = 0; i < filteredProducts.length; i += 2)
+      rows.push(filteredProducts.slice(i, i + 2));
+    return rows;
+  }, [filteredProducts]);
+
+  const productVirtualizer = useVirtualizer({
+    count: productRows.length,
+    getScrollElement: () => productScrollRef.current,
+    estimateSize: () => 148,
+    overscan: 3,
+  });
 
   const handleSelectProduct = (product: Product) => {
     if (getEffectiveStock(product) <= 0) return;
@@ -1739,7 +1755,7 @@ export default function POS() {
           </div>
 
           {/* Grade de produtos */}
-          <div className="flex-1 overflow-y-auto p-2 bg-gray-50">
+          <div className="flex-1 overflow-y-auto p-2 bg-gray-50" ref={productScrollRef}>
             {filteredProducts.length === 0 ? (
               !productsLoaded ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -1754,48 +1770,66 @@ export default function POS() {
                 </div>
               )
             ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {filteredProducts.map((product, index) => {
-                  const outOfStock = getEffectiveStock(product) <= 0;
-                  const inactive = product.isActive === false;
-                  const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
+              <div style={{ height: `${productVirtualizer.getTotalSize()}px`, position: 'relative' }}>
+                {productVirtualizer.getVirtualItems().map(virtualRow => {
+                  const rowProducts = productRows[virtualRow.index];
                   return (
-                    <button
-                      key={product.id}
-                      id={`search-item-${index}`}
-                      onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
-                      disabled={outOfStock || inactive}
-                      className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
-                        inactive
-                          ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
-                          : outOfStock
-                            ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
-                            : index === selectedIndex && search.trim().length > 0
-                              ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
-                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer shadow-sm'
-                      }`}
+                    <div
+                      key={virtualRow.key}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                      className="grid grid-cols-2 gap-2 pb-2"
                     >
-                      {product.imageUrl ? (
-                        <img src={product.imageUrl} alt="" className="w-8 h-8 rounded object-cover mb-2" loading="lazy" />
-                      ) : (
-                        <div className="w-8 h-8 rounded bg-gray-100 flex items-center justify-center mb-2 shrink-0">
-                          <span className="text-[9px] font-bold text-gray-400">
-                            {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
-                          </span>
-                        </div>
-                      )}
-                      <p className="text-xs font-semibold text-gray-800 line-clamp-2 leading-tight w-full">{product.name}</p>
-                      <p className="text-mr-red font-bold text-sm mt-1.5 tabular-nums">{formatCurrency(displayPrice)}</p>
-                      <p className={`text-[10px] mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
-                        {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
-                      </p>
-                      {inactive && (
-                        <span className="absolute top-2 right-2 text-[8px] font-black bg-gray-400 text-white px-1 py-0.5 rounded">INATIVO</span>
-                      )}
-                      {!inactive && product.promoActive && product.promoPrice > 0 && (
-                        <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
-                      )}
-                    </button>
+                      {rowProducts.map((product, relIdx) => {
+                        const index = virtualRow.index * 2 + relIdx;
+                        const outOfStock = getEffectiveStock(product) <= 0;
+                        const inactive = product.isActive === false;
+                        const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
+                        return (
+                          <button
+                            key={product.id}
+                            id={`search-item-${index}`}
+                            onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
+                            disabled={outOfStock || inactive}
+                            className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
+                              inactive
+                                ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
+                                : outOfStock
+                                  ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
+                                  : index === selectedIndex && search.trim().length > 0
+                                    ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
+                                    : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer shadow-sm'
+                            }`}
+                          >
+                            {product.imageUrl ? (
+                              <img src={product.imageUrl} alt="" className="w-8 h-8 rounded object-cover mb-2" loading="lazy" />
+                            ) : (
+                              <div className="w-8 h-8 rounded bg-gray-100 flex items-center justify-center mb-2 shrink-0">
+                                <span className="text-[9px] font-bold text-gray-400">
+                                  {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                                </span>
+                              </div>
+                            )}
+                            <p className="text-xs font-semibold text-gray-800 line-clamp-2 leading-tight w-full">{product.name}</p>
+                            <p className="text-mr-red font-bold text-sm mt-1.5 tabular-nums">{formatCurrency(displayPrice)}</p>
+                            <p className={`text-[10px] mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
+                              {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
+                            </p>
+                            {inactive && (
+                              <span className="absolute top-2 right-2 text-[8px] font-black bg-gray-400 text-white px-1 py-0.5 rounded">INATIVO</span>
+                            )}
+                            {!inactive && product.promoActive && product.promoPrice > 0 && (
+                              <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   );
                 })}
               </div>

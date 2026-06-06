@@ -416,6 +416,7 @@ export default function Products() {
   const pageMountedAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
   const firstUsablePaintLoggedRef = useRef(false);
 
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -819,6 +820,12 @@ export default function Products() {
   };
 
 
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     // #region debug-point D:products-mount
@@ -2781,7 +2788,7 @@ export default function Products() {
                         className="absolute top-0 left-0 w-full"
                         style={{ transform: `translateY(${virtualRow.start}px)` }}
                       >
-                        <div className="sm:hidden">
+                        {isMobile ? (
                           <ProductRowMobile
                             product={product}
                             productById={productById}
@@ -2789,8 +2796,7 @@ export default function Products() {
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
                           />
-                        </div>
-                        <div className="hidden sm:block">
+                        ) : (
                           <ProductRowDesktop
                             product={product}
                             productById={productById}
@@ -2798,7 +2804,7 @@ export default function Products() {
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
                           />
-                        </div>
+                        )}
                       </div>
                     );
                   })}

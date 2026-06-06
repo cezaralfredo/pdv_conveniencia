@@ -4,7 +4,7 @@ import {
   MoreHorizontal, ChevronDown, X, Beer, Lock, LogOut,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   getCompanySettings, saveCompanySettings, CompanySettings, hasPermission, getRoles,
   getCurrentUser, clearSession, apiFetch,
@@ -28,6 +28,10 @@ export default function Layout() {
   // Stores group IDs that are currently collapsed (groups default to open)
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const sidebarPrefsLoaded = useRef(false);
+  const isSidebarCollapsedRef = useRef(isSidebarCollapsed);
+  isSidebarCollapsedRef.current = isSidebarCollapsed;
+  const collapsedGroupsRef = useRef(collapsedGroups);
+  collapsedGroupsRef.current = collapsedGroups;
 
   const buildGeneratedAt = (() => {
     try {
@@ -38,7 +42,7 @@ export default function Layout() {
     }
   })();
 
-  const saveUserSettings = async (collapsed: boolean, groups: string[]) => {
+  const saveUserSettings = useCallback(async (collapsed: boolean, groups: string[]) => {
     const user = getCurrentUser();
     if (!user) return;
     try {
@@ -50,25 +54,25 @@ export default function Layout() {
     } catch (e) {
       console.error('Erro ao salvar preferências:', e);
     }
-  };
+  }, []);
 
-  const toggleGroupCollapse = (groupId: string) => {
+  const toggleGroupCollapse = useCallback((groupId: string) => {
     setCollapsedGroups(prev => {
       const next = prev.includes(groupId)
         ? prev.filter(id => id !== groupId)
         : [...prev, groupId];
-      saveUserSettings(isSidebarCollapsed, next);
+      saveUserSettings(isSidebarCollapsedRef.current, next);
       return next;
     });
-  };
+  }, [saveUserSettings]);
 
-  const toggleSidebar = () => {
+  const toggleSidebar = useCallback(() => {
     setIsSidebarCollapsed(prev => {
       const next = !prev;
-      saveUserSettings(next, collapsedGroups);
+      saveUserSettings(next, collapsedGroupsRef.current);
       return next;
     });
-  };
+  }, [saveUserSettings]);
 
   useEffect(() => {
     const loadSettings = () => setCompanySettings(getCompanySettings());
@@ -116,7 +120,7 @@ export default function Layout() {
     }
   };
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     } catch (e) {
@@ -124,7 +128,7 @@ export default function Layout() {
     }
     clearSession();
     window.location.href = '/login';
-  };
+  }, []);
 
   // Flat list for mobile menu and topbar title — excludes coming-soon items
   const allNavItems = SIDEBAR_GROUPS.flatMap(g =>

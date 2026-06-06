@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { getCustomers, saveCustomers, deleteCustomer, Customer, getSales, Sale, loadHistoricalData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -59,10 +59,13 @@ export default function Customers() {
     }
   };
 
-  const filteredCustomers = customers.filter(c => 
-    (c.name || '').toLowerCase().includes(search.toLowerCase()) || 
-    (c.phone || '').includes(search)
-  );
+  const deferredSearch = useDeferredValue(search);
+  const filteredCustomers = useMemo(() =>
+    customers.filter(c =>
+      (c.name || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
+      (c.phone || '').includes(deferredSearch)
+    ),
+  [customers, deferredSearch]);
 
   const openWhatsApp = (phone: string) => {
     const cleanPhone = phone.replace(/\D/g, '');

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ChevronLeft, ChevronRight, Beer, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { CompanySettings } from '@/store/data';
@@ -17,7 +18,7 @@ type Props = {
   buildGeneratedAt: string;
 };
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   companySettings,
   isSidebarCollapsed,
   onToggleSidebar,
@@ -133,4 +134,4 @@ export function Sidebar({
       </div>
     </aside>
   );
-}
+});
