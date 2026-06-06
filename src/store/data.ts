@@ -822,6 +822,14 @@ const applyFastSync = async () => {
     if (stateKey === 'settings') {
       const s = Array.isArray(data) ? data[0] : data;
       if (s) state.settings = withCompanySettingsDefaults(s);
+    } else if (stateKey === 'registers') {
+      const incomingRegisters = Array.isArray(data) ? data : [];
+      const preservedClosedRegisters = state.registers.filter(register => register.status === 'closed');
+      const incomingIds = new Set(incomingRegisters.map(register => register.id));
+      state.registers = [
+        ...incomingRegisters,
+        ...preservedClosedRegisters.filter(register => !incomingIds.has(register.id)),
+      ];
     } else if (stateKey === 'roles') {
       const merged = ensureDefaultRoles(Array.isArray(data) ? data : []);
       state.roles = merged;
