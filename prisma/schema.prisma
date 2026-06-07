@@ -208,6 +208,7 @@ model SaleItem {
   weightIncrementGrams Float? @default(0)
   packageCount Float?  @default(0)
   packageWeightGrams Float? @default(0)
+  buyPriceAtSale Float?
 }
 
 model CashRegister {

@@ -98,6 +98,7 @@ export type SaleItem = {
   isWholesale?: boolean;
   isAtacarejo?: boolean;
   isBox?: boolean;
+  buyPriceAtSale?: number;
 };
 
 export type Sale = {

@@ -142,7 +142,7 @@ export default function Reports() {
       sale.items.forEach(item => {
         const product = productMap.get(item.productId);
         const qty = item.quantity;
-        const buyPrice = product?.buyPrice || 0;
+        const buyPrice = (item as any).buyPriceAtSale ?? product?.buyPrice ?? 0;
         totalCost += buyPrice * qty;
 
         if (product) {

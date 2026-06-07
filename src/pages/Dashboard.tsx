@@ -146,7 +146,7 @@ export default function Dashboard() {
     const totalCost = registerSales.reduce((acc, sale) => {
       return acc + (sale.items || []).reduce((itemAcc, item) => {
         const product = products.find(p => p.id === item.productId);
-        return itemAcc + ((product?.buyPrice || 0) * (item.quantity || 0));
+        return itemAcc + (((item as any).buyPriceAtSale ?? product?.buyPrice ?? 0) * (item.quantity || 0));
       }, 0);
     }, 0);
     return totalToday - totalCost;

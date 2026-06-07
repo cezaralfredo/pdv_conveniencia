@@ -470,7 +470,7 @@ export default function Cashier() {
         const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
         const product = productMap.get(item.productId);
         const itemRevenue = item.price * item.quantity;
-        const itemCost = product ? (product.buyPrice || 0) * item.quantity : 0;
+        const itemCost = ((rawItem as any).buyPriceAtSale ?? (product?.buyPrice || 0)) * item.quantity;
         const itemProfit = itemRevenue - itemCost;
         if (!!(item as any).isBox) { totalFardo += itemRevenue; profitFardo += itemProfit; }
         else if (!!(item as any).isWholesale || !!(item as any).isAtacarejo) { totalAtacado += itemRevenue; profitAtacado += itemProfit; }
@@ -552,7 +552,7 @@ export default function Cashier() {
           const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
           const product = products.find(p => p.id === item.productId);
           const rev = item.price * item.quantity;
-          const cost = product ? (product.buyPrice || 0) * item.quantity : 0;
+          const cost = ((rawItem as any).buyPriceAtSale ?? (product?.buyPrice || 0)) * item.quantity;
           const prof = rev - cost;
           if (!!(item as any).isBox) { tFardo += rev; pFardo += prof; }
           else if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }

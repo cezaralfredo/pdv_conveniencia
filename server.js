@@ -1614,6 +1614,17 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
         create: { id, ...cleanSale }
       });
 
+      // 3.5. Captura preço de custo de cada produto no momento da venda
+      const buyPriceMap = new Map();
+      if (saleItems.length > 0) {
+        const productIds = [...new Set(saleItems.map(si => si.productId).filter(Boolean))];
+        const productsForCost = await tx.product.findMany({
+          where: { id: { in: productIds } },
+          select: { id: true, buyPrice: true },
+        });
+        for (const p of productsForCost) buyPriceMap.set(p.id, p.buyPrice);
+      }
+
       // 4. Substitui itens da venda (delete + insert dentro da mesma transação)
       if (saleItems.length > 0) {
         await tx.saleItem.deleteMany({ where: { saleId: id } });
@@ -1640,6 +1651,7 @@ app.post('/api/checkout', requireAuth, async (req, res) => {
               packageCount:             safeParseFloat(si.packageCount),
               packageWeightGrams:       safeParseFloat(si.packageWeightGrams),
               unit:         si.unit || null,
+              buyPriceAtSale: si.productId ? (buyPriceMap.get(si.productId) ?? null) : null,
             };
           })
         });
@@ -2569,7 +2581,7 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
 
       for (const item of (s.items || [])) {
         const revenue = Number(item.unitPrice) * Number(item.quantity);
-        const cost = (Number(item.product?.buyPrice) || 0) * Number(item.quantity);
+        const cost = (Number(item.buyPriceAtSale ?? item.product?.buyPrice) || 0) * Number(item.quantity);
         if (item.isWholesale || item.isAtacarejo) {
           totalAtacado += revenue;
           profitAtacado += (revenue - cost);
