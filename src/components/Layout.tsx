@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   getCompanySettings, saveCompanySettings, CompanySettings, hasPermission, getRoles,
-  getCurrentUser, clearSession, apiFetch,
+  getCurrentUser, clearSession, apiFetch, isInitialSyncComplete,
 } from '@/store/data';
 import { toast } from 'sonner';
 import type { Permission, User } from '@/store/data';
@@ -23,6 +23,7 @@ export default function Layout() {
   const [userRoleName, setUserRoleName] = useState('');
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [syncDone, setSyncDone] = useState(isInitialSyncComplete());
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isTogglingCatalog, setIsTogglingCatalog] = useState(false);
   // Stores group IDs that are currently collapsed (groups default to open)
@@ -94,13 +95,17 @@ export default function Layout() {
     loadSettings();
     loadUser();
 
+    const onSyncDone = () => setSyncDone(true);
+
     window.addEventListener('companySettingsUpdated', loadSettings);
     window.addEventListener('settingsUpdated', loadSettings);
     window.addEventListener('rolesUpdated', loadUser);
+    window.addEventListener('initialSyncComplete', onSyncDone);
     return () => {
       window.removeEventListener('companySettingsUpdated', loadSettings);
       window.removeEventListener('settingsUpdated', loadSettings);
       window.removeEventListener('rolesUpdated', loadUser);
+      window.removeEventListener('initialSyncComplete', onSyncDone);
     };
   }, []);
 
@@ -271,6 +276,15 @@ export default function Layout() {
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0 pb-20 md:pb-0">
+        {/* Barra de progresso sutil enquanto sync inicial não terminou */}
+        {!syncDone && (
+          <div className="absolute top-0 left-0 right-0 z-50 h-0.5 bg-gray-200 overflow-hidden">
+            <div
+              className="h-full bg-mr-red"
+              style={{ width: '35%', animation: 'loading-bar 1.4s ease-in-out infinite' }}
+            />
+          </div>
+        )}
         {/* Desktop Topbar */}
         <header className="hidden md:flex h-16 bg-white border-b border-gray-200 items-center justify-between px-8 shrink-0 z-10">
           <h2 className="text-xl font-semibold text-gray-800">{pageTitle}</h2>

@@ -29,6 +29,12 @@ body {
   background: #94a3b8;
 }
 
+@keyframes loading-bar {
+  0%   { transform: translateX(-100%); }
+  50%  { transform: translateX(150%); }
+  100% { transform: translateX(400%); }
+}
+
 @media print {
   body * {
     visibility: hidden;
