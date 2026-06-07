@@ -1,469 +1,472 @@
-# Geladão Sul — Sistema de Gestão para Distribuidoras
+# Geladão Sul — Sistema ERP/PDV
 
-Sistema ERP/PDV completo desenvolvido para distribuidoras de bebidas. Gerencia vendas no balcão, pedidos de entrega, estoque, caixa, clientes, relatórios financeiros e catálogos públicos de produtos.
+Sistema de gestão completo para distribuidoras de bebidas. Controla vendas no balcão, pedidos de entrega, estoque, caixa, clientes e relatórios financeiros.
 
----
-
-## Índice
-
-1. [Tecnologias](#tecnologias)
-2. [Instalação e Execução](#instalação-e-execução)
-3. [Estrutura do Projeto](#estrutura-do-projeto)
-4. [Módulos do Sistema](#módulos-do-sistema)
-   - [PDV — Ponto de Venda](#pdv--ponto-de-venda)
-   - [Produtos](#produtos)
-   - [Estoque e Recebimento](#estoque-e-recebimento)
-   - [Pedidos](#pedidos)
-   - [Caixa](#caixa)
-   - [Vendas](#vendas)
-   - [Clientes](#clientes)
-   - [Relatórios](#relatórios)
-   - [Consumo Interno](#consumo-interno)
-   - [Catálogos Públicos](#catálogos-públicos)
-   - [Configurações](#configurações)
-   - [Taxas de Cartão](#taxas-de-cartão)
-   - [Autorizações de Gerente](#autorizações-de-gerente)
-5. [Usuários e Permissões](#usuários-e-permissões)
-6. [Arquitetura Técnica](#arquitetura-técnica)
-7. [Banco de Dados](#banco-de-dados)
-8. [Variáveis de Ambiente](#variáveis-de-ambiente)
-9. [Deploy](#deploy)
+**Versão:** 1.0.3  
+**Stack:** React 19 + TypeScript + Node.js + PostgreSQL
 
 ---
 
-## Tecnologias
+## Índice de Páginas
 
-| Camada | Tecnologia |
-|--------|-----------|
-| Frontend | React 19, React Router 7, TypeScript |
-| Build | Vite 6 |
-| Estilo | Tailwind CSS 4, Radix UI |
-| Backend | Node.js, Express 4 |
-| Tempo real | Socket.io 4 |
-| Banco de dados | PostgreSQL |
-| ORM | Prisma 5 |
-| Desktop | Electron 42 (Windows) |
-
----
-
-## Instalação e Execução
-
-### Pré-requisitos
-
-- Node.js 18+
-- PostgreSQL
-
-### Desenvolvimento
-
-```bash
-# 1. Instalar dependências
-npm install
-
-# 2. Criar arquivo .env
-DATABASE_URL="postgresql://usuario:senha@localhost:5432/geladaosul"
-
-# 3. Criar tabelas no banco
-npx prisma generate
-npx prisma db push
-
-# 4. Iniciar frontend e backend (terminais separados)
-npm run dev        # Frontend → http://localhost:3000
-node server.js     # Backend  → http://localhost:3001
-```
-
-### Produção (servidor)
-
-```bash
-npm start
-# Executa: prisma generate + db push + vite build + node server.js
-```
-
-### App Desktop (Windows)
-
-```bash
-npm run electron:build    # Gera instalador NSIS em dist-electron/
-npm run electron:release  # Publica no GitHub Releases
-```
+| Rota | Página | Descrição |
+|---|---|---|
+| `/` | Dashboard | Painel principal com métricas do dia |
+| `/pdv` | PDV | Ponto de Venda — frente de caixa |
+| `/pedidos` | Pedidos | Gestão de pedidos e entregas |
+| `/vendas` | Vendas | Histórico de vendas realizadas |
+| `/clientes` | Clientes | Cadastro e histórico de clientes |
+| `/produtos` | Produtos | Catálogo e gestão de produtos |
+| `/produtos/novo` | Formulário de Produto | Cadastro/edição completa de produto |
+| `/recebimento` | Recebimento | Entrada de mercadoria no estoque |
+| `/estoque` | Estoque | Consulta de nível de estoque |
+| `/extrato-estoque` | Extrato de Estoque | Histórico de movimentações por produto |
+| `/caixa` | Caixa | Abertura, fechamento e movimentações de caixa |
+| `/relatorios` | Relatórios | Análises financeiras e exportação PDF |
+| `/consumo` | Consumo Interno | Registro de consumo interno e perdas |
+| `/taxas-cartao` | Taxas de Cartão | Configuração e resumo de taxas |
+| `/configuracoes` | Configurações | Dados da empresa, categorias, integrações |
+| `/autorizacoes` | Autorizações | Log imutável de ações autorizadas por gerente |
+| `/catalogo` | Catálogo Público | Vitrine de produtos para clientes (sem login) |
+| `/atacado` | Catálogo Atacado | Tabela de preços atacado com pedido via WhatsApp |
+| `/promo-flyer` | Flyer Promocional | Gerador de imagem de oferta para WhatsApp |
 
 ---
 
-## Estrutura do Projeto
+## Páginas em Detalhe
 
-```
-├── src/
-│   ├── App.tsx                    # Roteamento, guards de autenticação
-│   ├── pages/
-│   │   ├── Dashboard.tsx          # Painel inicial com resumo do dia
-│   │   ├── POS.tsx                # PDV — Ponto de Venda
-│   │   ├── Products.tsx           # Listagem de produtos
-│   │   ├── ProductForm.tsx        # Criar / editar produto
-│   │   ├── Stock.tsx              # Controle de estoque
-│   │   ├── GoodsReceipt.tsx       # Entrada de mercadoria
-│   │   ├── Orders.tsx             # Pedidos e pré-vendas
-│   │   ├── Cashier.tsx            # Abertura/fechamento de caixa
-│   │   ├── Sales.tsx              # Histórico de vendas
-│   │   ├── Customers.tsx          # Cadastro de clientes
-│   │   ├── Reports.tsx            # Relatórios financeiros
-│   │   ├── InternalConsumption.tsx# Consumo interno / perdas
-│   │   ├── Catalog.tsx            # Catálogo público varejo
-│   │   ├── CatalogAtacado.tsx     # Catálogo público atacado
-│   │   ├── Settings.tsx           # Configurações da empresa
-│   │   ├── CardFees.tsx           # Taxas de cartão
-│   │   ├── ManagerAuthLogs.tsx    # Log de autorizações
-│   │   └── Login.tsx              # Tela de login
-│   ├── components/
-│   │   ├── Layout.tsx             # Sidebar + topbar para rotas autenticadas
-│   │   ├── ErrorBoundary.tsx      # Tratamento de erros por página
-│   │   ├── AdminAuthModal.tsx     # Modal de autorização de gerente
-│   │   ├── ChangePasswordModal.tsx# Modal para troca de senha
-│   │   └── ui/                    # Componentes base (Button, Card, Input)
-│   ├── hooks/
-│   │   └── useDataSync.ts         # Reatividade via eventos de window
-│   ├── store/
-│   │   └── data.ts                # Estado global, tipos, camada de API
-│   └── lib/
-│       ├── utils.ts               # Formatação BRL, helpers de display
-│       ├── print.ts               # Geração de comprovante para impressora
-│       └── weight.ts              # Cálculos de peso/kg
-├── server.js                      # Backend Express + Socket.io + Prisma
-├── prisma/
-│   └── schema.prisma              # Schema do banco (14 modelos)
-├── electron/
-│   └── main.cjs                   # Processo principal do Electron
-└── package.json
-```
+### Dashboard (`/`)
+
+Painel de controle com resumo do dia atual vinculado ao caixa aberto.
+
+**Métricas exibidas:**
+- Vendas do caixa (faturamento do dia)
+- Total de pedidos do caixa
+- Lucro estimado do caixa
+- Ticket médio por venda
+- Saldo atual do caixa (entradas − saídas)
+- Melhor produto do dia
+- Total de produtos cadastrados
+- Alertas de estoque baixo
+
+**Gráficos:**
+- Vendas por hora (barras) — mostra o pico de movimento ao longo do dia
+- Mais vendidos do caixa (ranking com barras de progresso)
+- Lista de estoque baixo com link direto para a página do produto
+
+**Comportamento por perfil:**
+- Operador de estoque vê painel simplificado focado em produtos e estoque
+- Administrador/gerente vê todas as métricas financeiras
+- Quando o caixa está fechado, exibe banner de alerta com botão "Abrir Caixa"
 
 ---
 
-## Módulos do Sistema
+### PDV — Ponto de Venda (`/pdv`)
 
-### PDV — Ponto de Venda
+Tela principal de atendimento no balcão. Otimizada para uso rápido com teclado e touch.
 
-Rota: `/pdv` · Arquivo: `src/pages/POS.tsx`
+**Busca de produtos:**
+- Pesquisa por nome, código interno ou código de barras
+- Navegação por categorias (abas horizontais)
+- Grade virtualizada de produtos com imagem, preço e estoque
+- Atalho de teclado: `F2` foca no campo de busca
 
-Tela principal de vendas no balcão. Permite adicionar produtos ao carrinho por nome, código ou leitura de código de barras.
+**Adição ao carrinho:**
+- Clique simples no produto → adiciona ao carrinho
+- Produto pesável → abre modal para digitar peso em kg ou gramas
+- Produto em kit → expande itens do kit automaticamente
+- Camadas de preço: Varejo / Atacado / Atacarejo / Caixa/Fardo (selecionável)
+
+**Edição rápida de produto (sem sair do PDV):**
+- Clique com botão direito em qualquer produto → menu de contexto
+- Opção "Editar produto" → modal com campos: nome, preços, custo, estoque, promoção
+- Simulador de margem em tempo real: mostra margem % e lucro unitário por faixa de preço
+
+**Carrinho:**
+- Ajuste de quantidade com `+` / `−`
+- Remoção de item individual
+- Desconto global (valor fixo ou %)
+- Taxa de entrega (manual ou calculada por distância do cliente)
+- Associação de cliente com busca por nome/telefone
+
+**Finalização de venda:**
+- Atalho: `F8` → abre tela de pagamento
+- Formas: Dinheiro, Pix, Débito, Crédito, Crédito Parcelado, Fiado (crédito do cliente)
+- Pagamento dividido em múltiplas formas
+- Cálculo automático de troco para pagamentos em dinheiro
+- Taxa de cartão aplicada automaticamente conforme configuração
+
+**Pedidos:**
+- `F7` → salvar como pedido/pré-venda em vez de fechar a venda imediatamente
+- Pedido recebe nome, endereço e forma de pagamento prevista
+
+**Impressão:**
+- Comprovante térmico via browser, Bluetooth ou USB Serial
+- Auto-impressão configurável nas configurações do sistema
+
+**Segurança:**
+- Cancelamento de venda requer autorização de gerente (modal com senha)
+
+---
+
+### Pedidos (`/pedidos`)
+
+Gestão da fila de pedidos de entrega e pré-vendas.
 
 **Funcionalidades:**
-- Busca instantânea de produtos com filtro por categoria
-- Múltiplas camadas de preço por produto:
-  - **Varejo** — preço unitário padrão
-  - **Atacado** — preço reduzido com quantidade mínima configurável
-  - **Atacarejo** — faixa intermediária
-  - **Caixa / Fardo** — preço por embalagem fechada (varejo e atacado)
-- Produtos **pesáveis**: venda por kg ou grama, com modal de entrada de peso e incremento configurável
-- Produtos em **kit** (bundles): preço agrupado com baixa automática dos itens do kit
-- Formas de pagamento: Pix, Dinheiro, Cartão de Débito, Crédito, Crédito Parcelado, Pagar Depois (fiado)
-- **Taxa de cartão** calculada automaticamente por modalidade
-- **Desconto** em valor fixo ou percentual
-- **Entrega**: taxa calculada por faixa de distância com base nas coordenadas da loja
-- **Cliente vinculado**: acesso ao crédito disponível ("Pagar Depois")
-- Impressão de comprovante (browser, Bluetooth, USB)
-- Integração com **iFood** e **Zé Delivery** — recebe e processa pedidos externos
+- Lista de pedidos com status: `Pendente → Confirmando → Preparando → Despachado → Concluído`
+- Filtros por status, data e fonte (Local / iFood / Zé Delivery)
+- Fixar pedido no topo da fila com pin
+- Cancelar pedido (com confirmação)
+- Registrar pagamento de pedido (forma e valor)
+- Imprimir comprovante de pedido (HTML térmico)
+- Atualizar status com um clique
+- Pedidos externos (iFood, Zé Delivery) marcados com badge de origem
 
 ---
 
-### Produtos
-
-Rota: `/produtos` · Arquivos: `src/pages/Products.tsx`, `src/pages/ProductForm.tsx`
-
-Cadastro completo de produtos com todas as configurações de preço, estoque e embalagem.
-
-**Campos principais:**
-- Código, nome, categoria, unidade, código de barras, imagem
-- **Preços**: Custo, Varejo, Atacado, Atacarejo, Promoção, iFood, Caixa/Fardo (varejo e atacado)
-- **Embalagens**: configuração de múltiplos tipos (Unidade, Fardo, Caixa, Maço) com quantidade por embalagem; vinculado à configuração global de embalagens da empresa
-- **Produto pesável** (`isWeighted`): ativa venda por kg, define preço por kg e peso por pacote em gramas
-- **Kit**: agrupa outros produtos, com preço de kit próprio e baixa individual dos componentes
-- **Preço promocional**: valor alternativo com ativação/desativação independente
-- **Estoque atual**: editável diretamente ou via entrada de mercadoria
-- **Histórico de compras**: registro de todas as entradas com custo, fornecedor e data
-- Seção de **Lucro / Margem** com preview calculado para cada camada de preço
-- Importação em lote via Firebase ou arquivo JSON
-
----
-
-### Estoque e Recebimento
-
-Rotas: `/estoque` · `/recebimento` · Arquivos: `src/pages/Stock.tsx`, `src/pages/GoodsReceipt.tsx`
-
-**Estoque:**
-- Visualização em tempo real do nível de estoque de todos os produtos
-- Exibição em unidades ou kg (para pesáveis)
-- Alerta visual de estoque baixo
-
-**Recebimento (Entrada de Mercadoria):**
-- Registro de compras por produto: quantidade, custo unitário, fornecedor, data
-- Para produtos pesáveis: entrada por pacote (Nº pacotes × gramas/pacote × custo/pacote)
-- Atualização automática do custo de compra no produto
-- Histórico de todas as entradas
-
----
-
-### Pedidos
-
-Rota: `/pedidos` · Arquivo: `src/pages/Orders.tsx`
-
-Gerenciamento de pré-vendas e pedidos de entrega.
-
-**Status do pedido:** `pendente → confirmando → preparando → saiu para entrega → concluído`
-
-**Funcionalidades:**
-- Pedidos criados no PDV ou recebidos automaticamente de integrações externas (iFood, Zé Delivery)
-- Identificação da origem: `local`, `ifood`, `ze`
-- Rastreamento de pagamento por pedido
-- Notas e histórico de alterações de status
-- Comprovante de pedido para impressão ou envio via WhatsApp
-- Coluna QT exibe: `2 FARDO`, `3 UNIDADE`, `1 CAIXA` conforme tipo de embalagem
-
----
-
-### Caixa
-
-Rota: `/caixa` · Arquivo: `src/pages/Cashier.tsx`
-
-Controle de abertura, fechamento e movimentações financeiras do caixa.
-
-**Funcionalidades:**
-- Abertura com saldo inicial informado pelo operador
-- Acompanhamento em tempo real das vendas por forma de pagamento (Pix, Dinheiro, Débito, Crédito, Parcelado)
-- Movimentações avulsas de entrada e saída com motivo e forma de pagamento
-- Fechamento com conferência: sistema vs. contagem física
-- Lucro separado por tipo: **Varejo**, **Atacado**, **Fardo**
-- **Rastro imutável**: movimentações nunca são deletadas — apenas estornadas com lançamento de reversão e motivo registrado
-- Histórico de caixas anteriores com totais consolidados
-
----
-
-### Vendas
-
-Rota: `/vendas` · Arquivo: `src/pages/Sales.tsx`
+### Vendas (`/vendas`)
 
 Histórico completo de todas as vendas realizadas.
 
 **Funcionalidades:**
-- Filtros por período, cliente, forma de pagamento e status
-- Detalhamento de cada venda com itens, preços e descontos
-- Edição de venda (com autorização de gerente)
-- Processamento de **devoluções e trocas**: registro de itens devolvidos, itens trocados e saldo resultante
-- Geração de comprovante em PDF
+- Listagem com filtros: período, cliente, forma de pagamento, operador
+- Busca por produto dentro das vendas
+- Ver detalhes completos de cada venda (itens, preços, forma de pagamento)
+- Processar devolução/troca:
+  - Selecionar itens a devolver
+  - Escolher forma de estorno (dinheiro, crédito para o cliente, troca por outro produto)
+  - Estoque reintegrado automaticamente
+- Excluir venda (requer autorização de gerente)
+- Imprimir comprovante de venda ou devolução
 
 ---
 
-### Clientes
+### Clientes (`/clientes`)
 
-Rota: `/clientes` · Arquivo: `src/pages/Customers.tsx`
-
-Cadastro de clientes com histórico de compras e crédito.
-
-**Campos:** nome, telefone, endereço, CPF/CNPJ, avatar
+Cadastro de clientes com histórico de compras e sistema de crédito.
 
 **Funcionalidades:**
-- Histórico de todas as compras do cliente
-- Saldo de crédito disponível ("Pagar Depois")
-- Contador de visitas e valor total gasto
-- Endereço usado para calcular taxa de entrega no PDV
+- Cadastrar novo cliente: nome, telefone, CPF/CNPJ, endereço, limite de crédito
+- Editar dados cadastrais
+- Excluir cliente
+- Busca por nome ou telefone
+- Ver histórico de compras do cliente com total gasto
+- Saldo de crédito disponível (usado para pagamento "Fiado" no PDV)
+- Abrir WhatsApp direto pelo telefone cadastrado
 
 ---
 
-### Relatórios
+### Produtos (`/produtos`)
 
-Rota: `/relatorios` · Arquivo: `src/pages/Reports.tsx`
+Catálogo de produtos com gestão completa de preços, embalagens e estoque.
 
-Relatórios financeiros e operacionais com gráficos interativos.
+**Listagem e filtros:**
+- Busca por nome ou código
+- Filtro por categoria, unidade, status (ativo/inativo/promoção)
+- Ordenação por nome, preço, estoque
 
-**Relatórios disponíveis:**
-- Resumo diário de vendas e lucro
-- Breakdown por forma de pagamento
-- Análise de lucro por tipo de venda (varejo, atacado, fardo)
-- Ranking de produtos mais vendidos
-- Análise de clientes (frequência e ticket médio)
-- Movimentação de estoque no período
+**Cadastro/edição de produto:**
+- Nome, código, código de barras, categoria, unidade
+- Múltiplas camadas de preço: Varejo, Atacado (com quantidade mínima), Atacarejo, Caixa/Fardo
+- Preço de custo e cálculo de margem de lucro
+- Preço promocional com ativação/desativação independente
+- Configuração de embalagem: tipo (Unidade/Fardo/Caixa/Maço), quantidade por embalagem
+- Produto pesável: ativa venda por kg, define preço por kg e peso da embalagem em gramas
+- Kit/bundle: associar produtos filhos com quantidade
+- Foto do produto (upload de arquivo ou URL externa)
+- Status ativo/inativo (produto inativo não aparece no PDV)
 
----
+**Gestão de estoque:**
+- Histórico de entradas de mercadoria (compras) por produto com custo e data
+- Excluir registro de compra do histórico
+- Zerar estoque de todos os produtos de uma vez (com confirmação)
 
-### Consumo Interno
-
-Rota: `/consumo` · Arquivo: `src/pages/InternalConsumption.tsx`
-
-Registro de saídas de estoque que não geram receita: amostras, uso da equipe, perdas, vencimentos.
-
-**Campos:** produto, quantidade, motivo, data, custo total.
-Cada registro baixa o produto do estoque automaticamente.
-
----
-
-### Catálogos Públicos
-
-Rotas públicas — **não exigem login**.
-
-**Varejo** — `/catalogo` · `src/pages/Catalog.tsx`
-- Vitrine de produtos com imagens, preços e categorias
-- Busca e filtro por categoria
-- Design responsivo para celular
-
-**Atacado** — `/atacado` · `src/pages/CatalogAtacado.tsx`
-- Tabela de preços atacado com destaque para preço unitário e mínimo de compra
-- Exibe preço de fardo/caixa quando configurado
-- Carrinho de pedido com checkout via WhatsApp
-- Badge de desconto em relação ao preço varejo
-- Design diferenciado em amber/dourado
+**Impressão:**
+- Gerar folha A4 com foto, nome e preço do produto para vitrine ou encarte
 
 ---
 
-### Configurações
+### Formulário de Produto (`/produtos/novo` e `/produtos/:id`)
 
-Rota: `/configuracoes` · Arquivo: `src/pages/Settings.tsx`
+Tela dedicada de cadastro e edição avançada de produto.
 
-Painel central de configuração da empresa e do sistema.
-
-**Seções:**
-- **Dados da empresa**: nome, subtítulo, CNPJ, telefone, endereço, logo
-- **Labels de preço**: personalização dos nomes das seções (ex: "Preço Balcão", "Atacado Revenda")
-- **Campos de preço visíveis**: quais campos aparecem no formulário de produto
-- **Embalagens globais**: configuração padrão de pacotes (Fardo, Caixa, Maço e quantidades) compartilhada entre todos os produtos
-- **Entrega**: habilitar/desabilitar, faixas de km com taxa, coordenadas da loja
-- **Impressão**: modo (browser / Bluetooth / USB), auto-impressão após venda
-- **Integrações**: iFood e Zé Delivery (clientId, clientSecret, merchantId)
-- **Senha de gerente**: senha para autorização de operações sensíveis
+**Funcionalidades:**
+- Todos os campos do produto organizados em seções colapsáveis
+- Configuração avançada de embalagens (`packagesConfig`): múltiplos tipos de embalagem por produto
+- Adicionar entrada de estoque durante o cadastro (com custo e data de recebimento)
+- Upload de imagem com preview em tempo real
+- Alteração de unidade base com recálculo automático dos campos relacionados
+- Salvar e continuar editando, ou salvar e voltar à lista
 
 ---
 
-### Taxas de Cartão
+### Recebimento (`/recebimento`)
 
-Rota: `/taxas-cartao` · Arquivo: `src/pages/CardFees.tsx`
+Entrada rápida de mercadoria no estoque com atualização de custo.
 
-Configuração das taxas cobradas por modalidade de pagamento, aplicadas automaticamente no PDV.
-
-| Modalidade | Tipo configurável | Exemplo |
-|------------|------------------|---------|
-| Débito | Percentual ou fixo | 1,5% |
-| Crédito à vista | Percentual ou fixo | 2,5% |
-| Crédito parcelado | Percentual ou fixo | 3,5% |
-
----
-
-### Autorizações de Gerente
-
-Rota: `/autorizacoes` · Arquivo: `src/pages/ManagerAuthLogs.tsx`
-
-Log imutável de todas as operações que exigiram autorização de gerente ou administrador.
-
-**Registra:** quem solicitou, quem autorizou, qual ação, método de autorização (senha de gerente ou senha própria), status (aprovado/negado), data e hora.
+**Funcionalidades:**
+- Busca de produto por nome ou leitura de código de barras
+- Adicionar múltiplos produtos em uma lista de recebimento
+- Para cada produto: quantidade recebida, custo unitário por pacote, data de entrada
+- Confirmar recebimento em lote:
+  - Estoque de cada produto incrementado automaticamente
+  - Custo de compra registrado no histórico (`PurchaseRecord`)
+  - Preço de custo do produto atualizado se configurado
 
 ---
 
-## Usuários e Permissões
+### Estoque (`/estoque`)
 
-O sistema usa RBAC (controle de acesso baseado em papéis). Cada usuário possui um papel (`Role`) com um conjunto de permissões.
+Consulta do nível atual de estoque de todos os produtos.
 
-**Permissões disponíveis:**
+**Funcionalidades:**
+- Lista todos os produtos com quantidade em estoque
+- Exibe em unidades ou kg (para produtos pesáveis)
+- Indicador visual de nível: verde (normal), amarelo (baixo), vermelho (crítico/zerado)
+- Filtro por categoria e nível de alerta
+- Ordenação por estoque ascendente (mostra os críticos primeiro)
 
-| Permissão | Módulo liberado |
-|-----------|----------------|
-| `dashboard` | Painel inicial |
-| `pdv` | Ponto de Venda |
-| `produtos` | Produtos, Estoque, Recebimento |
-| `clientes` | Clientes |
-| `pedidos` | Pedidos |
-| `caixa` | Caixa |
-| `relatorios` | Relatórios |
-| `consumo` | Consumo Interno |
-| `vendas` | Histórico de Vendas |
-| `configuracoes` | Configurações + Autorizações |
-| `taxas_cartao` | Taxas de Cartão |
-| `editar_produto` | Edição de produto no PDV |
+---
 
-**Papéis padrão:** Administrador, Gerente, Vendedor, Caixa Vendedor, Estoquista.
+### Extrato de Estoque (`/extrato-estoque`)
+
+Histórico paginado de todas as movimentações de estoque de um produto.
+
+**Funcionalidades:**
+- Selecionar produto por busca de nome
+- Ver todas as entradas (recebimentos) e saídas (vendas, consumo interno) com data e quantidade
+- Navegação paginada pelo histórico
+- Saldo acumulado calculado ao longo do tempo
+
+---
+
+### Caixa (`/caixa`)
+
+Controle completo do caixa diário com rastreabilidade imutável.
+
+**Abertura de caixa:**
+- Informar saldo inicial (troco disponível em caixa)
+- Registra operador responsável pela abertura
+
+**Movimentações durante o dia:**
+- Entrada manual (sangria reversa, recebimento avulso)
+- Saída manual (sangria, despesa operacional, retirada)
+- Cada movimentação exige motivo descritivo
+
+**Fechamento de caixa:**
+- Informar contagem física do dinheiro em caixa
+- Sistema calcula diferença entre esperado e contado (sobra/falta)
+- Resumo por forma de pagamento: Pix, Dinheiro, Débito, Crédito
+- Lucro separado por tipo de venda: Varejo / Atacado / Fardo
+- Movimentações nunca são deletadas — cancelamentos geram estorno (`reversalOf`)
+
+**Histórico de caixas:**
+- Lista de fechamentos anteriores com data, operador, total de vendas e resultado
+- Imprimir relatório de fechamento: resumo financeiro, lista de vendas, ou ambos
+- Limpar histórico da visualização local (dados preservados no banco)
+
+---
+
+### Relatórios (`/relatorios`)
+
+Análises financeiras com filtros por período e exportação PDF.
+
+**Aba Resumo Financeiro:**
+- Total de vendas, lucro bruto, ticket médio no período selecionado
+- Gráfico de barras: vendas por dia
+- Breakdown por forma de pagamento com percentuais
+
+**Aba Vendas por Produto:**
+- Ranking dos produtos mais vendidos (quantidade e valor faturado)
+- Filtro adicional por categoria
+
+**Aba Fluxo de Caixa:**
+- Todas as entradas e saídas de caixa no período
+- Saldo final calculado
+
+**Aba Consumo Interno:**
+- Produtos retirados para uso interno com custo estimado de perda
+
+**Aba Histórico de Compras:**
+- Entradas de mercadoria com custo total investido no período
+
+**Filtros globais:**
+- Período: data de início e data de fim
+- Forma de pagamento
+- Operador responsável
+
+**Exportação:**
+- Gerar PDF completo do relatório com todos os dados filtrados (usando jsPDF)
+
+---
+
+### Consumo Interno (`/consumo`)
+
+Registro de produtos retirados do estoque para uso interno, sem gerar venda.
+
+**Funcionalidades:**
+- Busca e seleção de múltiplos produtos
+- Definir quantidade e motivo (uso interno, degustação, perda, avaria)
+- Registrar consumo: débita do estoque e gera registro de `InternalConsumption`
+- Histórico de consumos anteriores com data, itens e operador
+- Editar registro existente (reajusta estoque)
+- Excluir registro (estoque reintegrado)
+- Converter consumo em venda no PDV (para cobranças retroativas de uso)
+
+---
+
+### Taxas de Cartão (`/taxas-cartao`)
+
+Configuração das taxas cobradas pelas maquininhas e resumo do caixa atual.
+
+**Configuração:**
+- Taxa de débito: percentual ou valor fixo por transação
+- Taxa de crédito à vista: percentual ou valor fixo
+- Taxa de crédito parcelado: por número de parcelas (2x, 3x, ..., 12x)
+- Salvar e aplicar a todas as vendas futuras
+
+**Resumo do caixa aberto:**
+- Total pago em taxas por modalidade (Débito, Crédito, Parcelado)
+- Quantidade de transações e valor bruto por modalidade
+- Valor líquido após dedução das taxas
+
+---
+
+### Configurações (`/configuracoes`)
+
+Central de configuração de todas as preferências do sistema.
+
+**Dados da empresa:**
+- Nome comercial, CNPJ, endereço, telefone
+- Logo da empresa (upload, exibido no comprovante e catálogo)
+- Senha do gerente para autorizações sensíveis
+
+**Catálogo online:**
+- Ativar/desativar catálogo público (`/catalogo`)
+- Labels personalizáveis por camada de preço (ex.: "Varejo", "Distribuidor", "Revenda")
+
+**Entrega:**
+- Habilitar/desabilitar módulo de entrega no PDV
+- Coordenadas GPS da loja (latitude/longitude para cálculo de distância)
+- Faixas de distância com valor de frete por faixa (ex.: 0–3 km → R$ 5,00)
+- Horários de funcionamento por dia da semana
+
+**Formas de pagamento:**
+- Ativar/desativar cada forma aceita no PDV (Pix, Dinheiro, Débito, Crédito, etc.)
+
+**Impressão:**
+- Modo: Browser (impressão via sistema) / Bluetooth / USB Serial
+- Auto-impressão ao finalizar venda
+
+**Categorias de produtos:**
+- Adicionar, renomear e excluir categorias
+
+**Unidades de medida:**
+- Adicionar, renomear e excluir unidades (ex.: UN, CX, FD, KG)
+
+**Zona de perigo:**
+- Apagar todos os produtos do catálogo (requer confirmação em duas etapas)
+
+---
+
+### Autorizações (`/autorizacoes`)
+
+Log imutável de todas as operações que exigiram senha de gerente.
+
+**Funcionalidades:**
+- Listagem completa com: data/hora, operador solicitante, gerente autorizador, tipo de ação, tela de origem
+- Busca por qualquer campo (operador, ação, data, local)
+- Registros de somente leitura — nenhum pode ser deletado
+- Exemplos de ações registradas: cancelamento de venda, exclusão de produto, fechamento forçado de caixa
+
+---
+
+### Catálogo Público (`/catalogo`)
+
+Vitrine de produtos para clientes finais — **não exige login**.
+
+**Funcionalidades:**
+- Grid de produtos com foto, nome e preço de varejo
+- Filtro por categoria e busca por nome
+- Clique no produto → modal com foto ampliada e detalhes
+- Carrinho de compras com ajuste de quantidade
+- Enviar pedido via WhatsApp (gera mensagem formatada com itens, quantidades e total)
+- Exibe somente produtos com estoque disponível e catálogo ativo
+
+---
+
+### Catálogo Atacado (`/atacado`)
+
+Tabela de preços para compradores no atacado — **não exige login**.
+
+**Funcionalidades:**
+- Tabela de produtos com preço atacado e preço de caixa/fardo lado a lado
+- Filtro por categoria e busca por nome
+- Adicionar ao carrinho com seleção de embalagem (unidade ou fardo)
+- Ajustar quantidade por item
+- Enviar pedido completo via WhatsApp (mensagem formatada com lista e total)
+
+---
+
+### Flyer Promocional (`/promo-flyer`)
+
+Gerador de imagem de oferta para divulgação nas redes sociais e WhatsApp.
+
+**Funcionalidades:**
+- Selecionar um ou múltiplos produtos da lista do catálogo
+- Preview em tempo real do flyer com foto e preço de cada produto selecionado
+- Gerar imagem PNG do flyer
+- Download da imagem gerada
+- Compartilhar diretamente no WhatsApp com mensagem
 
 ---
 
 ## Arquitetura Técnica
 
-### Fluxo de dados
+### Frontend
 
-```
-Componente React
-  └─ lê do store (getProducts(), getSales(), …)
-  └─ useDataSync(['productsUpdated'], callback)   ← reatividade via eventos de window
-       └─ src/store/data.ts   (AppState em memória — única fonte de verdade)
-            ├─ Socket.io     ← server emite 'data:changed' após cada mutação
-            └─ Polling HTTP  ← GET /api/sync/all a cada 30 s (fallback de reconexão)
-                  └─ Express /api/*
-                       └─ Prisma → PostgreSQL
-```
+- **React 19** + **React Router 7** + **Vite 6**
+- **Tailwind CSS 4** + **Radix UI** (componentes acessíveis e sem estilo imposto)
+- **TanStack Virtual** — virtualização da grade de produtos no PDV (suporta 1 000+ itens sem travamento)
+- **Recharts** — gráficos no Dashboard e Relatórios
+- **Motion (Framer)** — animações de transição entre estados
+- **Service Worker (Workbox)** — precache de todos os assets estáticos; após a 1ª abertura, carregamento quase instantâneo mesmo em conexão lenta
 
-### Estado global (`src/store/data.ts`)
+### Backend
 
-Arquivo central do frontend. Contém todos os tipos TypeScript, o estado em memória, a camada de API (`apiFetch` injeta `X-Session-Id` automaticamente) e os helpers de sessão/permissão. Nenhum componente chama a API diretamente — tudo passa pelo store.
+- **Node.js + Express 4** + **Socket.io 4**
+- **Prisma 5 ORM** + **PostgreSQL**
+- Push em tempo real via `data:push` (Socket.io) — atualiza dados sem polling para modelos simples (produto, cliente, categoria, usuário, configurações)
+- Cache de sync/fast aquecido no startup — primeira resposta já servida do cache
 
-### Backend (`server.js`)
+### Segurança
 
-Arquivo único Express. Padrão de rotas para todos os recursos:
-
-| Método | Rota | Ação |
-|--------|------|------|
-| `GET` | `/api/{model}` | Listar todos |
-| `POST` | `/api/{model}/sync` | Upsert em lote |
-| `PUT` | `/api/{model}/:id` | Atualizar um |
-| `DELETE` | `/api/{model}/:id` | Deletar um |
-
-Após cada mutação, o servidor emite `socket.emit('data:changed', modelName)` para todos os clientes conectados. `GET /api/sync/all` retorna todos os modelos em um único payload — usado no carregamento inicial.
-
-### Autenticação
-
-- Login via `POST /api/auth/login` → retorna `{ sessionId, user }`
-- Sessões armazenadas no banco (`Session`) e em memória; TTL de 24 h
-- Rate limiting: 5 tentativas falhas bloqueiam por 5 minutos
-- Operações sensíveis requerem senha de gerente (hash SHA-256 client-side)
-
----
-
-## Banco de Dados
-
-Schema em `prisma/schema.prisma`. Modelos principais:
-
-| Modelo | Descrição |
-|--------|-----------|
-| `Product` | Produtos com preços, estoque, embalagens, peso, iFood |
-| `Sale` + `SaleItem` | Vendas finalizadas |
-| `Presale` + `PresaleItem` | Pedidos / pré-vendas |
-| `CashRegister` | Caixas abertos/fechados com totais por modalidade |
-| `CashFlow` | Movimentações financeiras (imutável — apenas estorno com `reversalOf`) |
-| `Customer` | Clientes com crédito e endereço |
-| `InternalConsumption` | Consumo interno e perdas |
-| `PurchaseRecord` | Histórico de compras por produto |
-| `ProductReturn` | Devoluções e trocas |
-| `User` + `Role` | Usuários com RBAC |
-| `CompanySettings` | Configurações da empresa (singleton `id='company'`) |
-| `Session` | Sessões persistidas (TTL 24 h) |
-| `AuditLog` | Log imutável de ações sensíveis |
-| `Category`, `Unit` | Tabelas de referência |
+- RBAC: perfis (`Role`) com permissões granulares por tela
+- Sessões com TTL de 24 h persistidas na tabela `Session`
+- Override de gerente: hash SHA-256 comparado com senha salva
+- Log imutável de autorizações (`AuditLog`)
+- Rate limiting no login: 5 tentativas falhas → bloqueio de 5 minutos
 
 ---
 
 ## Variáveis de Ambiente
 
 ```env
-# Obrigatório
-DATABASE_URL="postgresql://usuario:senha@host:5432/banco"
-
-# Opcional — funcionalidades de IA
-GEMINI_API_KEY="sua-chave-gemini"
+DATABASE_URL=postgresql://usuario:senha@host:5432/banco
+GEMINI_API_KEY=          # opcional — funcionalidades de IA
 ```
-
-Variáveis `VITE_FIREBASE_*` são necessárias apenas para o script de importação de dados `importar_dados.js`.
 
 ---
 
-## Deploy
-
-O sistema roda em um único processo Node.js que serve tanto o backend (API + Socket.io) quanto os arquivos estáticos do frontend compilados.
+## Scripts
 
 ```bash
-# Servidor (VPS/cloud)
-npm start
-# Acesse em: http://seu-dominio.com:3001
+# Desenvolvimento
+npm run dev          # Inicia Vite com HMR (frontend em :5173)
+node server.js       # Inicia servidor Express + Socket.io (porta 3001)
 
-# Inspecionar banco de dados
-npx prisma studio
+# Produção
+npm run build        # Gera dist/ otimizado com Service Worker
+node server.js       # Serve frontend estático + API na mesma porta
 ```
