@@ -2869,7 +2869,8 @@ export default function POS() {
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Varejo</label>
                   <Input
                     value={editFields.sellPrice}
-                    onChange={e => setEditFields(f => ({ ...f, sellPrice: e.target.value }))}
+                    onChange={e => setEditFields(f => ({ ...f, sellPrice: formatCurrencyInput(e.target.value) }))}
+                    inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
@@ -2878,7 +2879,8 @@ export default function POS() {
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Atacado</label>
                   <Input
                     value={editFields.wholesalePrice}
-                    onChange={e => setEditFields(f => ({ ...f, wholesalePrice: e.target.value }))}
+                    onChange={e => setEditFields(f => ({ ...f, wholesalePrice: formatCurrencyInput(e.target.value) }))}
+                    inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
@@ -2887,7 +2889,8 @@ export default function POS() {
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Caixa/Fardo</label>
                   <Input
                     value={editFields.boxPrice}
-                    onChange={e => setEditFields(f => ({ ...f, boxPrice: e.target.value }))}
+                    onChange={e => setEditFields(f => ({ ...f, boxPrice: formatCurrencyInput(e.target.value) }))}
+                    inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
@@ -2896,7 +2899,8 @@ export default function POS() {
                   <label className="block text-xs font-medium text-gray-600 mb-1">Custo</label>
                   <Input
                     value={editFields.buyPrice}
-                    onChange={e => setEditFields(f => ({ ...f, buyPrice: e.target.value }))}
+                    onChange={e => setEditFields(f => ({ ...f, buyPrice: formatCurrencyInput(e.target.value) }))}
+                    inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
@@ -2905,7 +2909,8 @@ export default function POS() {
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Promo</label>
                   <Input
                     value={editFields.promoPrice}
-                    onChange={e => setEditFields(f => ({ ...f, promoPrice: e.target.value }))}
+                    onChange={e => setEditFields(f => ({ ...f, promoPrice: formatCurrencyInput(e.target.value) }))}
+                    inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
@@ -2993,10 +2998,10 @@ export default function POS() {
                             <span className="text-xs font-semibold text-blue-700 w-20">Teste</span>
                             <input
                               type="text"
-                              inputMode="decimal"
+                              inputMode="numeric"
                               placeholder="0,00"
                               value={simCustomPrice}
-                              onChange={e => setSimCustomPrice(e.target.value)}
+                              onChange={e => setSimCustomPrice(formatCurrencyInput(e.target.value))}
                               className="w-20 h-6 text-xs text-center border border-blue-300 rounded-lg bg-white text-blue-800 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-blue-300"
                             />
                             <span className={`text-xs font-bold w-14 text-right ${cor}`}>
