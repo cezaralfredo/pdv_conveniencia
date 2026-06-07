@@ -69,6 +69,7 @@ export default function POS() {
   const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, stock: '' });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [simQty, setSimQty] = useState('1');
+  const [simCustomPrice, setSimCustomPrice] = useState('');
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
     items.map(item => ({
@@ -778,6 +779,7 @@ export default function POS() {
   const openProductEdit = (product: Product) => {
     setContextMenu(null);
     setEditingProduct(product);
+    setSimCustomPrice('');
     setEditFields({
       name: product.name,
       sellPrice: (product.sellPrice || 0).toFixed(2).replace('.', ','),
@@ -2980,6 +2982,32 @@ export default function POS() {
                           </div>
                         );
                       })}
+                      {/* Linha de preço personalizado */}
+                      {(() => {
+                        const customPreco = parseCurrency(simCustomPrice);
+                        const customMargem = customPreco > 0 ? calcMargem(customPreco) : null;
+                        const customLucro = customPreco > 0 ? calcLucro(customPreco) : null;
+                        const cor = customMargem === null ? 'text-gray-400' : customMargem < 0 ? 'text-red-600' : customMargem < 10 ? 'text-orange-500' : 'text-green-600';
+                        return (
+                          <div className="flex items-center justify-between pt-1.5 border-t border-blue-200 mt-1">
+                            <span className="text-xs font-semibold text-blue-700 w-20">Teste</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={simCustomPrice}
+                              onChange={e => setSimCustomPrice(e.target.value)}
+                              className="w-20 h-6 text-xs text-center border border-blue-300 rounded-lg bg-white text-blue-800 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-blue-300"
+                            />
+                            <span className={`text-xs font-bold w-14 text-right ${cor}`}>
+                              {customMargem !== null ? `${customMargem.toFixed(1)}%` : '—'}
+                            </span>
+                            <span className={`text-xs font-medium w-20 text-right ${cor}`}>
+                              {customLucro !== null ? `${customLucro >= 0 ? '+' : ''}${formatCurrency(customLucro * qty)}` : '—'}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                     <p className="text-[10px] text-blue-400 mt-2">Custo: {formatCurrency(custo)} · Lucro = (preço − custo) × qtd</p>
                   </div>
