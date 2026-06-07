@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
@@ -10,7 +11,47 @@ export default defineConfig(({mode}) => {
   const buildTime = new Date().toISOString();
   const buildId = buildTime.replace(/[-:TZ.]/g, '').slice(0, 14);
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        injectRegister: 'auto',
+        workbox: {
+          // Precache: todos os arquivos estáticos gerados pelo build
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
+          // Não intercepta chamadas de API
+          navigateFallback: 'index.html',
+          navigateFallbackDenylist: [/^\/api\//],
+          skipWaiting: true,
+          clientsClaim: true,
+          // Cache máximo: 30 dias para assets versionados
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          runtimeCaching: [
+            {
+              // Google Fonts CSS — cache 1 ano
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-css',
+                expiration: { maxAgeSeconds: 365 * 24 * 60 * 60 },
+              },
+            },
+            {
+              // Google Fonts arquivos — cache 1 ano
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-files',
+                expiration: { maxAgeSeconds: 365 * 24 * 60 * 60 },
+              },
+            },
+          ],
+        },
+        // Sem manifest — não queremos prompt de instalação PWA para este sistema interno
+        manifest: false,
+      }),
+    ],
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || ''),
       __APP_VERSION__: JSON.stringify(packageJson.version || '0.0.0'),

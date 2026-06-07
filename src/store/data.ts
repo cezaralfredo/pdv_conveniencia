@@ -394,7 +394,10 @@ interface AppState {
 let currentSessionId: string | null = typeof window !== 'undefined' ? localStorage.getItem('geladao_session_id') : null;
 let currentUserData: (User & { settings?: any }) | null = null;
 let temporarySessionId: string | null = null;
-let _dataReady = false;
+// Se já existe sessão salva no localStorage, considera dados prontos desde o início.
+// Isso elimina o spinner de "carregando" para usuários que já fizeram login —
+// a UI renderiza imediatamente e os dados reais chegam via sync/fast em background.
+let _dataReady = typeof window !== 'undefined' && !!localStorage.getItem('geladao_session_id');
 let _fastSyncDone = false;
 let _initialSyncComplete = false;
 export const isDataReady = () => _dataReady;
