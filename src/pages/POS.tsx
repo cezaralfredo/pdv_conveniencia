@@ -68,6 +68,7 @@ export default function POS() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, stock: '' });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
+  const [simQty, setSimQty] = useState('1');
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
     items.map(item => ({
@@ -2943,9 +2944,22 @@ export default function POS() {
                   { label: 'Promo', preco: parseCurrency(editFields.promoPrice) },
                 ].filter(r => r.preco > 0);
                 if (!custo || rows.length === 0) return null;
+                const qty = Math.max(1, parseInt(simQty) || 1);
                 return (
                   <div className="mt-1 rounded-xl border border-blue-100 bg-blue-50 p-3">
-                    <p className="text-[11px] font-semibold text-blue-700 mb-2 uppercase tracking-wide">Simulador de Margem</p>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-[11px] font-semibold text-blue-700 uppercase tracking-wide">Simulador de Margem</p>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-blue-500">Qtd:</span>
+                        <input
+                          type="number"
+                          min="1"
+                          value={simQty}
+                          onChange={e => setSimQty(e.target.value)}
+                          className="w-14 h-6 text-xs text-center border border-blue-200 rounded-lg bg-white text-blue-700 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-400"
+                        />
+                      </div>
+                    </div>
                     <div className="space-y-1.5">
                       {rows.map(r => {
                         const margem = calcMargem(r.preco);
@@ -2953,19 +2967,19 @@ export default function POS() {
                         const cor = margem === null ? 'text-gray-400' : margem < 0 ? 'text-red-600' : margem < 10 ? 'text-orange-500' : 'text-green-600';
                         return (
                           <div key={r.label} className="flex items-center justify-between">
-                            <span className="text-xs text-gray-600 w-24">{r.label}</span>
+                            <span className="text-xs text-gray-600 w-20">{r.label}</span>
                             <span className="text-xs text-gray-500">{formatCurrency(r.preco)}</span>
-                            <span className={`text-xs font-bold w-16 text-right ${cor}`}>
+                            <span className={`text-xs font-bold w-14 text-right ${cor}`}>
                               {margem !== null ? `${margem.toFixed(1)}%` : '—'}
                             </span>
-                            <span className={`text-xs font-medium w-16 text-right ${cor}`}>
-                              {lucro !== null ? `+${formatCurrency(lucro)}` : '—'}
+                            <span className={`text-xs font-medium w-20 text-right ${cor}`}>
+                              {lucro !== null ? `+${formatCurrency(lucro * qty)}` : '—'}
                             </span>
                           </div>
                         );
                       })}
                     </div>
-                    <p className="text-[10px] text-blue-400 mt-2">Custo: {formatCurrency(custo)} · Margem = (preço − custo) ÷ preço</p>
+                    <p className="text-[10px] text-blue-400 mt-2">Custo: {formatCurrency(custo)} · Lucro = (preço − custo) × qtd</p>
                   </div>
                 );
               })()}
