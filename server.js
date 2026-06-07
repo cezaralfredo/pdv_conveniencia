@@ -2542,12 +2542,28 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
     for (const s of dbSales) {
       const pm = s.paymentMethod || '';
       const total = Number(s.total) || 0;
-      if (pm === 'Pagar Depois')      byPM.pagarDepois += total;
-      else if (pm === 'Pix')          byPM.pix += total;
-      else if (pm === 'Débito')       { byPM.debito += total; byPM.cartaoTotal += total; }
-      else if (pm === 'Crédito')      { byPM.credito += total; byPM.cartaoTotal += total; }
-      else if (pm === 'Crédito Parcelado') { byPM.parcelado += total; byPM.cartaoTotal += total; }
-      else if (!isCard(pm))           byPM.dinheiro += total;
+
+      if (pm.includes(' + ')) {
+        // Pagamento dividido: distribuir pelos valores reais de cada método
+        const methods = pm.split(' + ');
+        const amounts = [Number(s.splitAmount1) || 0, Number(s.splitAmount2) || 0];
+        for (let i = 0; i < methods.length; i++) {
+          const m = methods[i]; const amt = amounts[i];
+          if (m === 'Pagar Depois')           byPM.pagarDepois += amt;
+          else if (m === 'Pix')               byPM.pix += amt;
+          else if (m === 'Débito')            { byPM.debito += amt; byPM.cartaoTotal += amt; }
+          else if (m === 'Crédito')           { byPM.credito += amt; byPM.cartaoTotal += amt; }
+          else if (m === 'Crédito Parcelado') { byPM.parcelado += amt; byPM.cartaoTotal += amt; }
+          else if (!isCard(m))                byPM.dinheiro += amt;
+        }
+      } else {
+        if (pm === 'Pagar Depois')           byPM.pagarDepois += total;
+        else if (pm === 'Pix')               byPM.pix += total;
+        else if (pm === 'Débito')            { byPM.debito += total; byPM.cartaoTotal += total; }
+        else if (pm === 'Crédito')           { byPM.credito += total; byPM.cartaoTotal += total; }
+        else if (pm === 'Crédito Parcelado') { byPM.parcelado += total; byPM.cartaoTotal += total; }
+        else if (!isCard(pm))                byPM.dinheiro += total;
+      }
 
       for (const item of (s.items || [])) {
         const revenue = Number(item.unitPrice) * Number(item.quantity);

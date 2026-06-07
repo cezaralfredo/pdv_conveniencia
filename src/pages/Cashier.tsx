@@ -403,18 +403,19 @@ export default function Cashier() {
       const total = Number(s.total) || 0;
       cardFees += Number((s as any).cardFee) || 0;
 
-      if (pm === 'Múltiplo') {
-        const methods = Array.isArray((s as any).multiplePayments) ? (s as any).multiplePayments : [];
-        methods.forEach((m: any) => {
-          const amt = Number(m.amount) || 0;
-          const method = m.method;
+      if (pm.includes(' + ')) {
+        // Pagamento dividido: distribuir pelos valores reais de cada método
+        const methods = pm.split(' + ');
+        const amounts = [Number((s as any).splitAmount1) || 0, Number((s as any).splitAmount2) || 0];
+        methods.forEach((method, i) => {
+          const amt = amounts[i];
           if (method === 'Pix') pix += amt;
           else if (method === 'Débito') { cartao += amt; debito += amt; }
           else if (method === 'Crédito') { cartao += amt; credito += amt; }
           else if (method === 'Crédito Parcelado') { cartao += amt; parcelado += amt; }
           else if (method === 'Cartão') { cartao += amt; }
           else if (method === 'Pagar Depois') { pagarDepois += amt; }
-          else dinheiro += amt; 
+          else dinheiro += amt;
         });
       } else {
         if (pm === 'Pix') pix += total;

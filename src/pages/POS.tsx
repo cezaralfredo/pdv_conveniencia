@@ -1042,7 +1042,7 @@ export default function POS() {
       if (activeEntries.length >= 2) {
         for (const entry of activeEntries) {
           const amt = parseCurrency(entry.amount);
-          if (amt > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt), description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id });
+          if (amt > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt), description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
       } else {
         cashFlowEntries.push({ id: generateId(), type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
