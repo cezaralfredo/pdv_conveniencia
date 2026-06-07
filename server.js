@@ -2554,6 +2554,7 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
           else if (m === 'Débito')            { byPM.debito += amt; byPM.cartaoTotal += amt; }
           else if (m === 'Crédito')           { byPM.credito += amt; byPM.cartaoTotal += amt; }
           else if (m === 'Crédito Parcelado') { byPM.parcelado += amt; byPM.cartaoTotal += amt; }
+          else if (m === 'Cartão')            byPM.cartaoTotal += amt;
           else if (!isCard(m))                byPM.dinheiro += amt;
         }
       } else {
@@ -2562,6 +2563,7 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
         else if (pm === 'Débito')            { byPM.debito += total; byPM.cartaoTotal += total; }
         else if (pm === 'Crédito')           { byPM.credito += total; byPM.cartaoTotal += total; }
         else if (pm === 'Crédito Parcelado') { byPM.parcelado += total; byPM.cartaoTotal += total; }
+        else if (pm === 'Cartão')            byPM.cartaoTotal += total;
         else if (!isCard(pm))                byPM.dinheiro += total;
       }
 
