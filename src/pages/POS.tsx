@@ -1804,6 +1804,8 @@ export default function POS() {
                   return (
                     <div
                       key={virtualRow.key}
+                      data-index={virtualRow.index}
+                      ref={productVirtualizer.measureElement}
                       style={{
                         position: 'absolute',
                         top: 0,
