@@ -239,6 +239,7 @@ export default function Dashboard() {
     [chartData]
   );
   const metricsReady = historicalMetricsReady && (syncReady || products.length > 0 || registers.length > 0 || cashFlow.length > 0 || sales.length > 0 || !shouldLoadHistoricalMetrics);
+  const productsReady = syncReady || products.length > 0;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative overflow-hidden">
@@ -508,7 +509,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
+            {productsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
               <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados</p>
             </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-20" /></>}
@@ -523,7 +524,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
+            {productsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStock}</div>
               <p className="text-xs font-medium text-orange-600 flex items-center mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full"><ArrowDownRight className="w-3 h-3 mr-1" />Requer atenção</p>
             </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
