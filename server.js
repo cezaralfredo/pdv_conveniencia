@@ -833,12 +833,15 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
         superPromo: !!p.superPromo,
       }));
 
+      // Strip logoUrl (base64 ~2 MB) — servido via /api/company/logo com cache de 1h
+      const { logoUrl: _csLogo, ...settingsForSync } = companySettings || {};
+
       sharedData = {
         products: formattedProducts,
         category,
         unit,
         customer,
-        companySettings: companySettings ? [companySettings] : [],
+        companySettings: companySettings ? [settingsForSync] : [],
         user,
         role,
       };
@@ -854,6 +857,20 @@ app.get('/api/sync/fast', requireAuth, async (req, res) => {
     res.json({ ...sharedData, cashRegister });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Logo da empresa — endpoint separado com cache de 1h para evitar 2 MB em cada sync
+app.get('/api/company/logo', requireAuth, async (req, res) => {
+  try {
+    const s = await prisma.companySettings.findUnique({
+      where: { id: 'company' },
+      select: { logoUrl: true },
+    });
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.json({ logoUrl: s?.logoUrl ?? null });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao buscar logo.' });
   }
 });
 
@@ -956,6 +973,9 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       superPromo: !!p.superPromo,
     }));
 
+    // Strip logoUrl (base64 ~2 MB) — servido via /api/company/logo com cache de 1h
+    const { logoUrl: _csLogoAll, ...companySettingsLean } = companySettings || {};
+
     const payload = {
       products: formattedProducts,
       category,
@@ -968,7 +988,7 @@ app.get('/api/sync/all', requireAuth, async (req, res) => {
       internalConsumption: internalConsumption.map(formatRecordWithItems),
       user,
       role,
-      companySettings: companySettings ? [companySettings] : [],
+      companySettings: companySettings ? [companySettingsLean] : [],
       managerAuthLog,
       returns
     };

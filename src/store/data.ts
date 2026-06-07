@@ -802,6 +802,20 @@ export const syncInitialData = async () => {
   await refreshAllData();
 };
 
+// Busca logoUrl separadamente (não vem no sync/fast para evitar 2 MB por polling)
+export const fetchCompanyLogo = async (): Promise<void> => {
+  try {
+    const res = await apiFetch('/api/company/logo');
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    if (data && data.logoUrl !== undefined) {
+      if (!state.settings) state.settings = withCompanySettingsDefaults({} as CompanySettings);
+      state.settings.logoUrl = data.logoUrl;
+      window.dispatchEvent(new Event('settingsUpdated'));
+    }
+  } catch {}
+};
+
 const FAST_SYNC_KEYS: Record<string, string> = {
   products: 'products',
   category: 'categories',
@@ -825,7 +839,14 @@ const applyFastSync = async (): Promise<boolean> => {
     if (!data) continue;
     if (stateKey === 'settings') {
       const s = Array.isArray(data) ? data[0] : data;
-      if (s) state.settings = withCompanySettingsDefaults(s);
+      if (s) {
+        const existingLogo = state.settings?.logoUrl;
+        state.settings = withCompanySettingsDefaults(s);
+        // sync/fast não traz logoUrl (2 MB) — preservar o que já está em memória
+        if (!state.settings.logoUrl && existingLogo) {
+          state.settings.logoUrl = existingLogo;
+        }
+      }
     } else if (stateKey === 'registers') {
       const incomingRegisters = Array.isArray(data) ? data : [];
       const preservedClosedRegisters = state.registers.filter(register => register.status === 'closed');

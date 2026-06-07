@@ -9,7 +9,7 @@ import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession } from '@/store/data';
+import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo } from '@/store/data';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Products = React.lazy(() => import('./pages/Products'));
@@ -72,7 +72,7 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
 
 export default function App() {
   useEffect(() => {
-    initializeDataPolling();
+    initializeDataPolling().then(() => { void fetchCompanyLogo(); });
     return () => { stopDataPolling(); };
   }, []);
 
