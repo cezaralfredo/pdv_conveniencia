@@ -2915,6 +2915,34 @@ app.get('/api/resolve-image-url', async (req, res) => {
   }
 });
 
+// Proxy de busca de imagens via DuckDuckGo (sem API key)
+app.get('/api/image-search', requireAuth, async (req, res) => {
+  const { q } = req.query;
+  if (!q || typeof q !== 'string') return res.status(400).json({ results: [] });
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36';
+  try {
+    const pageRes = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(q)}&ia=images`, { headers: { 'User-Agent': ua } });
+    const html = await pageRes.text();
+    const vqdMatch = html.match(/vqd=['"]([^'"]+)['"]/);
+    if (!vqdMatch) return res.json({ results: [] });
+    const vqd = vqdMatch[1];
+    const imgRes = await fetch(
+      `https://duckduckgo.com/i.js?q=${encodeURIComponent(q)}&vqd=${encodeURIComponent(vqd)}&o=json&l=br-pt&p=1&s=0&u=bing`,
+      { headers: { 'User-Agent': ua, 'Referer': 'https://duckduckgo.com/' } }
+    );
+    const data = await imgRes.json();
+    const results = (data.results || []).slice(0, 16).map(r => ({
+      thumbnail: r.thumbnail,
+      image: r.image,
+      title: r.title,
+    }));
+    res.json({ results });
+  } catch (err) {
+    console.error('image-search:', err);
+    res.json({ results: [] });
+  }
+});
+
 app.post('/api/upload-image', async (req, res) => {
   try {
     const { image } = req.body;

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload } from 'lucide-react';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, Maximize2 } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -120,6 +120,7 @@ const ProductRowMobile = React.memo(({
   product,
   productById,
   onEdit,
+  onEditModal,
   onDelete,
   onPrintA4,
   style
@@ -127,6 +128,7 @@ const ProductRowMobile = React.memo(({
   product: Product,
   productById: Map<string, Product>,
   onEdit: (p: Product) => void,
+  onEditModal?: (p: Product) => void,
   onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
   style?: React.CSSProperties
@@ -180,6 +182,29 @@ const ProductRowMobile = React.memo(({
           >
             <ImageIcon className="h-3 w-3" />
           </Button>
+          {onEditModal && (
+            <Button
+              variant="outline"
+              size="icon"
+              title="Editar em janela"
+              className="h-7 w-7 rounded-lg border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300"
+              onClick={(e) => {
+                e.stopPropagation();
+                const user = getCurrentUser();
+                const roles = getRoles();
+                if (user) {
+                  const role = roles.find(r => r.id === user.roleId);
+                  if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                    toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+                    return;
+                  }
+                }
+                onEditModal(product);
+              }}
+            >
+              <Maximize2 className="h-3 w-3" />
+            </Button>
+          )}
           <Button
             variant="outline"
             size="icon"
@@ -230,6 +255,7 @@ const ProductRowDesktop = React.memo(({
   product,
   productById,
   onEdit,
+  onEditModal,
   onDelete,
   onPrintA4,
   style
@@ -237,6 +263,7 @@ const ProductRowDesktop = React.memo(({
   product: Product,
   productById: Map<string, Product>,
   onEdit: (p: Product) => void,
+  onEditModal?: (p: Product) => void,
   onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
   style?: React.CSSProperties
@@ -340,6 +367,29 @@ const ProductRowDesktop = React.memo(({
         >
           <ImageIcon className="h-3.5 w-3.5" />
         </Button>
+        {onEditModal && (
+          <Button
+            variant="outline"
+            size="icon"
+            title="Editar em janela"
+            className="h-8 w-8 rounded-lg border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300"
+            onClick={(e) => {
+              e.stopPropagation();
+              const user = getCurrentUser();
+              const roles = getRoles();
+              if (user) {
+                const role = roles.find(r => r.id === user.roleId);
+                if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+                  toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+                  return;
+                }
+              }
+              onEditModal(product);
+            }}
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
         <Button
           variant="outline"
           size="icon"
@@ -453,6 +503,7 @@ export default function Products() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [imageUrlError, setImageUrlError] = useState(false);
+  const [imgSearch, setImgSearch] = useState<{ loading: boolean; results: { thumbnail: string; image: string; title: string }[] }>({ loading: false, results: [] });
 
   // onChange: apenas atualiza o estado — sem chamada ao servidor
   const handleImageUrlInput = (raw: string) => {
@@ -473,6 +524,18 @@ export default function Products() {
       }
     } catch { /* mantém URL original, deixa o browser tentar */ }
     finally { setIsUploadingImage(false); }
+  };
+
+  const searchImages = async (query: string) => {
+    if (!query.trim()) return;
+    setImgSearch({ loading: true, results: [] });
+    try {
+      const res = await apiFetch(`/api/image-search?q=${encodeURIComponent(query)}`);
+      const data = res.ok ? await res.json() : { results: [] };
+      setImgSearch({ loading: false, results: data.results || [] });
+    } catch {
+      setImgSearch({ loading: false, results: [] });
+    }
   };
 
   // Quando o browser falha ao carregar a imagem já resolvida
@@ -1074,6 +1137,7 @@ export default function Products() {
     setIsEditing(false);
     setCurrentProduct({});
     setIsSaving(false);
+    setImgSearch({ loading: false, results: [] });
   };
 
   const handleDelete = (id: string) => {
@@ -1280,6 +1344,7 @@ export default function Products() {
   };
 
   const handleEditRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
+  const handleEditModalRef = useCallback((p: Product) => handleEdit(p), []);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
 
@@ -1416,7 +1481,7 @@ export default function Products() {
                       <Package className="w-5 h-5 text-mr-red" />
                       {currentProduct.id ? 'Editar Produto' : 'Cadastrar Novo Produto'}
                     </div>
-                    <button onClick={() => setIsEditing(false)} className="text-gray-400 hover:text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-full p-2 transition-colors">
+                    <button onClick={() => { setIsEditing(false); setImgSearch({ loading: false, results: [] }); }} className="text-gray-400 hover:text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-full p-2 transition-colors">
                       <Trash2 className="w-4 h-4 opacity-0 hidden" />
                       <span className="font-bold px-1 text-xs">✕ Fechar</span>
                     </button>
@@ -1803,6 +1868,38 @@ export default function Products() {
                           onBlur={e => handleImageUrlChange(e.target.value)}
                           placeholder="https://... ou cole link do imgbb/imgur"
                         />
+                      </div>
+
+                      {/* Busca de imagens embutida */}
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => searchImages(currentProduct.name || '')}
+                          disabled={imgSearch.loading || !currentProduct.name}
+                          className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Search className="w-3.5 h-3.5" />
+                          {imgSearch.loading ? 'Buscando...' : `Buscar imagens · ${currentProduct.name || ''}`}
+                        </button>
+
+                        {imgSearch.results.length > 0 && (
+                          <div className="grid grid-cols-4 gap-1.5 max-h-52 overflow-y-auto rounded-xl border border-gray-100 p-1.5">
+                            {imgSearch.results.map((r, i) => (
+                              <button
+                                key={i}
+                                type="button"
+                                title={r.title}
+                                className="aspect-square rounded-lg overflow-hidden border-2 border-transparent hover:border-blue-400 focus:border-blue-500 transition-colors"
+                                onClick={() => {
+                                  handleImageUrlChange(r.image);
+                                  setImgSearch({ loading: false, results: [] });
+                                }}
+                              >
+                                <img src={r.thumbnail} alt={r.title} className="w-full h-full object-cover" loading="lazy" />
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {currentProduct.imageUrl && (
@@ -2627,7 +2724,7 @@ export default function Products() {
                   )}
 
                   <div className="flex justify-end gap-3 pt-6 border-t border-gray-100 mt-auto sticky bottom-0 bg-white z-10 pb-2">
-                    <Button type="button" variant="outline" className="h-12 px-6 rounded-xl border-gray-200 text-gray-600 hover:bg-gray-50" onClick={() => setIsEditing(false)}>Cancelar</Button>
+                    <Button type="button" variant="outline" className="h-12 px-6 rounded-xl border-gray-200 text-gray-600 hover:bg-gray-50" onClick={() => { setIsEditing(false); setImgSearch({ loading: false, results: [] }); }}>Cancelar</Button>
                     <Button type="submit" disabled={isSaving} className="h-12 px-8 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white shadow-md shadow-gray-900/20">
                       {isSaving ? 'Salvando...' : 'Salvar Produto'}
                     </Button>
@@ -2745,6 +2842,7 @@ export default function Products() {
                             product={product}
                             productById={productById}
                             onEdit={handleEditRef}
+                            onEditModal={handleEditModalRef}
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
                           />
@@ -2753,6 +2851,7 @@ export default function Products() {
                             product={product}
                             productById={productById}
                             onEdit={handleEditRef}
+                            onEditModal={handleEditModalRef}
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
                           />
