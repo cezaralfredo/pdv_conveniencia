@@ -2542,10 +2542,22 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
     const [dbSales, dbFlows] = await Promise.all([
       prisma.sale.findMany({
         where: { registerId, status: { not: 'cancelled' } },
-        include: { items: { include: { product: { select: { buyPrice: true } } } } },
+        include: { items: true },
       }),
       prisma.cashFlow.findMany({ where: { registerId, voided: false } }),
     ]);
+
+    // Fallback para vendas antigas (buyPriceAtSale nulo): busca buyPrice em batch
+    const nullCostItems = dbSales.flatMap(s => s.items).filter(i => i.buyPriceAtSale == null && i.productId);
+    const fallbackBuyPriceMap = new Map();
+    if (nullCostItems.length > 0) {
+      const fallbackIds = [...new Set(nullCostItems.map(i => i.productId))];
+      const fallbackProds = await prisma.product.findMany({
+        where: { id: { in: fallbackIds } },
+        select: { id: true, buyPrice: true },
+      });
+      for (const p of fallbackProds) fallbackBuyPriceMap.set(p.id, p.buyPrice);
+    }
 
     const isCard = (pm) => ['Cartão', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(pm || '');
     const byPM = { dinheiro: 0, pix: 0, debito: 0, credito: 0, parcelado: 0, pagarDepois: 0, cartaoTotal: 0 };
@@ -2581,7 +2593,7 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
 
       for (const item of (s.items || [])) {
         const revenue = Number(item.unitPrice) * Number(item.quantity);
-        const cost = (Number(item.buyPriceAtSale ?? item.product?.buyPrice) || 0) * Number(item.quantity);
+        const cost = (Number(item.buyPriceAtSale ?? fallbackBuyPriceMap.get(item.productId)) || 0) * Number(item.quantity);
         if (item.isWholesale || item.isAtacarejo) {
           totalAtacado += revenue;
           profitAtacado += (revenue - cost);
