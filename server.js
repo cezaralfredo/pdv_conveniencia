@@ -80,6 +80,12 @@ const emitPush = (model, action, record) => {
   _ioEmit('data:push', { model, action, record });
 };
 
+// #region debug-point system-slow-flow-push-no-invalidate
+const emitPushNoInvalidate = (model, action, record) => {
+  _ioEmit('data:push', { model, action, record });
+};
+// #endregion
+
 io.on('connection', (socket) => {
   console.log('🔌 Cliente conectado via socket:', socket.id);
   socket.on('disconnect', () => console.log('❌ Socket desconectado:', socket.id));
@@ -671,8 +677,43 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
 
     const pushStartedAt = performance.now();
     const _updProd = await prisma.product.findUnique({ where: { id } }).catch(() => null);
-    if (_updProd) emitPush('product', 'update', _updProd);
-    else io.emit('data:changed', { model: 'products' });
+
+    if (_updProd) {
+      const sharedCache = getSyncCache('fast_shared');
+      if (sharedCache) {
+        if (!sharedCache._productIdx) {
+          sharedCache._productIdx = new Map(sharedCache.products.map(p => [p.id, p]));
+        }
+
+        const formattedProduct = {
+          ..._updProd,
+          category: item.category || sharedCache._productIdx.get(id)?.category || '',
+          unit: item.unit || sharedCache._productIdx.get(id)?.unit || '',
+          purchaseHistory: [],
+          promoPrice: _updProd.promoPrice || 0,
+          promoActive: !!_updProd.promoActive,
+          superPromo: !!_updProd.superPromo,
+        };
+
+        const cached = sharedCache._productIdx.get(id);
+        if (cached) Object.assign(cached, formattedProduct);
+        else {
+          sharedCache.products.push(formattedProduct);
+          sharedCache._productIdx.set(id, formattedProduct);
+        }
+
+        if (item.category && sharedCache.category && Array.isArray(sharedCache.category)) {
+          const hasCategory = sharedCache.category.some(c => c.name === item.category);
+          if (!hasCategory) sharedCache.category.push({ id: categoryId || String(Date.now()), name: item.category });
+        }
+
+        emitPushNoInvalidate('product', 'update', formattedProduct);
+      } else {
+        emitPush('product', 'update', _updProd);
+      }
+    } else {
+      io.emit('data:changed', { model: 'products' });
+    }
     const pushFinishedAt = performance.now();
     // #region debug-point product-save-server-finish
     void reportProductSaveServerDebug('B', 'product put finished', {

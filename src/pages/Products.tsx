@@ -430,6 +430,7 @@ export default function Products() {
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [purchaseHistoryDirty, setPurchaseHistoryDirty] = useState(false);
   const [showBulkStockModal, setShowBulkStockModal] = useState(false);
   const [bulkStockInput, setBulkStockInput] = useState('');
   const [isApplyingBulkStock, setIsApplyingBulkStock] = useState(false);
@@ -661,6 +662,7 @@ export default function Products() {
       }
 
       setCurrentProduct(updatedProduct);
+      setPurchaseHistoryDirty(true);
 
       setShowCostCalc(false);
       setCalcQty('');
@@ -693,6 +695,7 @@ export default function Products() {
       stock: (prev.stock || 0) + totalUnits,
       purchaseHistory: [newRecord, ...(prev.purchaseHistory || [])]
     }));
+    setPurchaseHistoryDirty(true);
     setBuyPriceInput(unitCost.toFixed(2).replace('.', ','));
     setInfoEntryQty('1');
     setInfoEntryTotalCost('');
@@ -707,6 +710,7 @@ export default function Products() {
       ...currentProduct,
       purchaseHistory: updatedHistory
     });
+    setPurchaseHistoryDirty(true);
   };
 
   const applyMarginCalc = () => {
@@ -958,6 +962,7 @@ export default function Products() {
   const handleEdit = (product: Product) => {
     setImageUrlError(false);
     setCurrentProduct(product);
+    setPurchaseHistoryDirty(false);
     // purchaseHistory não vem na listagem — busca sob demanda (com cache de sessão para re-edição rápida)
     const cached = productDetailCacheRef.current.get(product.id);
     if (cached) {
@@ -1004,6 +1009,7 @@ export default function Products() {
   const handleAddNew = () => {
     setImageUrlError(false);
     setCurrentProduct({ id: '', name: '', category: '', buyPrice: 0, sellPrice: 0, stock: 0, isWeighted: false, pricePerKg: 0, packageWeightGrams: 0, packagesConfig: JSON.stringify([{id:'un',label:'Unidade',qty:1,editable:false},{id:'fardo',label:'Fardo',qty:6,editable:true},{id:'caixa',label:'Caixa',qty:24,editable:true}]) });
+    setPurchaseHistoryDirty(false);
     setBuyPriceInput('');
     setSellPriceInput('');
     setWholesalePriceInput('');
@@ -1074,6 +1080,10 @@ export default function Products() {
       id: currentProduct.id || Date.now().toString()
     };
 
+    if (!purchaseHistoryDirty) {
+      delete (productToSave as any).purchaseHistory;
+    }
+
     let finalProduct: Product;
     if (productToSave.id && products.some(p => p.id === productToSave.id)) {
       finalProduct = productToSave as Product;
@@ -1100,6 +1110,7 @@ export default function Products() {
     productDetailCacheRef.current.delete(finalProduct.id);
     setIsEditing(false);
     setCurrentProduct({});
+    setPurchaseHistoryDirty(false);
     setIsSaving(false);
     setImgSearch({ loading: false, results: [] });
   };

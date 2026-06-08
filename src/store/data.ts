@@ -7,6 +7,28 @@ declare global {
 const genId = (): string =>
   `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
 
+// #region debug-point system-perf-runtime
+const reportSystemPerfDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', location: string, msg: string, data: Record<string, unknown> = {}) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  const hostname = window.location.hostname;
+  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!isLocalDebugHost) return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'system-slow-flow',
+      runId: 'pre-fix',
+      hypothesisId,
+      location,
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+// #endregion
+
 export type Category = {
   id: string;
   name: string;
@@ -467,7 +489,21 @@ export const apiFetch = async (input: RequestInfo | URL, init: ApiFetchInit = {}
     timeoutMs && timeoutMs > 0
       ? fetchWithTimeout(input, { ...requestInit, headers }, timeoutMs)
       : fetch(input, { ...requestInit, headers });
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const response = await doFetch();
+  // #region debug-point system-perf-apiFetch
+  try {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+    reportSystemPerfDebug('A', 'data.ts:apiFetch', 'apiFetch finished', {
+      url,
+      method: (requestInit.method || 'GET').toString().toUpperCase(),
+      status: response.status,
+      ok: response.ok,
+      timeoutMs: timeoutMs || 0,
+      durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+    });
+  } catch {}
+  // #endregion
   if (response.status === 401) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     if (!url.includes('/api/auth') && currentSessionId) {
