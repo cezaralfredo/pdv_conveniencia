@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -3161,24 +3162,27 @@ export default function Products() {
       />
 
       {/* Overlay de edição com ProductForm completo */}
-      {iframeEditId && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-8 sm:p-10 lg:p-12">
-          <div className="relative w-full max-w-3xl h-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      {iframeEditId && createPortal(
+        <div className="fixed inset-0 z-[200] bg-black/60 flex items-center justify-center p-8 sm:p-10">
+          <div className="relative w-full max-w-3xl h-full flex flex-col">
             <button
-              className="absolute -top-8 right-0 z-10 bg-white/90 backdrop-blur rounded-full p-1.5 shadow-md hover:bg-gray-100 transition-colors"
+              className="absolute -top-8 right-0 bg-white/90 backdrop-blur rounded-full p-1.5 shadow-md hover:bg-gray-100 transition-colors"
               onClick={() => setIframeEditId(null)}
               title="Fechar"
             >
               <X className="w-5 h-5 text-gray-600" />
             </button>
-            <iframe
-              key={iframeEditId}
-              src={`/produto-modal/${iframeEditId}`}
-              className="w-full flex-1 border-0"
-              title="Editar produto"
-            />
+            <div className="w-full h-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+              <iframe
+                key={iframeEditId}
+                src={`/produto-modal/${iframeEditId}`}
+                className="w-full flex-1 border-0"
+                title="Editar produto"
+              />
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>
