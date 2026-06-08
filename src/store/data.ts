@@ -637,6 +637,7 @@ let pollingInterval: NodeJS.Timeout | null = null;
 let isRefreshingAllData = false;
 let refreshAllDataQueued = false;
 let _lastFullSync = 0;
+let _lastFullFastSync = 0;
 let removeRealtimeRefreshListeners: (() => void) | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _socket: any = null;
@@ -866,10 +867,15 @@ const FAST_SYNC_KEYS: Record<string, string> = {
 // Aplica dados do /api/sync/fast ao estado e dispara eventos
 const applyFastSync = async (): Promise<boolean> => {
   if (!currentSessionId) return false;
-  const res = await apiFetch('/api/sync/fast', { timeoutMs: 10000 });
+  const now = Date.now();
+  const shouldUseLight = _fastSyncDone && (now - _lastFullFastSync) < 5 * 60_000;
+  const url = shouldUseLight ? '/api/sync/fast?light=1' : '/api/sync/fast';
+  const res = await apiFetch(url, { timeoutMs: 10000 });
   if (!res.ok) return false;
   const fastData = await res.json().catch(() => null);
   if (!fastData || typeof fastData !== 'object') return false;
+  if (!shouldUseLight) _lastFullFastSync = now;
+  let settingsTouched = false;
   for (const [apiName, stateKey] of Object.entries(FAST_SYNC_KEYS)) {
     const data = (fastData as any)[apiName];
     if (!data) continue;
@@ -882,6 +888,7 @@ const applyFastSync = async (): Promise<boolean> => {
         if (!state.settings.logoUrl && existingLogo) {
           state.settings.logoUrl = existingLogo;
         }
+        settingsTouched = true;
       }
     } else if (stateKey === 'registers') {
       const incomingRegisters = Array.isArray(data) ? data : [];
@@ -900,7 +907,9 @@ const applyFastSync = async (): Promise<boolean> => {
     }
     window.dispatchEvent(new Event(`${stateKey}Updated`));
   }
-  window.dispatchEvent(new Event('settingsUpdated'));
+  if (settingsTouched || !shouldUseLight) {
+    window.dispatchEvent(new Event('settingsUpdated'));
+  }
   _fastSyncDone = true;
   if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
   if (!_initialSyncComplete) {

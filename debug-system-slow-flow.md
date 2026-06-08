@@ -58,3 +58,8 @@ Arquivos de evidencias:
 2) Frontend: nao reenviar `purchaseHistory` quando nao houve alteracao no historico durante a edicao via modal de produtos.
 - Flag `purchaseHistoryDirty` e remove `purchaseHistory` do payload quando nao alterado.
 - Arquivo: `src/pages/Products.tsx`
+
+3) Servidor + Frontend: reduzir payload recorrente de polling.
+- Servidor: `/api/sync/fast?light=1` retorna apenas `cashRegister` (sem products/customers/settings).
+- Frontend: depois do primeiro sync completo, `applyFastSync` passa a usar `light=1` por ate 5min (fallback continua existindo).
+- Arquivos: `server.js` e `src/store/data.ts`
