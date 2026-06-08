@@ -13,6 +13,28 @@ import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
 
+// #region debug-point cashier-refresh-slow
+const reportCashierRefreshDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  const hostname = window.location.hostname;
+  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!isLocalDebugHost) return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'cashier-refresh-slow',
+      runId: 'pre-fix-frontend',
+      hypothesisId,
+      location: 'src/pages/Cashier.tsx',
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+// #endregion
+
 
 export default function Cashier() {
   const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
@@ -44,7 +66,7 @@ export default function Cashier() {
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
   // Contagem física de dinheiro informada pelo operador no fechamento
   const [countedCash, setCountedCash] = useState<string>('');
-  const [dataLoading, setDataLoading] = useState(() => !isCashFlowDataLoaded() || !isSalesLoaded());
+  const [dataLoading, setDataLoading] = useState(() => !isCashFlowDataLoaded());
 
   const hydrateCashierStateFromStore = () => {
     setCashFlow(getCashFlow());
@@ -56,16 +78,51 @@ export default function Cashier() {
   };
 
   useEffect(() => {
-    void loadHistoricalData(['cashflow', 'sales', 'orders'])
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    void reportCashierRefreshDebug('A', 'cashier bootstrap start', {
+      cashflowLoaded: isCashFlowDataLoaded(),
+      salesLoaded: isSalesLoaded(),
+      currentRegisterId: getCurrentRegister()?.id || null,
+    });
+    void loadHistoricalData(['cashflow'])
       .then(() => {
         hydrateCashierStateFromStore();
+        void reportCashierRefreshDebug('B', 'cashier bootstrap finished', {
+          durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+          cashflowCount: getCashFlow().length,
+          registersCount: getRegisters().length,
+          salesCount: getSales().length,
+          ordersCount: getOrders().length,
+        });
       })
       .catch((error) => {
         hydrateCashierStateFromStore();
+        void reportCashierRefreshDebug('E', 'cashier bootstrap failed', {
+          durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+          message: error instanceof Error ? error.message : String(error),
+          cashflowCount: getCashFlow().length,
+          registersCount: getRegisters().length,
+        });
       })
       .finally(() => setDataLoading(false));
     hydrateCashierStateFromStore();
   }, []);
+
+  const ensureCashierSalesLoaded = async () => {
+    if (isSalesLoaded()) return;
+    setDataLoading(true);
+    try {
+      await loadHistoricalData(['sales', 'orders']);
+    } finally {
+      hydrateCashierStateFromStore();
+      setDataLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!showSalesList) return;
+    void ensureCashierSalesLoaded();
+  }, [showSalesList]);
 
   const currentUser = getCurrentUser();
   const isManagerialUser = checkManagerialRole(currentUser?.roleId || '');
@@ -91,6 +148,7 @@ export default function Cashier() {
 
   const syncEvents = useMemo(() => ['cashflowUpdated', 'registersUpdated', 'salesUpdated', 'productsUpdated', 'settingsUpdated', 'rolesUpdated'], []);
   useDataSync(syncEvents, () => {
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     setCashFlow(getCashFlow());
     setRegisters(getRegisters());
     // Don't re-open the register if we just closed it and the save is still propagating
@@ -100,6 +158,12 @@ export default function Cashier() {
     setSales(getSales());
     setProducts(getProducts());
     setCompanySettings(getCompanySettings());
+    void reportCashierRefreshDebug('C', 'cashier sync callback', {
+      durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+      cashflowCount: getCashFlow().length,
+      registersCount: getRegisters().length,
+      salesCount: getSales().length,
+    });
   });
   
   const resolveItemData = (item: any) => {
@@ -199,6 +263,7 @@ export default function Cashier() {
 
   const handleCloseRegister = async (targetRegister: CashRegister | null = registerPendingClosure || currentRegister) => {
     if (!targetRegister || isClosingRef.current) return;
+    await ensureCashierSalesLoaded();
     isClosingRef.current = true;
 
     const targetAllSales = getSalesForRegister(targetRegister);

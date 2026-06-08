@@ -117,6 +117,27 @@ const formatRecordWithItems = (record, { stripImageUrl = false } = {}) => {
   return formatted;
 };
 
+// #region debug-point cashier-refresh-slow
+const reportCashierPerfDebug = async (hypothesisId, msg, data = {}) => {
+  if (process.env.CASHIER_REFRESH_DEBUG !== '1') return;
+  try {
+    await fetch('http://127.0.0.1:7777/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'cashier-refresh-slow',
+        runId: 'pre-fix-backend',
+        hypothesisId,
+        location: 'server.js',
+        msg: `[DEBUG] ${msg}`,
+        data,
+        ts: Date.now(),
+      }),
+    });
+  } catch {}
+};
+// #endregion
+
 app.use(compression()); // gzip — reduz tamanho das respostas em ~80%
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -2080,6 +2101,9 @@ models.forEach(modelName => {
   // Get All — modelos isolados exigem auth e aplicam filtro por operador
   app.get(`/api/${modelName}`, authIfIsolated, async (req, res) => {
     try {
+      const shouldReportPerf =
+        modelName === 'cashFlow' || modelName === 'cashRegister' || modelName === 'internalConsumption';
+      const perfStartedAt = performance.now();
       const include = {};
       if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
         include.items = true;
@@ -2136,11 +2160,13 @@ models.forEach(modelName => {
         ? { [modelName === 'cashRegister' ? 'openedAt' : 'date']: 'desc' }
         : undefined;
 
+      const queryStartedAt = performance.now();
       const data = await prisma[modelName].findMany({
         where: Object.keys(where).length ? where : undefined,
         include: Object.keys(include).length ? include : undefined,
         orderBy,
       });
+      const queryFinishedAt = performance.now();
 
       // Mapeamento extra para compatibilidade com o frontend
       let formattedData = data;
@@ -2148,9 +2174,46 @@ models.forEach(modelName => {
         formattedData = data.map(formatRecordWithItems);
       }
 
+      if (shouldReportPerf) {
+        const recordsCount = Array.isArray(formattedData) ? formattedData.length : 0;
+        const nestedCount = modelName === 'cashRegister'
+          ? (Array.isArray(formattedData) ? formattedData.reduce((acc, r) => acc + (Array.isArray(r.flows) ? r.flows.length : 0), 0) : 0)
+          : modelName === 'internalConsumption'
+            ? (Array.isArray(formattedData) ? formattedData.reduce((acc, r) => acc + (Array.isArray(r.items) ? r.items.length : 0), 0) : 0)
+            : 0;
+        void reportCashierPerfDebug('A', 'cashier model list fetched', {
+          modelName,
+          recordsCount,
+          nestedCount,
+          includeFlows: modelName === 'cashRegister',
+          includeItems: modelName === 'internalConsumption',
+          queryMs: Math.round(queryFinishedAt - queryStartedAt),
+          handlerMsSoFar: Math.round(queryFinishedAt - perfStartedAt),
+        });
+      }
+
+      if (
+        modelName === 'cashFlow' ||
+        modelName === 'cashRegister' ||
+        modelName === 'sale' ||
+        modelName === 'presale' ||
+        modelName === 'internalConsumption'
+      ) {
+        res.setHeader('Server-Timing', `${modelName};dur=${Math.round(queryFinishedAt - queryStartedAt)}`);
+      }
+
       res.json(formattedData);
+
+      if (shouldReportPerf) {
+        void reportCashierPerfDebug('B', 'cashier model list responded', {
+          modelName,
+          handlerTotalMs: Math.round(performance.now() - perfStartedAt),
+        });
+      }
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
+
+  // Sync / Upsert All
 
   // Sync / Upsert All
   app.post(`/api/${modelName}/sync`, async (req, res) => {
