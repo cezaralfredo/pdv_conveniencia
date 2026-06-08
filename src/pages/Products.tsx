@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, Maximize2, X } from 'lucide-react';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -176,39 +176,16 @@ const ProductRowMobile = React.memo(({
           <Button
             variant="outline"
             size="icon"
-            className="h-7 w-7 rounded-lg border-green-200 text-green-600 hover:bg-green-50"
+            className="h-9 w-9 rounded-lg border-green-200 text-green-600 hover:bg-green-50"
             onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
             title="Cartaz de Oferta A4"
           >
-            <ImageIcon className="h-3 w-3" />
+            <ImageIcon className="h-4 w-4" />
           </Button>
-          {onEditModal && (
-            <Button
-              variant="outline"
-              size="icon"
-              title="Editar em janela"
-              className="h-7 w-7 rounded-lg border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300"
-              onClick={(e) => {
-                e.stopPropagation();
-                const user = getCurrentUser();
-                const roles = getRoles();
-                if (user) {
-                  const role = roles.find(r => r.id === user.roleId);
-                  if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-                    toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
-                    return;
-                  }
-                }
-                onEditModal(product);
-              }}
-            >
-              <Maximize2 className="h-3 w-3" />
-            </Button>
-          )}
           <Button
             variant="outline"
             size="icon"
-            className="h-7 w-7 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50"
+            className="h-9 w-9 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50"
             onClick={(e) => {
               e.stopPropagation();
               const user = getCurrentUser();
@@ -223,12 +200,12 @@ const ProductRowMobile = React.memo(({
               onEdit(product);
             }}
           >
-            <Edit className="h-3 w-3" />
+            <Edit className="h-4 w-4" />
           </Button>
           <Button
             variant="outline"
             size="icon"
-            className="h-7 w-7 rounded-lg border-red-200 text-red-600 hover:bg-red-50"
+            className="h-9 w-9 rounded-lg border-red-200 text-red-600 hover:bg-red-50"
             onClick={(e) => {
               e.stopPropagation();
               const user = getCurrentUser();
@@ -243,7 +220,7 @@ const ProductRowMobile = React.memo(({
               onDelete(product.id);
             }}
           >
-            <Trash2 className="h-3 w-3" />
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </div>
@@ -357,43 +334,20 @@ const ProductRowDesktop = React.memo(({
       </div>
 
       {/* AÇÕES */}
-      <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex justify-end gap-1.5">
         <Button
           variant="outline"
           size="icon"
-          className="h-8 w-8 rounded-lg border-green-200 text-green-600 hover:bg-green-50 hover:border-green-300"
+          className="h-9 w-9 rounded-lg border-green-200 text-green-600 hover:bg-green-50 hover:border-green-300"
           onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
           title="Cartaz de Oferta A4"
         >
-          <ImageIcon className="h-3.5 w-3.5" />
+          <ImageIcon className="h-4 w-4" />
         </Button>
-        {onEditModal && (
-          <Button
-            variant="outline"
-            size="icon"
-            title="Editar em janela"
-            className="h-8 w-8 rounded-lg border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300"
-            onClick={(e) => {
-              e.stopPropagation();
-              const user = getCurrentUser();
-              const roles = getRoles();
-              if (user) {
-                const role = roles.find(r => r.id === user.roleId);
-                if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-                  toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
-                  return;
-                }
-              }
-              onEditModal(product);
-            }}
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </Button>
-        )}
         <Button
           variant="outline"
           size="icon"
-          className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300"
+          className="h-9 w-9 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300"
           onClick={(e) => {
             e.stopPropagation();
             const user = getCurrentUser();
@@ -408,12 +362,12 @@ const ProductRowDesktop = React.memo(({
             onEdit(product);
           }}
         >
-          <Edit className="h-3.5 w-3.5" />
+          <Edit className="h-4 w-4" />
         </Button>
         <Button
           variant="outline"
           size="icon"
-          className="h-8 w-8 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
+          className="h-9 w-9 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
           onClick={(e) => {
             e.stopPropagation();
             const user = getCurrentUser();
@@ -428,7 +382,7 @@ const ProductRowDesktop = React.memo(({
             onDelete(product.id);
           }}
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-4 w-4" />
         </Button>
       </div>
     </div>
