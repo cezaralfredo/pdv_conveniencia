@@ -105,6 +105,14 @@ export default function ProductForm() {
   const navigate = useNavigate();
   const isEdit = !!id;
 
+  const closeOrNavigate = () => {
+    if (window !== window.parent) {
+      window.parent.postMessage({ type: 'productForm:done' }, '*');
+    } else {
+      navigate('/produtos');
+    }
+  };
+
   const [products, setProducts] = useState<Product[]>(getProducts());
   const [categories, setCategories] = useState<Category[]>(getCategories());
 
@@ -624,7 +632,7 @@ export default function ProductForm() {
       const ok = await saveProduct(product);
       if (!ok) toast.error('Erro ao sincronizar com servidor. Dados salvos localmente.');
       toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
-      navigate('/produtos');
+      closeOrNavigate();
     } finally {
       setIsSaving(false);
     }
@@ -677,7 +685,7 @@ export default function ProductForm() {
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 mb-5">
           <button
-            onClick={() => navigate('/produtos')}
+            onClick={() => closeOrNavigate()}
             className="flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-blue-600 transition-colors"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -1196,7 +1204,7 @@ export default function ProductForm() {
         <Button
           type="button"
           variant="outline"
-          onClick={() => navigate('/produtos')}
+          onClick={() => closeOrNavigate()}
           className="h-10 px-5 rounded-xl border-gray-200 text-gray-600 text-sm font-medium"
         >
           Cancelar

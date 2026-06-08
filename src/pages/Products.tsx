@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, Maximize2 } from 'lucide-react';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, Maximize2, X } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -501,6 +501,7 @@ export default function Products() {
   const [formTab, setFormTab] = useState<'dados' | 'precos' | 'kit'>('dados');
   const [descriptionInput, setDescriptionInput] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const [iframeEditId, setIframeEditId] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [imageUrlError, setImageUrlError] = useState(false);
   const [imgSearch, setImgSearch] = useState<{ loading: boolean; results: { thumbnail: string; image: string; title: string }[] }>({ loading: false, results: [] });
@@ -863,6 +864,14 @@ export default function Products() {
     const handleResize = () => setIsMobile(window.innerWidth < 640);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: MessageEvent) => {
+      if (e.data?.type === 'productForm:done') setIframeEditId(null);
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
   }, []);
 
   useEffect(() => {
@@ -1344,7 +1353,7 @@ export default function Products() {
   };
 
   const handleEditRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
-  const handleEditModalRef = useCallback((p: Product) => handleEdit(p), []);
+  const handleEditModalRef = useCallback((p: Product) => setIframeEditId(p.id), []);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
 
@@ -3196,6 +3205,27 @@ export default function Products() {
         }
         actionLocation="Produtos"
       />
+
+      {/* Overlay de edição com ProductForm completo */}
+      {iframeEditId && (
+        <div className="fixed inset-0 z-50 bg-black/60">
+          <div className="absolute inset-4 sm:inset-8 bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <button
+              className="absolute top-3 right-3 z-10 bg-white/90 backdrop-blur rounded-full p-1.5 shadow-md hover:bg-gray-100 transition-colors"
+              onClick={() => setIframeEditId(null)}
+              title="Fechar"
+            >
+              <X className="w-5 h-5 text-gray-600" />
+            </button>
+            <iframe
+              key={iframeEditId}
+              src={`/produto-modal/${iframeEditId}`}
+              className="w-full flex-1 border-0"
+              title="Editar produto"
+            />
+          </div>
+        </div>
+      )}
 
     </div>
   );

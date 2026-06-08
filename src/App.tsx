@@ -100,6 +100,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
         <Route path="/atacado" element={<Suspense fallback={<PageLoader />}><CatalogAtacado /></Suspense>} />
+        <Route path="/produto-modal/:id" element={<PrivateRoute permission="produtos"><ErrorBoundary pageLevel><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></ErrorBoundary></PrivateRoute>} />
 
         <Route path="/" element={
           <PrivateRoute>
