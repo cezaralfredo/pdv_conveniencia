@@ -36,6 +36,26 @@ const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 const prisma = new PrismaClient();
 
+// #region debug-point product-save-server-runtime
+const reportProductSaveServerDebug = async (hypothesisId, msg, data = {}) => {
+  try {
+    await fetch('http://127.0.0.1:7777/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'product-save-slow',
+        runId: 'pre-fix-backend',
+        hypothesisId,
+        location: 'server.js',
+        msg: `[DEBUG] ${msg}`,
+        data,
+        ts: Date.now(),
+      }),
+    });
+  } catch {}
+};
+// #endregion
+
 // Modelos cujos dados estão no fast sync — só esses invalidam o cache compartilhado
 const FAST_SYNC_MODELS = new Set([
   'product', 'products', 'category', 'unit',
@@ -512,8 +532,18 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsedProduct.error) });
   }
   try {
+    const requestStartedAt = performance.now();
     const id = req.params.id;
     const item = req.body;
+    const purchaseHistoryCount = Array.isArray(item.purchaseHistory) ? item.purchaseHistory.length : 0;
+    // #region debug-point product-save-server-start
+    void reportProductSaveServerDebug('A', 'product put started', {
+      productId: id,
+      purchaseHistoryCount,
+      payloadSize: JSON.stringify(item).length,
+      hasMovementType: Boolean(item._movementType),
+    });
+    // #endregion
 
     // Extrai metadados de movimentação (não fazem parte do schema de produto)
     const movementType   = item._movementType   || null;
@@ -525,13 +555,16 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
       ? await prisma.product.findUnique({ where: { id }, select: { stock: true, name: true } })
       : null;
 
+    const categoryStartedAt = performance.now();
     let categoryId = null;
     if (item.category) {
       let cat = await prisma.category.findFirst({ where: { name: item.category } });
       if (!cat) cat = await prisma.category.create({ data: { name: item.category } });
       categoryId = cat.id;
     }
+    const categoryFinishedAt = performance.now();
 
+    const unitStartedAt = performance.now();
     let unitId = null;
     if (item.unit) {
       const unit = await prisma.unit.findFirst({
@@ -539,6 +572,7 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
       });
       if (unit) unitId = unit.id;
     }
+    const unitFinishedAt = performance.now();
 
     const productData = {
       name: item.name,
@@ -578,13 +612,16 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
     const putUpdateData = { ...productData };
     if (!item.packagesConfig) delete putUpdateData.packagesConfig;
 
+    const upsertStartedAt = performance.now();
     await prisma.product.upsert({
       where: { id },
       update: putUpdateData,
       create: { id, ...productData },
     });
+    const upsertFinishedAt = performance.now();
 
     // Sincroniza purchaseHistory em paralelo (upsert por id — não apaga registros existentes)
+    const purchaseHistoryStartedAt = performance.now();
     if (item.purchaseHistory && Array.isArray(item.purchaseHistory) && item.purchaseHistory.length > 0) {
       await Promise.all(item.purchaseHistory.map(record =>
         prisma.purchaseRecord.upsert({
@@ -594,8 +631,10 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
         })
       ));
     }
+    const purchaseHistoryFinishedAt = performance.now();
 
     // Registra movimentação de estoque se solicitado e o estoque mudou
+    const movementStartedAt = performance.now();
     if (movementType && existingForMovement != null) {
       const prevStock = existingForMovement.stock;
       const newStock  = safeParseFloat(item.stock);
@@ -628,10 +667,27 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
         });
       }
     }
+    const movementFinishedAt = performance.now();
 
+    const pushStartedAt = performance.now();
     const _updProd = await prisma.product.findUnique({ where: { id } }).catch(() => null);
     if (_updProd) emitPush('product', 'update', _updProd);
     else io.emit('data:changed', { model: 'products' });
+    const pushFinishedAt = performance.now();
+    // #region debug-point product-save-server-finish
+    void reportProductSaveServerDebug('B', 'product put finished', {
+      productId: id,
+      purchaseHistoryCount,
+      totalMs: Math.round(pushFinishedAt - requestStartedAt),
+      categoryMs: Math.round(categoryFinishedAt - categoryStartedAt),
+      unitMs: Math.round(unitFinishedAt - unitStartedAt),
+      upsertMs: Math.round(upsertFinishedAt - upsertStartedAt),
+      purchaseHistoryMs: Math.round(purchaseHistoryFinishedAt - purchaseHistoryStartedAt),
+      movementMs: Math.round(movementFinishedAt - movementStartedAt),
+      pushMs: Math.round(pushFinishedAt - pushStartedAt),
+      movementType,
+    });
+    // #endregion
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });

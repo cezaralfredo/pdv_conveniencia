@@ -13,6 +13,28 @@ import {
   ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X, Calculator
 } from 'lucide-react';
 
+// #region debug-point product-save-runtime
+const reportProductSaveDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  const hostname = window.location.hostname;
+  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!isLocalDebugHost) return;
+  fetch('http://127.0.0.1:7777/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'product-save-slow',
+      runId: 'pre-fix-frontend',
+      hypothesisId,
+      location: 'src/pages/ProductForm.tsx',
+      msg: `[DEBUG] ${msg}`,
+      data,
+      ts: Date.now(),
+    }),
+  }).catch(() => {});
+};
+// #endregion
+
 // �"��"��"� Price fields config �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 type PriceFieldConfig = { key: string; label: string; visible: boolean; required?: boolean };
 const DEFAULT_PRICE_FIELDS: PriceFieldConfig[] = [
@@ -707,8 +729,28 @@ export default function ProductForm() {
     }
 
     setIsSaving(true);
+    const saveStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // #region debug-point product-save-start
+    void reportProductSaveDebug('A', 'product form save started', {
+      isEdit,
+      productId: product.id,
+      purchaseHistoryCount: Array.isArray(product.purchaseHistory) ? product.purchaseHistory.length : 0,
+      packagesCount: Array.isArray(packages) ? packages.length : 0,
+      payloadSize: JSON.stringify(product).length,
+      stockChanged: currentStock !== prevStock,
+      currentStock,
+      prevStock,
+    });
+    // #endregion
     try {
       const ok = await saveProductFast(product);
+      // #region debug-point product-save-finish
+      void reportProductSaveDebug(ok ? 'B' : 'E', 'product form save finished', {
+        ok,
+        productId: product.id,
+        durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - saveStartedAt),
+      });
+      // #endregion
       if (!ok) toast.error('Erro ao sincronizar com servidor. Dados salvos localmente.');
       toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
       closeOrNavigate();
