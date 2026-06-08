@@ -6,26 +6,26 @@ import './index.css';
 declare const __APP_BUILD_ID__: string;
 
 // Detecta troca de build e descarta cache local de dados para evitar estado travado.
-// Preserva sessão (geladao_session_id / geladao_user) — o usuário não é deslogado.
-// Só executa reload se houver uma versão anterior diferente gravada; primeira carga passa direto.
+// Usa sessionStorage apenas para metadado transitório do build, sem depender de localStorage.
 const BUILD_VERSION_KEY = 'app_build_version';
 const DATA_CACHE_KEYS   = ['_gc_products', '_gc_customers'];
 
 function bustStaleLocalCache(): boolean {
-  const stored  = localStorage.getItem(BUILD_VERSION_KEY);
+  const stored  = sessionStorage.getItem(BUILD_VERSION_KEY);
   const current = __APP_BUILD_ID__;
 
   if (stored !== null && stored !== current) {
     DATA_CACHE_KEYS.forEach(k => {
-      localStorage.removeItem(k);
       sessionStorage.removeItem(k);
     });
-    localStorage.setItem(BUILD_VERSION_KEY, current);
+    sessionStorage.setItem(BUILD_VERSION_KEY, current);
     window.location.reload();
     return true;
   }
 
-  localStorage.setItem(BUILD_VERSION_KEY, current);
+  if (stored !== current) {
+    sessionStorage.setItem(BUILD_VERSION_KEY, current);
+  }
   return false;
 }
 

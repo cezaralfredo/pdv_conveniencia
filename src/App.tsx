@@ -9,7 +9,7 @@ import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo } from '@/store/data';
+import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved } from '@/store/data';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Products = React.lazy(() => import('./pages/Products'));
@@ -40,6 +40,7 @@ const PageLoader = () => (
 // Auth check — waits for initial data load before applying permission checks
 const PrivateRoute = ({ children, permission }: { children: React.ReactNode, permission?: Permission }) => {
   const [ready, setReady] = useState(isDataReady());
+  const [authResolved, setAuthResolved] = useState(isAuthResolved());
 
   useEffect(() => {
     if (ready) return;
@@ -48,8 +49,16 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
     return () => window.removeEventListener('dataReady', onReady);
   }, [ready]);
 
+  useEffect(() => {
+    if (authResolved) return;
+    const onResolved = () => setAuthResolved(true);
+    window.addEventListener('authResolved', onResolved);
+    return () => window.removeEventListener('authResolved', onResolved);
+  }, [authResolved]);
+
   const user = getCurrentUser();
 
+  if (!authResolved) return <PageLoader />;
   if (!user) return <Navigate to="/login" />;
   if (!user.active) {
     clearSession();
@@ -72,8 +81,16 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
 
 export default function App() {
   useEffect(() => {
-    initializeDataPolling().then(() => { void fetchCompanyLogo(); });
-    return () => { stopDataPolling(); };
+    let cancelled = false;
+    void restoreSessionFromServer()
+      .finally(() => {
+        if (cancelled) return;
+        void initializeDataPolling().then(() => { void fetchCompanyLogo(); });
+      });
+    return () => {
+      cancelled = true;
+      stopDataPolling();
+    };
   }, []);
 
   useEffect(() => {

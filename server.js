@@ -129,10 +129,63 @@ app.use((req, res, next) => {
   next();
 });
 
+const SESSION_COOKIE_NAME = 'geladao_sid';
+const getCookieValue = (req, key) => {
+  const raw = req.headers.cookie;
+  if (!raw) return null;
+  const pairs = raw.split(';');
+  for (const pair of pairs) {
+    const [name, ...rest] = pair.trim().split('=');
+    if (name === key) return decodeURIComponent(rest.join('='));
+  }
+  return null;
+};
+const getRequestSessionId = (req) => {
+  const headerSessionId = req.headers['x-session-id'];
+  if (typeof headerSessionId === 'string' && headerSessionId) return headerSessionId;
+  return getCookieValue(req, SESSION_COOKIE_NAME);
+};
+const appendSetCookie = (res, cookie) => {
+  const current = res.getHeader('Set-Cookie');
+  if (!current) {
+    res.setHeader('Set-Cookie', cookie);
+    return;
+  }
+  const next = Array.isArray(current) ? [...current, cookie] : [current, cookie];
+  res.setHeader('Set-Cookie', next);
+};
+const setSessionCookie = (req, res, sessionId) => {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const isSecure = req.secure || forwardedProto === 'https';
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionId)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${SESSION_TTL_HOURS * 3600}`,
+  ];
+  if (isSecure) parts.push('Secure');
+  appendSetCookie(res, parts.join('; '));
+};
+const clearSessionCookie = (req, res) => {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const isSecure = req.secure || forwardedProto === 'https';
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (isSecure) parts.push('Secure');
+  appendSetCookie(res, parts.join('; '));
+};
+
 // --- AUTENTICAÇÃO MIDDLEWARE ---
 // Verifica memória primeiro (rápido); fallback DB para sobreviver a restarts do servidor
 const requireAuth = async (req, res, next) => {
-  const sessionId = req.headers['x-session-id'];
+  const sessionId = getRequestSessionId(req);
   if (!sessionId) {
     auditLog({ action: 'UNAUTHORIZED_ACCESS', meta: { path: req.path, method: req.method }, ip: req.ip });
     return res.status(401).json({ error: 'Autenticação necessária.' });
@@ -462,7 +515,7 @@ app.post('/api/products/sync', async (req, res) => {
           const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
           if (qty !== 0) {
             // Tenta obter sessão (endpoint sem auth obrigatória)
-            const sessionId = req.headers['x-session-id'];
+            const sessionId = getRequestSessionId(req);
             let opId = null; let opName = null;
             if (sessionId) {
               try {
@@ -647,7 +700,7 @@ app.put('/api/products/:id', requireAuth, async (req, res) => {
       const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
       if (qty !== 0) {
         // Tenta obter sessão mesmo em endpoint não-autenticado
-        const sessionId = req.headers['x-session-id'];
+        const sessionId = getRequestSessionId(req);
         let opId = null; let opName = null;
         if (sessionId) {
           try {
@@ -1316,6 +1369,7 @@ app.post('/api/auth/login', async (req, res) => {
         auditLog({ userId: 'admin', username: 'admin', action: 'LOGIN', sessionId, meta: { default: true }, ip });
         const defaultAdmin = { id: 'admin', name: 'Administrador', username: 'admin', role: { name: 'admin', permissions: ['all'] }, active: true };
         res.setHeader('X-Session-Id', sessionId);
+        setSessionCookie(req, res, sessionId);
         return res.json({ user: defaultAdmin, sessionId });
       }
       registerLoginFailure(username);
@@ -1361,6 +1415,7 @@ app.post('/api/auth/login', async (req, res) => {
     };
 
     res.setHeader('X-Session-Id', sessionId);
+    setSessionCookie(req, res, sessionId);
     res.json({ user: userResponse, sessionId });
   } catch (error) {
     console.error('Erro no login:', error);
@@ -1369,18 +1424,19 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.post('/api/auth/logout', async (req, res) => {
-  const sessionId = req.headers['x-session-id'];
+  const sessionId = getRequestSessionId(req);
   if (sessionId) {
     const data = activeSessions.get(sessionId);
     await destroySession(sessionId);
     if (data) auditLog({ userId: data.userId, username: data.username, action: 'LOGOUT', sessionId, ip: req.ip });
   }
+  clearSessionCookie(req, res);
   res.json({ success: true });
 });
 
 app.get('/api/auth/me', async (req, res) => {
   try {
-    const sessionId = req.headers['x-session-id'];
+    const sessionId = getRequestSessionId(req);
     if (!sessionId) return res.status(401).json({ error: 'Sessão inválida' });
 
     // Tenta memória primeiro (rápido)
@@ -1421,6 +1477,7 @@ app.get('/api/auth/me', async (req, res) => {
       return res.status(401).json({ error: 'Usuário inativo ou não encontrado' });
     }
 
+    res.setHeader('X-Session-Id', sessionId);
     res.json({
       id: user.id,
       name: user.name,
@@ -2860,7 +2917,7 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
 app.get('/api/backup', async (req, res) => {
   const backupSecret = process.env.BACKUP_SECRET;
   const providedSecret = req.headers['x-backup-secret'];
-  const sessionId = req.headers['x-session-id'];
+  const sessionId = getRequestSessionId(req);
 
   const validSecret = backupSecret && providedSecret && providedSecret === backupSecret;
   const validSession = sessionId && await (async () => {

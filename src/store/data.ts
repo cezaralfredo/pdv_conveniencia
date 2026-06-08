@@ -1,9 +1,3 @@
-declare global {
-  interface Window {
-    quotaExceededAlertShown?: boolean;
-  }
-}
-
 const genId = (): string =>
   `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
 
@@ -414,33 +408,47 @@ interface AppState {
 }
 
 // --- SESSÃO EM MEMÓRIA ---
-let currentSessionId: string | null = typeof window !== 'undefined' ? localStorage.getItem('geladao_session_id') : null;
+let currentSessionId: string | null = null;
 let currentUserData: (User & { settings?: any }) | null = null;
 let temporarySessionId: string | null = null;
-// Se já existe sessão salva no localStorage, considera dados prontos desde o início.
-// Isso elimina o spinner de "carregando" para usuários que já fizeram login —
-// a UI renderiza imediatamente e os dados reais chegam via sync/fast em background.
-let _dataReady = typeof window !== 'undefined' && !!localStorage.getItem('geladao_session_id');
+let _dataReady = false;
 let _fastSyncDone = false;
 let _initialSyncComplete = false;
+let _authResolved = false;
 export const isDataReady = () => _dataReady;
 export const isInitialSyncComplete = () => _initialSyncComplete;
+export const isAuthResolved = () => _authResolved;
+export const getCurrentUser = (): (User & { settings?: any }) | null => currentUserData;
 
-if (typeof window !== 'undefined') {
-  const savedUser = localStorage.getItem('geladao_user');
-  if (savedUser) {
-    try {
-      currentUserData = JSON.parse(savedUser);
-    } catch (e) {
-      console.error('Erro ao restaurar usuário:', e);
+export const restoreSessionFromServer = async () => {
+  try {
+    const res = await apiFetch('/api/auth/me', { timeoutMs: 10000 });
+    if (!res.ok) {
+      currentSessionId = null;
+      currentUserData = null;
+      return false;
+    }
+    const user = await res.json().catch(() => null);
+    const headerSessionId = res.headers.get('X-Session-Id');
+    currentUserData = user;
+    if (headerSessionId) currentSessionId = headerSessionId;
+    return !!user;
+  } catch {
+    currentSessionId = null;
+    currentUserData = null;
+    return false;
+  } finally {
+    _authResolved = true;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('authResolved'));
     }
   }
-}
+};
 
 export const setSession = (sessionId: string, user: User & { settings?: any }) => {
   currentSessionId = sessionId;
   currentUserData = user;
-  localStorage.setItem('geladao_session_id', sessionId);
+  _authResolved = true;
   _fastSyncDone = false;
   _salesLoaded = false;
   _returnsLoaded = false;
@@ -448,21 +456,15 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   _cashflowLoaded = false;
   _logsLoaded = false;
   void refreshAllData();
-  localStorage.setItem('geladao_user', JSON.stringify(user));
 };
 
 export const clearSession = () => {
   currentSessionId = null;
   currentUserData = null;
-  localStorage.removeItem('geladao_session_id');
-  localStorage.removeItem('geladao_user');
+  _authResolved = true;
 };
 
 export const getSessionId = () => currentSessionId;
-
-export const getCurrentUser = (): (User & { settings?: any }) | null => {
-  return currentUserData;
-};
 
 type ApiFetchInit = RequestInit & {
   timeoutMs?: number;
