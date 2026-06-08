@@ -226,6 +226,78 @@ export default function ProductForm() {
     cadastro:   useRef<HTMLDivElement>(null),
   };
 
+  useEffect(() => {
+    hasPopulated.current = false;
+    setFormReady(!isEdit || !!getProducts().find(p => p.id === id));
+
+    setName('');
+    setCode('');
+    setBarcode('');
+    setCategory('');
+    setDescription('');
+    setImageUrl('');
+    setUrlInput('');
+    setIsUploadingImage(false);
+    setErrorField(null);
+    setIsPriceEditing(false);
+    setShowConversaoPreview(false);
+    setShowEmbalagens(false);
+    setShowAllEntryPkgs(false);
+    setEntrySellPrices({});
+    setShowEntrySellPrices(false);
+
+    setPackages(parseGlobalPackages(getCompanySettings().packagesGlobalConfig));
+    setIsWeighted(false);
+    setEditingPkgId(null);
+    setNewPkgLabel('');
+    setNewPkgQty('6');
+
+    setEntryType('Caixa');
+    setEntryQty('1');
+    setEntryQtys({});
+    setEntryTotalCost('');
+    setEntryCostMode('per_pkg');
+    setEntryExtraUnits('');
+    setEntryWholesaleInput('');
+    setShowAdjustStock(false);
+    setAdjustStockInput('');
+    setAdjustStockMode('add');
+    setEntrySupplier('');
+    setEntryNotes('');
+    setEntryDate(new Date().toISOString().split('T')[0]);
+    setCurrentStock(0);
+    setPurchaseHistory([]);
+
+    setBuyPriceInput('');
+    setSellPriceInput('');
+    setSimPriceInput('');
+    setWholesalePriceInput('');
+    setWholesaleMinQtyInput('');
+    setAtacarejoPriceInput('');
+    setAtacarejoMinQtyInput('');
+    setBoxPriceInput('');
+    setWholesaleBoxPriceInput('');
+    setRepricePriceInput('');
+    setPricePerKgInput('');
+    setPackageWeightGramsInput('');
+    setIfoodPriceInput('');
+    setPromoPriceInput('');
+    setPromoActive(false);
+    setSuperPromo(false);
+    setIsActive(true);
+    setMinStockInput('0');
+    setBoxQuantityInput('1');
+
+    setIsSaving(false);
+    setActiveStep('dados');
+    setShowPriceModal(false);
+    setActivePriceTab('varejo');
+    setExpandedPriceSections([]);
+    setAdvancedOpen(false);
+    setStockDisplayInput('0');
+    setBaseUnit('UN');
+  }, [id, isEdit]);
+
   // �"��"� Populate from existing product (runs once when product first loads) �"��"�
   useEffect(() => {
     if (!existingProduct || hasPopulated.current) return;
