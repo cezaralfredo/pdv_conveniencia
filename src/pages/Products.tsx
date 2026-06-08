@@ -396,9 +396,9 @@ export default function Products() {
   const productDetailCacheRef = useRef<Map<string, Product>>(new Map());
 
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [units, setUnits] = useState<Unit[]>([]);
+  const [products, setProducts] = useState<Product[]>(() => getProducts());
+  const [categories, setCategories] = useState<Category[]>(() => getCategories().sort((a, b) => a.name.localeCompare(b.name)));
+  const [units, setUnits] = useState<Unit[]>(() => getUnits());
   const [syncReady, setSyncReady] = useState(isInitialSyncComplete());
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
@@ -2825,7 +2825,7 @@ export default function Products() {
                 </div>
 
                 {filteredProducts.length === 0 && (
-                  !syncReady ? (
+                  (!syncReady && products.length === 0) ? (
                     <div className="divide-y divide-gray-50">
                       {Array.from({ length: 8 }).map((_, i) => (
                         <div key={i} className="flex items-center gap-3 px-4 py-3">
