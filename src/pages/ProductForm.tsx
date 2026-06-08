@@ -104,6 +104,7 @@ export default function ProductForm() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isEdit = !!id;
+  const isInIframe = typeof window !== 'undefined' && window !== window.parent;
 
   const closeOrNavigate = () => {
     if (window !== window.parent) {
@@ -682,8 +683,8 @@ export default function ProductForm() {
     <div className="min-h-screen bg-gray-50 -m-3 sm:-m-4 md:-m-6 pb-24">
       <div className="px-4 sm:px-6 lg:px-8 py-5">
 
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 mb-5">
+        {/* Breadcrumb — oculto dentro do iframe modal */}
+        <div className={`flex items-center gap-2 mb-5 ${isInIframe ? 'hidden' : ''}`}>
           <button
             onClick={() => closeOrNavigate()}
             className="flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-blue-600 transition-colors"
