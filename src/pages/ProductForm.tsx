@@ -105,6 +105,9 @@ export default function ProductForm() {
   const navigate = useNavigate();
   const isEdit = !!id;
   const isInIframe = typeof window !== 'undefined' && window !== window.parent;
+  const [formReady, setFormReady] = useState<boolean>(
+    () => !isEdit || !!getProducts().find(p => p.id === id)
+  );
 
   const closeOrNavigate = () => {
     if (window !== window.parent) {
@@ -128,7 +131,9 @@ export default function ProductForm() {
   const existingProduct = useMemo(() => (id ? products.find(p => p.id === id) : null), [id, products]);
 
   // �"��"� Cadastro state �"��"�
-  const [name, setName] = useState('');
+  const [name, setName] = useState<string>(
+    () => (id ? getProducts().find(p => p.id === id)?.name || '' : '')
+  );
   const [code, setCode] = useState('');
   const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState('');
@@ -307,6 +312,7 @@ export default function ProductForm() {
     const _baseLabelMap: Record<string, string> = { UN: 'Unidade', CX: 'CX', FD: 'FD', CTLA: 'Cartela', MRC: 'Marca', KG: 'KG', G: 'G', L: 'L', ML: 'ML' };
     const _baseLabel = _baseLabelMap[restoredUnit] || 'Unidade';
     setPackages(prev => prev.map(pkg => pkg.qty === 1 ? { ...pkg, label: _baseLabel } : pkg));
+    setFormReady(true);
   }, [existingProduct]);
 
   const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
@@ -1213,10 +1219,10 @@ export default function ProductForm() {
         <Button
           type="button"
           onClick={handleSave}
-          disabled={isSaving}
+          disabled={isSaving || (isEdit && !formReady)}
           className="h-10 px-6 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm"
         >
-          {isSaving ? 'Salvando...' : 'Salvar Produto'}
+          {isSaving ? 'Salvando...' : (isEdit && !formReady) ? 'Carregando...' : 'Salvar Produto'}
         </Button>
       </div>
     </div>
