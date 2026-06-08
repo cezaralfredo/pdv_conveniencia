@@ -3165,7 +3165,7 @@ export default function Products() {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-8 sm:p-10 lg:p-12">
           <div className="relative w-full max-w-3xl h-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
             <button
-              className="absolute top-3 right-3 z-10 bg-white/90 backdrop-blur rounded-full p-1.5 shadow-md hover:bg-gray-100 transition-colors"
+              className="absolute -top-8 right-0 z-10 bg-white/90 backdrop-blur rounded-full p-1.5 shadow-md hover:bg-gray-100 transition-colors"
               onClick={() => setIframeEditId(null)}
               title="Fechar"
             >

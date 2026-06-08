@@ -687,7 +687,7 @@ export default function ProductForm() {
   // return
   return (
     <div className="min-h-screen bg-gray-50 -m-3 sm:-m-4 md:-m-6 pb-24">
-      <div className="px-4 sm:px-6 lg:px-8 py-5">
+      <div className={`px-4 sm:px-6 lg:px-8 py-5 ${isInIframe ? 'pt-6' : ''}`}>
 
         {/* Breadcrumb — oculto dentro do iframe modal */}
         <div className={`flex items-center gap-2 mb-5 ${isInIframe ? 'hidden' : ''}`}>
