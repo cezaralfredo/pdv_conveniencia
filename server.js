@@ -949,7 +949,7 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
 
 // Cache de resposta para /api/sync — evita consultas repetidas ao banco
 const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl }
-const SYNC_CACHE_TTL_MS      = 60_000;  // 60s para sync/all (socket invalida em toda mutação)
+const SYNC_CACHE_TTL_MS      = Number(process.env.SYNC_CACHE_TTL_MS ?? 300_000); // padrão 5min; era 60s
 const SYNC_FAST_CACHE_TTL_MS = 300_000; // 5min para sync/fast — checkouts atualizam o cache in-place
 
 // Fase 3A — select explícito de Customer para sync (omite createdAt/updatedAt: não usados no frontend)
