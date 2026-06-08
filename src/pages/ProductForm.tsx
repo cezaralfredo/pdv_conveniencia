@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  getProducts, saveProduct, Product, getCategories, getCompanySettings, apiFetch, Category
+  getProducts, saveProductFast, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
@@ -636,7 +636,7 @@ export default function ProductForm() {
 
     setIsSaving(true);
     try {
-      const ok = await saveProduct(product);
+      const ok = await saveProductFast(product);
       if (!ok) toast.error('Erro ao sincronizar com servidor. Dados salvos localmente.');
       toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
       closeOrNavigate();
