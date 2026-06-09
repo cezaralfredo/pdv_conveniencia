@@ -52,6 +52,7 @@ export default function Cashier() {
   
   const [openingBalance, setOpeningBalance] = useState('');
   const [isClosing, setIsClosing] = useState(false);
+  const [isSubmittingClose, setIsSubmittingClose] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [showSalesList, setShowSalesList] = useState(false);
   const [printingSale, setPrintingSale] = useState<Sale | null>(null);
@@ -265,6 +266,7 @@ export default function Cashier() {
     if (!targetRegister || isClosingRef.current) return;
     await ensureCashierSalesLoaded();
     isClosingRef.current = true;
+    setIsSubmittingClose(true);
 
     const targetAllSales = getSalesForRegister(targetRegister);
     const capturedSales = targetAllSales.filter(s => (s as any).status !== 'cancelled');
@@ -303,7 +305,12 @@ export default function Cashier() {
       const data = await response.json();
 
       if (!response.ok) {
-        toast.error(data?.error || 'Erro ao fechar o caixa. Tente novamente.');
+        if (response.status === 409) {
+          toast.error('Este caixa já foi fechado ou não está mais aberto.');
+          setIsClosing(false);
+        } else {
+          toast.error(data?.error || 'Erro ao fechar o caixa. Tente novamente.');
+        }
         return;
       }
 
@@ -392,6 +399,7 @@ export default function Cashier() {
     } finally {
       setRegisterPendingClosure(null);
       isClosingRef.current = false;
+      setIsSubmittingClose(false);
     }
   };
 
@@ -961,8 +969,8 @@ export default function Cashier() {
                   <Button variant="outline" onClick={() => setIsClosing(false)} className="h-12 px-6 rounded-xl border-red-200 text-red-700 hover:bg-red-100">
                     Cancelar
                   </Button>
-                  <Button onClick={handleConfirmClose} className="h-12 px-6 sm:px-8 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold shadow-md shadow-red-600/20">
-                    Confirmar Fechamento
+                  <Button onClick={handleConfirmClose} disabled={isSubmittingClose} className="h-12 px-6 sm:px-8 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold shadow-md shadow-red-600/20 disabled:opacity-60 disabled:cursor-not-allowed">
+                    {isSubmittingClose ? 'Fechando...' : 'Confirmar Fechamento'}
                   </Button>
                 </div>
               </CardContent>
