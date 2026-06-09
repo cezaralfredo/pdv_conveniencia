@@ -412,7 +412,7 @@ export default function Sales() {
               </div>
             </motion.div>
           ))}
-          {dataLoading && <div className="py-16 text-center text-gray-400"><p>Carregando vendas...</p></div>}
+          {dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Carregando vendas...</p></div>}
           {!dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Nenhuma venda encontrada.</p></div>}
           {!dataLoading && hasMoreSales && (
             <div className="p-4">
@@ -558,7 +558,7 @@ export default function Sales() {
                   </td>
                 </motion.tr>
               ))}
-              {dataLoading && (
+              {dataLoading && filteredSales.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
                     <p className="text-lg">Carregando vendas...</p>

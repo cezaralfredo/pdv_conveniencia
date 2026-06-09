@@ -862,10 +862,9 @@ export default function Cashier() {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {otherOpenRegisters.map(reg => {
-              const regSales = sales.filter(s => (s as any).registerId === reg.id && (s as any).status !== 'cancelled');
-              const regTotal = regSales.reduce((acc, s) => acc + s.total, 0);
+              // Usa cashflow (sempre carregado) — não depende de sales para evitar mostrar R$ 0,00
               const regFlow = cashFlow.filter(i => i.registerId === reg.id);
-              const regManualIn = regFlow.filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda')).reduce((acc, i) => acc + i.amount, 0);
+              const regFlowIn = regFlow.filter(i => i.type === 'in' && !i.voided).reduce((acc, i) => acc + i.amount, 0);
               const regOut = regFlow.filter(i => i.type === 'out' && !i.description.startsWith('Estorno Venda')).reduce((acc, i) => acc + i.amount, 0);
               return (
                 <button
@@ -881,7 +880,7 @@ export default function Cashier() {
                     <p className="text-[10px] text-gray-400">Aberto às {format(new Date(reg.openedAt), 'HH:mm')} · toque para detalhes</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-black text-green-700">{formatCurrency(regTotal + regManualIn)}</p>
+                    <p className="text-sm font-black text-green-700">{formatCurrency(regFlowIn)}</p>
                     {regOut > 0 && <p className="text-[10px] text-red-500">-{formatCurrency(regOut)}</p>}
                   </div>
                 </button>

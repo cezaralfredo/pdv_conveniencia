@@ -797,6 +797,9 @@ export const initializeDataPolling = async () => {
   // Pré-carrega histórico de caixa em background após o sync inicial para eliminar o delay
   // ao abrir a tela de Caixa. Não bloqueia — acontece 2,5s depois que a UI já está visível.
   setTimeout(() => { if (currentSessionId && !_cashflowLoaded) void ensureCashFlowLoaded(); }, 2500);
+  // Pré-carrega vendas em background para que a tela de Vendas abra instantaneamente.
+  // Delay maior que cashflow para não competir no bootstrap.
+  setTimeout(() => { if (currentSessionId && !_salesLoaded) void ensureSalesLoaded(); }, 4000);
   // Conecta via Socket.io para push em tempo real
   if (typeof window !== 'undefined') {
     connectSocket();
