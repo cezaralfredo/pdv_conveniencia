@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded } from '@/store/data';
+import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -34,6 +34,8 @@ export default function Sales() {
   const [showEditResults, setShowEditResults] = useState(false);
   const [currentRegister, setCurrentRegister] = useState(getCurrentRegister());
   const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded());
+  const [loadingFull, setLoadingFull] = useState(false);
+  const [salesWindowDays, setSalesWindowDays] = useState(() => getSalesWindowDays());
   const [visibleCount, setVisibleCount] = useState(SALES_PAGE_SIZE);
   const toLocalDateStr = (d: Date) => {
     const y = d.getFullYear();
@@ -71,6 +73,7 @@ export default function Sales() {
     setProducts(getProducts());
     setCompanySettings(getCompanySettings());
     setCurrentRegister(getCurrentRegister());
+    setSalesWindowDays(getSalesWindowDays());
   });
 
   const resolveItemData = (item: any) => {
@@ -338,6 +341,26 @@ export default function Sales() {
           <p className="text-gray-500 text-sm mt-1">Historico completo de todas as vendas do sistema.</p>
         </div>
       </div>
+
+      {!dataLoading && salesWindowDays > 0 && salesWindowDays < 90 && (
+        <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          <span>Mostrando os últimos {salesWindowDays} dias. Vendas mais antigas não estão incluídas.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loadingFull}
+            onClick={async () => {
+              setLoadingFull(true);
+              await loadFullSalesHistory();
+              setSalesWindowDays(getSalesWindowDays());
+              setLoadingFull(false);
+            }}
+            className="border-amber-300 text-amber-800 hover:bg-amber-100 h-7 text-xs ml-4 shrink-0"
+          >
+            {loadingFull ? 'Carregando...' : 'Ver 90 dias'}
+          </Button>
+        </div>
+      )}
 
       <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">

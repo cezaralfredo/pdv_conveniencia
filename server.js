@@ -2132,10 +2132,18 @@ models.forEach(modelName => {
 
       // Modelos históricos crescem sem parar — limita a 90 dias para não trazer anos de dados.
       // Dados mais antigos nunca são apagados; o filtro é só de consulta (seguro).
+      // Para `sale`: aceita ?days=N (máx 90, mín 1); padrão 30 dias (reduz payload ~3×).
       const since90 = new Date();
       since90.setDate(since90.getDate() - 90);
+      const saleDaysParam = modelName === 'sale'
+        ? Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90)
+        : 90;
+      const sinceForSale = new Date();
+      sinceForSale.setDate(sinceForSale.getDate() - saleDaysParam);
 
-      if (modelName === 'sale' || modelName === 'internalConsumption' || modelName === 'productReturn') {
+      if (modelName === 'sale') {
+        where = { ...where, date: { gte: sinceForSale } };
+      } else if (modelName === 'internalConsumption' || modelName === 'productReturn') {
         // Spread simples: Prisma faz AND implícito com o filtro de operador já em `where`
         where = { ...where, date: { gte: since90 } };
       } else if (modelName === 'cashFlow') {

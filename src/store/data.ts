@@ -451,6 +451,7 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   _authResolved = true;
   _fastSyncDone = false;
   _salesLoaded = false;
+  _salesWindowDays = 0;
   _returnsLoaded = false;
   _ordersLoaded = false;
   _cashflowLoaded = false;
@@ -645,6 +646,7 @@ let removeRealtimeRefreshListeners: (() => void) | null = null;
 let _socket: any = null;
 // Lazy loading flags — true após o primeiro fetch; resetados no login/logout ou invalidação por socket
 let _salesLoaded = false;
+let _salesWindowDays = 0; // 0 = não carregado, 30 = parcial, 90 = completo
 let _returnsLoaded = false;
 let _ordersLoaded = false;
 let _cashflowLoaded = false;
@@ -798,8 +800,8 @@ export const initializeDataPolling = async () => {
   // ao abrir a tela de Caixa. Não bloqueia — acontece 2,5s depois que a UI já está visível.
   setTimeout(() => { if (currentSessionId && !_cashflowLoaded) void ensureCashFlowLoaded(); }, 2500);
   // Pré-carrega vendas em background para que a tela de Vendas abra instantaneamente.
-  // Delay maior que cashflow para não competir no bootstrap.
-  setTimeout(() => { if (currentSessionId && !_salesLoaded) void ensureSalesLoaded(); }, 4000);
+  // 1 s após cashflow (1,5 s) — janela de 30 dias é leve o suficiente para rodar cedo.
+  setTimeout(() => { if (currentSessionId && !_salesLoaded) void ensureSalesLoaded(); }, 1000);
   // Conecta via Socket.io para push em tempo real
   if (typeof window !== 'undefined') {
     connectSocket();
@@ -1015,16 +1017,35 @@ export const loadHistoricalData = async (
 export const ensureSalesLoaded = async (force = false) => {
   if (_salesLoaded && !force) return;
   _salesLoaded = true; // otimista — evita fetches concorrentes
+  _salesWindowDays = 30;
   try {
+    // Carrega últimos 30 dias (backend default alterado de 90→30); ~3× menos dados
     const salesRes = await apiFetch('/api/sale', { timeoutMs: 15000 });
     if (salesRes.ok) {
       state.sales = await salesRes.json();
       window.dispatchEvent(new Event('salesUpdated'));
     }
   } catch {
-    _salesLoaded = false; // permite retry em caso de falha
+    _salesLoaded = false;
+    _salesWindowDays = 0;
   }
 };
+
+// Carrega histórico completo (90 dias) sob demanda — chamado pelo botão na tela de Vendas
+export const loadFullSalesHistory = async (): Promise<void> => {
+  try {
+    const res = await apiFetch('/api/sale?days=90', { timeoutMs: 20000 });
+    if (res.ok) {
+      state.sales = await res.json();
+      _salesWindowDays = 90;
+      _salesLoaded = true;
+      window.dispatchEvent(new Event('salesUpdated'));
+    }
+  } catch { /* silencioso */ }
+};
+
+export const getSalesWindowDays = () => _salesWindowDays;
+export const isSalesFullyLoaded = () => _salesWindowDays >= 90;
 
 export const ensureReturnsLoaded = async (force = false) => {
   if (_returnsLoaded && !force) return;
