@@ -807,7 +807,7 @@ export default function Cashier() {
             )}
           </p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
+        <div className="flex gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
           <Button
             onClick={() => setShowHistory(true)}
             variant="outline"
@@ -815,44 +815,27 @@ export default function Cashier() {
           >
             <Clock className="mr-1.5 h-4 w-4" /> Histórico
           </Button>
-          <div className="relative flex-1 sm:flex-none">
-            <div className="flex h-11 rounded-xl border border-gray-200 overflow-hidden">
-              <button
-                onClick={() => { handlePrintClosedRegister(currentRegister, 'summary'); setShowPrintMenu(false); }}
-                className="flex items-center gap-1.5 px-4 text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors"
-              >
-                <Printer className="h-4 w-4" /> Imprimir
-              </button>
-              <button
-                onClick={() => setShowPrintMenu(v => !v)}
-                className="px-2 border-l border-gray-200 text-gray-500 hover:bg-gray-50 transition-colors"
-              >
-                <ChevronDown className="h-4 w-4" />
-              </button>
-            </div>
-            {showPrintMenu && (
-              <div className="absolute right-0 top-12 z-50 bg-white border border-gray-200 rounded-xl shadow-lg py-1 min-w-[180px]">
-                <button
-                  onClick={() => { handlePrintClosedRegister(currentRegister, 'summary'); setShowPrintMenu(false); }}
-                  className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                >
-                  <FileText className="h-4 w-4 text-gray-400" /> Resumo do caixa
-                </button>
-                <button
-                  onClick={() => { handlePrintClosedRegister(currentRegister, 'sales'); setShowPrintMenu(false); }}
-                  className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                >
-                  <FileText className="h-4 w-4 text-blue-400" /> Lista de vendas
-                </button>
-                <button
-                  onClick={() => { handlePrintClosedRegister(currentRegister, 'both'); setShowPrintMenu(false); }}
-                  className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                >
-                  <Printer className="h-4 w-4 text-gray-400" /> Resumo + Vendas
-                </button>
-              </div>
-            )}
-          </div>
+          <Button
+            onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}
+            variant="outline"
+            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+          >
+            <FileText className="mr-1.5 h-4 w-4" /> Resumo do caixa
+          </Button>
+          <Button
+            onClick={() => handlePrintClosedRegister(currentRegister, 'sales')}
+            variant="outline"
+            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+          >
+            <FileText className="mr-1.5 h-4 w-4 text-blue-500" /> Lista de vendas
+          </Button>
+          <Button
+            onClick={() => handlePrintClosedRegister(currentRegister, 'both')}
+            variant="outline"
+            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+          >
+            <Printer className="mr-1.5 h-4 w-4" /> Resumo + Vendas
+          </Button>
           <Button
             onClick={() => setIsClosing(true)}
             variant="destructive"
