@@ -821,6 +821,40 @@ export const initializeDataPolling = async () => {
   }
 };
 
+export const initializeIframeMode = async (productId: string): Promise<void> => {
+  if (currentSessionId && !_dataReady) {
+    _dataReady = true;
+    window.dispatchEvent(new Event('dataReady'));
+  }
+
+  try {
+    const [pRes, sRes, cRes] = await Promise.all([
+      apiFetch(`/api/products/${productId}`),
+      apiFetch('/api/companySettings'),
+      apiFetch('/api/category'),
+    ]);
+
+    if (pRes.ok) {
+      state.products = [await pRes.json() as Product];
+      window.dispatchEvent(new Event('productsUpdated'));
+    }
+
+    if (sRes.ok) {
+      const data = await sRes.json();
+      state.settings = withCompanySettingsDefaults(Array.isArray(data) ? data[0] : data);
+      window.dispatchEvent(new Event('settingsUpdated'));
+    }
+
+    if (cRes.ok) {
+      state.categories = await cRes.json() as Category[];
+      window.dispatchEvent(new Event('categoriesUpdated'));
+    }
+  } catch {}
+
+  if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
+  if (!_initialSyncComplete) { _initialSyncComplete = true; window.dispatchEvent(new Event('initialSyncComplete')); }
+};
+
 export const stopDataPolling = () => {
   if (pollingInterval) {
     clearInterval(pollingInterval);

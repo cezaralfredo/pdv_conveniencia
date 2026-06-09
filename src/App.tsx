@@ -9,7 +9,7 @@ import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved } from '@/store/data';
+import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved, initializeIframeMode } from '@/store/data';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Products = React.lazy(() => import('./pages/Products'));
@@ -82,14 +82,20 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
 export default function App() {
   useEffect(() => {
     let cancelled = false;
+    const isInIframe = typeof window !== 'undefined' && window !== window.parent;
     void restoreSessionFromServer()
       .finally(() => {
         if (cancelled) return;
-        void initializeDataPolling().then(() => { void fetchCompanyLogo(); });
+        if (isInIframe) {
+          const productId = window.location.pathname.split('/').pop() ?? '';
+          void initializeIframeMode(productId);
+        } else {
+          void initializeDataPolling().then(() => { void fetchCompanyLogo(); });
+        }
       });
     return () => {
       cancelled = true;
-      stopDataPolling();
+      if (!isInIframe) stopDataPolling();
     };
   }, []);
 
