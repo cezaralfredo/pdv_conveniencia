@@ -228,6 +228,7 @@ export default function ProductForm() {
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState('dados');
   const [showPriceModal, setShowPriceModal] = useState(false);
   const [activePriceTab, setActivePriceTab] = useState('varejo');
@@ -251,6 +252,7 @@ export default function ProductForm() {
   useEffect(() => {
     hasPopulated.current = false;
     setFormReady(!isEdit || !!getProducts().find(p => p.id === id));
+    setLoadError(null);
 
     setName('');
     setCode('');
@@ -406,8 +408,21 @@ export default function ProductForm() {
     const _baseLabelMap: Record<string, string> = { UN: 'Unidade', CX: 'CX', FD: 'FD', CTLA: 'Cartela', MRC: 'Marca', KG: 'KG', G: 'G', L: 'L', ML: 'ML' };
     const _baseLabel = _baseLabelMap[restoredUnit] || 'Unidade';
     setPackages(prev => prev.map(pkg => pkg.qty === 1 ? { ...pkg, label: _baseLabel } : pkg));
+    setLoadError(null);
     setFormReady(true);
   }, [existingProduct]);
+
+  // Timeout de segurança: se o produto não carregar em 8s (ex: falha de rede), mostra erro
+  useEffect(() => {
+    if (!isEdit || formReady) return;
+    const timer = setTimeout(() => {
+      if (!hasPopulated.current) {
+        console.error('[ProductEdit] timeout waiting for product data');
+        setLoadError('Não foi possível carregar os dados do produto. Feche e abra novamente.');
+      }
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [isEdit, formReady]);
 
   const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
     apiFetch('/api/companySettings/priceFieldsConfig', {
@@ -817,6 +832,15 @@ export default function ProductForm() {
             {isEdit ? 'Editar Produto' : 'Novo Produto'}
           </h1>
         </div>
+
+        {/* Banner de erro de carregamento */}
+        {loadError && (
+          <div className="mb-4 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <X className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+            <button onClick={closeOrNavigate} className="ml-auto text-xs underline hover:no-underline">Fechar</button>
+          </div>
+        )}
 
         {/* ── Toggle Ativar / Desativar produto ── */}
         <div className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-colors ${

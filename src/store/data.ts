@@ -832,9 +832,17 @@ export const initializeDataPolling = async () => {
 };
 
 export const initializeIframeMode = async (productId: string): Promise<void> => {
-  if (currentSessionId && !_dataReady) {
+  console.log('[ProductEdit] opening product', productId);
+
+  // Dispara dataReady imediatamente — restoreSessionFromServer já validou a sessão antes desta
+  // chamada. O formulário é exibido instantaneamente; dados carregam em background via eventos.
+  if (!_dataReady) {
     _dataReady = true;
     window.dispatchEvent(new Event('dataReady'));
+  }
+  if (!_initialSyncComplete) {
+    _initialSyncComplete = true;
+    window.dispatchEvent(new Event('initialSyncComplete'));
   }
 
   try {
@@ -845,8 +853,12 @@ export const initializeIframeMode = async (productId: string): Promise<void> => 
     ]);
 
     if (pRes.ok) {
-      state.products = [await pRes.json() as Product];
+      const product = await pRes.json() as Product;
+      state.products = [product];
       window.dispatchEvent(new Event('productsUpdated'));
+      console.log('[ProductEdit] product loaded', product?.name);
+    } else {
+      console.error('[ProductEdit] failed to load product — HTTP', pRes.status);
     }
 
     if (sRes.ok) {
@@ -859,10 +871,11 @@ export const initializeIframeMode = async (productId: string): Promise<void> => 
       state.categories = await cRes.json() as Category[];
       window.dispatchEvent(new Event('categoriesUpdated'));
     }
-  } catch {}
 
-  if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
-  if (!_initialSyncComplete) { _initialSyncComplete = true; window.dispatchEvent(new Event('initialSyncComplete')); }
+    console.log('[ProductEdit] dependencies loaded');
+  } catch (error) {
+    console.error('[ProductEdit] failed', error);
+  }
 };
 
 export const stopDataPolling = () => {
