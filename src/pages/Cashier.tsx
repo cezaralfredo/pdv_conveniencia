@@ -451,6 +451,29 @@ export default function Cashier() {
     currentRegister && item.registerId === currentRegister.id
   ), [cashFlow, currentRegister]);
 
+  // IDs de entradas de venda que correspondem a vendas canceladas (cruzamento por valor + forma de pagamento)
+  const cancelledFlowIds = useMemo(() => {
+    const result = new Set<string>();
+    if (cancelledRegisterSales.length === 0) return result;
+    const counts = new Map<string, number>();
+    for (const s of cancelledRegisterSales) {
+      const key = `${s.total}-${s.paymentMethod ?? ''}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const vendaFlows = currentFlow
+      .filter(f => f.type === 'in' && f.description.startsWith('Venda'))
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    for (const flow of vendaFlows) {
+      const key = `${flow.amount}-${flow.paymentMethod ?? ''}`;
+      const n = counts.get(key) ?? 0;
+      if (n > 0) {
+        result.add(flow.id);
+        counts.set(key, n - 1);
+      }
+    }
+    return result;
+  }, [currentFlow, cancelledRegisterSales]);
+
   // Manual cashFlow entries (not auto-generated sale entries, not order payments)
   // --- Start Helper for Calculation ---
   const calculateFinancials = (salesList: any[], flowsList: any[]) => {
@@ -1179,28 +1202,36 @@ export default function Cashier() {
             <CardContent className="p-0">
               {currentFlow.length > 0 ? (
                 <div className="divide-y divide-gray-50">
-                  {currentFlow.map((item, index) => (
-                    <motion.div 
-                      key={item.id} 
-                      initial={{ opacity: 0, x: -10 }} 
-                      animate={{ opacity: 1, x: 0 }} 
+                  {currentFlow.map((item, index) => {
+                    const isCancelledSale = cancelledFlowIds.has(item.id);
+                    return (
+                    <motion.div
+                      key={item.id}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: index * 0.05 }}
-                      className="flex items-center justify-between p-4 hover:bg-gray-50/50 transition-colors"
+                      className={`flex items-center justify-between p-4 hover:bg-gray-50/50 transition-colors ${isCancelledSale ? 'bg-red-50/40' : ''}`}
                     >
                       <div className="flex items-center gap-4">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${item.type === 'in' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCancelledSale ? 'bg-red-100 text-red-300' : item.type === 'in' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
                           {item.type === 'in' ? <Plus className="w-5 h-5" /> : <Minus className="w-5 h-5" />}
                         </div>
                         <div>
-                          <p className="font-semibold text-gray-900">{item.description}</p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className={`font-semibold ${isCancelledSale ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{item.description}</p>
+                            {isCancelledSale && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded uppercase tracking-wide">Cancelada</span>
+                            )}
+                          </div>
                           <p className="text-xs text-gray-400 mt-0.5">{format(new Date(item.date), 'HH:mm')}</p>
                         </div>
                       </div>
-                      <span className={`font-bold text-lg ${item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
+                      <span className={`font-bold text-lg ${isCancelledSale ? 'text-gray-400 line-through' : item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
                         {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
                       </span>
                     </motion.div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-12 text-center text-gray-400 flex flex-col items-center justify-center h-full">

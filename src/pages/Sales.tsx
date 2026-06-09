@@ -17,7 +17,7 @@ const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').th
 const SALES_PAGE_SIZE = 50;
 
 export default function Sales() {
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [sales, setSales] = useState<Sale[]>(() => getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
