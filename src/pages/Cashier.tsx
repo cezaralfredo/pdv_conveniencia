@@ -264,9 +264,9 @@ export default function Cashier() {
 
   const handleCloseRegister = async (targetRegister: CashRegister | null = registerPendingClosure || currentRegister) => {
     if (!targetRegister || isClosingRef.current) return;
-    await ensureCashierSalesLoaded();
-    isClosingRef.current = true;
+    isClosingRef.current = true; // bloquear antes de qualquer await para evitar dupla chamada
     setIsSubmittingClose(true);
+    await ensureCashierSalesLoaded();
 
     const targetAllSales = getSalesForRegister(targetRegister);
     const capturedSales = targetAllSales.filter(s => (s as any).status !== 'cancelled');
@@ -308,6 +308,15 @@ export default function Cashier() {
         if (response.status === 409) {
           toast.error('Este caixa já foi fechado ou não está mais aberto.');
           setIsClosing(false);
+          // Atualiza o estado local com os registros frescos do servidor
+          try {
+            const freshRes = await apiFetch('/api/cashRegister');
+            if (freshRes.ok) {
+              const freshRegisters: CashRegister[] = await freshRes.json();
+              saveRegisters(freshRegisters);
+              hydrateCashierStateFromStore();
+            }
+          } catch {}
         } else {
           toast.error(data?.error || 'Erro ao fechar o caixa. Tente novamente.');
         }

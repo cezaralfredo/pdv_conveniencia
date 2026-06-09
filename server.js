@@ -2770,13 +2770,19 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
   const registerId = req.params.id;
   try {
     const scope = await getAccessScope(req);
+    console.log('[CashRegister.close] id:', registerId, 'userId:', scope.userId, 'canViewAll:', scope.canViewAll);
 
     // 1. Verificar existência e posse
     const register = await prisma.cashRegister.findUnique({ where: { id: registerId } });
     if (!register) return res.status(404).json({ error: 'Caixa não encontrado.' });
-    if (register.status === 'closed') return res.status(409).json({ error: 'Caixa já está fechado.' });
+    console.log('[CashRegister.close] status:', register.status, 'operatorId:', register.operatorId);
+    if (register.status === 'closed') {
+      console.log('[CashRegister.close] 409 — caixa já está fechado (pré-check)');
+      return res.status(409).json({ error: 'Caixa já está fechado.', code: 'ALREADY_CLOSED' });
+    }
 
     if (!scope.canViewAll && register.operatorId && register.operatorId !== scope.userId) {
+      console.log('[CashRegister.close] 403 — operatorId:', register.operatorId, '!== userId:', scope.userId);
       return res.status(403).json({ error: 'Você não tem permissão para fechar este caixa.' });
     }
 
@@ -2969,7 +2975,10 @@ app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
     io.emit('data:changed', { model: 'cashRegister' });
     res.json({ success: true, register: closed, closingSnapshot });
   } catch (error) {
-    if (error.code === 'ALREADY_CLOSED') return res.status(409).json({ error: 'Caixa já está fechado.' });
+    if (error.code === 'ALREADY_CLOSED') {
+      console.log('[CashRegister.close] 409 — caixa já está fechado (dentro da transação), id:', registerId);
+      return res.status(409).json({ error: 'Caixa já está fechado.', code: 'ALREADY_CLOSED' });
+    }
     console.error('Erro ao fechar caixa', registerId, error);
     res.status(500).json({ error: error.message });
   }
