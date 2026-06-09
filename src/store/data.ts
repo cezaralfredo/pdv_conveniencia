@@ -653,6 +653,7 @@ let _logsLoaded = false;
 // Targeted sync: fetch only the model that changed instead of all 14 tables
 const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
   products:            { key: 'products',      url: '/api/products' },
+  product:             { key: 'products',      url: '/api/products' }, // singular emitido pelo data:push
   sale:                { key: 'sales',         url: '/api/sale' },
   cashRegister:        { key: 'registers',     url: '/api/cashRegister' },
   cashFlow:            { key: 'cashflow',      url: '/api/cashFlow' },
