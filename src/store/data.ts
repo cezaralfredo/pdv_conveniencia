@@ -751,6 +751,7 @@ const applyDataPush = (model: string, action: 'create' | 'update' | 'delete', re
 
 const connectSocket = () => {
   if (_socket) return;
+  if (typeof window !== 'undefined' && window !== window.parent) return; // nunca em iframe
   // Dynamic import so socket.io-client doesn't break SSR/build
   import('socket.io-client').then(({ io }) => {
     _socket = io(API_BASE || window.location.origin, { transports: ['websocket', 'polling'] });
@@ -766,8 +767,16 @@ const connectSocket = () => {
         void refreshSingleModel(model);
       }, 250));
     });
-    _socket.on('connect', () => console.log('⚡ Socket.io conectado — sincronização em tempo real ativa'));
-    _socket.on('disconnect', () => console.log('⚠️ Socket.io desconectado'));
+    let _firstConnect = true;
+    _socket.on('connect', () => {
+      if (_firstConnect) {
+        _firstConnect = false;
+        console.log('⚡ Socket.io conectado — sincronização em tempo real ativa');
+      } else {
+        console.log('🔄 Socket.io reconectado');
+      }
+    });
+    _socket.on('disconnect', (reason: string) => console.log(`⚠️ Socket.io desconectado: ${reason}`));
   }).catch(console.error);
 };
 
