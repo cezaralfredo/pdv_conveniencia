@@ -17,8 +17,8 @@ export const formatRecordWithItems = (record, { stripImageUrl = false } = {}) =>
   return formatted;
 };
 
-// Formata erros Zod em mensagem legível
-export const zodError = (err) => err.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
+// Formata erros Zod em mensagem legível (Zod v4 usa .issues; v3 usava .errors)
+export const zodError = (err) => (err.issues ?? err.errors ?? []).map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
 
 // Mapeia forma de pagamento para enum cashType
 export const paymentToCashType = (method) => {
