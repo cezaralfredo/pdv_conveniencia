@@ -1,0 +1,225 @@
+import { requireAuth, getAccessScope } from '../middleware/auth.js';
+import { auditLog } from '../services/audit.js';
+
+export function registerCashRegisterRoutes(app, { prisma, io }) {
+
+  // ---- FECHAMENTO ATÔMICO DE CAIXA ----
+  app.post('/api/cashRegister/:id/close', requireAuth, async (req, res) => {
+    const registerId = req.params.id;
+    try {
+      const scope = await getAccessScope(req);
+      console.log('[CashRegister.close] id:', registerId, 'userId:', scope.userId, 'canViewAll:', scope.canViewAll);
+
+      // 1. Verificar existência e posse
+      const register = await prisma.cashRegister.findUnique({ where: { id: registerId } });
+      if (!register) return res.status(404).json({ error: 'Caixa não encontrado.' });
+      console.log('[CashRegister.close] status:', register.status, 'operatorId:', register.operatorId);
+      if (register.status === 'closed') {
+        console.log('[CashRegister.close] 409 — caixa já está fechado (pré-check)');
+        return res.status(409).json({ error: 'Caixa já está fechado.', code: 'ALREADY_CLOSED' });
+      }
+
+      if (!scope.canViewAll && register.operatorId && register.operatorId !== scope.userId) {
+        console.log('[CashRegister.close] 403 — operatorId:', register.operatorId, '!== userId:', scope.userId);
+        return res.status(403).json({ error: 'Você não tem permissão para fechar este caixa.' });
+      }
+
+      // 2. Recalcular totais do banco (fonte de verdade)
+      const [dbSales, dbFlows] = await Promise.all([
+        prisma.sale.findMany({
+          where: { registerId, status: { not: 'cancelled' } },
+          include: { items: true },
+        }),
+        prisma.cashFlow.findMany({ where: { registerId, voided: false } }),
+      ]);
+
+      // Fallback para vendas antigas (buyPriceAtSale nulo): busca buyPrice em batch
+      const nullCostItems = dbSales.flatMap(s => s.items).filter(i => i.buyPriceAtSale == null && i.productId);
+      const fallbackBuyPriceMap = new Map();
+      if (nullCostItems.length > 0) {
+        const fallbackIds = [...new Set(nullCostItems.map(i => i.productId))];
+        const fallbackProds = await prisma.product.findMany({
+          where: { id: { in: fallbackIds } },
+          select: { id: true, buyPrice: true },
+        });
+        for (const p of fallbackProds) fallbackBuyPriceMap.set(p.id, p.buyPrice);
+      }
+
+      const isCard = (pm) => ['Cartão', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(pm || '');
+      const byPM = { dinheiro: 0, pix: 0, debito: 0, credito: 0, parcelado: 0, pagarDepois: 0, cartaoTotal: 0 };
+      let totalVarejo = 0, totalAtacado = 0, profitVarejo = 0, profitAtacado = 0;
+
+      for (const s of dbSales) {
+        const pm = s.paymentMethod || '';
+        const total = Number(s.total) || 0;
+
+        if (pm.includes(' + ')) {
+          // Pagamento dividido: distribuir pelos valores reais de cada método
+          const methods = pm.split(' + ');
+          const amounts = [Number(s.splitAmount1) || 0, Number(s.splitAmount2) || 0];
+          for (let i = 0; i < methods.length; i++) {
+            const m = methods[i]; const amt = amounts[i];
+            if (m === 'Pagar Depois')           byPM.pagarDepois += amt;
+            else if (m === 'Pix')               byPM.pix += amt;
+            else if (m === 'Débito')            { byPM.debito += amt; byPM.cartaoTotal += amt; }
+            else if (m === 'Crédito')           { byPM.credito += amt; byPM.cartaoTotal += amt; }
+            else if (m === 'Crédito Parcelado') { byPM.parcelado += amt; byPM.cartaoTotal += amt; }
+            else if (m === 'Cartão')            byPM.cartaoTotal += amt;
+            else if (!isCard(m))                byPM.dinheiro += amt;
+          }
+        } else {
+          if (pm === 'Pagar Depois')           byPM.pagarDepois += total;
+          else if (pm === 'Pix')               byPM.pix += total;
+          else if (pm === 'Débito')            { byPM.debito += total; byPM.cartaoTotal += total; }
+          else if (pm === 'Crédito')           { byPM.credito += total; byPM.cartaoTotal += total; }
+          else if (pm === 'Crédito Parcelado') { byPM.parcelado += total; byPM.cartaoTotal += total; }
+          else if (pm === 'Cartão')            byPM.cartaoTotal += total;
+          else if (!isCard(pm))                byPM.dinheiro += total;
+        }
+
+        for (const item of (s.items || [])) {
+          const revenue = Number(item.unitPrice) * Number(item.quantity);
+          const cost = (Number(item.buyPriceAtSale ?? fallbackBuyPriceMap.get(item.productId)) || 0) * Number(item.quantity);
+          if (item.isWholesale || item.isAtacarejo) {
+            totalAtacado += revenue;
+            profitAtacado += (revenue - cost);
+          } else {
+            totalVarejo += revenue;
+            profitVarejo += (revenue - cost);
+          }
+        }
+      }
+
+      // Pagamentos de pedido via CashFlow (type=in, orderId preenchido)
+      const orderFlows = dbFlows.filter(f => f.type === 'in' && f.orderId);
+      for (const f of orderFlows) {
+        const pm = f.paymentMethod || '';
+        const amt = Number(f.amount);
+        if (pm === 'Pix')          byPM.pix += amt;
+        else if (pm === 'Débito')  { byPM.debito += amt; byPM.cartaoTotal += amt; }
+        else if (pm === 'Crédito') { byPM.credito += amt; byPM.cartaoTotal += amt; }
+        else if (pm === 'Crédito Parcelado') { byPM.parcelado += amt; byPM.cartaoTotal += amt; }
+        else                       byPM.dinheiro += amt;
+      }
+
+      const salesIn = dbSales
+        .filter(s => s.paymentMethod !== 'Pagar Depois')
+        .reduce((a, s) => a + Number(s.total), 0);
+      const manualFlowIn = dbFlows
+        .filter(f =>
+          f.type === 'in' && !f.orderId &&
+          !f.description?.startsWith('Venda ') &&
+          !f.description?.startsWith('Troca -') &&
+          !f.description?.startsWith('Ajuste Venda')
+        )
+        .reduce((a, f) => a + Number(f.amount), 0);
+      const orderPaymentsTotal = orderFlows.reduce((a, f) => a + Number(f.amount), 0);
+      const totalIn = salesIn + manualFlowIn + orderPaymentsTotal;
+
+      const totalOut = dbFlows
+        .filter(f =>
+          f.type === 'out' &&
+          !f.description?.startsWith('Estorno Venda') &&
+          !f.description?.startsWith('Troca -')
+        )
+        .reduce((a, f) => a + Number(f.amount), 0);
+      const totalCashOut = dbFlows
+        .filter(f =>
+          f.type === 'out' &&
+          !f.description?.startsWith('Estorno Venda') &&
+          !f.description?.startsWith('Troca -') &&
+          (!f.paymentMethod || f.paymentMethod === 'Dinheiro' || f.paymentMethod === 'Outros')
+        )
+        .reduce((a, f) => a + Number(f.amount), 0);
+
+      const totalCardFees = dbSales.reduce((a, s) => a + (Number(s.cardFee) || 0), 0);
+      const openingBalance = Number(register.openingBalance) || 0;
+
+      // Dinheiro esperado na gaveta = saldo inicial + recebimentos em dinheiro - saídas
+      const orderDinheiroIn = orderFlows
+        .filter(f => !['Pix'].includes(f.paymentMethod || '') && !isCard(f.paymentMethod))
+        .reduce((a, f) => a + Number(f.amount), 0);
+      const expectedDinheiro = openingBalance + byPM.dinheiro + manualFlowIn + orderDinheiroIn - totalCashOut;
+
+      const { countedCash: countedCashRaw, closedBy: closedByBody } = req.body || {};
+      const closedAt = new Date().toISOString();
+      const countedCashValue = typeof countedCashRaw === 'number' ? countedCashRaw : expectedDinheiro;
+      const cashDifference = countedCashValue - expectedDinheiro;
+      const netTotal = totalIn - totalOut;
+      const closingBalance = openingBalance + netTotal;
+
+      const closingSnapshot = {
+        byPaymentMethod: byPM,
+        countedCash: countedCashValue,
+        expectedCash: expectedDinheiro,
+        cashDifference,
+        totalIn,
+        totalOut,
+        netTotal,
+        openingBalance,
+        closingBalance,
+        totalCardFees,
+        totalVarejo,
+        totalAtacado,
+        profitVarejo,
+        profitAtacado,
+        closedAt,
+        closedBy: closedByBody || scope.username || 'desconhecido',
+        salesCount: dbSales.length,
+        recalculatedFromDB: true,
+      };
+
+      // 3. Fechamento atômico — verifica novamente dentro da transação
+      const closed = await prisma.$transaction(async (tx) => {
+        const fresh = await tx.cashRegister.findUnique({ where: { id: registerId }, select: { status: true } });
+        if (fresh?.status === 'closed') {
+          throw Object.assign(new Error('Caixa já está fechado.'), { code: 'ALREADY_CLOSED' });
+        }
+        return tx.cashRegister.update({
+          where: { id: registerId },
+          data: {
+            status: 'closed',
+            closedAt,
+            closingBalance,
+            closingSnapshot,
+            countedCash: countedCashValue,
+            cashDifference,
+            totalInCash: expectedDinheiro,
+            totalPix: byPM.pix,
+            totalCard: byPM.cartaoTotal,
+            totalDebito: byPM.debito,
+            totalCredito: byPM.credito,
+            totalParcelado: byPM.parcelado,
+            totalCardFees,
+            totalVarejo,
+            totalAtacado,
+            totalFardo: 0,
+            profitVarejo,
+            profitAtacado,
+            profitFardo: 0,
+            totalIn,
+            totalOut,
+          },
+        });
+      });
+
+      auditLog({
+        userId: scope.userId, username: scope.username,
+        action: 'CASH_REGISTER_CLOSED', entityType: 'cashRegister', entityId: registerId,
+        meta: { closingBalance, salesCount: dbSales.length, closedAt, recalculatedFromDB: true },
+        ip: req.ip,
+      });
+
+      io.emit('data:changed', { model: 'cashRegister' });
+      res.json({ success: true, register: closed, closingSnapshot });
+    } catch (error) {
+      if (error.code === 'ALREADY_CLOSED') {
+        console.log('[CashRegister.close] 409 — caixa já está fechado (dentro da transação), id:', registerId);
+        return res.status(409).json({ error: 'Caixa já está fechado.', code: 'ALREADY_CLOSED' });
+      }
+      console.error('Erro ao fechar caixa', registerId, error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+}
