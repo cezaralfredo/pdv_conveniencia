@@ -192,94 +192,94 @@ export default function Customers() {
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredCustomers.map(customer => {
-                const customerSales = salesByCustomer.get(customer.id) ?? [];
-                const totalSpent = customerSales.reduce((sum, s) => sum + s.total, 0);
-                
-                return (
-                  <Card 
-                    key={customer.id} 
-                    className="border-0 shadow-sm hover:shadow-md transition-shadow rounded-2xl overflow-hidden bg-white group cursor-pointer"
-                    onClick={() => { setCurrentCustomer(customer); setIsEditing(true); }}
-                  >
-                    <CardContent className="p-6">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-4">
-                          <div className="w-14 h-14 rounded-full bg-gray-100 border-2 border-white shadow-sm overflow-hidden shrink-0 flex items-center justify-center">
-                            {customer.avatarUrl ? (
-                              <img src={customer.avatarUrl} alt={customer.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <UserIcon className="w-6 h-6 text-gray-400" />
-                            )}
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-gray-900 text-lg leading-tight">{customer.name}</h3>
-                            <p className="text-sm text-gray-500 mt-1 flex items-center gap-1">
-                              <Phone className="w-3 h-3" /> {customer.phone}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300" onClick={(e) => { e.stopPropagation(); setCurrentCustomer(customer); setIsEditing(true); }}>
-                            <Edit className="h-3 w-3" />
-                          </Button>
-                          <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300" onClick={(e) => { e.stopPropagation(); handleDelete(customer.id); }}>
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              {/* cabeçalho da tabela */}
+              <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100 text-[11px] uppercase font-bold text-gray-400 tracking-wider">
+                <span>Cliente</span>
+                <span>Compras</span>
+                <span>Total Gasto</span>
+                <span>Crédito</span>
+                <span className="w-32" />
+              </div>
 
-                      {customer.address && (
-                        <div className="mt-4 pt-4 border-t border-gray-50 flex items-start gap-2 text-sm text-gray-600">
-                          <MapPin className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
-                          <span className="line-clamp-2">{customer.address}</span>
-                        </div>
-                      )}
-
-                      <div className="mt-4 grid grid-cols-2 gap-3">
-                        <div className="bg-blue-50 p-3 rounded-xl border border-blue-100">
-                          <p className="text-[10px] uppercase font-bold text-blue-500 tracking-wider mb-1">Total Compras</p>
-                          <p className="text-lg font-black text-blue-700 leading-none">{customerSales.length}</p>
-                        </div>
-                        <div className="bg-green-50 p-3 rounded-xl border border-green-100">
-                          <p className="text-[10px] uppercase font-bold text-green-500 tracking-wider mb-1">Total Gasto</p>
-                          <p className="text-lg font-black text-green-700 leading-none">{formatCurrency(totalSpent)}</p>
-                        </div>
-                      </div>
-                      {(customer.credit || 0) > 0 && (
-                        <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">Crédito disponível</span>
-                          <span className="text-sm font-black text-amber-700">{formatCurrency(customer.credit!)}</span>
-                        </div>
-                      )}
-
-                      <div className="mt-4 flex items-center gap-2">
-                        <Button 
-                          variant="outline"
-                          size="sm" 
-                          className="flex-1 rounded-xl h-10 border-gray-200 text-gray-600 hover:bg-gray-50"
-                          onClick={(e) => { e.stopPropagation(); setViewingHistory(customer); }}
-                        >
-                          <History className="w-4 h-4 mr-2" /> Histórico
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          className="flex-1 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl shadow-sm shadow-green-500/20 h-10"
-                          onClick={(e) => { e.stopPropagation(); openWhatsApp(customer.phone); }}
-                        >
-                          <MessageCircle className="w-4 h-4 mr-2" /> WhatsApp
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-              {filteredCustomers.length === 0 && (
-                <div className="col-span-full py-12 text-center text-gray-400 bg-white rounded-2xl border border-dashed border-gray-200">
+              {filteredCustomers.length === 0 ? (
+                <div className="py-16 text-center text-gray-400">
                   <Users className="w-12 h-12 mx-auto mb-3 opacity-20" />
                   <p className="text-lg">Nenhum cliente encontrado.</p>
                 </div>
+              ) : (
+                filteredCustomers.map((customer, idx) => {
+                  const customerSales = salesByCustomer.get(customer.id) ?? [];
+                  const totalSpent = customerSales.reduce((sum, s) => sum + s.total, 0);
+
+                  return (
+                    <div
+                      key={customer.id}
+                      className={`group flex flex-col md:grid md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-center gap-3 md:gap-4 px-5 py-4 hover:bg-gray-50 transition-colors cursor-pointer${idx !== 0 ? ' border-t border-gray-100' : ''}`}
+                      onClick={() => { setCurrentCustomer(customer); setIsEditing(true); }}
+                    >
+                      {/* nome + telefone + endereço */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center text-gray-400 font-bold text-sm">
+                          {customer.avatarUrl
+                            ? <img src={customer.avatarUrl} alt={customer.name} className="w-full h-full object-cover" />
+                            : (customer.name || 'C').charAt(0).toUpperCase()
+                          }
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-gray-900 truncate leading-tight">{customer.name}</p>
+                          <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
+                            <Phone className="w-3 h-3 shrink-0" />{customer.phone}
+                          </p>
+                          {customer.address && (
+                            <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5 truncate">
+                              <MapPin className="w-3 h-3 shrink-0" />{customer.address}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* compras */}
+                      <div className="flex items-center gap-2 md:block">
+                        <span className="text-[11px] font-bold text-gray-400 uppercase md:hidden">Compras:</span>
+                        <span className="text-blue-700 font-bold text-sm">{customerSales.length}</span>
+                      </div>
+
+                      {/* total gasto */}
+                      <div className="flex items-center gap-2 md:block">
+                        <span className="text-[11px] font-bold text-gray-400 uppercase md:hidden">Total:</span>
+                        <span className="text-green-700 font-bold text-sm">{formatCurrency(totalSpent)}</span>
+                      </div>
+
+                      {/* crédito */}
+                      <div className="flex items-center gap-2 md:block">
+                        {(customer.credit || 0) > 0 ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-100 text-amber-700 text-xs font-bold">
+                            {formatCurrency(customer.credit!)}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-300">—</span>
+                        )}
+                      </div>
+
+                      {/* ações */}
+                      <div className="flex items-center gap-1.5 md:opacity-0 md:group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                        <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-gray-200 text-gray-500 hover:bg-gray-100" title="Histórico" onClick={() => setViewingHistory(customer)}>
+                          <History className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" className="h-8 w-8 rounded-lg bg-[#25D366] hover:bg-[#128C7E] text-white border-0 shadow-none" title="WhatsApp" onClick={() => openWhatsApp(customer.phone)}>
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50" title="Editar" onClick={() => { setCurrentCustomer(customer); setIsEditing(true); }}>
+                          <Edit className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-red-200 text-red-500 hover:bg-red-50" title="Excluir" onClick={() => handleDelete(customer.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </motion.div>
