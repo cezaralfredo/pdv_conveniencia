@@ -61,10 +61,12 @@ export default function Customers() {
 
   const deferredSearch = useDeferredValue(search);
   const filteredCustomers = useMemo(() =>
-    customers.filter(c =>
-      (c.name || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
-      (c.phone || '').includes(deferredSearch)
-    ),
+    customers
+      .filter(c =>
+        (c.name || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
+        (c.phone || '').includes(deferredSearch)
+      )
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' })),
   [customers, deferredSearch]);
 
   const salesByCustomer = useMemo(() => {
