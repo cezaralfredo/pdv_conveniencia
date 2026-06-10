@@ -27,6 +27,10 @@ import {
 // ─── Grupo 3B — rate limit de login ──────────────────────────────────────────
 import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from './server/middleware/rateLimit.js';
 
+// ─── Grupo 3C — auth, permissões e auditoria ─────────────────────────────────
+import { auditLog } from './server/services/audit.js';
+import { requireAuth, roleCache, getAccessScope, invalidateRoleCache } from './server/middleware/auth.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
   APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
@@ -100,72 +104,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// --- AUTENTICAÇÃO MIDDLEWARE ---
-// Verifica memória primeiro (rápido); fallback DB para sobreviver a restarts do servidor
-const requireAuth = async (req, res, next) => {
-  const sessionId = getRequestSessionId(req);
-  if (!sessionId) {
-    auditLog({ action: 'UNAUTHORIZED_ACCESS', meta: { path: req.path, method: req.method }, ip: req.ip });
-    return res.status(401).json({ error: 'Autenticação necessária.' });
-  }
-  const inMem = activeSessions.get(sessionId);
-  if (inMem) {
-    if (inMem.expiresAt && Date.now() > inMem.expiresAt) {
-      activeSessions.delete(sessionId);
-    } else {
-      req.sessionData = inMem;
-      return next();
-    }
-  }
-  // Fallback: consulta DB (handles server restart sem perder sessões ativas)
-  try {
-    const rows = await prisma.$queryRawUnsafe(
-      `SELECT "id", "userId", "username", "expiresAt" FROM "Session" WHERE "id" = $1 LIMIT 1`,
-      sessionId
-    );
-    const session = Array.isArray(rows) ? rows[0] : null;
-    if (!session || new Date(session.expiresAt) < new Date()) {
-      return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
-    }
-    const newExpiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
-    const data = { userId: session.userId, username: session.username, expiresAt: newExpiresAt.getTime() };
-    activeSessions.set(sessionId, data);
-    req.sessionData = data;
-    // Sliding window: renova expiresAt a cada uso para usuários ativos nunca serem deslogados
-    prisma.$executeRawUnsafe(
-      `UPDATE "Session" SET "lastSeen" = NOW(), "expiresAt" = $2 WHERE "id" = $1`,
-      sessionId, newExpiresAt
-    ).catch(() => {});
-    next();
-  } catch {
-    // Tabela Session ainda não existe (migration pendente) — comportamento legado
-    return res.status(401).json({ error: 'Autenticação necessária.' });
-  }
-};
-
-
-// --- AUDITORIA ---
-// Registra eventos financeiros/segurança na tabela AuditLog (imutável — nunca deleta)
-// Graceful: nunca quebra a operação principal em caso de falha
-const auditLog = async ({ userId, username, action, entityType, entityId, oldValue, newValue, meta, ip, sessionId } = {}) => {
-  try {
-    const id = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "AuditLog" ("id","userId","username","action","entityType","entityId","oldValue","newValue","meta","ip","sessionId")
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11)`,
-      id, userId || null, username || null, action,
-      entityType || null, entityId || null,
-      oldValue ? JSON.stringify(oldValue) : null,
-      newValue ? JSON.stringify(newValue) : null,
-      meta ? JSON.stringify(meta) : null,
-      ip || null, sessionId || null
-    );
-  } catch (e) {
-    if (!e.message?.includes('does not exist') && !e.message?.includes('relation')) {
-      console.warn('[AUDIT]', action, e.message);
-    }
-  }
-};
 
 // ──────────────────────────────────────────────────────────────────────────────
 // STOCK MOVEMENT — helper append-only (nunca deleta, nunca recalcula estoque)
@@ -994,42 +932,6 @@ const CheckoutSchema = z.object({
 const ProductPutSchema = z.object({
   name: z.string().min(1).max(500),
 }).passthrough(); // todos os outros campos passam sem validação estrita
-
-// ─── CONTROLE DE ACESSO POR OPERADOR ────────────────────────────────────────
-// Cache de roles para evitar query DB a cada request (TTL 5 min)
-const roleCache = new Map(); // userId → { isAdmin, cachedAt }
-
-// Invalida cache quando role do usuário é alterada
-const invalidateRoleCache = (userId) => roleCache.delete(userId);
-
-// Retorna escopo de acesso do operador autenticado
-// isAdmin → vê tudo; !isAdmin → vê apenas seus próprios dados
-const getAccessScope = async (req) => {
-  const session = req.sessionData;
-  if (!session?.userId) return { userId: null, username: null, isAdmin: false, canViewAll: false };
-
-  const { userId, username } = session;
-
-  const cached = roleCache.get(userId);
-  if (cached && Date.now() - cached.cachedAt < ROLE_CACHE_TTL) {
-    return { userId, username, isAdmin: cached.isAdmin, canViewAll: cached.isAdmin };
-  }
-
-  try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { role: true },
-    });
-    const roleId   = (user?.roleId   || '').toLowerCase();
-    const roleName = (user?.role?.name || '').toLowerCase();
-    const isAdmin  = roleId === 'admin' || roleId === 'gerente' ||
-                     roleName.includes('admin') || roleName.includes('gerente');
-    roleCache.set(userId, { isAdmin, cachedAt: Date.now() });
-    return { userId, username, isAdmin, canViewAll: isAdmin };
-  } catch {
-    return { userId, username, isAdmin: false, canViewAll: false };
-  }
-};
 
 // Endpoint público — retorna apenas nome e logo para a tela de login (sem autenticação)
 app.get('/api/public/company', async (req, res) => {
