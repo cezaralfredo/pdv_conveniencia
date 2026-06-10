@@ -10,19 +10,19 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { z } from 'zod';
 
-// Hash SHA-256 com prefixo fixo de aplicação — pode ser replicado no frontend
-// Mais seguro que plaintext; compatível com validação client-side em data.ts
-const APP_HASH_PREFIX = 'geladaosul_v1_';
-const hashPassword = (password) =>
-  crypto.createHash('sha256').update(APP_HASH_PREFIX + password).digest('hex');
+// ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
+import {
+  APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
+  MAX_LOGIN_ATTEMPTS, LOGIN_LOCK_MS, ROLE_CACHE_TTL,
+  SYNC_CACHE_TTL_MS, SYNC_FAST_CACHE_TTL_MS,
+  FAST_SYNC_MODELS, SIMPLE_PUSH_MODELS, ISOLATED_MODELS, FINANCIAL_MODELS,
+  CUSTOMER_SYNC_SELECT, models, HASHED_ASSET_RE,
+  DEFAULT_ROLES, DEFAULT_PKG,
+} from './server/utils/constants.js';
+import { safeParseFloat, safeParseInt } from './server/utils/parsing.js';
+import { hashPassword, verifyPassword } from './server/utils/crypto.js';
+import { formatRecordWithItems, zodError, paymentToCashType, isOpenRegisterConflict } from './server/utils/formatting.js';
 
-// Compara senha: aceita hash novo OU plaintext legado (migra na primeira comparação bem-sucedida)
-const verifyPassword = (plain, stored) => {
-  if (!plain || !stored) return false;
-  if (stored === hashPassword(plain)) return true;  // hash novo
-  if (stored === plain) return true;                 // plaintext legado — migra no login
-  return false;
-};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,11 +56,6 @@ const reportProductSaveServerDebug = async (hypothesisId, msg, data = {}) => {
 };
 // #endregion
 
-// Modelos cujos dados estão no fast sync — só esses invalidam o cache compartilhado
-const FAST_SYNC_MODELS = new Set([
-  'product', 'products', 'category', 'unit',
-  'customer', 'companySettings', 'user', 'role',
-]);
 
 // Invalida cache SOMENTE quando modelos do fast sync mudam.
 // Vendas, pedidos, cashFlow etc. NÃO limpam o cache de produtos/clientes.
@@ -74,7 +69,6 @@ io.emit = (event, ...args) => {
 };
 
 // Push do registro específico → clientes atualizam estado local sem HTTP extra (~10x mais rápido)
-const SIMPLE_PUSH_MODELS = new Set(['product', 'customer', 'category', 'unit', 'user', 'role', 'companySettings']);
 const emitPush = (model, action, record) => {
   if (FAST_SYNC_MODELS.has(model)) invalidateSyncCache();
   _ioEmit('data:push', { model, action, record });
@@ -97,25 +91,6 @@ if (!process.env.DATABASE_URL) {
   console.warn('AVISO: DATABASE_URL não encontrada no ambiente. Sincronização com o Prisma pode falhar.');
 }
 
-// Helper function to format records with items (mapping unitPrice to price for frontend compatibility)
-// stripImageUrl: quando true, omite imageUrl dos itens no payload (Fase 3B — sync only).
-// O campo continua salvo no banco; o frontend resolve via productId → state.products.
-const formatRecordWithItems = (record, { stripImageUrl = false } = {}) => {
-  if (!record) return record;
-  const formatted = { ...record };
-  if (record.items) {
-    formatted.items = record.items.map(item => {
-      const mapped = {
-        ...item,
-        price: item.price ?? item.unitPrice ?? 0,
-        name: item.name || item.productName || ''
-      };
-      if (stripImageUrl) delete mapped.imageUrl;
-      return mapped;
-    });
-  }
-  return formatted;
-};
 
 // #region debug-point cashier-refresh-slow
 const reportCashierPerfDebug = async (hypothesisId, msg, data = {}) => {
@@ -150,7 +125,6 @@ app.use((req, res, next) => {
   next();
 });
 
-const SESSION_COOKIE_NAME = 'geladao_sid';
 const getCookieValue = (req, key) => {
   const raw = req.headers.cookie;
   if (!raw) return null;
@@ -246,16 +220,6 @@ const requireAuth = async (req, res, next) => {
   }
 };
 
-// --- HELPER FUNCTIONS ---
-const safeParseFloat = (value, defaultValue = 0) => {
-  const parsed = parseFloat(value);
-  return isNaN(parsed) ? defaultValue : parsed;
-};
-
-const safeParseInt = (value, defaultValue = 0) => {
-  const parsed = parseInt(value);
-  return isNaN(parsed) ? defaultValue : parsed;
-};
 
 // --- AUDITORIA ---
 // Registra eventos financeiros/segurança na tabela AuditLog (imutável — nunca deleta)
@@ -313,9 +277,6 @@ const createStockMovement = async (client, data) => {
 };
 
 // --- SESSÕES PERSISTENTES ---
-// 30 dias — sessão se renova automaticamente a cada uso (sliding window em requireAuth)
-const SESSION_TTL_HOURS = 720;
-
 const createSession = async (userId, username, ip) => {
   const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
   const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
@@ -351,8 +312,6 @@ setInterval(cleanExpiredSessions, 30 * 60 * 1000); // a cada 30 min
 
 // --- RATE LIMITING (LOGIN) ---
 const loginAttempts = new Map(); // Map<username, { count, lockUntil }>
-const MAX_LOGIN_ATTEMPTS = 5;
-const LOGIN_LOCK_MS = 5 * 60 * 1000; // 5 minutos
 
 const checkLoginRateLimit = (username) => {
   const rec = loginAttempts.get(username);
@@ -375,18 +334,6 @@ const registerLoginFailure = (username) => {
 
 const clearLoginAttempts = (username) => loginAttempts.delete(username);
 
-// --- MAPA cashType POR FORMA DE PAGAMENTO ---
-const paymentToCashType = (method) => {
-  if (!method) return 'other';
-  const m = method.toLowerCase();
-  if (m.includes('dinheiro')) return 'cash';
-  if (m.includes('pix')) return 'pix';
-  if (m.includes('débito') || m.includes('debito')) return 'debit';
-  if (m.includes('parcelado')) return 'installment';
-  if (m.includes('crédito') || m.includes('credito')) return 'credit';
-  if (m.includes('pagar depois') || m.includes('fiado')) return 'credit_usage';
-  return 'other';
-};
 
 // --- HELPER PARA TRANSFORMAR MODELOS ---
 // --- PRODUTOS ---
@@ -949,16 +896,6 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
 
 // Cache de resposta para /api/sync — evita consultas repetidas ao banco
 const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl }
-const SYNC_CACHE_TTL_MS      = Number(process.env.SYNC_CACHE_TTL_MS || 300_000); // padrão 5min; || trata string vazia como ausente
-const SYNC_FAST_CACHE_TTL_MS = 300_000; // 5min para sync/fast — checkouts atualizam o cache in-place
-
-// Fase 3A — select explícito de Customer para sync (omite createdAt/updatedAt: não usados no frontend)
-// avatarUrl, purchases, credit, phone, address, name, id: todos usados em PDV / Clientes / Vendas
-// createdAt e updatedAt: ausentes do tipo TS Customer e nunca lidos pelo frontend
-const CUSTOMER_SYNC_SELECT = {
-  id: true, name: true, phone: true, address: true,
-  credit: true, purchases: true, avatarUrl: true,
-};
 
 function getSyncCache(key) {
   const entry = syncAllCache.get(key);
@@ -1212,9 +1149,6 @@ const ProductPutSchema = z.object({
   name: z.string().min(1).max(500),
 }).passthrough(); // todos os outros campos passam sem validação estrita
 
-// Helper: formata erros Zod em mensagem legível
-const zodError = (err) => err.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
-
 // --- AUTENTICAÇÃO (SEM LOCALSTORAGE) ---
 // Mapa em memória para sessões ativas (simples, sem localStorage)
 const activeSessions = new Map();
@@ -1222,7 +1156,6 @@ const activeSessions = new Map();
 // ─── CONTROLE DE ACESSO POR OPERADOR ────────────────────────────────────────
 // Cache de roles para evitar query DB a cada request (TTL 5 min)
 const roleCache = new Map(); // userId → { isAdmin, cachedAt }
-const ROLE_CACHE_TTL = 5 * 60 * 1000;
 
 // Invalida cache quando role do usuário é alterada
 const invalidateRoleCache = (userId) => roleCache.delete(userId);
@@ -1255,9 +1188,6 @@ const getAccessScope = async (req) => {
     return { userId, username, isAdmin: false, canViewAll: false };
   }
 };
-
-// Modelos que exigem auth na leitura E aplicam filtro por operador
-const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'presale']);
 
 // Endpoint público — retorna apenas nome e logo para a tela de login (sem autenticação)
 app.get('/api/public/company', async (req, res) => {
@@ -2071,28 +2001,6 @@ app.delete('/api/sale/:id', requireAuth, async (req, res) => {
 });
 
 // --- GENERIC CRUD FOR OTHER MODELS ---
-const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings', 'integrations', 'managerAuthLog', 'productReturn', 'userSettings'];
-
-
-// Modelos financeiros que exigem sessão para gravar/excluir
-const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'presale']);
-
-// Detecta violação do índice parcial de caixa aberto (PG error code 23505 + index name)
-const isOpenRegisterConflict = (err) => {
-  if (!err) return false;
-  const msg  = (err.message || '').toLowerCase();
-  const code = err.code || '';
-  // meta.target pode ser string ou array no Prisma — normaliza para lowercase
-  const rawTarget = err.meta?.target;
-  const meta = (Array.isArray(rawTarget) ? rawTarget.join(',') : String(rawTarget ?? '')).toLowerCase();
-  const isUniqueViolation = code === 'P2002' || code === '23505' || msg.includes('unique constraint');
-  const isOurIndex =
-    msg.includes('cashregister_operator_open_unique') ||
-    meta.includes('cashregister_operator_open_unique') ||
-    msg.includes('operator_open_unique');
-  return isUniqueViolation && isOurIndex;
-};
-
 models.forEach(modelName => {
   const authIfFinancial = FINANCIAL_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
   // Leituras de modelos isolados também exigem auth
@@ -3201,7 +3109,6 @@ app.post('/api/upload-image', async (req, res) => {
 // Assets com hash no nome (ex: POS-BGP0huFO.js) são imutáveis enquanto o hash for o mesmo.
 // O Vite gera novo hash a cada build, então cache de 1 ano é seguro e elimina re-downloads.
 // index.html e arquivos sem hash continuam com no-store (comportamento original mantido).
-const HASHED_ASSET_RE = /-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|ttf|eot|png|svg|ico|webp)$/;
 app.use(express.static(path.join(__dirname, 'dist'), {
   index: false,
   etag: false,
@@ -3349,11 +3256,6 @@ async function applyMigrations() {
     // Add taxas_cartao permission to admin and gerente roles if missing
     await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`).catch(() => {});
     // Fill default packagesConfig for products that have none yet
-    const DEFAULT_PKG = JSON.stringify([
-      {id:'un',   label:'Unidade', qty:1,  editable:false},
-      {id:'fardo',label:'Fardo',   qty:6,  editable:true},
-      {id:'caixa',label:'Caixa',   qty:24, editable:true}
-    ]);
     const filled = await prisma.$executeRawUnsafe(
       `UPDATE "Product" SET "packagesConfig" = $1 WHERE "packagesConfig" IS NULL`, DEFAULT_PKG
     );
@@ -3602,14 +3504,6 @@ async function applyMigrations() {
 // Cria roles e usuário admin padrão se o banco estiver vazio (primeiro deploy)
 async function seedDefaultData() {
   try {
-    const DEFAULT_ROLES = [
-      { id: 'admin',         name: 'Administrador',  permissions: ['dashboard','pdv','produtos','clientes','pedidos','caixa','relatorios','consumo','vendas','configuracoes','editar_produto','taxas_cartao'] },
-      { id: 'gerente',       name: 'Gerente',         permissions: ['dashboard','pdv','produtos','clientes','pedidos','caixa','relatorios','consumo','vendas','configuracoes','editar_produto','taxas_cartao'] },
-      { id: 'vendedor',      name: 'Vendedor',        permissions: ['pdv','pedidos','clientes'] },
-      { id: 'caixa_vendedor',name: 'Caixa Vendedor',  permissions: ['pdv','pedidos','clientes'] },
-      { id: 'estoquista',    name: 'Estoquista',      permissions: ['dashboard','produtos','editar_produto'] },
-    ];
-
     // Garante que todos os roles padrão existam
     for (const role of DEFAULT_ROLES) {
       await prisma.role.upsert({
