@@ -24,6 +24,9 @@ import {
   setSessionCookie, clearSessionCookie,
 } from './server/middleware/session.js';
 
+// ─── Grupo 3B — rate limit de login ──────────────────────────────────────────
+import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from './server/middleware/rateLimit.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
   APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
@@ -195,31 +198,6 @@ const createStockMovement = async (client, data) => {
     console.warn('[StockMovement] Falha ao registrar movimentação:', e.message);
   }
 };
-
-// --- RATE LIMITING (LOGIN) ---
-const loginAttempts = new Map(); // Map<username, { count, lockUntil }>
-
-const checkLoginRateLimit = (username) => {
-  const rec = loginAttempts.get(username);
-  if (!rec) return { allowed: true };
-  if (rec.lockUntil && Date.now() < rec.lockUntil) {
-    return { allowed: false, remaining: Math.ceil((rec.lockUntil - Date.now()) / 1000) };
-  }
-  return { allowed: true };
-};
-
-const registerLoginFailure = (username) => {
-  const rec = loginAttempts.get(username) || { count: 0 };
-  rec.count += 1;
-  if (rec.count >= MAX_LOGIN_ATTEMPTS) {
-    rec.lockUntil = Date.now() + LOGIN_LOCK_MS;
-    rec.count = 0;
-  }
-  loginAttempts.set(username, rec);
-};
-
-const clearLoginAttempts = (username) => loginAttempts.delete(username);
-
 
 // --- HELPER PARA TRANSFORMAR MODELOS ---
 // --- PRODUTOS ---
