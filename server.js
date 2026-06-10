@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
-import { PrismaClient } from '@prisma/client';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer } from 'http';
@@ -9,6 +8,10 @@ import { Server } from 'socket.io';
 import fs from 'fs';
 import crypto from 'crypto';
 import { z } from 'zod';
+
+// ─── Grupo 1 — banco e debug ─────────────────────────────────────────────────
+import prisma from './server/db/client.js';
+import { reportProductSaveServerDebug, reportCashierPerfDebug } from './server/utils/debug.js';
 
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
@@ -34,27 +37,6 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
-const prisma = new PrismaClient();
-
-// #region debug-point product-save-server-runtime
-const reportProductSaveServerDebug = async (hypothesisId, msg, data = {}) => {
-  try {
-    await fetch('http://127.0.0.1:7777/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'product-save-slow',
-        runId: 'pre-fix-backend',
-        hypothesisId,
-        location: 'server.js',
-        msg: `[DEBUG] ${msg}`,
-        data,
-        ts: Date.now(),
-      }),
-    });
-  } catch {}
-};
-// #endregion
 
 
 // Invalida cache SOMENTE quando modelos do fast sync mudam.
@@ -91,27 +73,6 @@ if (!process.env.DATABASE_URL) {
   console.warn('AVISO: DATABASE_URL não encontrada no ambiente. Sincronização com o Prisma pode falhar.');
 }
 
-
-// #region debug-point cashier-refresh-slow
-const reportCashierPerfDebug = async (hypothesisId, msg, data = {}) => {
-  if (process.env.CASHIER_REFRESH_DEBUG !== '1') return;
-  try {
-    await fetch('http://127.0.0.1:7777/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'cashier-refresh-slow',
-        runId: 'pre-fix-backend',
-        hypothesisId,
-        location: 'server.js',
-        msg: `[DEBUG] ${msg}`,
-        data,
-        ts: Date.now(),
-      }),
-    });
-  } catch {}
-};
-// #endregion
 
 app.use(compression()); // gzip — reduz tamanho das respostas em ~80%
 app.use(cors());
