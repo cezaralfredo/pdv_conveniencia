@@ -13,6 +13,9 @@ import { z } from 'zod';
 import prisma from './server/db/client.js';
 import { reportProductSaveServerDebug, reportCashierPerfDebug } from './server/utils/debug.js';
 
+// ─── Grupo 2 — cache de sync ──────────────────────────────────────────────────
+import { getSyncCache, setSyncCache, invalidateSyncCache } from './server/middleware/cache.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
   APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
@@ -854,24 +857,6 @@ app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
     res.json({ success: true });
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
-
-// Cache de resposta para /api/sync — evita consultas repetidas ao banco
-const syncAllCache = new Map(); // key: cacheKey, value: { data, expiresAt, ttl }
-
-function getSyncCache(key) {
-  const entry = syncAllCache.get(key);
-  if (entry && Date.now() < entry.expiresAt) return entry.data;
-  syncAllCache.delete(key);
-  return null;
-}
-function setSyncCache(key, data, ttl = SYNC_CACHE_TTL_MS) {
-  syncAllCache.set(key, { data, expiresAt: Date.now() + ttl });
-}
-// Invalida apenas o cache compartilhado (produtos, clientes, configs).
-// Caches por usuário (op_${userId}) são independentes e não precisam ser limpos.
-function invalidateSyncCache() {
-  syncAllCache.delete('fast_shared');
-}
 
 // --- SINCRONIZAÇÃO PRIORITÁRIA (PRODUTOS + CLIENTES + CONFIGURAÇÕES) ---
 // Cache compartilhado entre todos os usuários (dados globais) + registro aberto por usuário (query barata).
