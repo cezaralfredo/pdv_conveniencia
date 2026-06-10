@@ -34,6 +34,9 @@ import { requireAuth, roleCache, getAccessScope, invalidateRoleCache } from './s
 // ─── Grupo 4A — serviço de estoque ───────────────────────────────────────────
 import { createStockMovement } from './server/services/stock.js';
 
+// ─── Grupo 5 — emissores Socket.io ───────────────────────────────────────────
+import { setupSocketEmitters } from './server/socket.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
   APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
@@ -59,29 +62,7 @@ const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 
-
-// Invalida cache SOMENTE quando modelos do fast sync mudam.
-// Vendas, pedidos, cashFlow etc. NÃO limpam o cache de produtos/clientes.
-const _ioEmit = io.emit.bind(io);
-io.emit = (event, ...args) => {
-  if (event === 'data:changed') {
-    const model = args[0]?.model;
-    if (!model || FAST_SYNC_MODELS.has(model)) invalidateSyncCache();
-  }
-  return _ioEmit(event, ...args);
-};
-
-// Push do registro específico → clientes atualizam estado local sem HTTP extra (~10x mais rápido)
-const emitPush = (model, action, record) => {
-  if (FAST_SYNC_MODELS.has(model)) invalidateSyncCache();
-  _ioEmit('data:push', { model, action, record });
-};
-
-// #region debug-point system-slow-flow-push-no-invalidate
-const emitPushNoInvalidate = (model, action, record) => {
-  _ioEmit('data:push', { model, action, record });
-};
-// #endregion
+const { emitPush, emitPushNoInvalidate } = setupSocketEmitters(io);
 
 io.on('connection', (socket) => {
   console.log('🔌 Cliente conectado via socket:', socket.id);
