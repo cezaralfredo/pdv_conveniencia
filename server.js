@@ -31,6 +31,9 @@ import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '.
 import { auditLog } from './server/services/audit.js';
 import { requireAuth, roleCache, getAccessScope, invalidateRoleCache } from './server/middleware/auth.js';
 
+// ─── Grupo 4A — serviço de estoque ───────────────────────────────────────────
+import { createStockMovement } from './server/services/stock.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
   APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
@@ -106,36 +109,6 @@ app.use((req, res, next) => {
 
 
 // ──────────────────────────────────────────────────────────────────────────────
-// STOCK MOVEMENT — helper append-only (nunca deleta, nunca recalcula estoque)
-// ──────────────────────────────────────────────────────────────────────────────
-const createStockMovement = async (client, data) => {
-  try {
-    const id = `sm_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
-    await client.$executeRawUnsafe(
-      `INSERT INTO "StockMovement"
-         ("id","productId","productName","operatorId","operatorName","registerId",
-          "type","quantity","previousStock","newStock","unitCost","totalCost",
-          "reason","referenceId","createdAt")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())`,
-      id,
-      data.productId,
-      data.productName   || null,
-      data.operatorId    || null,
-      data.operatorName  || null,
-      data.registerId    || null,
-      data.type,
-      data.quantity,
-      data.previousStock,
-      data.newStock,
-      data.unitCost      ?? null,
-      data.totalCost     ?? null,
-      data.reason        || null,
-      data.referenceId   || null,
-    );
-  } catch (e) {
-    console.warn('[StockMovement] Falha ao registrar movimentação:', e.message);
-  }
-};
 
 // --- HELPER PARA TRANSFORMAR MODELOS ---
 // --- PRODUTOS ---
