@@ -16,6 +16,14 @@ import { reportProductSaveServerDebug, reportCashierPerfDebug } from './server/u
 // ─── Grupo 2 — cache de sync ──────────────────────────────────────────────────
 import { getSyncCache, setSyncCache, invalidateSyncCache } from './server/middleware/cache.js';
 
+// ─── Grupo 3A — sessões e cookies ─────────────────────────────────────────────
+import {
+  activeSessions,
+  createSession, destroySession, cleanExpiredSessions,
+  getCookieValue, getRequestSessionId,
+  setSessionCookie, clearSessionCookie,
+} from './server/middleware/session.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
   APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
@@ -88,58 +96,6 @@ app.use((req, res, next) => {
   res.set('Surrogate-Control', 'no-store');
   next();
 });
-
-const getCookieValue = (req, key) => {
-  const raw = req.headers.cookie;
-  if (!raw) return null;
-  const pairs = raw.split(';');
-  for (const pair of pairs) {
-    const [name, ...rest] = pair.trim().split('=');
-    if (name === key) return decodeURIComponent(rest.join('='));
-  }
-  return null;
-};
-const getRequestSessionId = (req) => {
-  const headerSessionId = req.headers['x-session-id'];
-  if (typeof headerSessionId === 'string' && headerSessionId) return headerSessionId;
-  return getCookieValue(req, SESSION_COOKIE_NAME);
-};
-const appendSetCookie = (res, cookie) => {
-  const current = res.getHeader('Set-Cookie');
-  if (!current) {
-    res.setHeader('Set-Cookie', cookie);
-    return;
-  }
-  const next = Array.isArray(current) ? [...current, cookie] : [current, cookie];
-  res.setHeader('Set-Cookie', next);
-};
-const setSessionCookie = (req, res, sessionId) => {
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const isSecure = req.secure || forwardedProto === 'https';
-  const parts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionId)}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${SESSION_TTL_HOURS * 3600}`,
-  ];
-  if (isSecure) parts.push('Secure');
-  appendSetCookie(res, parts.join('; '));
-};
-const clearSessionCookie = (req, res) => {
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const isSecure = req.secure || forwardedProto === 'https';
-  const parts = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    'Max-Age=0',
-    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-  ];
-  if (isSecure) parts.push('Secure');
-  appendSetCookie(res, parts.join('; '));
-};
 
 // --- AUTENTICAÇÃO MIDDLEWARE ---
 // Verifica memória primeiro (rápido); fallback DB para sobreviver a restarts do servidor
@@ -239,40 +195,6 @@ const createStockMovement = async (client, data) => {
     console.warn('[StockMovement] Falha ao registrar movimentação:', e.message);
   }
 };
-
-// --- SESSÕES PERSISTENTES ---
-const createSession = async (userId, username, ip) => {
-  const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
-  const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
-  activeSessions.set(sessionId, { userId, username, expiresAt: expiresAt.getTime() });
-  try {
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "Session" ("id","userId","username","expiresAt","ip") VALUES ($1,$2,$3,$4,$5)`,
-      sessionId, userId, username, expiresAt, ip || null
-    );
-  } catch { /* migration ainda não aplicada — sessão fica só em memória */ }
-  return sessionId;
-};
-
-const destroySession = async (sessionId) => {
-  activeSessions.delete(sessionId);
-  try {
-    await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "id" = $1`, sessionId);
-  } catch { /* migration pendente */ }
-};
-
-// Limpa sessões expiradas (roda periodicamente)
-const cleanExpiredSessions = async () => {
-  try {
-    await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "expiresAt" < NOW()`);
-    // Limpa memória também
-    const now = Date.now();
-    for (const [id, data] of activeSessions.entries()) {
-      if (data.expiresAt && now > data.expiresAt) activeSessions.delete(id);
-    }
-  } catch { /* migration pendente */ }
-};
-setInterval(cleanExpiredSessions, 30 * 60 * 1000); // a cada 30 min
 
 // --- RATE LIMITING (LOGIN) ---
 const loginAttempts = new Map(); // Map<username, { count, lockUntil }>
@@ -1094,10 +1016,6 @@ const CheckoutSchema = z.object({
 const ProductPutSchema = z.object({
   name: z.string().min(1).max(500),
 }).passthrough(); // todos os outros campos passam sem validação estrita
-
-// --- AUTENTICAÇÃO (SEM LOCALSTORAGE) ---
-// Mapa em memória para sessões ativas (simples, sem localStorage)
-const activeSessions = new Map();
 
 // ─── CONTROLE DE ACESSO POR OPERADOR ────────────────────────────────────────
 // Cache de roles para evitar query DB a cada request (TTL 5 min)
