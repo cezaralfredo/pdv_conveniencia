@@ -11,25 +11,17 @@ import { z } from 'zod';
 
 // ─── Grupo 1 — banco e debug ─────────────────────────────────────────────────
 import prisma from './server/db/client.js';
-import { reportProductSaveServerDebug, reportCashierPerfDebug } from './server/utils/debug.js';
+import { reportCashierPerfDebug } from './server/utils/debug.js';
 
 // ─── Grupo 2 — cache de sync ──────────────────────────────────────────────────
-import { getSyncCache, setSyncCache, invalidateSyncCache } from './server/middleware/cache.js';
+import { getSyncCache, setSyncCache } from './server/middleware/cache.js';
 
 // ─── Grupo 3A — sessões e cookies ─────────────────────────────────────────────
-import {
-  activeSessions,
-  createSession, destroySession, cleanExpiredSessions,
-  getCookieValue, getRequestSessionId,
-  setSessionCookie, clearSessionCookie,
-} from './server/middleware/session.js';
-
-// ─── Grupo 3B — rate limit de login ──────────────────────────────────────────
-import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from './server/middleware/rateLimit.js';
+import { getRequestSessionId } from './server/middleware/session.js';
 
 // ─── Grupo 3C — auth, permissões e auditoria ─────────────────────────────────
 import { auditLog } from './server/services/audit.js';
-import { requireAuth, roleCache, getAccessScope, invalidateRoleCache } from './server/middleware/auth.js';
+import { requireAuth, getAccessScope, invalidateRoleCache } from './server/middleware/auth.js';
 
 // ─── Grupo 4A — serviço de estoque ───────────────────────────────────────────
 import { createStockMovement } from './server/services/stock.js';
@@ -49,17 +41,18 @@ import { registerSettingsRoutes } from './server/routes/settings.routes.js';
 // ─── Grupo 9 — rotas de autenticação ─────────────────────────────────────────
 import { registerAuthRoutes } from './server/routes/auth.routes.js';
 
+// ─── Grupo 10 — rotas de produtos ────────────────────────────────────────────
+import { registerProductRoutes } from './server/routes/products.routes.js';
+
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
-  APP_HASH_PREFIX, SESSION_COOKIE_NAME, SESSION_TTL_HOURS,
-  MAX_LOGIN_ATTEMPTS, LOGIN_LOCK_MS, ROLE_CACHE_TTL,
-  SYNC_CACHE_TTL_MS, SYNC_FAST_CACHE_TTL_MS,
-  FAST_SYNC_MODELS, SIMPLE_PUSH_MODELS, ISOLATED_MODELS, FINANCIAL_MODELS,
+  SYNC_FAST_CACHE_TTL_MS,
+  SIMPLE_PUSH_MODELS, ISOLATED_MODELS, FINANCIAL_MODELS,
   CUSTOMER_SYNC_SELECT, models, HASHED_ASSET_RE,
   DEFAULT_ROLES, DEFAULT_PKG,
 } from './server/utils/constants.js';
 import { safeParseFloat, safeParseInt } from './server/utils/parsing.js';
-import { hashPassword, verifyPassword } from './server/utils/crypto.js';
+import { hashPassword } from './server/utils/crypto.js';
 import { formatRecordWithItems, zodError, paymentToCashType, isOpenRegisterConflict } from './server/utils/formatting.js';
 
 
@@ -103,424 +96,7 @@ app.use((req, res, next) => {
 
 // ──────────────────────────────────────────────────────────────────────────────
 
-// --- HELPER PARA TRANSFORMAR MODELOS ---
-// --- PRODUTOS ---
-app.get('/api/products', async (req, res) => {
-  try {
-    const products = await prisma.product.findMany({
-      include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
-      orderBy: { name: 'asc' }
-    });
-
-    // Mapeia de volta para o formato que o frontend espera (strings em vez de objetos)
-    // purchaseHistory não é carregado aqui — buscar sob demanda via GET /api/products/:id
-    const formatted = products.map(p => ({
-      ...p,
-      category: p.category?.name || '',
-      unit: p.unit?.abbreviation || '',
-      purchaseHistory: [], // dados permanecem no banco; carregados sob demanda
-      promoPrice: p.promoPrice || 0,
-      promoActive: !!p.promoActive,
-      superPromo: !!p.superPromo,
-      isActive: p.isActive !== false,
-    }));
-    
-    res.json(formatted);
-  } catch (error) { res.status(500).json({ error: error.message }); }
-});
-
-app.post('/api/products/sync', async (req, res) => {
-  try {
-    const data = req.body;
-
-    // Pre-fetch all categories and units in one query each (eliminates N+1)
-    const uniqueCategories = [...new Set(data.map(d => d.category).filter(Boolean))];
-    const uniqueUnits = [...new Set(data.map(d => d.unit).filter(Boolean))];
-    const [existingCats, existingUnits] = await Promise.all([
-      uniqueCategories.length ? prisma.category.findMany({ where: { name: { in: uniqueCategories } } }) : [],
-      uniqueUnits.length ? prisma.unit.findMany({ where: { OR: [{ abbreviation: { in: uniqueUnits } }, { name: { in: uniqueUnits } }] } }) : [],
-    ]);
-    const categoryMap = new Map(existingCats.map(c => [c.name, c.id]));
-    const unitMap = new Map([
-      ...existingUnits.map(u => [u.abbreviation, u.id]),
-      ...existingUnits.map(u => [u.name, u.id]),
-    ]);
-
-    // Todos os upserts dentro de uma única transaction — se qualquer produto falhar,
-    // nenhum produto é salvo parcialmente
-    await prisma.$transaction(async (tx) => {
-      for (const item of data) {
-        // Extrai metadados de movimentação antes da construção do productData
-        const movType   = item._movementType   || null;
-        const movReason = item._movementReason  || null;
-        const movRef    = item._movementRef     || null;
-
-        // Lê estoque atual para criar movimentação depois
-        const prevProd = movType
-          ? await tx.product.findUnique({ where: { id: item.id.toString() }, select: { stock: true, name: true } })
-          : null;
-
-        // Resolve Categoria por nome (usa mapa pré-carregado; cria se necessária)
-        let categoryId = categoryMap.get(item.category) ?? null;
-        if (item.category && !categoryId) {
-          const newCat = await tx.category.create({ data: { name: item.category } });
-          categoryId = newCat.id;
-          categoryMap.set(item.category, categoryId);
-        }
-
-        // Resolve Unidade por abreviação ou nome (usa mapa pré-carregado)
-        const unitId = unitMap.get(item.unit) ?? null;
-
-        const productData = {
-          name: item.name,
-          code: item.code ? safeParseInt(item.code) : undefined,
-          description: item.description || '',
-          buyPrice: safeParseFloat(item.buyPrice),
-          sellPrice: safeParseFloat(item.sellPrice),
-          isWeighted: !!item.isWeighted,
-          pricePerKg: safeParseFloat(item.pricePerKg),
-          packageWeightGrams: safeParseFloat(item.packageWeightGrams),
-          wholesalePrice: safeParseFloat(item.wholesalePrice),
-          atacarejoPrice: safeParseFloat(item.atacarejoPrice),
-          atacarejoMinQty: safeParseInt(item.atacarejoMinQty),
-          wholesaleMinQty: safeParseInt(item.wholesaleMinQty),
-          boxPrice: safeParseFloat(item.boxPrice),
-          wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
-          boxQuantity: safeParseInt(item.boxQuantity),
-          boxType: item.boxType || null,
-          packagesConfig: item.packagesConfig || null,
-          repricePrice: safeParseFloat(item.repricePrice),
-          kitPrice: safeParseFloat(item.kitPrice),
-          isKit: !!item.isKit,
-          stock: safeParseFloat(item.stock),
-          minStock: safeParseFloat(item.minStock),
-          barcode: item.barcode || '',
-          imageUrl: item.imageUrl || '',
-          ifoodPrice: safeParseFloat(item.ifoodPrice),
-          ifoodCommission: safeParseFloat(item.ifoodCommission),
-          promoPrice: safeParseFloat(item.promoPrice),
-          promoActive: !!item.promoActive,
-          superPromo: !!item.superPromo,
-          isActive: item.isActive !== false,
-          categoryId,
-          unitId
-        };
-
-        const updateData = { ...productData };
-        if (!item.packagesConfig) delete updateData.packagesConfig;
-
-        await tx.product.upsert({
-          where: { id: item.id.toString() },
-          update: updateData,
-          create: {
-            id: item.id.toString(),
-            ...productData
-          }
-        });
-
-        // Sincroniza Histórico de Compras em paralelo (upsert por id — não apaga registros existentes)
-        if (item.purchaseHistory && Array.isArray(item.purchaseHistory) && item.purchaseHistory.length > 0) {
-          await Promise.all(item.purchaseHistory.map(historyItem =>
-            tx.purchaseRecord.upsert({
-              where: { id: historyItem.id.toString() },
-              update: {
-                date: new Date(historyItem.date),
-                supplier: historyItem.supplier,
-                quantity: safeParseFloat(historyItem.quantity),
-                totalValue: safeParseFloat(historyItem.totalValue),
-                unitCost: safeParseFloat(historyItem.unitCost),
-                productId: item.id.toString()
-              },
-              create: {
-                id: historyItem.id.toString(),
-                date: new Date(historyItem.date),
-                supplier: historyItem.supplier,
-                quantity: safeParseFloat(historyItem.quantity),
-                totalValue: safeParseFloat(historyItem.totalValue),
-                unitCost: safeParseFloat(historyItem.unitCost),
-                productId: item.id.toString()
-              }
-            })
-          ));
-        }
-
-        // Registra movimentação se houver hint e estoque mudou
-        if (movType && prevProd != null) {
-          const prevStock = prevProd.stock;
-          const newStock  = safeParseFloat(item.stock);
-          const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
-          if (qty !== 0) {
-            // Tenta obter sessão (endpoint sem auth obrigatória)
-            const sessionId = getRequestSessionId(req);
-            let opId = null; let opName = null;
-            if (sessionId) {
-              try {
-                const sess = await tx.session.findUnique({ where: { id: sessionId }, select: { userId: true, username: true } });
-                opId   = sess?.userId   || null;
-                opName = sess?.username || null;
-              } catch (_) {}
-            }
-            await createStockMovement(tx, {
-              productId:    item.id.toString(),
-              productName:  prevProd.name || item.name || null,
-              operatorId:   opId,
-              operatorName: opName,
-              registerId:   item._movementRegisterId || null,
-              type:         movType,
-              quantity:     qty,
-              previousStock: prevStock,
-              newStock,
-              unitCost:     safeParseFloat(item.buyPrice) || null,
-              totalCost:    null,
-              reason:       movReason,
-              referenceId:  movRef,
-            });
-          }
-        }
-      }
-    }, { timeout: 30000 });
-
-    io.emit('data:changed', { model: 'products' });
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: `Erro ao sincronizar produtos: ${error.message}` });
-  }
-});
-
-app.delete('/api/products/:id', requireAuth, async (req, res) => {
-  try {
-    await prisma.product.delete({ where: { id: req.params.id } });
-    emitPush('product', 'delete', { id: req.params.id });
-    res.json({ success: true });
-  } catch (error) { res.status(500).json({ error: error.message }); }
-});
-
-// Busca produto único com purchaseHistory completo — chamado sob demanda ao abrir edição
-app.get('/api/products/:id', requireAuth, async (req, res) => {
-  try {
-    const product = await prisma.product.findUnique({
-      where: { id: req.params.id },
-      include: {
-        category: true,
-        unit: true,
-        purchaseHistory: { orderBy: { date: 'desc' } },
-      },
-    });
-    if (!product) return res.status(404).json({ error: 'Produto não encontrado' });
-    res.json({
-      ...product,
-      category: product.category?.name || '',
-      unit: product.unit?.abbreviation || '',
-      purchaseHistory: product.purchaseHistory || [],
-      promoPrice: product.promoPrice || 0,
-      promoActive: !!product.promoActive,
-      superPromo: !!product.superPromo,
-      isActive: product.isActive !== false,
-    });
-  } catch (error) { res.status(500).json({ error: error.message }); }
-});
-
-// Fast single-record PUT for products (needs category/unit name→id resolution)
-app.put('/api/products/:id', requireAuth, async (req, res) => {
-  const parsedProduct = ProductPutSchema.safeParse(req.body);
-  if (!parsedProduct.success) {
-    return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsedProduct.error) });
-  }
-  try {
-    const requestStartedAt = performance.now();
-    const id = req.params.id;
-    const item = req.body;
-    const purchaseHistoryCount = Array.isArray(item.purchaseHistory) ? item.purchaseHistory.length : 0;
-    // #region debug-point product-save-server-start
-    void reportProductSaveServerDebug('A', 'product put started', {
-      productId: id,
-      purchaseHistoryCount,
-      payloadSize: JSON.stringify(item).length,
-      hasMovementType: Boolean(item._movementType),
-    });
-    // #endregion
-
-    // Extrai metadados de movimentação (não fazem parte do schema de produto)
-    const movementType   = item._movementType   || null;
-    const movementReason = item._movementReason  || null;
-    const movementRef    = item._movementRef     || null;
-
-    // Lê estoque atual ANTES do upsert para calcular a movimentação
-    const existingForMovement = movementType
-      ? await prisma.product.findUnique({ where: { id }, select: { stock: true, name: true } })
-      : null;
-
-    const categoryStartedAt = performance.now();
-    let categoryId = null;
-    if (item.category) {
-      let cat = await prisma.category.findFirst({ where: { name: item.category } });
-      if (!cat) cat = await prisma.category.create({ data: { name: item.category } });
-      categoryId = cat.id;
-    }
-    const categoryFinishedAt = performance.now();
-
-    const unitStartedAt = performance.now();
-    let unitId = null;
-    if (item.unit) {
-      const unit = await prisma.unit.findFirst({
-        where: { OR: [{ abbreviation: item.unit }, { name: item.unit }] }
-      });
-      if (unit) unitId = unit.id;
-    }
-    const unitFinishedAt = performance.now();
-
-    const productData = {
-      name: item.name,
-      code: item.code ? safeParseInt(item.code) : undefined,
-      description: item.description || '',
-      buyPrice: safeParseFloat(item.buyPrice),
-      sellPrice: safeParseFloat(item.sellPrice),
-      isWeighted: !!item.isWeighted,
-      pricePerKg: safeParseFloat(item.pricePerKg),
-      packageWeightGrams: safeParseFloat(item.packageWeightGrams),
-      wholesalePrice: safeParseFloat(item.wholesalePrice),
-      atacarejoPrice: safeParseFloat(item.atacarejoPrice),
-      atacarejoMinQty: safeParseInt(item.atacarejoMinQty),
-      wholesaleMinQty: safeParseInt(item.wholesaleMinQty),
-      boxPrice: safeParseFloat(item.boxPrice),
-      wholesaleBoxPrice: safeParseFloat(item.wholesaleBoxPrice),
-      boxQuantity: safeParseInt(item.boxQuantity),
-      boxType: item.boxType || null,
-      packagesConfig: item.packagesConfig || null,
-      repricePrice: safeParseFloat(item.repricePrice),
-      isKit: !!item.isKit,
-      kitPrice: safeParseFloat(item.kitPrice),
-      stock: safeParseFloat(item.stock),
-      minStock: safeParseFloat(item.minStock),
-      barcode: item.barcode || '',
-      imageUrl: item.imageUrl || '',
-      ifoodPrice: safeParseFloat(item.ifoodPrice),
-      ifoodCommission: safeParseFloat(item.ifoodCommission),
-      promoPrice: safeParseFloat(item.promoPrice),
-      promoActive: !!item.promoActive,
-      superPromo: !!item.superPromo,
-      isActive: item.isActive !== false,
-      categoryId,
-      unitId,
-    };
-
-    const putUpdateData = { ...productData };
-    if (!item.packagesConfig) delete putUpdateData.packagesConfig;
-
-    const upsertStartedAt = performance.now();
-    await prisma.product.upsert({
-      where: { id },
-      update: putUpdateData,
-      create: { id, ...productData },
-    });
-    const upsertFinishedAt = performance.now();
-
-    // Sincroniza purchaseHistory em paralelo (upsert por id — não apaga registros existentes)
-    const purchaseHistoryStartedAt = performance.now();
-    if (item.purchaseHistory && Array.isArray(item.purchaseHistory) && item.purchaseHistory.length > 0) {
-      await Promise.all(item.purchaseHistory.map(record =>
-        prisma.purchaseRecord.upsert({
-          where: { id: record.id.toString() },
-          update: { date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
-          create: { id: record.id.toString(), date: new Date(record.date), supplier: record.supplier, quantity: safeParseFloat(record.quantity), totalValue: safeParseFloat(record.totalValue), unitCost: safeParseFloat(record.unitCost), productId: id },
-        })
-      ));
-    }
-    const purchaseHistoryFinishedAt = performance.now();
-
-    // Registra movimentação de estoque se solicitado e o estoque mudou
-    const movementStartedAt = performance.now();
-    if (movementType && existingForMovement != null) {
-      const prevStock = existingForMovement.stock;
-      const newStock  = safeParseFloat(item.stock);
-      const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
-      if (qty !== 0) {
-        // Tenta obter sessão mesmo em endpoint não-autenticado
-        const sessionId = getRequestSessionId(req);
-        let opId = null; let opName = null;
-        if (sessionId) {
-          try {
-            const sess = await prisma.session.findUnique({ where: { id: sessionId }, select: { userId: true, username: true } });
-            opId   = sess?.userId   || null;
-            opName = sess?.username || null;
-          } catch (_) {}
-        }
-        await createStockMovement(prisma, {
-          productId:    id,
-          productName:  existingForMovement.name || item.name || null,
-          operatorId:   opId,
-          operatorName: opName,
-          registerId:   item._movementRegisterId || null,
-          type:         movementType,
-          quantity:     qty,
-          previousStock: prevStock,
-          newStock,
-          unitCost:     safeParseFloat(item.buyPrice) || null,
-          totalCost:    null,
-          reason:       movementReason,
-          referenceId:  movementRef,
-        });
-      }
-    }
-    const movementFinishedAt = performance.now();
-
-    const pushStartedAt = performance.now();
-    const _updProd = await prisma.product.findUnique({ where: { id } }).catch(() => null);
-
-    if (_updProd) {
-      const sharedCache = getSyncCache('fast_shared');
-      if (sharedCache) {
-        if (!sharedCache._productIdx) {
-          sharedCache._productIdx = new Map(sharedCache.products.map(p => [p.id, p]));
-        }
-
-        const formattedProduct = {
-          ..._updProd,
-          category: item.category || sharedCache._productIdx.get(id)?.category || '',
-          unit: item.unit || sharedCache._productIdx.get(id)?.unit || '',
-          purchaseHistory: [],
-          promoPrice: _updProd.promoPrice || 0,
-          promoActive: !!_updProd.promoActive,
-          superPromo: !!_updProd.superPromo,
-        };
-
-        const cached = sharedCache._productIdx.get(id);
-        if (cached) Object.assign(cached, formattedProduct);
-        else {
-          sharedCache.products.push(formattedProduct);
-          sharedCache._productIdx.set(id, formattedProduct);
-        }
-
-        if (item.category && sharedCache.category && Array.isArray(sharedCache.category)) {
-          const hasCategory = sharedCache.category.some(c => c.name === item.category);
-          if (!hasCategory) sharedCache.category.push({ id: categoryId || String(Date.now()), name: item.category });
-        }
-
-        emitPushNoInvalidate('product', 'update', formattedProduct);
-      } else {
-        emitPush('product', 'update', _updProd);
-      }
-    } else {
-      io.emit('data:changed', { model: 'products' });
-    }
-    const pushFinishedAt = performance.now();
-    // #region debug-point product-save-server-finish
-    void reportProductSaveServerDebug('B', 'product put finished', {
-      productId: id,
-      purchaseHistoryCount,
-      totalMs: Math.round(pushFinishedAt - requestStartedAt),
-      categoryMs: Math.round(categoryFinishedAt - categoryStartedAt),
-      unitMs: Math.round(unitFinishedAt - unitStartedAt),
-      upsertMs: Math.round(upsertFinishedAt - upsertStartedAt),
-      purchaseHistoryMs: Math.round(purchaseHistoryFinishedAt - purchaseHistoryStartedAt),
-      movementMs: Math.round(movementFinishedAt - movementStartedAt),
-      pushMs: Math.round(pushFinishedAt - pushStartedAt),
-      movementType,
-    });
-    // #endregion
-    res.json({ success: true });
-  } catch (error) { res.status(500).json({ error: error.message }); }
-});
+registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
 
 registerSettingsRoutes(app, { prisma, emitPush, io });
 
@@ -751,10 +327,6 @@ const CheckoutSchema = z.object({
   stockChanges: z.array(StockChangeSchema).default([]),
   cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
 });
-
-const ProductPutSchema = z.object({
-  name: z.string().min(1).max(500),
-}).passthrough(); // todos os outros campos passam sem validação estrita
 
 registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache });
 
