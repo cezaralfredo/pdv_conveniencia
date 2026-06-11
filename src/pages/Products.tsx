@@ -3226,7 +3226,7 @@ export default function Products() {
       {/* Overlay de edição com ProductForm completo */}
       {iframeEditId && createPortal(
         <div className="fixed inset-0 z-[200] bg-black/60 flex items-center justify-center p-3 sm:p-6 md:p-10">
-          <div className="relative w-full max-w-3xl h-[calc(100vh-24px)] sm:h-[calc(100vh-48px)] md:h-[calc(100vh-80px)] max-h-[900px] flex flex-col">
+          <div className="relative w-full max-w-4xl h-[calc(100vh-24px)] sm:h-[calc(100vh-48px)] md:h-[calc(100vh-80px)] max-h-[900px] flex flex-col">
             <div className="w-full flex-1 min-h-0 bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
               {/* Barra de topo com botão fechar */}
               <div className="flex items-center justify-end px-4 pt-3 pb-2 shrink-0">
@@ -3238,8 +3238,8 @@ export default function Products() {
                   <X className="w-4 h-4 text-gray-600" />
                 </button>
               </div>
-              {/* Iframe com padding lateral e inferior */}
-              <div className="flex-1 min-h-0 px-4 pb-4">
+              {/* Iframe com padding lateral e inferior — overflow-x-hidden elimina scrollbar horizontal */}
+              <div className="flex-1 min-h-0 px-4 pb-4 overflow-x-hidden">
                 <iframe
                   key={iframeEditId}
                   src={`/produto-modal/${iframeEditId}`}
