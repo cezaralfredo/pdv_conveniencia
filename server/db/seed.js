@@ -30,15 +30,18 @@ export async function warmSyncCache(prisma) {
       prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
       prisma.role.findMany(),
     ]);
-    const formattedProducts = products.map(p => ({
-      ...p,
-      category: p.category?.name || '',
-      unit: p.unit?.abbreviation || '',
-      purchaseHistory: [],
-      promoPrice: p.promoPrice || 0,
-      promoActive: !!p.promoActive,
-      superPromo: !!p.superPromo,
-    }));
+    const formattedProducts = products.map(p => {
+      const { imageUrl: _imageUrl, ...productWithoutImage } = p;
+      return {
+        ...productWithoutImage,
+        category: p.category?.name || '',
+        unit: p.unit?.abbreviation || '',
+        purchaseHistory: [],
+        promoPrice: p.promoPrice || 0,
+        promoActive: !!p.promoActive,
+        superPromo: !!p.superPromo,
+      };
+    });
     const payload = {
       products: formattedProducts, category, unit, customer,
       companySettings: companySettings ? [companySettings] : [],

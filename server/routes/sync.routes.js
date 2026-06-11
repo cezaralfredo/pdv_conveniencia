@@ -27,15 +27,18 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
             prisma.role.findMany(),
           ]);
 
-          const formattedProducts = products.map(p => ({
-            ...p,
-            category: p.category?.name || '',
-            unit: p.unit?.abbreviation || '',
-            purchaseHistory: [],
-            promoPrice: p.promoPrice || 0,
-            promoActive: !!p.promoActive,
-            superPromo: !!p.superPromo,
-          }));
+          const formattedProducts = products.map(p => {
+            const { imageUrl: _imageUrl, ...productWithoutImage } = p;
+            return {
+              ...productWithoutImage,
+              category: p.category?.name || '',
+              unit: p.unit?.abbreviation || '',
+              purchaseHistory: [],
+              promoPrice: p.promoPrice || 0,
+              promoActive: !!p.promoActive,
+              superPromo: !!p.superPromo,
+            };
+          });
 
           // Strip logoUrl (base64 ~2 MB) — servido via /api/company/logo com cache de 1h
           const { logoUrl: _csLogo, ...settingsForSync } = companySettings || {};
@@ -167,16 +170,20 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
         })
       ]);
 
-      // Format products exactly as /api/products does
-      const formattedProducts = products.map(p => ({
-        ...p,
-        category: p.category?.name || '',
-        unit: p.unit?.abbreviation || '',
-        purchaseHistory: [], // carregado sob demanda em /api/products/:id
-        promoPrice: p.promoPrice || 0,
-        promoActive: !!p.promoActive,
-        superPromo: !!p.superPromo,
-      }));
+      // Format products: imageUrl excluída do sync — reduz payload ~74%
+      // imageUrl permanece disponível em GET /api/products e GET /api/products/:id
+      const formattedProducts = products.map(p => {
+        const { imageUrl: _imageUrl, ...productWithoutImage } = p;
+        return {
+          ...productWithoutImage,
+          category: p.category?.name || '',
+          unit: p.unit?.abbreviation || '',
+          purchaseHistory: [], // carregado sob demanda em /api/products/:id
+          promoPrice: p.promoPrice || 0,
+          promoActive: !!p.promoActive,
+          superPromo: !!p.superPromo,
+        };
+      });
 
       // Strip logoUrl (base64 ~2 MB) — servido via /api/company/logo com cache de 1h
       const { logoUrl: _csLogoAll, ...companySettingsLean } = companySettings || {};
