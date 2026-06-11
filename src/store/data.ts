@@ -456,6 +456,7 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   _ordersLoaded = false;
   _cashflowLoaded = false;
   _logsLoaded = false;
+  _productImagesLoaded = false;
   void refreshAllData();
 };
 
@@ -651,6 +652,7 @@ let _returnsLoaded = false;
 let _ordersLoaded = false;
 let _cashflowLoaded = false;
 let _logsLoaded = false;
+let _productImagesLoaded = false;
 
 // Targeted sync: fetch only the model that changed instead of all 14 tables
 const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
@@ -802,6 +804,8 @@ export const initializeDataPolling = async () => {
   // Pré-carrega vendas em background para que a tela de Vendas abra instantaneamente.
   // 1 s após cashflow (1,5 s) — janela de 30 dias é leve o suficiente para rodar cedo.
   setTimeout(() => { if (currentSessionId && !_salesLoaded) void ensureSalesLoaded(); }, 1000);
+  // Carrega imageUrl dos produtos em background — stripada do sync/fast para reduzir payload de polling
+  setTimeout(() => { if (currentSessionId && !_productImagesLoaded) void ensureProductImagesLoaded(); }, 2000);
   // Conecta via Socket.io para push em tempo real
   if (typeof window !== 'undefined') {
     connectSocket();
@@ -966,6 +970,16 @@ const applyFastSync = async (): Promise<boolean> => {
       const merged = ensureDefaultRoles(Array.isArray(data) ? data : []);
       state.roles = merged;
       if (merged.length !== (data as any[]).length) void syncWithPrisma('role', merged);
+    } else if (stateKey === 'products') {
+      // imageUrl foi stripada do sync/fast para reduzir payload (~74%).
+      // Preserva imageUrl do estado anterior para não perder imagens já carregadas.
+      const prevImageMap = new Map(
+        state.products.filter(p => p.imageUrl).map(p => [p.id, p.imageUrl!])
+      );
+      state.products = (data as Product[]).map(p => ({
+        ...p,
+        imageUrl: p.imageUrl ?? prevImageMap.get(p.id),
+      }));
     } else {
       (state as any)[stateKey] = data;
     }
@@ -1112,6 +1126,28 @@ export const ensureLogsLoaded = async (force = false) => {
     }
   } catch {
     _logsLoaded = false;
+  }
+};
+
+// Carrega imageUrl de todos os produtos — stripada do sync/fast para reduzir payload.
+// Chamada uma vez por sessão, em background, após o sync inicial.
+export const ensureProductImagesLoaded = async (force = false) => {
+  if (_productImagesLoaded && !force) return;
+  _productImagesLoaded = true;
+  try {
+    const res = await apiFetch('/api/products', { timeoutMs: 20000 });
+    if (!res.ok) { _productImagesLoaded = false; return; }
+    const products: Product[] = await res.json();
+    const imageMap = new Map(
+      products.filter(p => p.imageUrl).map(p => [p.id, p.imageUrl!])
+    );
+    state.products = state.products.map(p => ({
+      ...p,
+      imageUrl: imageMap.get(p.id) ?? p.imageUrl,
+    }));
+    window.dispatchEvent(new Event('productsUpdated'));
+  } catch {
+    _productImagesLoaded = false;
   }
 };
 
