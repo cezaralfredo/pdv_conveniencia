@@ -3234,11 +3234,11 @@ export default function Products() {
             >
               <X className="w-5 h-5 text-gray-600" />
             </button>
-            <div className="w-full h-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <div className="w-full h-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col p-4">
               <iframe
                 key={iframeEditId}
                 src={`/produto-modal/${iframeEditId}`}
-                className="w-full flex-1 border-0"
+                className="w-full flex-1 border-0 rounded-xl"
                 title="Editar produto"
               />
             </div>
