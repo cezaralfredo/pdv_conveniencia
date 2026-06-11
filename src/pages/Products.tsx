@@ -45,7 +45,8 @@ const sameProductsSnapshot = (prev: Product[], next: Product[]) => {
       a.promoPrice !== b.promoPrice ||
       a.promoActive !== b.promoActive ||
       a.name !== b.name ||
-      a.category !== b.category
+      a.category !== b.category ||
+      a.imageUrl !== b.imageUrl
     ) {
       return false;
     }
