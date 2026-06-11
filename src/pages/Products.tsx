@@ -1,19 +1,20 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete } from '@/store/data';
+import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete, ensureProductImagesLoaded } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X } from 'lucide-react';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2 } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
+import { compressImageDataUrl } from '@/lib/imageCompression';
 
 // --- helpers defined outside the component so React never sees a new type on re-render ---
 const getProductInitials = (name: string) => {
@@ -461,6 +462,7 @@ export default function Products() {
   const [iframeEditId, setIframeEditId] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [imageUrlError, setImageUrlError] = useState(false);
+  const [compressProgress, setCompressProgress] = useState<{ current: number; total: number } | null>(null);
   const [imgSearch, setImgSearch] = useState<{ loading: boolean; results: { thumbnail: string; image: string; title: string }[] }>({ loading: false, results: [] });
 
   // onChange: apenas atualiza o estado — sem chamada ao servidor
@@ -539,6 +541,35 @@ export default function Products() {
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleBulkCompress = async () => {
+    const toCompress = products.filter(p => p.imageUrl?.startsWith('data:image/'));
+    if (toCompress.length === 0) return;
+    setCompressProgress({ current: 0, total: toCompress.length });
+    const compressed: { id: string; imageUrl: string }[] = [];
+    for (let i = 0; i < toCompress.length; i++) {
+      setCompressProgress({ current: i + 1, total: toCompress.length });
+      const imageUrl = await compressImageDataUrl(toCompress[i].imageUrl!);
+      compressed.push({ id: toCompress[i].id, imageUrl });
+    }
+    try {
+      // Envia em lotes de 50 para evitar payload único muito grande
+      for (let i = 0; i < compressed.length; i += 50) {
+        const batch = compressed.slice(i, i + 50);
+        await apiFetch('/api/admin/compress-images', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(batch),
+        });
+      }
+      toast.success(`${compressed.length} imagens comprimidas!`);
+      await ensureProductImagesLoaded(true);
+    } catch {
+      toast.error('Erro ao salvar imagens comprimidas.');
+    } finally {
+      setCompressProgress(null);
+    }
   };
 
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -857,6 +888,10 @@ export default function Products() {
 
   const deferredSearch = useDeferredValue(search);
   const productById = useMemo(() => new Map(products.map(p => [p.id, p] as const)), [products]);
+  const uncompressedCount = useMemo(
+    () => products.filter(p => p.imageUrl?.startsWith('data:image/')).length,
+    [products]
+  );
 
   const syncEvents = useMemo(() => ['productsUpdated', 'categoriesUpdated', 'unitsUpdated', 'settingsUpdated'], []);
   useDataSync(syncEvents, useCallback(() => {
@@ -1339,6 +1374,21 @@ export default function Products() {
           <p className="text-gray-500 text-sm mt-0.5 hidden sm:block">Gerencie seu catálogo de bebidas e itens.</p>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
+          {uncompressedCount > 0 && (() => { const u = getCurrentUser(); return u?.roleId === 'admin' || u?.roleId === 'gerente'; })() && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!!compressProgress}
+              onClick={handleBulkCompress}
+              className="h-10 px-3 text-xs border-gray-200 text-gray-600 hover:bg-gray-50"
+              title={`Comprimir ${uncompressedCount} imagens base64 para reduzir tamanho`}
+            >
+              <Minimize2 className="h-3.5 w-3.5 mr-1.5" />
+              {compressProgress
+                ? `${compressProgress.current}/${compressProgress.total}`
+                : <span className="hidden sm:inline">Comprimir {uncompressedCount}</span>}
+            </Button>
+          )}
           <Button
             onClick={() => {
               const user = getCurrentUser();

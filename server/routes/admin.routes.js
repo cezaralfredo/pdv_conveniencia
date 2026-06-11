@@ -112,4 +112,30 @@ export function registerAdminRoutes(app, { prisma, io }) {
     }
   });
 
+  // Salva imagens comprimidas em lote — recebe [{id, imageUrl}] já processado pelo browser (Canvas).
+  // Não altera nenhum outro campo do produto. Só atualiza imageUrl.
+  app.post('/api/admin/compress-images', requireAuth, async (req, res) => {
+    try {
+      const updates = req.body;
+      if (!Array.isArray(updates) || updates.length === 0) {
+        return res.status(400).json({ error: 'Esperado array [{id, imageUrl}]' });
+      }
+      let updated = 0;
+      // Processa em lotes de 20 para não sobrecarregar o banco
+      for (let i = 0; i < updates.length; i += 20) {
+        const batch = updates.slice(i, i + 20).filter(u => u.id && typeof u.imageUrl === 'string');
+        await Promise.all(
+          batch.map(({ id, imageUrl }) =>
+            prisma.product.update({ where: { id }, data: { imageUrl } })
+              .then(() => { updated++; })
+              .catch(() => {})
+          )
+        );
+      }
+      res.json({ updated });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
 }
