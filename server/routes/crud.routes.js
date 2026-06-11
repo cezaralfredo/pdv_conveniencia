@@ -1,0 +1,696 @@
+import { requireAuth, getAccessScope, invalidateRoleCache } from '../middleware/auth.js';
+import { auditLog } from '../services/audit.js';
+import { safeParseFloat } from '../utils/parsing.js';
+import { formatRecordWithItems, isOpenRegisterConflict } from '../utils/formatting.js';
+import { reportCashierPerfDebug } from '../utils/debug.js';
+import {
+  models,
+  FINANCIAL_MODELS,
+  ISOLATED_MODELS,
+  SIMPLE_PUSH_MODELS,
+} from '../utils/constants.js';
+
+export function registerCrudRoutes(app, { prisma, io, emitPush }) {
+
+// --- GENERIC CRUD FOR OTHER MODELS ---
+models.forEach(modelName => {
+  const authIfFinancial = FINANCIAL_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
+  // Leituras de modelos isolados também exigem auth
+  const authIfIsolated = ISOLATED_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
+
+  // Get All — modelos isolados exigem auth e aplicam filtro por operador
+  app.get(`/api/${modelName}`, authIfIsolated, async (req, res) => {
+    try {
+      const shouldReportPerf =
+        modelName === 'cashFlow' || modelName === 'cashRegister' || modelName === 'internalConsumption';
+      const perfStartedAt = performance.now();
+      const include = {};
+      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
+        include.items = true;
+      }
+      if (modelName === 'cashRegister') {
+        include.flows = true;
+      }
+      if (modelName === 'productReturn') {
+        include.returnItems = true;
+        include.exchangeItems = true;
+      }
+
+      // Filtro por operador para modelos isolados
+      let where = {};
+      if (ISOLATED_MODELS.has(modelName)) {
+        const scope = await getAccessScope(req);
+        if (!scope.canViewAll) {
+          // Sprint 3B: filtra por operatorId (definitivo) em todos os modelos isolados
+          where = { OR: [{ operatorId: scope.userId }, { operatorId: null }] };
+        }
+        // Admin pode filtrar por operador específico via query string
+        if (scope.canViewAll && req.query.operatorId) {
+          where = { operatorId: req.query.operatorId };
+        }
+      }
+
+      // Modelos históricos crescem sem parar — limita a 90 dias para não trazer anos de dados.
+      // Dados mais antigos nunca são apagados; o filtro é só de consulta (seguro).
+      // Para `sale`: aceita ?days=N (máx 90, mín 1); padrão 30 dias (reduz payload ~3×).
+      const since90 = new Date();
+      since90.setDate(since90.getDate() - 90);
+      const saleDaysParam = modelName === 'sale'
+        ? Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90)
+        : 90;
+      const sinceForSale = new Date();
+      sinceForSale.setDate(sinceForSale.getDate() - saleDaysParam);
+
+      if (modelName === 'sale') {
+        where = { ...where, date: { gte: sinceForSale } };
+      } else if (modelName === 'internalConsumption' || modelName === 'productReturn') {
+        // Spread simples: Prisma faz AND implícito com o filtro de operador já em `where`
+        where = { ...where, date: { gte: since90 } };
+      } else if (modelName === 'cashFlow') {
+        where = { ...where, date: { gte: since90 } };
+      } else if (modelName === 'cashRegister') {
+        where = { ...where, openedAt: { gte: since90 } };
+      } else if (modelName === 'presale') {
+        // Presales: sempre inclui pendentes/em andamento mesmo que mais antigos que 90 dias
+        const dateOrStatus = {
+          OR: [
+            { status: { in: ['pending', 'confirming', 'preparing', 'dispatched'] } },
+            { date: { gte: since90 } },
+          ],
+        };
+        // Combina com filtro de operador já em `where` usando AND explícito
+        where = Object.keys(where).length ? { AND: [where, dateOrStatus] } : dateOrStatus;
+      }
+
+      // Ordenação por data decrescente para modelos históricos
+      const DATE_ORDERED_MODELS = new Set(['cashFlow', 'sale', 'cashRegister', 'internalConsumption', 'productReturn']);
+      const orderBy = DATE_ORDERED_MODELS.has(modelName)
+        ? { [modelName === 'cashRegister' ? 'openedAt' : 'date']: 'desc' }
+        : undefined;
+
+      const queryStartedAt = performance.now();
+      const data = await prisma[modelName].findMany({
+        where: Object.keys(where).length ? where : undefined,
+        include: Object.keys(include).length ? include : undefined,
+        orderBy,
+      });
+      const queryFinishedAt = performance.now();
+
+      // Mapeamento extra para compatibilidade com o frontend
+      let formattedData = data;
+      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
+        formattedData = data.map(formatRecordWithItems);
+      }
+
+      if (shouldReportPerf) {
+        const recordsCount = Array.isArray(formattedData) ? formattedData.length : 0;
+        const nestedCount = modelName === 'cashRegister'
+          ? (Array.isArray(formattedData) ? formattedData.reduce((acc, r) => acc + (Array.isArray(r.flows) ? r.flows.length : 0), 0) : 0)
+          : modelName === 'internalConsumption'
+            ? (Array.isArray(formattedData) ? formattedData.reduce((acc, r) => acc + (Array.isArray(r.items) ? r.items.length : 0), 0) : 0)
+            : 0;
+        void reportCashierPerfDebug('A', 'cashier model list fetched', {
+          modelName,
+          recordsCount,
+          nestedCount,
+          includeFlows: modelName === 'cashRegister',
+          includeItems: modelName === 'internalConsumption',
+          queryMs: Math.round(queryFinishedAt - queryStartedAt),
+          handlerMsSoFar: Math.round(queryFinishedAt - perfStartedAt),
+        });
+      }
+
+      if (
+        modelName === 'cashFlow' ||
+        modelName === 'cashRegister' ||
+        modelName === 'sale' ||
+        modelName === 'presale' ||
+        modelName === 'internalConsumption'
+      ) {
+        res.setHeader('Server-Timing', `${modelName};dur=${Math.round(queryFinishedAt - queryStartedAt)}`);
+      }
+
+      res.json(formattedData);
+
+      if (shouldReportPerf) {
+        void reportCashierPerfDebug('B', 'cashier model list responded', {
+          modelName,
+          handlerTotalMs: Math.round(performance.now() - perfStartedAt),
+        });
+      }
+    } catch (error) { res.status(500).json({ error: error.message }); }
+  });
+
+  // Sync / Upsert All
+
+  // Sync / Upsert All
+  app.post(`/api/${modelName}/sync`, async (req, res) => {
+    try {
+      // presale é append-only igual a sale: pedidos só são removidos por cancelamento explícito (PUT status=cancelled),
+      // nunca pelo sync. Isso evita apagar pedidos quando o estado do frontend está incompleto.
+      const historyModels = ['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'purchaseRecord', 'presale'];
+      const items = Array.isArray(req.body) ? req.body : [req.body];
+      const itemIds = items.filter(item => item && item.id).map(item => item.id.toString());
+
+      // Mirroring strategy: delete records not in the current sync payload
+      // EXCEPTION: historyModels are append/upsert only — no deleteMany during bulk sync.
+      if (!historyModels.includes(modelName)) {
+        if (itemIds.length > 0) {
+          await prisma[modelName].deleteMany({ where: { id: { notIn: itemIds } } });
+        } else if (Array.isArray(req.body)) {
+          await prisma[modelName].deleteMany({});
+        }
+      }
+
+      for (const item of items) {
+        if (!item.id && modelName !== 'companySettings') continue;
+        let id = item.id ? item.id.toString() : 'company';
+
+        // Separa itens aninhados (SaleItem, PresaleItem, etc.)
+        const { items: subItems, flows, ...cleanItem } = item;
+
+        // Converte campos de data de string para Date
+        if (cleanItem.date) cleanItem.date = new Date(cleanItem.date);
+        if (cleanItem.openedAt) cleanItem.openedAt = new Date(cleanItem.openedAt);
+        if (cleanItem.closedAt) cleanItem.closedAt = new Date(cleanItem.closedAt);
+        if (cleanItem.createdAt) cleanItem.createdAt = new Date(cleanItem.createdAt);
+        if (cleanItem.updatedAt) cleanItem.updatedAt = new Date(cleanItem.updatedAt);
+
+        // --- INICIO SANITIZAÇÃO DE DADOS ---
+        delete cleanItem._count; // Usado pelo Prisma em selects, nunca no insert/update
+
+        if (modelName === 'category') {
+          delete cleanItem.active;
+          // Evita erro de conflito de Unique Key se o frontend gerar um ID novo para um nome existente
+          if (cleanItem.name) {
+            const existingCat = await prisma.category.findUnique({ where: { name: cleanItem.name } });
+            if (existingCat) {
+              // Se já existe, usa o ID existente para o upsert
+              id = existingCat.id;
+            }
+          }
+        }
+        else if (modelName === 'customer') {
+          delete cleanItem.history;
+          delete cleanItem.active;
+          delete cleanItem.status;
+        }
+        else if (modelName === 'unit') {
+          delete cleanItem.active;
+        }
+        else if (modelName === 'user') {
+          delete cleanItem.role;
+          delete cleanItem.status;
+          delete cleanItem.lastLogin;
+          // Invalida cache de role se o usuário for atualizado
+          invalidateRoleCache(id);
+        }
+        else if (modelName === 'role') {
+          if (cleanItem.name) {
+            const existingRole = await prisma.role.findUnique({ where: { name: cleanItem.name } });
+            if (existingRole) id = existingRole.id;
+          }
+        }
+        else if (modelName === 'cashRegister') {
+          delete cleanItem.netTotal;          // receipt calculation only, not in schema
+          delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
+          delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
+          // Segurança: operador comum não pode atribuir caixa a outro usuário
+          // O req.sessionData está disponível aqui via closure do middleware authIfFinancial
+          if (req.sessionData?.userId) {
+            const existingReg = await prisma.cashRegister.findUnique({
+              where: { id },
+              select: { operatorId: true, status: true },
+            }).catch(() => null);
+            const isNewRecord = !existingReg;
+            const scopeForReg = await getAccessScope(req);
+            if (!scopeForReg.canViewAll) {
+              // Operador comum: força operatorId = próprio ID
+              cleanItem.operatorId = scopeForReg.userId;
+              if (!cleanItem.operatorName) cleanItem.operatorName = scopeForReg.username;
+            } else if (isNewRecord && !cleanItem.operatorId) {
+              // Admin abrindo caixa sem especificar operador: atribui a si mesmo
+              cleanItem.operatorId = scopeForReg.userId;
+            }
+
+            // Sprint 3C: impede dois caixas abertos para o mesmo operador
+            // Valida antecipadamente (pré-upsert) para dar mensagem amigável antes de bater na constraint
+            const incomingStatus  = cleanItem.status || 'open';
+            const targetOperatorId = cleanItem.operatorId;
+            if (isNewRecord && incomingStatus === 'open' && targetOperatorId) {
+              const alreadyOpen = await prisma.cashRegister.findFirst({
+                where: { operatorId: targetOperatorId, status: 'open' },
+                select: { id: true },
+              });
+              if (alreadyOpen) {
+                return res.status(409).json({
+                  error: 'Este operador já possui um caixa aberto.',
+                  hint: 'Feche o caixa atual antes de abrir um novo.',
+                  existingRegisterId: alreadyOpen.id,
+                });
+              }
+            }
+          }
+          cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
+          cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
+          cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
+          cleanItem.totalPix = safeParseFloat(cleanItem.totalPix);
+          cleanItem.totalCard = safeParseFloat(cleanItem.totalCard);
+          cleanItem.totalVarejo = safeParseFloat(cleanItem.totalVarejo);
+          cleanItem.totalAtacado = safeParseFloat(cleanItem.totalAtacado);
+          cleanItem.totalFardo = safeParseFloat(cleanItem.totalFardo);
+          cleanItem.profitVarejo = safeParseFloat(cleanItem.profitVarejo);
+          cleanItem.profitAtacado = safeParseFloat(cleanItem.profitAtacado);
+          cleanItem.profitFardo = safeParseFloat(cleanItem.profitFardo);
+          cleanItem.totalIn = safeParseFloat(cleanItem.totalIn);
+          cleanItem.totalOut = safeParseFloat(cleanItem.totalOut);
+          cleanItem.totalDebito = safeParseFloat(cleanItem.totalDebito);
+          cleanItem.totalCredito = safeParseFloat(cleanItem.totalCredito);
+          cleanItem.totalParcelado = safeParseFloat(cleanItem.totalParcelado);
+          cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
+          if (cleanItem.countedCash != null) cleanItem.countedCash = safeParseFloat(cleanItem.countedCash);
+          if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
+        }
+        else if (modelName === 'cashFlow') {
+          cleanItem.amount = safeParseFloat(cleanItem.amount);
+          if (cleanItem.paymentMethod == null) delete cleanItem.paymentMethod;
+          if (cleanItem.orderId == null) delete cleanItem.orderId;
+          // Sprint 3B: grava operatorId da sessão se não vier preenchido
+          if (req.sessionData?.userId && !cleanItem.operatorId) {
+            cleanItem.operatorId = req.sessionData.userId;
+          }
+        }
+        else if (modelName === 'presale') {
+          cleanItem.total = safeParseFloat(cleanItem.total);
+          cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
+          cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+          cleanItem.discount = safeParseFloat(cleanItem.discount);
+          delete cleanItem.cardFee;
+          delete cleanItem.amountReceived;
+          if (cleanItem.payments !== undefined) {
+            cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
+          }
+          // Sprint 3B: grava operatorId sempre da sessão (nunca confiar no frontend)
+          if (req.sessionData?.userId) {
+            if (!cleanItem.operatorId) cleanItem.operatorId = req.sessionData.userId;
+            if (!cleanItem.createdBy)  cleanItem.createdBy  = req.sessionData.username;
+          }
+        }
+        else if (modelName === 'sale') {
+          cleanItem.total = safeParseFloat(cleanItem.total);
+          cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
+          cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+          cleanItem.discount = safeParseFloat(cleanItem.discount);
+          cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
+          if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
+          else delete cleanItem.amountReceived;
+        }
+        // --- FIM SANITIZAÇÃO ---
+
+        // Upsert do modelo principal
+        await prisma[modelName].upsert({
+          where: { id },
+          update: cleanItem,
+          create: { id, ...cleanItem }
+        });
+
+        // Upsert dos itens aninhados se for Venda, Pedido ou Consumo
+        if (subItems && Array.isArray(subItems)) {
+          const subModel = modelName === 'sale' ? 'saleItem' :
+                           modelName === 'presale' ? 'presaleItem' :
+                           modelName === 'internalConsumption' ? 'consumptionItem' : null;
+
+          if (subModel) {
+            const parentField = modelName === 'sale' ? 'saleId' :
+                               modelName === 'presale' ? 'presaleId' :
+                               'internalConsumptionId';
+
+            // Delete existing sub-items that are not in the current sync
+            const incomingSubIds = subItems.filter(si => si.id).map(si => si.id.toString());
+            if (incomingSubIds.length > 0) {
+              await prisma[subModel].deleteMany({
+                where: {
+                  [parentField]: id,
+                  id: { notIn: incomingSubIds }
+                }
+              });
+            } else {
+              // If none have IDs, we might be about to overwrite or duplicate, but let's at least clear old ones
+              await prisma[subModel].deleteMany({ where: { [parentField]: id } });
+            }
+
+            for (const subItem of subItems) {
+              const subId = subItem.id ? subItem.id.toString() : `${id}_${subItem.productId}_${Math.random().toString(36).substring(2, 7)}`;
+
+              const priceValue = safeParseFloat(subItem.price || subItem.unitPrice);
+              const quantityValue = safeParseFloat(subItem.quantity);
+              const totalValue = subItem.total != null ? safeParseFloat(subItem.total) : (priceValue * quantityValue);
+
+              // Prepara dados sanitizados para o Prisma
+              const updateData = {
+                  productId: subItem.productId,
+                  productName: subItem.name || subItem.productName,
+                  quantity: quantityValue,
+                  isWeighted: !!subItem.isWeighted,
+                  weightGrams: safeParseFloat(subItem.weightGrams),
+                  weightIncrementGrams: safeParseFloat(subItem.weightIncrementGrams),
+                  packageCount: safeParseFloat(subItem.packageCount),
+                  packageWeightGrams: safeParseFloat(subItem.packageWeightGrams),
+                  imageUrl: subItem.imageUrl || null,
+                  code: (subItem.code !== undefined && subItem.code !== null) ? parseInt(subItem.code) : null,
+                  isCold: !!subItem.isCold,
+                  isWholesale: !!subItem.isWholesale,
+                  isBox: !!subItem.isBox,
+                  isAtacarejo: !!subItem.isAtacarejo,
+                  [parentField]: id
+              };
+
+              // Campos específicos por modelo - padronizar campos de preço
+              if (subModel === 'consumptionItem') {
+                updateData.price = priceValue;
+                // Removendo campos que não existem no modelo de consumo
+                delete updateData.isCold;
+                delete updateData.isWholesale;
+                delete updateData.isBox;
+                delete updateData.isAtacarejo;
+              } else {
+                updateData.unitPrice = priceValue;
+                updateData.total = totalValue;
+                updateData.isCold = !!subItem.isCold;
+                updateData.unit = subItem.unit || null;
+                // isAtacarejo só existe em SaleItem, não em PresaleItem
+                if (subModel !== 'saleItem') delete updateData.isAtacarejo;
+              }
+
+              await prisma[subModel].upsert({
+                where: { id: subId },
+                update: updateData,
+                create: {
+                  id: subId,
+                  ...updateData
+                }
+              });
+            }
+          }
+        }
+      }
+      io.emit('data:changed', { model: modelName });
+      res.json({ success: true });
+    } catch (error) {
+      if (isOpenRegisterConflict(error)) {
+        return res.status(409).json({
+          error: 'Este operador já possui um caixa aberto.',
+          hint: 'Feche o caixa atual antes de abrir um novo.',
+        });
+      }
+      console.error(`ERRO CRÍTICO NA SINCRONIZAÇÃO (${req.params.modelName}):`, error);
+      res.status(500).json({
+        error: error.message,
+        details: error.stack
+      });
+    }
+  });
+
+  // Fast single-record upsert (no deleteMany, much faster than bulk sync)
+  app.put(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
+    try {
+      const id = req.params.id;
+      const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
+
+      // Common cleanup
+      delete cleanItem._count;
+      delete cleanItem.id;
+
+      if (cleanItem.date) cleanItem.date = new Date(cleanItem.date);
+      if (cleanItem.openedAt) cleanItem.openedAt = new Date(cleanItem.openedAt);
+      if (cleanItem.closedAt) cleanItem.closedAt = new Date(cleanItem.closedAt);
+
+      // Model-specific cleanup (mirrors bulk sync sanitization)
+      if (modelName === 'customer') { delete cleanItem.history; delete cleanItem.active; delete cleanItem.status; }
+      else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
+      else if (modelName === 'user') {
+        delete cleanItem.role; delete cleanItem.settings; delete cleanItem.status; delete cleanItem.lastLogin;
+        // Invalida cache de role se roleId foi alterado
+        invalidateRoleCache(req.params.id);
+      }
+      else if (modelName === 'cashRegister') {
+        delete cleanItem.netTotal;          // receipt calc only
+        delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
+        delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
+
+        // Sprint 3C: impede reabrir um caixa já fechado quando já existe outro aberto para o mesmo operador
+        if (cleanItem.status === 'open' && req.sessionData?.userId) {
+          const currentReg = await prisma.cashRegister.findUnique({
+            where: { id: req.params.id },
+            select: { status: true, operatorId: true },
+          }).catch(() => null);
+          // Só verifica se está REABRINDO (status era 'closed' → passando para 'open')
+          if (currentReg && currentReg.status === 'closed') {
+            const targetOpId = cleanItem.operatorId || currentReg.operatorId;
+            if (targetOpId) {
+              const alreadyOpen = await prisma.cashRegister.findFirst({
+                where: { operatorId: targetOpId, status: 'open', NOT: { id: req.params.id } },
+                select: { id: true },
+              });
+              if (alreadyOpen) {
+                return res.status(409).json({
+                  error: 'Este operador já possui um caixa aberto.',
+                  hint: 'Feche o caixa atual antes de reabrir este.',
+                  existingRegisterId: alreadyOpen.id,
+                });
+              }
+            }
+          }
+        }
+
+        cleanItem.openingBalance = safeParseFloat(cleanItem.openingBalance);
+        if (cleanItem.closingBalance != null) cleanItem.closingBalance = safeParseFloat(cleanItem.closingBalance);
+        if (cleanItem.totalInCash != null) cleanItem.totalInCash = safeParseFloat(cleanItem.totalInCash);
+        if (cleanItem.totalPix != null) cleanItem.totalPix = safeParseFloat(cleanItem.totalPix);
+        if (cleanItem.totalCard != null) cleanItem.totalCard = safeParseFloat(cleanItem.totalCard);
+        if (cleanItem.totalVarejo != null) cleanItem.totalVarejo = safeParseFloat(cleanItem.totalVarejo);
+        if (cleanItem.totalAtacado != null) cleanItem.totalAtacado = safeParseFloat(cleanItem.totalAtacado);
+        if (cleanItem.totalFardo != null) cleanItem.totalFardo = safeParseFloat(cleanItem.totalFardo);
+        if (cleanItem.profitVarejo != null) cleanItem.profitVarejo = safeParseFloat(cleanItem.profitVarejo);
+        if (cleanItem.profitAtacado != null) cleanItem.profitAtacado = safeParseFloat(cleanItem.profitAtacado);
+        if (cleanItem.profitFardo != null) cleanItem.profitFardo = safeParseFloat(cleanItem.profitFardo);
+        if (cleanItem.totalIn != null) cleanItem.totalIn = safeParseFloat(cleanItem.totalIn);
+        if (cleanItem.totalOut != null) cleanItem.totalOut = safeParseFloat(cleanItem.totalOut);
+        if (cleanItem.totalDebito != null) cleanItem.totalDebito = safeParseFloat(cleanItem.totalDebito);
+        if (cleanItem.totalCredito != null) cleanItem.totalCredito = safeParseFloat(cleanItem.totalCredito);
+        if (cleanItem.totalParcelado != null) cleanItem.totalParcelado = safeParseFloat(cleanItem.totalParcelado);
+        if (cleanItem.totalCardFees != null) cleanItem.totalCardFees = safeParseFloat(cleanItem.totalCardFees);
+        if (cleanItem.countedCash != null) cleanItem.countedCash = safeParseFloat(cleanItem.countedCash);
+        if (cleanItem.cashDifference != null) cleanItem.cashDifference = safeParseFloat(cleanItem.cashDifference);
+      }
+      else if (modelName === 'presale') {
+        // Qualquer operador autenticado pode atualizar qualquer pedido
+        // (fila compartilhada — todos veem e gerenciam todos os pedidos)
+        cleanItem.total       = safeParseFloat(cleanItem.total);
+        cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
+        cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+        cleanItem.discount    = safeParseFloat(cleanItem.discount);
+        // cardFee não existe no schema Presale — deletar para evitar erro Prisma
+        delete cleanItem.cardFee;
+        delete cleanItem.amountReceived;
+        if (cleanItem.payments !== undefined) {
+          cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
+        }
+        // Nunca deixar operatorId ser sobrescrito pelo frontend
+        delete cleanItem.operatorId;
+      }
+      else if (modelName === 'sale') {
+        cleanItem.total       = safeParseFloat(cleanItem.total);
+        cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
+        cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+        cleanItem.discount    = safeParseFloat(cleanItem.discount);
+        cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
+        if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
+        else delete cleanItem.amountReceived;
+
+        // Recalcula total server-side quando itens estão presentes (impede manipulação de preço)
+        if (subItems && Array.isArray(subItems) && subItems.length > 0) {
+          const recalcItems = subItems.reduce((s, i) => {
+            const p = safeParseFloat(i.price || i.unitPrice);
+            const q = safeParseFloat(i.quantity);
+            return s + Math.round(p * q * 100) / 100;
+          }, 0);
+          const recalcTotal = Math.round(
+            (recalcItems + cleanItem.deliveryFee - cleanItem.discount + cleanItem.cardFee) * 100
+          ) / 100;
+          if (Math.abs(recalcTotal - cleanItem.total) > 0.02) {
+            console.warn(`[AUDITORIA] Venda ${id}: total frontend=${cleanItem.total} recalculado=${recalcTotal} — corrigindo`);
+            cleanItem.total = recalcTotal;
+          }
+        }
+      }
+      else if (modelName === 'products') {
+        cleanItem.buyPrice = safeParseFloat(cleanItem.buyPrice);
+        cleanItem.sellPrice = safeParseFloat(cleanItem.sellPrice);
+        cleanItem.wholesalePrice = safeParseFloat(cleanItem.wholesalePrice);
+        cleanItem.boxPrice = safeParseFloat(cleanItem.boxPrice);
+        cleanItem.stock = safeParseFloat(cleanItem.stock);
+        // Fix 7 — Estoque nunca negativo via API
+        if (cleanItem.stock < 0) {
+          console.warn(`[AUDITORIA] Produto ${id}: stock negativo bloqueado (${cleanItem.stock})`);
+          cleanItem.stock = 0;
+        }
+      }
+
+      await prisma[modelName].upsert({
+        where: { id },
+        update: cleanItem,
+        create: { id, ...cleanItem },
+      });
+
+      // Handle sub-items for sale/presale (wrapped in transaction to prevent partial deletes)
+      if (subItems && Array.isArray(subItems) && (modelName === 'sale' || modelName === 'presale')) {
+        const subModel = modelName === 'sale' ? 'saleItem' : 'presaleItem';
+        const parentField = modelName === 'sale' ? 'saleId' : 'presaleId';
+        const subItemOps = subItems.map(si => {
+          const subId = si.id ? si.id.toString() : `${id}_${si.productId}_${Math.random().toString(36).slice(2,7)}`;
+          const unitPrice = safeParseFloat(si.price || si.unitPrice);
+          const qty = safeParseFloat(si.quantity);
+          const subData = {
+            productId: si.productId,
+            productName: si.name || si.productName || '',
+            quantity: qty,
+            unitPrice,
+            total: unitPrice * qty,
+            code: si.code ? parseInt(si.code) : null,
+            imageUrl: si.imageUrl || null,
+            isWholesale: !!si.isWholesale,
+            isBox: !!si.isBox,
+            ...(subModel === 'saleItem' && { isAtacarejo: !!si.isAtacarejo }),
+            isCold: !!si.isCold,
+            isWeighted: !!si.isWeighted,
+            weightGrams: safeParseFloat(si.weightGrams),
+            weightIncrementGrams: safeParseFloat(si.weightIncrementGrams),
+            packageCount: safeParseFloat(si.packageCount),
+            packageWeightGrams: safeParseFloat(si.packageWeightGrams),
+            unit: si.unit || null,
+            [parentField]: id,
+          };
+          return prisma[subModel].upsert({
+            where: { id: subId },
+            update: subData,
+            create: { id: subId, ...subData },
+          });
+        });
+        await prisma.$transaction([
+          prisma[subModel].deleteMany({ where: { [parentField]: id } }),
+          ...subItemOps,
+        ]);
+      }
+
+      // Audit log para eventos financeiros e de segurança
+      const session = req.sessionData;
+      if (modelName === 'cashFlow') {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'CASHFLOW_CREATED', entityType: 'cashFlow', entityId: id,
+          newValue: { type: cleanItem.type, amount: cleanItem.amount, description: cleanItem.description },
+          ip: req.ip
+        });
+      } else if (modelName === 'cashRegister') {
+        const regAction = cleanItem.status === 'closed' ? 'REGISTER_CLOSED' : 'REGISTER_OPENED';
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: regAction, entityType: 'cashRegister', entityId: id,
+          newValue: { status: cleanItem.status, operatorId: cleanItem.operatorId },
+          ip: req.ip
+        });
+      } else if (modelName === 'product' && (cleanItem.sellPrice !== undefined || cleanItem.buyPrice !== undefined)) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'PRICE_CHANGED', entityType: 'product', entityId: id,
+          newValue: { sellPrice: cleanItem.sellPrice, buyPrice: cleanItem.buyPrice },
+          ip: req.ip
+        });
+      } else if (modelName === 'sale' && subItems) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'SALE_EDITED', entityType: 'sale', entityId: id,
+          newValue: { total: cleanItem.total, items: subItems?.length },
+          ip: req.ip
+        });
+      }
+
+      if (SIMPLE_PUSH_MODELS.has(modelName)) {
+        const _pushed = await prisma[modelName].findUnique({ where: { id } }).catch(() => null);
+        if (_pushed) emitPush(modelName, 'update', _pushed);
+        else io.emit('data:changed', { model: modelName });
+      } else {
+        io.emit('data:changed', { model: modelName });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      if (isOpenRegisterConflict(error)) {
+        return res.status(409).json({
+          error: 'Este operador já possui um caixa aberto.',
+          hint: 'Feche o caixa atual antes de abrir um novo.',
+        });
+      }
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Delete One — cashFlow e sale têm rotas específicas registradas ANTES desta
+  app.delete(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
+    try {
+      if (modelName === 'cashRegister') {
+        // Impede exclusão de caixa que já foi fechado
+        const reg = await prisma.cashRegister.findUnique({ where: { id: req.params.id } });
+        if (reg?.status === 'closed') {
+          return res.status(403).json({ error: 'Caixa fechado não pode ser excluído.' });
+        }
+        await prisma.cashFlow.deleteMany({ where: { registerId: req.params.id } });
+      }
+      if (modelName === 'presale') {
+        // Verificação de ownership antes de deletar
+        const deletePresaleScope = await getAccessScope(req);
+        if (!deletePresaleScope.canViewAll) {
+          const existingPresale = await prisma.presale.findUnique({ where: { id: req.params.id }, select: { operatorId: true } });
+          if (!existingPresale) return res.status(404).json({ error: 'Pedido não encontrado.' });
+          // operatorId null (pedido externo/legado) ou de outro operador → somente admin pode excluir
+          if (existingPresale.operatorId === null || existingPresale.operatorId !== deletePresaleScope.userId) {
+            auditLog({
+              userId: req.sessionData?.userId, username: req.sessionData?.username,
+              action: 'PRESALE_DELETE_BLOCKED', entityType: 'presale', entityId: req.params.id,
+              meta: { reason: existingPresale.operatorId === null ? 'no_owner' : 'not_owner', presaleOperatorId: existingPresale.operatorId },
+              ip: req.ip
+            });
+            return res.status(403).json({ error: 'Você não tem permissão para excluir este pedido.' });
+          }
+        }
+        // Deleta itens filhos antes do pai (garante funcionamento mesmo sem cascade no DB)
+        await prisma.presaleItem.deleteMany({ where: { presaleId: req.params.id } });
+      }
+      if (modelName === 'sale') {
+        await prisma.saleItem.deleteMany({ where: { saleId: req.params.id } });
+      }
+      try {
+        await prisma[modelName].delete({ where: { id: req.params.id } });
+      } catch (e) {
+        // P2025 = record not found — already deleted, treat as success (idempotent)
+        if (e.code === 'P2025') return res.json({ success: true });
+        throw e;
+      }
+
+      auditLog({
+        userId: req.sessionData?.userId, username: req.sessionData?.username,
+        action: `${modelName.toUpperCase()}_DELETED`, entityType: modelName, entityId: req.params.id,
+        ip: req.ip
+      });
+
+      if (SIMPLE_PUSH_MODELS.has(modelName)) emitPush(modelName, 'delete', { id: req.params.id });
+      else io.emit('data:changed', { model: modelName });
+      res.json({ success: true });
+    } catch (error) {
+      console.error(`Erro ao deletar ${modelName} ${req.params.id}:`, error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+});
+
+}
