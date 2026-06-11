@@ -1,0 +1,363 @@
+import crypto from 'crypto';
+import { DEFAULT_PKG } from '../utils/constants.js';
+
+export async function applyMigrations(prisma) {
+  // ─── CRÍTICO: colunas do Sprint 3B devem existir ANTES de qualquer query Prisma ────
+  // O Prisma Client gerado com o novo schema faz SELECT dessas colunas em Sale/Presale/CashFlow.
+  // Se a coluna não existir no banco, TODA query nesse modelo falha → sync/all falha → UI vazia.
+  // Cada statement aqui tem seu próprio try/catch para ser individualmente resiliente.
+  const sprint3bColumns = [
+    `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "registerId" TEXT`,
+    `ALTER TABLE "CashFlow" ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+  ];
+  for (const sql of sprint3bColumns) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (e) {
+      console.warn('[Sprint 3B] ADD COLUMN:', e.message);
+    }
+  }
+
+  try {
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "InternalConsumption"
+      ADD COLUMN IF NOT EXISTS "totalPrice" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT,
+      ADD COLUMN IF NOT EXISTS "registerId" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "Product"
+      ADD COLUMN IF NOT EXISTS "isWeighted" BOOLEAN DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "pricePerKg" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "atacarejoPrice" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "atacarejoMinQty" INTEGER DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packagesConfig" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "SaleItem"
+      ADD COLUMN IF NOT EXISTS "isWeighted" BOOLEAN DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "weightGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "weightIncrementGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageCount" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "PresaleItem"
+      ADD COLUMN IF NOT EXISTS "isWeighted" BOOLEAN DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "weightGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "weightIncrementGrams" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageCount" DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "ConsumptionItem"
+      ADD COLUMN IF NOT EXISTS "imageUrl" TEXT,
+      ADD COLUMN IF NOT EXISTS "code" INTEGER
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "managerPassword" TEXT,
+      ADD COLUMN IF NOT EXISTS "retailSectionLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "wholesaleSectionLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "costPriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "retailPriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "wholesalePriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "atacarejoPriceLabel" TEXT,
+      ADD COLUMN IF NOT EXISTS "repricePriceLabel" TEXT
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "ManagerAuthLog" (
+        "id" TEXT PRIMARY KEY,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "action" TEXT NOT NULL,
+        "details" TEXT,
+        "location" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'approved',
+        "requesterId" TEXT,
+        "requesterName" TEXT NOT NULL,
+        "authorizerId" TEXT,
+        "authorizerName" TEXT NOT NULL,
+        "method" TEXT NOT NULL DEFAULT 'unknown'
+      )
+    `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "autoPrint" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "printMode" TEXT NOT NULL DEFAULT 'browser',
+      ADD COLUMN IF NOT EXISTS "showBluetoothPrint" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "showUsbPrint" BOOLEAN NOT NULL DEFAULT false
+    `);
+    // Performance indexes (safe to run multiple times due to IF NOT EXISTS)
+    const indexes = [
+      `CREATE INDEX IF NOT EXISTS "idx_user_username" ON "User"("username")`,
+      `CREATE INDEX IF NOT EXISTS "idx_category_name" ON "Category"("name")`,
+      `CREATE INDEX IF NOT EXISTS "idx_unit_abbreviation" ON "Unit"("abbreviation")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_status" ON "CashRegister"("status")`,
+      `CREATE INDEX IF NOT EXISTS "idx_sale_date" ON "Sale"("date")`,
+      `CREATE INDEX IF NOT EXISTS "idx_saleitem_saleid" ON "SaleItem"("saleId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_presaleitem_presaleid" ON "PresaleItem"("presaleId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_registerid" ON "CashFlow"("registerId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_product_name" ON "Product"("name")`,
+    ];
+    for (const sql of indexes) {
+      await prisma.$executeRawUnsafe(sql);
+    }
+    await prisma.$executeRawUnsafe(`ALTER TABLE "SaleItem" ADD COLUMN IF NOT EXISTS "isAtacarejo" BOOLEAN NOT NULL DEFAULT false`).catch(() => {});
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "deliveryEnabled" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "deliveryTiers" TEXT,
+      ADD COLUMN IF NOT EXISTS "storeLatitude" DOUBLE PRECISION,
+      ADD COLUMN IF NOT EXISTS "storeLongitude" DOUBLE PRECISION,
+      ADD COLUMN IF NOT EXISTS "priceFieldsConfig" TEXT
+    `).catch(() => {});
+    // Add taxas_cartao permission to admin and gerente roles if missing
+    await prisma.$executeRawUnsafe(`UPDATE "Role" SET permissions = array_append(permissions, 'taxas_cartao') WHERE name IN ('Administrador','Gerente') AND NOT ('taxas_cartao' = ANY(permissions))`).catch(() => {});
+    // Fill default packagesConfig for products that have none yet
+    const filled = await prisma.$executeRawUnsafe(
+      `UPDATE "Product" SET "packagesConfig" = $1 WHERE "packagesConfig" IS NULL`, DEFAULT_PKG
+    );
+    console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "packagesGlobalConfig" TEXT`);
+    console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
+
+    // ── ERP v2: AuditLog, Session, Livro-Caixa Imutável ──────────────────────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "AuditLog" (
+        "id"         TEXT NOT NULL PRIMARY KEY,
+        "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "userId"     TEXT,
+        "username"   TEXT,
+        "action"     TEXT NOT NULL,
+        "entityType" TEXT,
+        "entityId"   TEXT,
+        "oldValue"   JSONB,
+        "newValue"   JSONB,
+        "meta"       JSONB,
+        "ip"         TEXT,
+        "sessionId"  TEXT
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AuditLog_action_idx"     ON "AuditLog"("action")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AuditLog_createdAt_idx"  ON "AuditLog"("createdAt")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AuditLog_entityId_idx"   ON "AuditLog"("entityId")`);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Session" (
+        "id"        TEXT NOT NULL PRIMARY KEY,
+        "userId"    TEXT NOT NULL,
+        "username"  TEXT NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "expiresAt" TIMESTAMP(3) NOT NULL,
+        "lastSeen"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "ip"        TEXT,
+        "userAgent" TEXT
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Session_expiresAt_idx" ON "Session"("expiresAt")`);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "CashFlowVoid" (
+        "id"              TEXT NOT NULL PRIMARY KEY,
+        "originalEntryId" TEXT NOT NULL UNIQUE,
+        "voidedAt"        TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "voidedBy"        TEXT,
+        "voidedByName"    TEXT,
+        "reason"          TEXT NOT NULL,
+        "reversalEntryId" TEXT
+      )
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CashFlow"
+        ADD COLUMN IF NOT EXISTS "cashType"     TEXT DEFAULT 'other',
+        ADD COLUMN IF NOT EXISTS "voided"       BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "voidedAt"     TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "voidedBy"     TEXT,
+        ADD COLUMN IF NOT EXISTS "voidedReason" TEXT,
+        ADD COLUMN IF NOT EXISTS "reversalOf"   TEXT
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CashRegister"
+        ADD COLUMN IF NOT EXISTS "closingSnapshot" JSONB,
+        ADD COLUMN IF NOT EXISTS "countedCash"     DOUBLE PRECISION,
+        ADD COLUMN IF NOT EXISTS "cashDifference"  DOUBLE PRECISION
+    `);
+
+    await prisma.$executeRawUnsafe(`DELETE FROM "Session" WHERE "expiresAt" < NOW()`).catch(() => {});
+
+    console.log('✅ ERP v2: AuditLog, Session, CashFlowVoid e campos de imutabilidade aplicados.');
+
+    // ── Sprint 3B: indexes e backfill (colunas já adicionadas no bloco pré-try acima) ──
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_operatorId_idx"     ON "Sale"("operatorId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Sale_registerId_idx"     ON "Sale"("registerId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Presale_operatorId_idx"  ON "Presale"("operatorId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashFlow_operatorId_idx" ON "CashFlow"("operatorId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "CashRegister_operatorId_idx" ON "CashRegister"("operatorId")`).catch(() => {});
+
+    // Backfills paralelos: Sale, Presale e CashFlow operatorId — independentes entre si
+    await Promise.all([
+      prisma.$executeRawUnsafe(`
+        UPDATE "Sale" s SET "operatorId" = u.id FROM "User" u
+        WHERE s."createdBy" = u.username AND s."operatorId" IS NULL
+      `).catch(() => {}),
+      prisma.$executeRawUnsafe(`
+        UPDATE "Presale" p SET "operatorId" = u.id FROM "User" u
+        WHERE p."createdBy" = u.username AND p."operatorId" IS NULL
+      `).catch(() => {}),
+      prisma.$executeRawUnsafe(`
+        UPDATE "CashFlow" cf SET "operatorId" = cr."operatorId"
+        FROM "CashRegister" cr
+        WHERE cf."registerId" = cr.id AND cf."operatorId" IS NULL AND cr."operatorId" IS NOT NULL
+      `).catch(() => {}),
+    ]);
+
+    console.log('✅ Sprint 3B: campos operatorId/registerId e backfill aplicados.');
+
+    // ── Sprint 3C: unicidade de caixa aberto por operador ─────────────────────
+    // Índice parcial: somente registros com status='open' e operatorId NOT NULL
+    // Garante no banco que um operador nunca tenha dois caixas abertos simultaneamente
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "CashRegister_operator_open_unique"
+      ON "CashRegister"("operatorId")
+      WHERE status = 'open' AND "operatorId" IS NOT NULL
+    `).catch(err => console.warn('⚠️ CashRegister unique index (ignorar se já existe):', err.message));
+
+    console.log('✅ Sprint 3C: índice parcial de unicidade de caixa aberto aplicado.');
+
+    // ── StockMovement: histórico de movimentações de estoque ──────────────────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "StockMovement" (
+        "id"            TEXT NOT NULL PRIMARY KEY,
+        "productId"     TEXT NOT NULL,
+        "productName"   TEXT,
+        "operatorId"    TEXT,
+        "operatorName"  TEXT,
+        "registerId"    TEXT,
+        "type"          TEXT NOT NULL,
+        "quantity"      DOUBLE PRECISION NOT NULL,
+        "previousStock" DOUBLE PRECISION NOT NULL,
+        "newStock"      DOUBLE PRECISION NOT NULL,
+        "unitCost"      DOUBLE PRECISION,
+        "totalCost"     DOUBLE PRECISION,
+        "reason"        TEXT,
+        "referenceId"   TEXT,
+        "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_productId"  ON "StockMovement"("productId")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_operatorId" ON "StockMovement"("operatorId")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_type"       ON "StockMovement"("type")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_createdAt"  ON "StockMovement"("createdAt" DESC)`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_sm_referenceId" ON "StockMovement"("referenceId")`);
+    console.log('✅ StockMovement: tabela e índices aplicados.');
+
+    // ── isActive em Product ──────────────────────────────────────────────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true`);
+    console.log('✅ Product.isActive: coluna aplicada.');
+
+    // ── splitAmount em Sale (pagamento dividido) ──────────────────────────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Sale" ADD COLUMN IF NOT EXISTS "splitAmount1" DOUBLE PRECISION`).catch(() => {});
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Sale" ADD COLUMN IF NOT EXISTS "splitAmount2" DOUBLE PRECISION`).catch(() => {});
+    console.log('✅ Sale.splitAmount1/2: colunas aplicadas.');
+
+    // ── Índices de performance adicionais ────────────────────────────────────
+    const perfIndexes = [
+      `CREATE INDEX IF NOT EXISTS "idx_presale_status"  ON "Presale"("status")`,
+      `CREATE INDEX IF NOT EXISTS "idx_sale_status"     ON "Sale"("status")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_date"   ON "CashFlow"("date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_customer_phone"  ON "Customer"("phone")`,
+      // Novos: aceleram fast sync e consultas frequentes
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_status"       ON "CashRegister"(status)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_openedat"     ON "CashRegister"("openedAt" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_customer_name"             ON "Customer"(name)`,
+      `CREATE INDEX IF NOT EXISTS "idx_internalconsumption_date"  ON "InternalConsumption"(date DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_productreturn_date"        ON "ProductReturn"(date DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_productreturn_customerid"  ON "ProductReturn"("customerId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_voided"           ON "CashFlow"(voided)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_registerid"       ON "CashFlow"("registerId")`,
+      // Compostos: aceleram queries filtradas por data + operador (evitam seq scan em tabelas grandes)
+      `CREATE INDEX IF NOT EXISTS "idx_sale_date_desc"            ON "Sale"("date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_sale_operatorid_date"      ON "Sale"("operatorId", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_presale_date_desc"         ON "Presale"("date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_presale_operatorid_date"   ON "Presale"("operatorId", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_presale_status_date"       ON "Presale"("status", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashflow_operatorid_date"  ON "CashFlow"("operatorId", "date" DESC)`,
+      `CREATE INDEX IF NOT EXISTS "idx_cashregister_operatorid_openedat" ON "CashRegister"("operatorId", "openedAt" DESC)`,
+    ];
+    for (const sql of perfIndexes) {
+      await prisma.$executeRawUnsafe(sql).catch(() => {});
+    }
+    console.log('✅ Índices de performance adicionais aplicados.');
+
+    // ── Correção de estoques negativos (REGRA MÁXIMA: nunca zerar sem registrar) ──
+    // Executa ANTES de aplicar a constraint stock >= 0
+    // Para cada produto negativo: StockMovement + AuditLog + UPDATE — sem deletar nada
+    try {
+      const negativos = await prisma.$queryRawUnsafe(
+        `SELECT id, name, stock FROM "Product" WHERE stock < 0`
+      );
+      for (const p of negativos) {
+        const estoqueAtual = Number(p.stock);
+        const delta = Math.abs(estoqueAtual); // quantidade a somar para atingir 0
+        const movId   = crypto.randomBytes(16).toString('hex');
+        const auditId = crypto.randomBytes(16).toString('hex');
+
+        // 1. StockMovement rastreável
+        await prisma.$executeRawUnsafe(`
+          INSERT INTO "StockMovement"
+            ("id","productId","productName","operatorId","operatorName",
+             "type","quantity","previousStock","newStock","reason","createdAt")
+          VALUES ($1,$2,$3,'system','Sistema (Correção Automática)',
+                  'manual_adjustment',$4,$5,0,
+                  'Ajuste automático: correção de estoque negativo',NOW())
+        `, movId, p.id, p.name, delta, estoqueAtual);
+
+        // 2. Zera estoque (sem deletar registro do produto)
+        await prisma.$executeRawUnsafe(
+          `UPDATE "Product" SET stock = 0 WHERE id = $1 AND stock < 0`, p.id
+        );
+
+        // 3. AuditLog imutável
+        await prisma.$executeRawUnsafe(`
+          INSERT INTO "AuditLog"
+            ("id","createdAt","userId","username","action","entityType","entityId","oldValue","newValue","meta")
+          VALUES ($1,NOW(),'system','Sistema','STOCK_CHANGED','product',$2,$3::jsonb,$4::jsonb,$5::jsonb)
+        `, auditId, p.id,
+          JSON.stringify({ stock: estoqueAtual }),
+          JSON.stringify({ stock: 0 }),
+          JSON.stringify({ reason: 'Correção de estoque negativo', type: 'AJUSTE_CORRECAO', adjustmentId: movId })
+        );
+
+        console.log(`✅ Estoque corrigido: "${p.name}" (${estoqueAtual} → 0) | mov: ${movId}`);
+      }
+      if (negativos.length > 0) {
+        console.log(`✅ ${negativos.length} produto(s) com estoque negativo corrigidos com rastreio completo.`);
+      }
+    } catch (e) {
+      console.warn('⚠️ Correção de estoque negativo:', e.message);
+    }
+
+    // ── Constraint stock >= 0 — aplicada DEPOIS de corrigir dados existentes ──
+    await prisma.$executeRawUnsafe(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'Product_stock_non_negative'
+            AND conrelid = '"Product"'::regclass
+        ) THEN
+          ALTER TABLE "Product"
+            ADD CONSTRAINT "Product_stock_non_negative" CHECK (stock >= 0);
+        END IF;
+      END $$;
+    `).catch(err => console.warn('⚠️ Stock constraint:', err.message));
+    console.log('✅ Constraint stock >= 0 aplicada (após correção de negativos).');
+
+  } catch (e) {
+    console.warn('⚠️ Migration check:', e.message);
+  }
+}
