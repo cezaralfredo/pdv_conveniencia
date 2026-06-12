@@ -71,15 +71,9 @@ models.forEach(modelName => {
       } else if (modelName === 'cashRegister') {
         where = { ...where, openedAt: { gte: since90 } };
       } else if (modelName === 'presale') {
-        // Presales: sempre inclui pendentes/em andamento mesmo que mais antigos que 90 dias
-        const dateOrStatus = {
-          OR: [
-            { status: { in: ['pending', 'confirming', 'preparing', 'dispatched'] } },
-            { date: { gte: since90 } },
-          ],
-        };
-        // Combina com filtro de operador já em `where` usando AND explícito
-        where = Object.keys(where).length ? { AND: [where, dateOrStatus] } : dateOrStatus;
+        // Presales: apenas status ativos — completados/cancelados não retornam para o frontend
+        const activeStatus = { status: { in: ['pending', 'confirming', 'preparing', 'dispatched'] } };
+        where = Object.keys(where).length ? { AND: [where, activeStatus] } : activeStatus;
       }
 
       // Ordenação por data decrescente para modelos históricos
