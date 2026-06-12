@@ -28,6 +28,7 @@ export default function Orders() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
   const [orderToCancel, setOrderToCancel] = useState<string | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
   const [alertMessage, setAlertMessage] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -102,38 +103,44 @@ export default function Orders() {
   };
 
   const confirmCancelOrder = async () => {
-    if (!orderToCancel) return;
-    const allOrders = getOrders();
-    const order = allOrders.find(o => o.id === orderToCancel);
-    const cancelledOrder = order ? { ...order, status: 'cancelled' as const } : null;
-
-    if (cancelledOrder) {
-      const ops: Promise<boolean>[] = [];
-
-      // Restore stock — only affected products, all in parallel
-      const affectedIds = new Set(order!.items.map(i => i.productId).filter(Boolean));
-      getProducts()
-        .filter(p => affectedIds.has(p.id))
-        .forEach(p => {
-          const qty = order!.items
-            .filter(i => i.productId === p.id)
-            .reduce((sum, i) => sum + i.quantity, 0);
-          ops.push(saveProductFast({ ...p, stock: p.stock + qty }));
-        });
-
-      // Cancel order — 1 PUT, run all in parallel and await confirmation
-      ops.push(saveOrderFast(cancelledOrder));
-      try {
-        await Promise.all(ops);
-      } catch {
-        toast.error('Erro ao cancelar pedido. Verifique a conexão e tente novamente.');
-        setOrderToCancel(null);
-        return;
-      }
-    }
-
-    setOrders(prev => prev.filter(o => isPending(o.status) && o.id !== orderToCancel));
+    if (!orderToCancel || isCancelling) return;
+    const idToCancel = orderToCancel;
     setOrderToCancel(null);
+    setIsCancelling(true);
+
+    try {
+      const allOrders = getOrders();
+      const order = allOrders.find(o => o.id === idToCancel);
+      const cancelledOrder = order ? { ...order, status: 'cancelled' as const } : null;
+
+      if (cancelledOrder) {
+        const ops: Promise<boolean>[] = [];
+
+        // Restore stock — only affected products, all in parallel
+        const affectedIds = new Set(order!.items.map(i => i.productId).filter(Boolean));
+        getProducts()
+          .filter(p => affectedIds.has(p.id))
+          .forEach(p => {
+            const qty = order!.items
+              .filter(i => i.productId === p.id)
+              .reduce((sum, i) => sum + i.quantity, 0);
+            ops.push(saveProductFast({ ...p, stock: p.stock + qty }));
+          });
+
+        // Cancel order — 1 PUT, run all in parallel and await confirmation
+        ops.push(saveOrderFast(cancelledOrder));
+        try {
+          await Promise.all(ops);
+        } catch {
+          toast.error('Erro ao cancelar pedido. Verifique a conexão e tente novamente.');
+          return;
+        }
+      }
+
+      setOrders(prev => prev.filter(o => isPending(o.status) && o.id !== idToCancel));
+    } finally {
+      setIsCancelling(false);
+    }
   };
 
   const handleTogglePin = (order: Order) => {
@@ -698,8 +705,8 @@ export default function Orders() {
                 <Button variant="outline" className="flex-1 h-12" onClick={() => setOrderToCancel(null)}>
                   Voltar
                 </Button>
-                <Button className="flex-1 h-12 bg-red-600 hover:bg-red-700 text-white" onClick={confirmCancelOrder}>
-                  Cancelar Pedido
+                <Button className="flex-1 h-12 bg-red-600 hover:bg-red-700 text-white" onClick={confirmCancelOrder} disabled={isCancelling}>
+                  {isCancelling ? 'Cancelando...' : 'Cancelar Pedido'}
                 </Button>
               </div>
             </motion.div>
