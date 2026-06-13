@@ -123,15 +123,17 @@ export default function Dashboard() {
 
   const totalOrdersToday = registerSales.length;
 
+  const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+
   const profitToday = useMemo(() => {
     const totalCost = registerSales.reduce((acc, sale) => {
       return acc + (sale.items || []).reduce((itemAcc, item) => {
-        const product = products.find(p => p.id === item.productId);
+        const product = productMap.get(item.productId);
         return itemAcc + (((item as any).buyPriceAtSale ?? product?.buyPrice ?? 0) * (item.quantity || 0));
       }, 0);
     }, 0);
     return totalToday - totalCost;
-  }, [registerSales, products, totalToday]);
+  }, [registerSales, productMap, totalToday]);
 
   const registerFlow = useMemo(() => {
     if (!currentRegister) return [];
@@ -163,7 +165,7 @@ export default function Dashboard() {
         const productId = String(item?.productId || '');
         if (!productId) return;
         if (!productSales[productId]) {
-          const product = products.find(p => p.id === productId);
+          const product = productMap.get(productId);
           productSales[productId] = {
             name: product?.name || 'Produto Removido',
             imageUrl: product?.imageUrl || '',
@@ -181,7 +183,7 @@ export default function Dashboard() {
     return Object.values(productSales)
       .sort((a, b) => b.quantity - a.quantity)
       .slice(0, 5);
-  }, [showStockDashboard, registerSales, products]);
+  }, [showStockDashboard, registerSales, productMap]);
 
   // Chart data (Sales by Hour TODAY)
   const chartData = useMemo(() => {
