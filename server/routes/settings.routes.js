@@ -1,3 +1,5 @@
+import { purgeCatalog } from '../utils/cloudflare.js';
+
 export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
 
   // --- CONFIGURAÇÕES DA EMPRESA (rota dedicada para evitar conflitos de campos) ---
@@ -105,6 +107,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
       if (_updCfg) emitPush('companySettings', 'update', _updCfg);
       else io.emit('data:changed', { model: 'companySettings' });
+      purgeCatalog();
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });

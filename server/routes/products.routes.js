@@ -6,6 +6,7 @@ import { reportProductSaveServerDebug } from '../utils/debug.js';
 import { getSyncCache } from '../middleware/cache.js';
 import { getRequestSessionId } from '../middleware/session.js';
 import { safeParseFloat, safeParseInt } from '../utils/parsing.js';
+import { purgeCatalog } from '../utils/cloudflare.js';
 
 const ProductPutSchema = z.object({
   name: z.string().min(1).max(500),
@@ -189,6 +190,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       }, { timeout: 30000 });
 
       io.emit('data:changed', { model: 'products' });
+      purgeCatalog();
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: `Erro ao sincronizar produtos: ${error.message}` });
@@ -199,6 +201,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
     try {
       await prisma.product.delete({ where: { id: req.params.id } });
       emitPush('product', 'delete', { id: req.params.id });
+      purgeCatalog();
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
@@ -426,6 +429,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         movementType,
       });
       // #endregion
+      purgeCatalog();
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });

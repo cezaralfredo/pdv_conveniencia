@@ -20,3 +20,7 @@ export function setSyncCache(key, data, ttl = SYNC_CACHE_TTL_MS) {
 export function invalidateSyncCache() {
   syncAllCache.delete('fast_shared');
 }
+
+export function deleteSyncCache(key) {
+  syncAllCache.delete(key);
+}
