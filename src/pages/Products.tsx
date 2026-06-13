@@ -860,6 +860,10 @@ export default function Products() {
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       if (e.data?.type === 'productForm:done') setIframeEditId(null);
+      if (e.data?.type === 'session:expired') {
+        setIframeEditId(null);
+        window.dispatchEvent(new CustomEvent('session:expired'));
+      }
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);

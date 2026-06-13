@@ -59,7 +59,13 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
   const user = getCurrentUser();
 
   if (!authResolved) return <PageLoader />;
-  if (!user) return <Navigate to="/login" />;
+  if (!user) {
+    if (typeof window !== 'undefined' && window !== window.parent) {
+      window.parent.postMessage({ type: 'session:expired' }, window.location.origin);
+      return <PageLoader />;
+    }
+    return <Navigate to="/login" />;
+  }
   if (!user.active) {
     clearSession();
     return <Navigate to="/login" />;
@@ -101,6 +107,11 @@ export default function App() {
 
   useEffect(() => {
     const handleSessionExpired = () => {
+      if (window !== window.parent) {
+        // Dentro do iframe: delega ao parent para fechar modal e redirecionar
+        window.parent.postMessage({ type: 'session:expired' }, window.location.origin);
+        return;
+      }
       stopDataPolling();
       toast.error('Sessão expirada. Faça login novamente.');
       window.location.href = '/login';
