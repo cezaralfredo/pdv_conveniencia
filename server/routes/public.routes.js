@@ -7,9 +7,9 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
         where: { id: 'company' },
         select: { name: true, logoUrl: true, subtitle: true }
       });
-      res.json(settings || { name: 'MR Bebidas', logoUrl: null, subtitle: 'Sistema de Gestão e PDV' });
+      res.json(settings || { name: '', logoUrl: null, subtitle: '' });
     } catch {
-      res.json({ name: 'MR Bebidas', logoUrl: null, subtitle: 'Sistema de Gestão e PDV' });
+      res.json({ name: '', logoUrl: null, subtitle: '' });
     }
   });
 

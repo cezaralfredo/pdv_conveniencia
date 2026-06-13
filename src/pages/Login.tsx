@@ -12,17 +12,11 @@ export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [companySettings, setCompanySettings] = useState<CompanySettings>({ name: 'MR Bebidas', cnpj: '', phone: '', address: '' });
+  const [companySettings, setCompanySettings] = useState<CompanySettings>({ name: '', cnpj: '', phone: '', address: '' });
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Tenta carregar do store primeiro (se já carregado)
-    const cached = getCompanySettings();
-    if (cached?.name && cached.name !== 'MR Bebidas') {
-      setCompanySettings(cached);
-      return;
-    }
-    // Endpoint público — não requer autenticação
+    // Endpoint público — não requer autenticação; única fonte confiável no contexto de login
     fetch('/api/public/company')
       .then(r => r.json())
       .then(data => { if (data?.name) setCompanySettings(prev => ({ ...prev, ...data })); })
@@ -61,13 +55,11 @@ export default function Login() {
   return (
     <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
       {/* Background with Pattern */}
-      <div 
-        className="absolute inset-0 z-0 opacity-100"
-        style={{ 
-          backgroundImage: 'url("https://www.transparenttextures.com/patterns/pinstriped-suit.png")',
-          backgroundSize: '100px',
-          backgroundRepeat: 'repeat',
-          backgroundColor: '#f8f9fa'
+      <div
+        className="absolute inset-0 z-0"
+        style={{
+          backgroundColor: '#f0f0f0',
+          backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(0,0,0,0.03) 10px, rgba(0,0,0,0.03) 11px)',
         }}
       />
       
@@ -85,9 +77,11 @@ export default function Login() {
               </div>
             )}
           </div>
-          <CardTitle className="text-3xl font-black text-gray-900 tracking-tight">{companySettings?.name || 'MR Bebidas'}</CardTitle>
+          {companySettings?.name && (
+            <CardTitle className="text-3xl font-black text-gray-900 tracking-tight">{companySettings.name}</CardTitle>
+          )}
           <CardDescription className="text-gray-500 text-lg">
-            Sistema de Gestão e PDV
+            {companySettings?.subtitle || 'Sistema de Gestão e PDV'}
           </CardDescription>
         </CardHeader>
         <CardContent>
