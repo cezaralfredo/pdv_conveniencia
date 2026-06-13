@@ -83,7 +83,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
         superPromo: !!p.superPromo,
       }));
       const payload = { products: formattedProducts, settings: settings || {} };
-      setSyncCache('public_catalog', payload, 60_000);
+      setSyncCache('public_catalog', payload, 300_000); // 5 min — reduz hits no banco
       res.json(payload);
     } catch (error) {
       res.status(500).json({ error: error.message });

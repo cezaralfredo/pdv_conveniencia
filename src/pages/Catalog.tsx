@@ -58,7 +58,13 @@ export default function Catalog() {
   const [dataLoaded, setDataLoaded] = useState(false);
 
   useEffect(() => {
+    let lastFetchAt = 0;
+    const POLL_INTERVAL = 90_000; // servidor cacheia 300s; 90s equilibra frescor e economia de rede
+
     const load = async () => {
+      const now = Date.now();
+      if (now - lastFetchAt < 1000) return; // debounce para evitar duplos disparos
+      lastFetchAt = now;
       try {
         const res = await fetch('/api/public/catalog');
         if (res.ok) {
@@ -69,14 +75,20 @@ export default function Catalog() {
         }
       } catch {}
     };
+
     load();
-    const dataInterval = setInterval(load, 15_000);
+    const dataInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, POLL_INTERVAL);
     const clockInterval = setInterval(() => setClockTick(t => t + 1), 60_000);
-    window.addEventListener('focus', load);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchAt >= POLL_INTERVAL) load();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       clearInterval(dataInterval);
       clearInterval(clockInterval);
-      window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -151,11 +163,13 @@ export default function Catalog() {
 
   const deferredSearch = useDeferredValue(search);
 
+  const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+
   // For kits, stock is the minimum of floor(componentStock / qty) across all components
   const getEffectiveStock = (product: Product): number => {
     if (!product.isKit || !product.kitItems?.length) return product.stock;
     const quantities = product.kitItems.map(ki => {
-      const comp = products.find(p => p.id === ki.productId);
+      const comp = productMap.get(ki.productId);
       return comp ? Math.floor(comp.stock / ki.quantity) : 0;
     });
     if (quantities.length === 0) return 0;
@@ -190,6 +204,18 @@ export default function Catalog() {
     ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))
   ], [products, hasPromos, hasKits]);
 
+  // Hash estável por sessão pré-computado uma vez por lista de produtos
+  const productRandMap = useMemo(() => {
+    const seed = shuffleSeed * 2654435761;
+    const m = new Map<string, number>();
+    for (const p of products) {
+      let h = seed;
+      for (let i = 0; i < p.id.length; i++) h = Math.imul(h ^ p.id.charCodeAt(i), 2246822519);
+      m.set(p.id, (h >>> 0) / 0xffffffff);
+    }
+    return m;
+  }, [products, shuffleSeed]);
+
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return products
@@ -218,15 +244,10 @@ export default function Catalog() {
         const aRank = aSuper ? 0 : aPromo ? 1 : 2;
         const bRank = bSuper ? 0 : bPromo ? 1 : 2;
         if (aRank !== bRank) return aRank - bRank;
-        // Dentro de cada grupo: ordem aleatória estável por sessão
-        const rand = (id: string) => {
-          let h = shuffleSeed * 2654435761;
-          for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 2246822519);
-          return (h >>> 0) / 0xffffffff;
-        };
-        return rand(a.id) - rand(b.id);
+        // Ordem aleatória estável por sessão — valor pré-computado, sem recalcular por comparação
+        return (productRandMap.get(a.id) ?? 0) - (productRandMap.get(b.id) ?? 0);
       });
-  }, [products, deferredSearch, selectedCategory, shuffleSeed]);
+  }, [products, deferredSearch, selectedCategory, productRandMap]);
 
   const openModal = (product: Product) => {
     setSelectedProduct(product);
