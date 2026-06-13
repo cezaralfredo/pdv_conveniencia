@@ -64,6 +64,7 @@ export default function POS() {
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   const hasRetriedProductsBootstrap = useRef(false);
   const productScrollRef = useRef<HTMLDivElement>(null);
+  const keyboardHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const [contextMenu, setContextMenu] = useState<{ product: Product; x: number; y: number } | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, stock: '' });
@@ -368,106 +369,107 @@ export default function POS() {
     setSelectedIndex(0);
   }, [search]);
 
-  // Global Keyboard Shortcuts
-  useEffect(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // F2: Focus Search
-      if (e.key === 'F2') {
-        e.preventDefault();
+  // Global Keyboard Shortcuts — ref atualizado a cada render; listener registrado uma única vez
+  keyboardHandlerRef.current = (e: KeyboardEvent) => {
+    // F2: Focus Search
+    if (e.key === 'F2') {
+      e.preventDefault();
+      document.getElementById('pos-search-input')?.focus();
+    }
+
+    // F3: Focar no Carrinho
+    if (e.key === 'F3') {
+      e.preventDefault();
+      const firstCartItem = document.querySelector('[data-cart-item]') as HTMLElement;
+      if (firstCartItem) {
+        firstCartItem.focus();
+      }
+    }
+
+    // F8: Finalizar Venda — abre modal de pagamento
+    if (e.key === 'F8') {
+      e.preventDefault();
+      if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
+        setIsPaymentModalOpen(true);
+      }
+    }
+
+    // F7: Salvar Pedido
+    if (e.key === 'F7') {
+      e.preventDefault();
+      if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
+        handleSaveOrder();
+      }
+    }
+
+    // F9: Cancelar Venda (Limpar carrinho)
+    if (e.key === 'F9') {
+      e.preventDefault();
+      if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
+        if (window.confirm('Deseja cancelar a venda atual e limpar o carrinho?')) {
+          setPendingAuthAction({ type: 'cancel' });
+        }
+      }
+    }
+
+    // Alt + 1/2/3/4: Payment Methods
+    if (e.altKey && !isCompleted && !selectedProductForAdd) {
+      if (e.key === '1') { e.preventDefault(); setPaymentMethod('Pix'); }
+      if (e.key === '2') { e.preventDefault(); setPaymentMethod('Dinheiro'); }
+      if (e.key === '3') { e.preventDefault(); setPaymentMethod('Débito'); }
+      if (e.key === '4') { e.preventDefault(); setPaymentMethod('Crédito'); }
+    }
+
+    // Esc: Close modal or clear search
+    if (e.key === 'Escape') {
+      if (selectedProductForAdd) {
+        setSelectedProductForAdd(null);
+        setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
+      } else if (search) {
+        setSearch('');
         document.getElementById('pos-search-input')?.focus();
       }
+    }
 
-      // F3: Focar no Carrinho
-      if (e.key === 'F3') {
-        e.preventDefault();
-        const firstCartItem = document.querySelector('[data-cart-item]') as HTMLElement;
-        if (firstCartItem) {
-          firstCartItem.focus();
-        }
-      }
-      
-      // F8: Finalizar Venda — abre modal de pagamento
-      if (e.key === 'F8') {
-        e.preventDefault();
-        if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
-          setIsPaymentModalOpen(true);
-        }
-      }
+    // F4: Focar valor recebido
+    if (e.key === 'F4') {
+      e.preventDefault();
+      const el = document.getElementById('pos-amount-received') as HTMLInputElement | null;
+      el?.focus();
+      el?.select();
+    }
 
-      // F7: Salvar Pedido
-      if (e.key === 'F7') {
-        e.preventDefault();
-        if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
-          handleSaveOrder();
-        }
-      }
+    // Ctrl+D: Focar campo de desconto
+    if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
+      e.preventDefault();
+      setIsCheckoutOpen(true);
+      setTimeout(() => document.getElementById('pos-discount-input')?.focus(), 120);
+    }
 
-      // F9: Cancelar Venda (Limpar carrinho)
-      if (e.key === 'F9') {
-        e.preventDefault();
-        if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
-          if (window.confirm('Deseja cancelar a venda atual e limpar o carrinho?')) {
-            setPendingAuthAction({ type: 'cancel' });
-          }
-        }
-      }
+    // Ctrl+Enter: Confirmar modal de produto
+    if (e.ctrlKey && e.key === 'Enter') {
+      e.preventDefault();
+      if (selectedProductForAdd) confirmAddToCart();
+    }
 
-      // Alt + 1/2/3/4: Payment Methods
-      if (e.altKey && !isCompleted && !selectedProductForAdd) {
-        if (e.key === '1') { e.preventDefault(); setPaymentMethod('Pix'); }
-        if (e.key === '2') { e.preventDefault(); setPaymentMethod('Dinheiro'); }
-        if (e.key === '3') { e.preventDefault(); setPaymentMethod('Débito'); }
-        if (e.key === '4') { e.preventDefault(); setPaymentMethod('Crédito'); }
-      }
+    // + / =: Incrementa último item do carrinho
+    if ((e.key === '+' || e.key === '=') && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, 1, last.price); }
+    }
 
-      // Esc: Close modal or clear search
-      if (e.key === 'Escape') {
-        if (selectedProductForAdd) {
-          setSelectedProductForAdd(null);
-          setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
-        } else if (search) {
-          setSearch('');
-          document.getElementById('pos-search-input')?.focus();
-        }
-      }
+    // -: Decrementa último item do carrinho
+    if (e.key === '-' && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, -1, last.price); }
+    }
+  };
 
-      // F4: Focar valor recebido
-      if (e.key === 'F4') {
-        e.preventDefault();
-        const el = document.getElementById('pos-amount-received') as HTMLInputElement | null;
-        el?.focus();
-        el?.select();
-      }
-
-      // Ctrl+D: Focar campo de desconto
-      if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
-        e.preventDefault();
-        setIsCheckoutOpen(true);
-        setTimeout(() => document.getElementById('pos-discount-input')?.focus(), 120);
-      }
-
-      // Ctrl+Enter: Confirmar modal de produto
-      if (e.ctrlKey && e.key === 'Enter') {
-        e.preventDefault();
-        if (selectedProductForAdd) confirmAddToCart();
-      }
-
-      // + / =: Incrementa último item do carrinho
-      if ((e.key === '+' || e.key === '=') && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-        e.preventDefault();
-        if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, 1, last.price); }
-      }
-
-      // -: Decrementa último item do carrinho
-      if (e.key === '-' && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-        e.preventDefault();
-        if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, -1, last.price); }
-      }
-    };
-
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [cart, isCompleted, selectedProductForAdd, search, paymentMethod, amountReceived, selectedCustomer, products]);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => keyboardHandlerRef.current(e);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   // Auto-print receipt when sale is completed (only if enabled in settings)
   useEffect(() => {
