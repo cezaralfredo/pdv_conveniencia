@@ -2695,7 +2695,7 @@ export default function POS() {
                                 handleInputActivate();
                               }}
                               onFocus={handleInputFocus}
-                              placeholder={formatCurrencyInput(String(total).replace('.', ','))}
+                              placeholder={total.toFixed(2).replace('.', ',')}
                             />
                           </div>
                         );
