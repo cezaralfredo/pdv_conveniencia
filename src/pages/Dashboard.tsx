@@ -5,6 +5,7 @@ import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownR
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/utils';
+import { useDataSync } from '@/hooks/useDataSync';
 
 
 const getProductColor = (name: string) => {
@@ -40,43 +41,23 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    const loadUser = () => {
-      setCurrentUser(getCurrentUser());
-    };
-
-    const loadData = () => {
-      hydrateDashboardStateFromStore();
-    };
-
-    loadUser();
-    loadData();
-
-    const handleRolesUpdated = () => {
-      loadUser();
-      loadData();
-    };
+    setCurrentUser(getCurrentUser());
+    hydrateDashboardStateFromStore();
 
     const onSyncComplete = () => {
       setSyncReady(true);
-      loadData();
+      hydrateDashboardStateFromStore();
     };
 
-    window.addEventListener('salesUpdated', loadData);
-    window.addEventListener('productsUpdated', loadData);
-    window.addEventListener('cashflowUpdated', loadData);
-    window.addEventListener('registersUpdated', loadData);
-    window.addEventListener('rolesUpdated', handleRolesUpdated);
     window.addEventListener('initialSyncComplete', onSyncComplete);
-
-    return () => {
-      window.removeEventListener('salesUpdated', loadData);
-      window.removeEventListener('productsUpdated', loadData);
-      window.removeEventListener('cashflowUpdated', loadData);
-      window.removeEventListener('registersUpdated', loadData);
-      window.removeEventListener('rolesUpdated', handleRolesUpdated);
-      window.removeEventListener('initialSyncComplete', onSyncComplete);
-    };
+    return () => window.removeEventListener('initialSyncComplete', onSyncComplete);
   }, []);
+
+  const dashSyncEvents = useMemo(() => ['salesUpdated', 'productsUpdated', 'cashflowUpdated', 'registersUpdated', 'rolesUpdated'], []);
+  useDataSync(dashSyncEvents, () => {
+    setCurrentUser(getCurrentUser());
+    hydrateDashboardStateFromStore();
+  });
 
   const safeStartsWith = (value: any, prefix: string) =>
     typeof value === 'string' && value.startsWith(prefix);
