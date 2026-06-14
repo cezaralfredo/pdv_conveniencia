@@ -1236,39 +1236,33 @@ export default function Cashier() {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <p className={`font-semibold ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{item.description}</p>
-                            {isCancelledSale && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded uppercase tracking-wide">Cancelada</span>
-                            )}
-                            {isVoided && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-orange-100 text-orange-600 rounded uppercase tracking-wide">Estornado</span>
-                            )}
-                            {isReversal && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded uppercase tracking-wide">Estorno</span>
-                            )}
+                            {isCancelledSale && <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded uppercase tracking-wide">Cancelada</span>}
+                            {isVoided && <span className="text-[10px] font-bold px-1.5 py-0.5 bg-orange-100 text-orange-600 rounded uppercase tracking-wide">Estornado</span>}
+                            {isReversal && <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded uppercase tracking-wide">Estorno</span>}
                             {(item as any).paymentMethod && !isVoided && !isCancelledSale && (
                               <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-500 rounded">{(item as any).paymentMethod}</span>
                             )}
                           </div>
-                          <p className="text-xs text-gray-400 mt-0.5">{format(new Date(item.date), 'HH:mm')}</p>
+                          <div className="flex items-center gap-3 mt-0.5">
+                            <p className="text-xs text-gray-400">{format(new Date(item.date), 'HH:mm')}</p>
+                            {isManual && !isVoided && (
+                              <button
+                                onClick={async () => {
+                                  if (!confirm(`Estornar "${item.description}" de ${formatCurrency(item.amount)}?`)) return;
+                                  const result = await voidCashFlowEntry(item.id, 'Estorno manual pelo operador');
+                                  if (!result.ok) alert(result.error || 'Erro ao estornar');
+                                }}
+                                className="text-[11px] text-orange-600 hover:text-orange-800 underline transition-colors"
+                              >
+                                Estornar
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0 ml-2">
-                        {isManual && !isVoided && (
-                          <button
-                            onClick={async () => {
-                              if (!confirm(`Estornar "${item.description}" de ${formatCurrency(item.amount)}?`)) return;
-                              const result = await voidCashFlowEntry(item.id, 'Estorno manual pelo operador');
-                              if (!result.ok) { alert(result.error || 'Erro ao estornar'); }
-                            }}
-                            className="text-[11px] text-orange-600 border border-orange-200 rounded px-2 py-0.5 hover:bg-orange-50 transition-colors"
-                          >
-                            Estornar
-                          </button>
-                        )}
-                        <span className={`font-bold text-lg ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
-                          {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
-                        </span>
-                      </div>
+                      <span className={`font-bold text-lg shrink-0 ml-2 ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
+                        {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
+                      </span>
                     </motion.div>
                     );
                   })}
