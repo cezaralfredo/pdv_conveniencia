@@ -416,6 +416,7 @@ export default function Cashier() {
     e.preventDefault();
     if (!description || !amount || !currentRegister) return;
 
+    const _pmMap: Record<string, string> = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outros' };
     const newEntry: CashFlow = {
       id: generateId(),
       type,
@@ -423,11 +424,7 @@ export default function Cashier() {
       description,
       date: new Date().toISOString(),
       registerId: currentRegister.id,
-      // cashType distingue sangria de dinheiro físico vs. ajuste digital
-      // Sangria em dinheiro afeta a gaveta; PIX/cartão não afeta
-      ...(entryCashType !== 'cash' && type === 'out'
-        ? { paymentMethod: entryCashType === 'pix' ? 'Pix' : entryCashType === 'debit' ? 'Débito' : entryCashType === 'credit' ? 'Crédito' : 'Outros' }
-        : {}),
+      paymentMethod: _pmMap[entryCashType] ?? 'Dinheiro',
     } as CashFlow;
 
     const newCashFlow = [newEntry, ...cashFlow];
@@ -435,6 +432,7 @@ export default function Cashier() {
     saveCashFlow(newCashFlow);
     setDescription('');
     setAmount('');
+    setEntryCashType('cash');
   };
 
   const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
@@ -545,9 +543,10 @@ export default function Cashier() {
     totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
   } = useMemo(() => {
     const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
-    const manualFlowIn = currentFlow
-      .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
+    const manualFlowItems = currentFlow
+      .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'));
+    const manualFlowIn = manualFlowItems.reduce((acc, curr) => acc + curr.amount, 0);
+    const manualCashIn = manualFlowItems.filter(i => affectsCashDrawer(i)).reduce((acc, curr) => acc + curr.amount, 0);
     const totalOut = currentFlow
       .filter(i => i.type === 'out'
         && !i.description.startsWith('Estorno Venda')
@@ -564,7 +563,7 @@ export default function Cashier() {
     const totalPagarDepois = currentFin.pagarDepois;
     const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total, 0) - totalPagarDepois;
     const totalIn = salesIn + manualFlowIn + currentFin.orderPaymentsTotal;
-    const totalDinheiroIn = currentFin.dinheiro + manualFlowIn;
+    const totalDinheiroIn = currentFin.dinheiro + manualCashIn;
     const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut;
     const balance = totalIn - totalOut;
     const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
@@ -1153,11 +1152,33 @@ export default function Cashier() {
                   </Button>
                 </div>
                 <div className="space-y-2">
+                  <label className="text-sm font-semibold text-gray-700">Forma de pagamento</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      { key: 'cash',   label: 'Dinheiro' },
+                      { key: 'pix',    label: 'PIX' },
+                      { key: 'debit',  label: 'Débito' },
+                      { key: 'credit', label: 'Crédito' },
+                      { key: 'other',  label: 'Outros' },
+                    ] as const).map(opt => (
+                      <Button
+                        key={opt.key}
+                        type="button"
+                        variant={entryCashType === opt.key ? 'default' : 'outline'}
+                        className={`h-9 rounded-xl text-xs font-medium ${entryCashType === opt.key ? 'bg-mr-red text-white border-mr-red hover:bg-mr-red-dark' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                        onClick={() => setEntryCashType(opt.key)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
                   <label className="text-sm font-semibold text-gray-700">Descrição</label>
-                  <Input 
-                    required 
-                    placeholder="Ex: Pagamento Fornecedor" 
-                    value={description} 
+                  <Input
+                    required
+                    placeholder="Ex: Pagamento Fornecedor"
+                    value={description}
                     onChange={e => setDescription(e.target.value)}
                     className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
                   />
