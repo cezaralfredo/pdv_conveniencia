@@ -107,7 +107,7 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
         .reduce((a, s) => a + Number(s.total), 0);
       const manualFlowIn = dbFlows
         .filter(f =>
-          f.type === 'in' && !f.orderId &&
+          f.type === 'in' && !f.orderId && !f.reversalOf &&
           !f.description?.startsWith('Venda ') &&
           !f.description?.startsWith('Troca -') &&
           !f.description?.startsWith('Ajuste Venda')
@@ -118,14 +118,14 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
 
       const totalOut = dbFlows
         .filter(f =>
-          f.type === 'out' &&
+          f.type === 'out' && !f.reversalOf &&
           !f.description?.startsWith('Estorno Venda') &&
           !f.description?.startsWith('Troca -')
         )
         .reduce((a, f) => a + Number(f.amount), 0);
       const totalCashOut = dbFlows
         .filter(f =>
-          f.type === 'out' &&
+          f.type === 'out' && !f.reversalOf &&
           !f.description?.startsWith('Estorno Venda') &&
           !f.description?.startsWith('Troca -') &&
           (!f.paymentMethod || f.paymentMethod === 'Dinheiro' || f.paymentMethod === 'Outros')
