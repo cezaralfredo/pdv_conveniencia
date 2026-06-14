@@ -38,6 +38,18 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 
+  // Endpoint dedicado para imagens — retorna só {id, imageUrl} de produtos com imagem.
+  // Evita baixar 3+ MB de campos desnecessários só para atualizar as fotos no frontend.
+  app.get('/api/products/images', requireAuth, async (req, res) => {
+    try {
+      const rows = await prisma.product.findMany({
+        where: { imageUrl: { not: null } },
+        select: { id: true, imageUrl: true },
+      });
+      res.json(rows.filter(r => r.imageUrl));
+    } catch (error) { res.status(500).json({ error: error.message }); }
+  });
+
   app.post('/api/products/sync', async (req, res) => {
     try {
       const data = req.body;

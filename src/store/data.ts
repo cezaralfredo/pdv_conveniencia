@@ -1130,16 +1130,16 @@ export const ensureLogsLoaded = async (force = false) => {
 };
 
 // Carrega imageUrl de todos os produtos — stripada do sync/fast para reduzir payload.
-// Chamada uma vez por sessão, em background, após o sync inicial.
+// Usa endpoint dedicado que retorna só {id, imageUrl} para evitar download de 3+ MB.
 export const ensureProductImagesLoaded = async (force = false) => {
   if (_productImagesLoaded && !force) return;
   _productImagesLoaded = true;
   try {
-    const res = await apiFetch('/api/products', { timeoutMs: 20000 });
+    const res = await apiFetch('/api/products/images', { timeoutMs: 20000 });
     if (!res.ok) { _productImagesLoaded = false; return; }
-    const products: Product[] = await res.json();
+    const images: { id: string; imageUrl: string }[] = await res.json();
     const imageMap = new Map(
-      products.filter(p => p.imageUrl).map(p => [p.id, p.imageUrl!])
+      images.filter(p => p.imageUrl).map(p => [p.id, p.imageUrl])
     );
     state.products = state.products.map(p => ({
       ...p,
