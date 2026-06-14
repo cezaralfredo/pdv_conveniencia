@@ -2,6 +2,14 @@ import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { formatRecordWithItems } from '../utils/formatting.js';
 import { CUSTOMER_SYNC_SELECT, SYNC_FAST_CACHE_TTL_MS } from '../utils/constants.js';
 
+// Cache em memória da logo — evita hit no DB a cada carregamento do sistema
+let _logoCache = null; // { logoUrl: string|null, cachedAt: number }
+const LOGO_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
+
+export function clearLogoCache() {
+  _logoCache = null;
+}
+
 export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) {
 
   // --- SINCRONIZAÇÃO PRIORITÁRIA (PRODUTOS + CLIENTES + CONFIGURAÇÕES) ---
@@ -68,15 +76,21 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
     }
   });
 
-  // Logo da empresa — endpoint separado com cache de 1h para evitar 2 MB em cada sync
-  app.get('/api/company/logo', requireAuth, async (req, res) => {
+  // Logo da empresa — público (logo já exposta no /api/public/catalog sem auth)
+  // Cache no Cloudflare (public) + cache em memória no Node.js para evitar hit no DB
+  app.get('/api/company/logo', async (req, res) => {
     try {
+      if (_logoCache && Date.now() - _logoCache.cachedAt < LOGO_CACHE_TTL_MS) {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return res.json({ logoUrl: _logoCache.logoUrl });
+      }
       const s = await prisma.companySettings.findUnique({
         where: { id: 'company' },
         select: { logoUrl: true },
       });
-      res.setHeader('Cache-Control', 'private, max-age=3600');
-      res.json({ logoUrl: s?.logoUrl ?? null });
+      _logoCache = { logoUrl: s?.logoUrl ?? null, cachedAt: Date.now() };
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.json({ logoUrl: _logoCache.logoUrl });
     } catch (err) {
       res.status(500).json({ error: 'Erro ao buscar logo.' });
     }

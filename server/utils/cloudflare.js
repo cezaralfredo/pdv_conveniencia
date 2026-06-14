@@ -1,7 +1,8 @@
 import { deleteSyncCache } from '../middleware/cache.js';
+import { clearLogoCache } from '../routes/sync.routes.js';
 
 /**
- * Apaga o cache do catálogo público:
+ * Apaga o cache do catálogo público e da logo:
  *  1. Cache em memória do Node.js (imediato)
  *  2. Cache do Cloudflare via API (fire-and-forget, não bloqueia a resposta)
  *
@@ -12,6 +13,7 @@ import { deleteSyncCache } from '../middleware/cache.js';
  */
 export function purgeCatalog() {
   deleteSyncCache('public_catalog');
+  clearLogoCache();
 
   const zoneId = process.env.CLOUDFLARE_ZONE_ID;
   const token  = process.env.CLOUDFLARE_API_TOKEN;
@@ -24,6 +26,9 @@ export function purgeCatalog() {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ files: [`${appUrl}/api/public/catalog`] }),
+    body: JSON.stringify({ files: [
+      `${appUrl}/api/public/catalog`,
+      `${appUrl}/api/company/logo`,
+    ]}),
   }).catch(err => console.warn('[CF Purge]', err.message));
 }
