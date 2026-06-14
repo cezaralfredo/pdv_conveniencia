@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -544,16 +544,18 @@ export default function Cashier() {
   } = useMemo(() => {
     const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
     const manualFlowItems = currentFlow
-      .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'));
+      .filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'));
     const manualFlowIn = manualFlowItems.reduce((acc, curr) => acc + curr.amount, 0);
     const manualCashIn = manualFlowItems.filter(i => affectsCashDrawer(i)).reduce((acc, curr) => acc + curr.amount, 0);
     const totalOut = currentFlow
       .filter(i => i.type === 'out'
+        && !i.voided
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
       .reduce((acc, curr) => acc + curr.amount, 0);
     const totalCashOut = currentFlow
       .filter(i => i.type === 'out'
+        && !i.voided
         && affectsCashDrawer(i)
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
@@ -1216,31 +1218,57 @@ export default function Cashier() {
                 <div className="divide-y divide-gray-50">
                   {currentFlow.map((item, index) => {
                     const isCancelledSale = cancelledFlowIds.has(item.id);
+                    const isVoided = !!(item as any).voided;
+                    const isReversal = !!(item as any).reversalOf;
+                    const isManual = !item.description.startsWith('Venda ') && !(item as any).orderId && !item.description.startsWith('Troca -') && !item.description.startsWith('Ajuste Venda') && !item.description.startsWith('Estorno Venda') && !isReversal;
                     return (
                     <motion.div
                       key={item.id}
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: index * 0.05 }}
-                      className={`flex items-center justify-between p-4 hover:bg-gray-50/50 transition-colors ${isCancelledSale ? 'bg-red-50/40' : ''}`}
+                      className={`flex items-center justify-between p-4 hover:bg-gray-50/50 transition-colors ${isCancelledSale || isVoided ? 'bg-red-50/40' : ''}`}
                     >
-                      <div className="flex items-center gap-4">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCancelledSale ? 'bg-red-100 text-red-300' : item.type === 'in' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+                      <div className="flex items-center gap-4 min-w-0 flex-1">
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCancelledSale || isVoided ? 'bg-red-100 text-red-300' : item.type === 'in' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
                           {item.type === 'in' ? <Plus className="w-5 h-5" /> : <Minus className="w-5 h-5" />}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className={`font-semibold ${isCancelledSale ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{item.description}</p>
+                            <p className={`font-semibold ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{item.description}</p>
                             {isCancelledSale && (
                               <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded uppercase tracking-wide">Cancelada</span>
+                            )}
+                            {isVoided && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-orange-100 text-orange-600 rounded uppercase tracking-wide">Estornado</span>
+                            )}
+                            {isReversal && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded uppercase tracking-wide">Estorno</span>
+                            )}
+                            {(item as any).paymentMethod && !isVoided && !isCancelledSale && (
+                              <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-500 rounded">{(item as any).paymentMethod}</span>
                             )}
                           </div>
                           <p className="text-xs text-gray-400 mt-0.5">{format(new Date(item.date), 'HH:mm')}</p>
                         </div>
                       </div>
-                      <span className={`font-bold text-lg ${isCancelledSale ? 'text-gray-400 line-through' : item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
-                        {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0 ml-2">
+                        {isManual && !isVoided && (
+                          <button
+                            onClick={async () => {
+                              if (!confirm(`Estornar "${item.description}" de ${formatCurrency(item.amount)}?`)) return;
+                              const result = await voidCashFlowEntry(item.id, 'Estorno manual pelo operador');
+                              if (!result.ok) { alert(result.error || 'Erro ao estornar'); }
+                            }}
+                            className="text-[11px] text-orange-600 border border-orange-200 rounded px-2 py-0.5 hover:bg-orange-50 transition-colors"
+                          >
+                            Estornar
+                          </button>
+                        )}
+                        <span className={`font-bold text-lg ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
+                          {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
+                        </span>
+                      </div>
                     </motion.div>
                     );
                   })}
