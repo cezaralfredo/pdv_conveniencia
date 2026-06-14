@@ -53,6 +53,7 @@ export default function POS() {
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [addChangeAsCredit, setAddChangeAsCredit] = useState(false);
   const [usedCredit, setUsedCredit] = useState(0);
+  const [orderPreviouslyPaid, setOrderPreviouslyPaid] = useState(0);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [tradeFromSaleId, setTradeFromSaleId] = useState<string | null>(null);
   const [tradeOriginalTotal, setTradeOriginalTotal] = useState<number>(0);
@@ -88,10 +89,11 @@ export default function POS() {
   const discountParsed    = useMemo(() => parseCurrency(discount)     || 0, [discount]);
   const baseTotal = useMemo(() => roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + deliveryFeeParsed - discountParsed)), [cart, deliveryFeeParsed, discountParsed]);
   const cardFee   = useMemo(() => !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0, [isSplitPayment, baseTotal, paymentMethod, companySettings]);
-  const total     = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
+  const total      = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
+  const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
   const totalItems         = useMemo(() => cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0), [cart]);
   const totalEntered       = useMemo(() => roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0)), [paymentEntries]);
-  const remainder          = useMemo(() => roundCurrency(Math.max(0, total - totalEntered)), [total, totalEntered]);
+  const remainder          = useMemo(() => roundCurrency(Math.max(0, totalToPay - totalEntered)), [totalToPay, totalEntered]);
   const amountReceivedNum  = useMemo(() => parseCurrency(amountReceived), [amountReceived]);
   const ENTRY_COLORS = [
     { border: 'border-blue-400',   text: 'text-gray-900',   bg: 'bg-blue-50'   },
@@ -142,10 +144,10 @@ export default function POS() {
       ? parseCurrency(amountReceived)
       : parseCurrency(primaryEntry.amount);
 
-    if (singleEntry && primaryAmount > 0 && primaryAmount < total) {
+    if (singleEntry && primaryAmount > 0 && primaryAmount < totalToPay) {
       setPaymentEntries([
         { method: primaryEntry.method, amount: formatPaymentEntryAmount(primaryAmount) },
-        { method: key, amount: formatPaymentEntryAmount(roundCurrency(total - primaryAmount)) },
+        { method: key, amount: formatPaymentEntryAmount(roundCurrency(totalToPay - primaryAmount)) },
       ]);
       if (primaryEntry.method === 'Dinheiro') {
         setAmountReceived('');
@@ -229,6 +231,8 @@ export default function POS() {
       setDeliveryAddress(order.customerAddress || '');
       setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
       setEditingOrderId(order.id);
+      const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+      setOrderPreviouslyPaid(roundCurrency(paidSoFar));
       // Clear state
       window.history.replaceState({}, document.title);
     } else if (location.state?.importCart) {
@@ -1024,7 +1028,7 @@ export default function POS() {
       id: generateId(),
       date: new Date().toISOString(),
       items: cart,
-      total,
+      total: totalToPay,
       paymentMethod: effectivePaymentMethod,
       deliveryFee: parseCurrency(deliveryFee) || 0,
       discount: parseCurrency(discount) || 0,
@@ -1037,7 +1041,7 @@ export default function POS() {
       ...(editingOrderId ? { presaleId: editingOrderId } : {}),
       ...(isSplitPayment ? {
         splitAmount1: parseCurrency(splitAmount1),
-        splitAmount2: roundCurrency(total - parseCurrency(splitAmount1)),
+        splitAmount2: roundCurrency(totalToPay - parseCurrency(splitAmount1)),
       } : {}),
     } as any;
 
@@ -1050,7 +1054,7 @@ export default function POS() {
           if (amt > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt), description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
       } else {
-        cashFlowEntries.push({ id: generateId(), type: 'in', amount: total, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        cashFlowEntries.push({ id: generateId(), type: 'in', amount: totalToPay, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
       }
     }
 
@@ -1072,8 +1076,8 @@ export default function POS() {
     // Crédito do cliente (não faz parte da transação do caixa, mas é seguro por ser idempotente)
     if (selectedCustomer) {
       const currentCustomers = getCustomers();
-      const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
-      const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
+      const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
+      const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange) : 0;
       const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
         ? { ...c, purchases: (c.purchases || 0) + 1, credit: Math.max(0, roundCurrency((c.credit || 0) - usedCredit + creditToAdd)) }
@@ -1180,6 +1184,7 @@ export default function POS() {
     setAmountReceived('');
     setAddChangeAsCredit(false);
     setUsedCredit(0);
+    setOrderPreviouslyPaid(0);
     setTradeFromSaleId(null);
     setTradeOriginalTotal(0);
     setIsCheckoutOpen(false);
@@ -1376,19 +1381,19 @@ export default function POS() {
                 <>
                   <div className="flex justify-between">
                     <span>PAGO (DINHEIRO):</span>
-                    <span>{formatCurrency(amountReceivedNum || total)}</span>
+                    <span>{formatCurrency(amountReceivedNum || totalToPay)}</span>
                   </div>
-                  {amountReceivedNum > total && (
+                  {amountReceivedNum > totalToPay && (
                     <div className="flex justify-between font-black">
                       <span>TROCO:</span>
-                      <span>{formatCurrency(amountReceivedNum - total)}</span>
+                      <span>{formatCurrency(amountReceivedNum - totalToPay)}</span>
                     </div>
                   )}
                 </>
               ) : (
                 <div className="flex justify-between font-black">
                   <span>PAGO ({paymentMethod.toUpperCase()}):</span>
-                  <span>{formatCurrency(total)}</span>
+                  <span>{formatCurrency(totalToPay)}</span>
                 </div>
               )}
             </div>
@@ -1659,7 +1664,7 @@ export default function POS() {
                   {amountReceivedNum > 0 && (
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
                       <span className="text-sm font-semibold text-gray-600">Troco</span>
-                      <span className={`text-lg font-bold ${amountReceivedNum - total >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(amountReceivedNum - total)}</span>
+                      <span className={`text-lg font-bold ${amountReceivedNum - totalToPay >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(amountReceivedNum - totalToPay)}</span>
                     </div>
                   )}
                 </div>
@@ -2060,7 +2065,16 @@ export default function POS() {
             <div className="px-4 pt-2 pb-2.5 bg-white border-t border-gray-100 shrink-0">
               <div className="flex justify-between items-center mb-2.5">
                 <span className="text-sm text-gray-500">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
-                <span className="text-[1.75rem] font-black text-gray-900 tabular-nums leading-none">{formatCurrency(total)}</span>
+                <div className="text-right">
+                  {orderPreviouslyPaid > 0 && (
+                    <div className="text-[11px] text-amber-600 font-semibold leading-none mb-0.5">
+                      pedido {formatCurrency(total)} · pago {formatCurrency(orderPreviouslyPaid)}
+                    </div>
+                  )}
+                  <span className="text-[1.75rem] font-black text-gray-900 tabular-nums leading-none">
+                    {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
+                  </span>
+                </div>
               </div>
               <div className="flex gap-2">
                 <Button
@@ -2105,7 +2119,7 @@ export default function POS() {
             </div>
             <span className="font-semibold">Ver Carrinho</span>
           </div>
-          <span className="font-bold text-xl">{formatCurrency(total)}</span>
+          <span className="font-bold text-xl">{formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}</span>
         </button>
       </div>
 
@@ -2517,7 +2531,12 @@ export default function POS() {
 
               {/* Total centralizado */}
               <div className="text-center px-5 pb-4 shrink-0">
-                <p className="text-3xl font-black text-gray-900 tracking-tight">Total: {formatCurrency(total)}</p>
+                <p className="text-3xl font-black text-gray-900 tracking-tight">Total: {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}</p>
+                {orderPreviouslyPaid > 0 && (
+                  <p className="text-xs text-amber-600 font-semibold mt-1">
+                    Total pedido: {formatCurrency(total)} · Pago anteriormente: {formatCurrency(orderPreviouslyPaid)}
+                  </p>
+                )}
                 {customerName && (
                   <p className="text-xs text-blue-500 font-semibold mt-1">{customerName}{usedCredit > 0 ? ` · -${formatCurrency(usedCredit)} crédito` : ''}</p>
                 )}
@@ -2706,7 +2725,7 @@ export default function POS() {
 
                 {/* Troco — Dinheiro único */}
                 {paymentMethod === 'Dinheiro' && !isSplitPayment && amountReceivedNum > 0 && (() => {
-                  const change = roundCurrency(amountReceivedNum - total);
+                  const change = roundCurrency(amountReceivedNum - totalToPay);
                   const c = customers.find(cu => cu.id === selectedCustomer);
                   return (
                     <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 space-y-3">
