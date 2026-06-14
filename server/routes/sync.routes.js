@@ -79,6 +79,10 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
   // Logo da empresa — público (logo já exposta no /api/public/catalog sem auth)
   // Cache no Cloudflare (public) + cache em memória no Node.js para evitar hit no DB
   app.get('/api/company/logo', async (req, res) => {
+    // Remove headers anti-cache do middleware global para que o Cloudflare possa cachear
+    res.removeHeader('Surrogate-Control');
+    res.removeHeader('Pragma');
+    res.removeHeader('Expires');
     try {
       if (_logoCache && Date.now() - _logoCache.cachedAt < LOGO_CACHE_TTL_MS) {
         res.setHeader('Cache-Control', 'public, max-age=3600');
