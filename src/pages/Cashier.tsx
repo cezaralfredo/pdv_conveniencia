@@ -334,28 +334,29 @@ export default function Cashier() {
       saveRegisters(nextRegisters);
 
       const snap = data.closingSnapshot;
+      const byPM = snap?.byPaymentMethod ?? {};
       const receiptData = {
         openedAt: capturedRegister.openedAt,
-        closedAt: snap.closedAt,
+        closedAt: snap?.closedAt ?? new Date().toISOString(),
         operatorName: capturedRegister.operatorName || null,
-        openingBalance: snap.openingBalance,
-        totalInCash: snap.expectedCash,
-        totalPix: snap.byPaymentMethod.pix,
-        totalCard: snap.byPaymentMethod.cartaoTotal,
-        totalDebito: snap.byPaymentMethod.debito,
-        totalCredito: snap.byPaymentMethod.credito,
-        totalParcelado: snap.byPaymentMethod.parcelado,
-        totalCardFees: snap.totalCardFees,
-        totalPagarDepois: snap.byPaymentMethod.pagarDepois,
-        totalVarejo: snap.totalVarejo,
-        totalAtacado: snap.totalAtacado,
+        openingBalance: snap?.openingBalance ?? 0,
+        totalInCash: snap?.expectedCash ?? 0,
+        totalPix: byPM.pix ?? 0,
+        totalCard: byPM.cartaoTotal ?? 0,
+        totalDebito: byPM.debito ?? 0,
+        totalCredito: byPM.credito ?? 0,
+        totalParcelado: byPM.parcelado ?? 0,
+        totalCardFees: snap?.totalCardFees ?? 0,
+        totalPagarDepois: byPM.pagarDepois ?? 0,
+        totalVarejo: snap?.totalVarejo ?? 0,
+        totalAtacado: snap?.totalAtacado ?? 0,
         totalFardo: 0,
-        profitVarejo: snap.profitVarejo,
-        profitAtacado: snap.profitAtacado,
+        profitVarejo: snap?.profitVarejo ?? 0,
+        profitAtacado: snap?.profitAtacado ?? 0,
         profitFardo: 0,
-        totalIn: snap.totalIn,
-        totalOut: snap.totalOut,
-        netTotal: snap.netTotal,
+        totalIn: snap?.totalIn ?? 0,
+        totalOut: snap?.totalOut ?? 0,
+        netTotal: snap?.netTotal ?? 0,
       };
 
       setLastClosedData(receiptData);

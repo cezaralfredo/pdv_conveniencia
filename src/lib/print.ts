@@ -572,9 +572,16 @@ export const printReceipt = (elementId: string) => {
   document.getElementById('_print_receipt_style')?.remove();
   const styleEl = document.createElement('style');
   styleEl.id = '_print_receipt_style';
+  // Esconde explicitamente outros divs de recibo para evitar que ocupem espaço no layout de impressão
+  const SIBLING_IDS = ['cashier-closure-receipt', 'cashier-sales-report', 'cashier-individual-receipt'];
+  const hideSiblings = SIBLING_IDS
+    .filter(id => id !== elementId)
+    .map(id => `#${id} { display: none !important; }`)
+    .join('\n      ');
   styleEl.textContent = `
     @media print {
       * { visibility: hidden !important; }
+      ${hideSiblings}
       #${elementId} {
         visibility: visible !important;
         display: block !important;
@@ -586,7 +593,7 @@ export const printReceipt = (elementId: string) => {
         background: white !important;
       }
       #${elementId} * { visibility: visible !important; }
-      @page { margin: 4mm; size: auto; }
+      @page { margin: 4mm; size: 80mm auto; }
     }
   `;
   document.head.appendChild(styleEl);
