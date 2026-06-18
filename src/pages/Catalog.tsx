@@ -66,7 +66,7 @@ export default function Catalog() {
       if (now - lastFetchAt < 1000) return; // debounce para evitar duplos disparos
       lastFetchAt = now;
       try {
-        const res = await fetch('/api/public/catalog');
+        const res = await fetch(`/api/public/catalog?t=${now}`);
         if (res.ok) {
           const data = await res.json();
           setProducts(data.products || []);
