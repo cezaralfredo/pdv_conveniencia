@@ -114,10 +114,8 @@ export default function PromoFlyer() {
   const [previewUrl,   setPreviewUrl]   = useState<string | null>(null);
   const [products,     setProducts]     = useState(getProducts());
   const [settings,     setSettings]     = useState(getCompanySettings());
-  const [selected,     setSelected]     = useState<Set<string>>(() => {
-    const promos = getProducts().filter(pr => pr.promoActive && (pr.promoPrice ?? 0) > 0);
-    return new Set(promos.slice(0, 10).map(pr => pr.id));
-  });
+  // null = auto-seleciona os primeiros 10; Set = seleção explícita do usuário
+  const [selected, setSelected]         = useState<Set<string> | null>(null);
 
   // useLayoutEffect garante que o scale é calculado antes do primeiro paint
   useLayoutEffect(() => {
@@ -141,14 +139,22 @@ export default function PromoFlyer() {
   }, []));
 
   const allPromo      = products.filter(pr => pr.promoActive && (pr.promoPrice ?? 0) > 0);
-  const flyerProducts = allPromo.filter(pr => selected.has(pr.id));
-  const numRows       = Math.max(1, Math.ceil(flyerProducts.length / COLS));
-  const compact       = numRows >= 2;
-  const emptyCells    = flyerProducts.length % COLS !== 0 && flyerProducts.length > 0
+  // null = auto: primeiros 10; explícito quando usuário altera
+  const activeSelection = selected ?? new Set(allPromo.slice(0, 10).map(pr => pr.id));
+  const flyerProducts   = allPromo.filter(pr => activeSelection.has(pr.id));
+  const numRows         = Math.max(1, Math.ceil(flyerProducts.length / COLS));
+  const compact         = numRows >= 2;
+  const emptyCells      = flyerProducts.length % COLS !== 0 && flyerProducts.length > 0
     ? COLS - (flyerProducts.length % COLS) : 0;
 
+  // Quando o usuário togla um produto, materializa a seleção explícita
   const toggleSelect = (id: string) => {
-    setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setSelected(prev => {
+      const base = prev ?? new Set(allPromo.slice(0, 10).map(pr => pr.id));
+      const n = new Set(base);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
     setPreviewUrl(null);
   };
 
@@ -344,29 +350,25 @@ export default function PromoFlyer() {
                     ))}
                   </div>
 
-                  {/* Badge GELADÃO SUL decorativo */}
+                  {/* Foto/badge decorativo — garrafas de cerveja */}
                   <div style={{
-                    flexShrink: 0, padding: `${p(16)}px ${p(20)}px`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0, padding: `${p(14)}px ${p(18)}px`,
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                     borderLeft: `${p(1)}px solid rgba(255,255,255,0.06)`,
                     minWidth: p(190),
+                    background: 'radial-gradient(ellipse at center, #1a0000 0%, #0a0a0a 100%)',
+                    gap: p(6),
                   }}>
+                    <div style={{ fontSize: p(52), lineHeight: 1, textAlign: 'center' }}>🍺🍺</div>
+                    <div style={{ fontSize: p(52), lineHeight: 1, textAlign: 'center', marginTop: -p(8) }}>🧊</div>
                     <div style={{
-                      width: p(152), height: p(152),
-                      background: '#111', border: `${p(3)}px solid #fbbf24`,
-                      borderRadius: p(14),
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                      position: 'relative', overflow: 'hidden',
-                      boxShadow: `0 0 ${p(20)}px rgba(251,191,36,0.18)`,
+                      background: 'linear-gradient(135deg, #dc2626, #7f1d1d)',
+                      borderRadius: p(6), padding: `${p(4)}px ${p(12)}px`,
+                      border: `${p(2)}px solid #fbbf24`,
+                      boxShadow: `0 0 ${p(10)}px rgba(220,38,38,0.4)`,
                     }}>
-                      <div style={{
-                        position: 'absolute', top: 0, left: 0, right: 0, height: p(6),
-                        background: 'linear-gradient(90deg, #dc2626, #fbbf24, #dc2626)',
-                      }} />
-                      <p style={{ color: '#fff', fontSize: p(20), fontWeight: 900, margin: 0, lineHeight: 1, letterSpacing: p(0.3) }}>GELADÃO</p>
-                      <p style={{ color: '#fbbf24', fontSize: p(28), fontWeight: 900, margin: `${p(2)}px 0 0`, lineHeight: 1, letterSpacing: p(0.8) }}>SUL</p>
-                      <div style={{ width: p(76), height: p(3), background: '#dc2626', margin: `${p(5)}px 0 ${p(4)}px`, borderRadius: p(2) }} />
-                      <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: p(7), fontWeight: 700, margin: 0, letterSpacing: p(1), textTransform: 'uppercase' }}>BEBIDAS</p>
+                      <p style={{ color: '#fff', fontSize: p(10), fontWeight: 900, margin: 0, lineHeight: 1, textTransform: 'uppercase', letterSpacing: p(0.3) }}>GELADÃO SUL</p>
+                      <p style={{ color: '#fbbf24', fontSize: p(7), fontWeight: 700, margin: `${p(2)}px 0 0`, lineHeight: 1, textAlign: 'center' }}>PEDIU, CHEGOU GELADA!</p>
                     </div>
                   </div>
                 </div>
@@ -538,7 +540,7 @@ export default function PromoFlyer() {
             )}
             <div className="space-y-1.5 max-h-[520px] overflow-y-auto pr-1">
               {allPromo.map(prod => {
-                const isChecked = selected.has(prod.id);
+                const isChecked = activeSelection.has(prod.id);
                 return (
                   <div key={prod.id} onClick={() => toggleSelect(prod.id)}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all cursor-pointer select-none ${
