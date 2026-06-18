@@ -9,232 +9,108 @@ import { toast } from 'sonner';
 // @ts-ignore
 import html2canvas from 'html2canvas';
 
-// ─── Dimensões A4 Paisagem 300 dpi ───────────────────────
-const A4_W = 3508;
-const A4_H = 2480;
+// ─── Dimensões: portrait 2160×2880 (1080×1440 @ 2×) ────
+const FLY_W = 2160;
+const FLY_H = 2880;
+const COLS  = 5;
 
-/** Escala valor de design (base 800px) para A4 300dpi */
-const p = (n: number) => Math.round(n * (A4_W / 800));
+/** Escala valor de design (base 1080px) para px reais */
+const p = (n: number) => Math.round(n * (FLY_W / 1080));
 
-// ─── Tamanhos de fonte por densidade do grid ─────────────
-// compact = 2+ linhas de cards; large = 1 linha de cards
-const SIZES = {
-  compact: {                               // 2+ linhas  →  fontes menores
-    discCircle: p(38), discFont: p(8),  discFontSm: p(6),
-    nameFontSz: p(12), nameLines: 2 as number,
-    oldPrice:   p(7),
-    priceInt:   p(30), priceLh: 0.88,
-    priceCur:   p(12), priceCent: p(17),
-    cada:       p(6),
-    gelEmoji:   p(9),  gelFont: p(7),
-    gelPad:     `${p(2.5)}px ${p(7)}px`,
-  },
-  large: {                                 // 1 linha    →  fontes grandes
-    discCircle: p(50), discFont: p(11), discFontSm: p(7),
-    nameFontSz: p(20), nameLines: 2 as number,
-    oldPrice:   p(11),
-    priceInt:   p(68), priceLh: 0.88,
-    priceCur:   p(18), priceCent: p(30),
-    cada:       p(9),
-    gelEmoji:   p(12), gelFont: p(9),
-    gelPad:     `${p(4)}px ${p(10)}px`,
-  },
-};
-
-// ─────────────────────────────────────────────────────────
-//  CARD DE PRODUTO
-// ─────────────────────────────────────────────────────────
+// ── CARD DE PRODUTO ──────────────────────────────────────
 function ProductCard({ prod, compact }: { prod: any; compact: boolean }) {
   const [imgOk, setImgOk] = useState(true);
-  const hasImg   = !!(prod.imageUrl && imgOk);
-  const price    = prod.promoPrice ?? 0;
-  const intPart  = Math.floor(price).toString();
-  const cents    = Math.round((price % 1) * 100).toString().padStart(2, '0');
-  const discount = prod.sellPrice > 0 && price > 0
-    ? Math.round((1 - price / prod.sellPrice) * 100)
-    : 0;
+  const price   = prod.promoPrice ?? 0;
+  const intPart = Math.floor(price).toString();
+  const cents   = Math.round((price % 1) * 100).toString().padStart(2, '0');
 
-  const S = compact ? SIZES.compact : SIZES.large;
+  const ns = compact ? p(12) : p(16);
+  const ps = compact ? p(27) : p(36);
+  const cs = compact ? p(11) : p(14);
+  const os = compact ? p(9)  : p(12);
 
   return (
-    // Card: overflow hidden SOMENTE aqui, nunca nos filhos
     <div style={{
-      background: '#ffffff',
-      borderRadius: p(14),
-      boxShadow: `0 ${p(2)}px ${p(12)}px rgba(0,0,0,0.11), 0 ${p(1)}px ${p(3)}px rgba(0,0,0,0.06)`,
-      border: `${p(1)}px solid #e5e7eb`,
-      display: 'flex',
-      flexDirection: 'column',
-      height: '100%',          // preenche a célula do grid
-      overflow: 'hidden',      // único lugar com overflow hidden
-      position: 'relative',
+      background: '#141414',
+      borderRadius: p(8),
+      border: `${p(1)}px solid rgba(255,255,255,0.07)`,
+      display: 'flex', flexDirection: 'column',
+      height: '100%', overflow: 'hidden',
     }}>
-
-      {/* ── Selo de desconto (absoluto, não afeta layout) ── */}
-      {discount > 0 && (
-        <div style={{
-          position: 'absolute', top: p(8), right: p(8), zIndex: 4,
-          width: S.discCircle, height: S.discCircle, borderRadius: '50%',
-          background: 'linear-gradient(145deg, #fbbf24, #f59e0b)',
-          display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center',
-          boxShadow: `0 ${p(2)}px ${p(6)}px rgba(245,158,11,0.55)`,
-          border: `${p(2)}px solid #fff`,
-        }}>
-          <span style={{ color: '#7c2d12', fontSize: S.discFont, fontWeight: 900, lineHeight: 1 }}>-{discount}%</span>
-          <span style={{ color: '#92400e', fontSize: S.discFontSm, fontWeight: 800, lineHeight: 1 }}>OFF</span>
-        </div>
-      )}
-
-      {/* ════ ÁREA DE IMAGEM: 40% da altura do card ════ */}
+      {/* Badge PROMOÇÃO */}
       <div style={{
-        flex: '0 0 40%',          // exatamente 40%, sem encolher/crescer
-        padding: `${p(10)}px ${p(8)}px`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#fff',
-        overflow: 'hidden',
-        minHeight: 0,
+        background: '#dc2626',
+        display: 'flex', alignItems: 'center',
+        padding: `${p(3.5)}px ${p(7)}px`, flexShrink: 0,
+        gap: p(4),
       }}>
-        {hasImg ? (
+        <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: p(7.5), fontWeight: 800, lineHeight: 1, flexShrink: 0 }}>
+          {prod.code ? `#${prod.code}` : ''}
+        </span>
+        <span style={{ color: '#fff', fontSize: p(8.5), fontWeight: 900, letterSpacing: p(0.8), lineHeight: 1, flex: 1, textAlign: 'center' }}>
+          PROMOÇÃO
+        </span>
+      </div>
+
+      {/* Imagem */}
+      <div style={{
+        flex: '0 0 37%',
+        background: '#ffffff',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: `${p(6)}px`, overflow: 'hidden', minHeight: 0,
+      }}>
+        {prod.imageUrl && imgOk ? (
           <img
-            src={prod.imageUrl}
-            alt={prod.name}
+            src={prod.imageUrl} alt={prod.name}
             crossOrigin="anonymous"
             onError={() => setImgOk(false)}
-            style={{
-              maxWidth: '82%',
-              maxHeight: '82%',
-              objectFit: 'contain',
-              objectPosition: 'center',
-              display: 'block',
-            }}
+            style={{ maxWidth: '90%', maxHeight: '90%', objectFit: 'contain' }}
           />
         ) : (
-          <div style={{
-            width: '82%', height: '82%',
-            background: '#f9fafb',
-            borderRadius: p(8),
-            display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center',
-            gap: p(3), border: `${p(1)}px solid #e5e7eb`,
-          }}>
-            <span style={{ fontSize: compact ? p(26) : p(36), lineHeight: 1 }}>🥤</span>
-            <p style={{
-              fontSize: compact ? p(8) : p(11), fontWeight: 700, color: '#9ca3af',
-              textAlign: 'center', margin: 0, padding: `0 ${p(3)}px`,
-              lineHeight: 1.2, textTransform: 'uppercase',
-              overflow: 'hidden', display: '-webkit-box',
-              WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
-            }}>
-              {prod.name}
-            </p>
-          </div>
+          <span style={{ fontSize: compact ? p(22) : p(30), lineHeight: 1 }}>🥤</span>
         )}
       </div>
 
-      {/* ── Separador vermelho (flex-shrink:0 para não ser comprimido) ── */}
+      {/* Info */}
       <div style={{
-        flexShrink: 0,
-        height: p(2),
-        background: 'linear-gradient(90deg, #991b1b, #dc2626, #ef4444, #dc2626, #991b1b)',
-      }} />
-
-      {/* ════ ÁREA DE INFO: flex:1 = ocupa o restante (≈60%) ════ */}
-      <div style={{
-        flex: 1,               // ocupa tudo após imagem (40%) + separador (2px)
-        minHeight: 0,          // essencial: permite flex:1 respeitar o limite do card
-        padding: `${p(10)}px ${p(13)}px ${p(11)}px`,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        overflow: 'hidden',
+        flex: 1,
+        padding: `${p(6)}px ${p(7)}px ${p(8)}px`,
+        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+        minHeight: 0, overflow: 'hidden',
       }}>
+        {/* Nome */}
+        <p style={{
+          color: '#ffffff', fontSize: ns, fontWeight: 800,
+          margin: `0 0 ${p(4)}px`, lineHeight: 1.2,
+          overflow: 'hidden', display: '-webkit-box',
+          WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
+        }}>{prod.name}</p>
 
-        {/* ── Nome + preço antigo ── */}
+        {/* Preços */}
         <div>
           <p style={{
-            fontSize: S.nameFontSz,
-            fontWeight: 800,
-            color: '#111827',
-            margin: `0 0 ${p(3)}px`,
-            lineHeight: 1.18,
-            overflow: 'hidden',
-            display: '-webkit-box',
-            WebkitLineClamp: S.nameLines,
-            WebkitBoxOrient: 'vertical' as any,
+            color: '#9ca3af', fontSize: os, fontWeight: 600,
+            margin: `0 0 ${p(1)}px`, textDecoration: 'line-through', lineHeight: 1,
           }}>
-            {prod.name}
+            {prod.sellPrice > 0 ? `DE: ${formatCurrency(prod.sellPrice)}` : ' '}
           </p>
-          <p style={{
-            fontSize: S.oldPrice,
-            color: '#9ca3af',
-            margin: 0,
-            textDecoration: 'line-through',
-            lineHeight: 1,
-            minHeight: S.oldPrice,
-          }}>
-            {prod.sellPrice > 0 ? `De ${formatCurrency(prod.sellPrice)}` : ''}
+          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: os * 0.9, fontWeight: 700, margin: `0 0 ${p(1)}px`, lineHeight: 1 }}>
+            POR:
           </p>
-        </div>
-
-        {/* ── Preço atual ── */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', lineHeight: 1 }}>
-          <span style={{
-            fontSize: S.priceCur, fontWeight: 800, color: '#dc2626',
-            marginTop: p(5), lineHeight: 1, marginRight: p(1), flexShrink: 0,
-          }}>R$</span>
-          <span style={{
-            fontSize: S.priceInt, fontWeight: 900, color: '#dc2626',
-            lineHeight: S.priceLh, letterSpacing: -p(0.5), flexShrink: 0,
-          }}>{intPart}</span>
-          <span style={{
-            fontSize: S.priceCent, fontWeight: 900, color: '#dc2626',
-            marginTop: p(4), lineHeight: 1, flexShrink: 0,
-          }}>,{cents}</span>
-        </div>
-
-        {/* ── CADA + GELADA ── */}
-        <div>
-          <p style={{
-            fontSize: S.cada,
-            fontWeight: 800,
-            color: '#6b7280',
-            margin: `0 0 ${p(4)}px`,
-            letterSpacing: p(1.5),
-            textTransform: 'uppercase',
-          }}>
-            CADA
-          </p>
-
-          {/* Selo ❄ GELADA */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: p(3),
-            background: 'linear-gradient(135deg, #eff6ff, #dbeafe)',
-            border: `${p(1.5)}px solid #93c5fd`,
-            borderRadius: 9999,
-            padding: S.gelPad,
-            boxShadow: `0 ${p(1)}px ${p(3)}px rgba(59,130,246,0.18)`,
-          }}>
-            <span style={{ fontSize: S.gelEmoji, lineHeight: 1 }}>❄️</span>
-            <span style={{ fontSize: S.gelFont, fontWeight: 800, color: '#1d4ed8', letterSpacing: p(0.5) }}>GELADA</span>
+          <div style={{ display: 'flex', alignItems: 'flex-start', lineHeight: 1, gap: p(1) }}>
+            <span style={{ color: '#fbbf24', fontSize: cs, fontWeight: 900, marginTop: p(3), lineHeight: 1 }}>R$</span>
+            <span style={{ color: '#fbbf24', fontSize: ps, fontWeight: 900, lineHeight: 0.88, letterSpacing: -p(0.3) }}>{intPart}</span>
+            <span style={{ color: '#fbbf24', fontSize: cs * 1.1, fontWeight: 900, marginTop: p(3), lineHeight: 1 }}>,{cents}</span>
           </div>
         </div>
-
-      </div>{/* fim info area */}
+      </div>
     </div>
   );
 }
 
-// ─────────────────────────────────────────────────────────
-//  PÁGINA PRINCIPAL
-// ─────────────────────────────────────────────────────────
+// ── PÁGINA PRINCIPAL ─────────────────────────────────────
 export default function PromoFlyer() {
   const navigate = useNavigate();
-
   const wrapperRef  = useRef<HTMLDivElement>(null);
   const flyerRef    = useRef<HTMLDivElement>(null);
   const scaleRef    = useRef(0.22);
@@ -245,16 +121,15 @@ export default function PromoFlyer() {
   const [products,     setProducts]     = useState(getProducts());
   const [settings,     setSettings]     = useState(getCompanySettings());
   const [selected,     setSelected]     = useState<Set<string>>(() => {
-    const promos = getProducts().filter(p => p.promoActive && (p.promoPrice ?? 0) > 0);
-    return new Set(promos.slice(0, 8).map(p => p.id));
+    const promos = getProducts().filter(pr => pr.promoActive && (pr.promoPrice ?? 0) > 0);
+    return new Set(promos.slice(0, 10).map(pr => pr.id));
   });
 
-  // Escala de preview via ResizeObserver
   useEffect(() => {
     if (!wrapperRef.current) return;
     const update = () => {
       if (!wrapperRef.current) return;
-      const s = wrapperRef.current.offsetWidth / A4_W;
+      const s = wrapperRef.current.offsetWidth / FLY_W;
       scaleRef.current = s;
       setScale(s);
     };
@@ -270,47 +145,34 @@ export default function PromoFlyer() {
     setPreviewUrl(null);
   }, []));
 
-  const allPromo      = products.filter(p => p.promoActive && (p.promoPrice ?? 0) > 0);
-  const flyerProducts = allPromo.filter(p => selected.has(p.id));
-  const numRows       = Math.max(1, Math.ceil(flyerProducts.length / 4));
+  const allPromo      = products.filter(pr => pr.promoActive && (pr.promoPrice ?? 0) > 0);
+  const flyerProducts = allPromo.filter(pr => selected.has(pr.id));
+  const numRows       = Math.max(1, Math.ceil(flyerProducts.length / COLS));
   const compact       = numRows >= 2;
-  const emptyCells    = flyerProducts.length % 4 !== 0 && flyerProducts.length > 0
-    ? 4 - (flyerProducts.length % 4)
-    : 0;
+  const emptyCells    = flyerProducts.length % COLS !== 0 && flyerProducts.length > 0
+    ? COLS - (flyerProducts.length % COLS) : 0;
 
   const toggleSelect = (id: string) => {
-    setSelected(prev => {
-      const n = new Set(prev);
-      n.has(id) ? n.delete(id) : n.add(id);
-      return n;
-    });
+    setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
     setPreviewUrl(null);
   };
 
-  // ── Exportação A4 ───────────────────────────────────────
   const generateImage = async (): Promise<string | null> => {
     if (!flyerRef.current) return null;
     setIsGenerating(true);
     setPreviewUrl(null);
-
     const el = flyerRef.current;
-    el.style.transform = 'none'; // remove scale para captura real
-
+    el.style.transform = 'none';
     try {
-      await new Promise(r => setTimeout(r, 1000));
+      await new Promise(r => setTimeout(r, 900));
       const canvas = await html2canvas(el, {
-        width:        A4_W,
-        height:       A4_H,
-        scale:        1,
-        windowWidth:  A4_W,
-        windowHeight: A4_H,
-        useCORS:        true,
-        allowTaint:     true,
-        backgroundColor: '#ffffff',
-        imageTimeout:   15000,
-        logging:        false,
+        width: FLY_W, height: FLY_H, scale: 1,
+        windowWidth: FLY_W, windowHeight: FLY_H,
+        useCORS: true, allowTaint: true,
+        backgroundColor: '#000000',
+        imageTimeout: 15000, logging: false,
       });
-      const url = canvas.toDataURL('image/jpeg', 0.94);
+      const url = canvas.toDataURL('image/jpeg', 0.95);
       setPreviewUrl(url);
       return url;
     } catch {
@@ -329,13 +191,13 @@ export default function PromoFlyer() {
     a.href = url;
     a.download = `encarte-${new Date().toISOString().slice(0, 10)}.jpg`;
     a.click();
-    toast.success('Imagem A4 salva!');
+    toast.success('Encarte salvo!');
   };
 
   const handleWhatsApp = async () => {
-    const lines = flyerProducts.map(prod => {
-      const from = prod.sellPrice > 0 ? ` (de ${formatCurrency(prod.sellPrice)})` : '';
-      return `🔥 *${prod.name}* — ${formatCurrency(prod.promoPrice ?? 0)}${from}`;
+    const lines = flyerProducts.map(pr => {
+      const from = pr.sellPrice > 0 ? ` (de ${formatCurrency(pr.sellPrice)})` : '';
+      return `🔥 *${pr.name}* — ${formatCurrency(pr.promoPrice ?? 0)}${from}`;
     });
     const text = [
       `🎉 *PROMOÇÕES ${(settings?.name || 'GELADÃO SUL').toUpperCase()}* 🎉`,
@@ -343,7 +205,6 @@ export default function PromoFlyer() {
       `📞 ${settings?.phone || '(85) 98865-6900'}`,
       '⚡ Válido hoje · Enquanto durar o estoque',
     ].join('\n');
-
     if (navigator.share) {
       try {
         const imgUrl = previewUrl || await generateImage();
@@ -373,14 +234,23 @@ export default function PromoFlyer() {
     );
   }
 
-  const phone   = settings?.phone   || '(85) 98865-6900';
-  const address = settings?.address || 'Rua Firmo Ananias Cardoso, 269';
-  const today   = new Date().toLocaleDateString('pt-BR');
+  const phone     = settings?.phone   || '(85) 98865-6900';
+  const address   = settings?.address || 'Rua Firmo Ananias Cardoso, 269';
+  const storeName = (settings?.name   || 'Geladão Sul').toUpperCase();
+  const tagline   = (settings?.subtitle || 'PEDIU, CHEGOU GELADA!').toUpperCase();
+  const today     = new Date().toLocaleDateString('pt-BR');
+
+  const FOOTER_FEATURES = [
+    { icon: '🧊', line1: 'BEBIDAS SEMPRE', line2: 'GELADAS!' },
+    { icon: '🛒', line1: 'COMPRE ONLINE', line2: 'OU NA LOJA!' },
+    { icon: '🔒', line1: 'COMPRA SEGURA', line2: 'E CONFIÁVEL!' },
+    { icon: '🚚', line1: 'ENTREGA', line2: 'RÁPIDA E GELADA!' },
+  ];
 
   return (
     <div className="space-y-4 -m-3 sm:-m-4 md:-m-6 p-4 sm:p-5">
 
-      {/* ── Toolbar ── */}
+      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button onClick={() => navigate('/produtos')} className="flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-blue-600 transition-colors">
@@ -392,10 +262,10 @@ export default function PromoFlyer() {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => { setPreviewUrl(null); generateImage(); }} disabled={isGenerating} className="gap-1.5">
             <RefreshCw className={`h-3.5 w-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
-            {isGenerating ? 'Gerando A4...' : 'Gerar Imagem'}
+            {isGenerating ? 'Gerando...' : 'Gerar Imagem'}
           </Button>
           <Button variant="outline" size="sm" onClick={handleDownload} disabled={isGenerating} className="gap-1.5 border-blue-200 text-blue-600 hover:bg-blue-50">
-            <Download className="h-3.5 w-3.5" /> Baixar JPG A4
+            <Download className="h-3.5 w-3.5" /> Baixar JPG
           </Button>
           <Button size="sm" onClick={handleWhatsApp} disabled={isGenerating} className="gap-1.5 bg-green-500 hover:bg-green-600 text-white">
             <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
@@ -405,147 +275,209 @@ export default function PromoFlyer() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_290px] gap-5 items-start">
 
-        {/* ══ PREVIEW DO ENCARTE ══ */}
+        {/* ══ PREVIEW ══ */}
         <div>
           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">
-            Preview · A4 Paisagem 300 dpi — {flyerProducts.length} produto{flyerProducts.length !== 1 ? 's' : ''} · {numRows} linha{numRows !== 1 ? 's' : ''}
+            Preview · Portrait 1080×1440 — {flyerProducts.length} produto{flyerProducts.length !== 1 ? 's' : ''} · {numRows} linha{numRows !== 1 ? 's' : ''}
           </p>
 
-          {/* Div de medição (define largura disponível) */}
           <div ref={wrapperRef} style={{ width: '100%' }}>
-            {/* Espaçador de altura proporcional + clip */}
             <div style={{
               width: '100%',
-              height: Math.round(A4_H * scale),
-              position: 'relative',
-              overflow: 'hidden',
+              height: Math.round(FLY_H * scale),
+              position: 'relative', overflow: 'hidden',
               borderRadius: 10,
-              boxShadow: '0 4px 32px rgba(0,0,0,0.18)',
+              boxShadow: '0 4px 32px rgba(0,0,0,0.5)',
             }}>
 
-              {/* ════ ENCARTE REAL 3508×2480 ════ */}
+              {/* ════ ENCARTE REAL 2160×2880 ════ */}
               <div
                 ref={flyerRef}
                 style={{
-                  width:  A4_W,
-                  height: A4_H,
+                  width: FLY_W, height: FLY_H,
                   transform: `scale(${scale})`,
                   transformOrigin: 'top left',
-                  position: 'absolute',
-                  top: 0, left: 0,
-
-                  // Flyer é flex-column: header + stripe + grid(flex:1) + footer
-                  display: 'flex',
-                  flexDirection: 'column',
-                  background: '#f1f5f9',
-                  fontFamily: '"Arial", "Helvetica Neue", Helvetica, sans-serif',
+                  position: 'absolute', top: 0, left: 0,
+                  display: 'flex', flexDirection: 'column',
+                  background: '#000000',
+                  fontFamily: '"Arial Black", "Arial", "Helvetica Neue", Helvetica, sans-serif',
                   overflow: 'hidden',
                 }}
               >
 
-                {/* ── CABEÇALHO (flex-shrink: 0) ── */}
-                <div style={{
-                  flexShrink: 0,
-                  background: 'linear-gradient(135deg, #7f1d1d 0%, #b91c1c 35%, #dc2626 65%, #b91c1c 100%)',
-                  padding: `${p(12)}px ${p(20)}px`,
-                  position: 'relative',
-                  overflow: 'hidden',
-                }}>
-                  {/* Decorações */}
-                  <div style={{ position:'absolute', top:p(-40), right:p(-40), width:p(180), height:p(180), borderRadius:'50%', background:'rgba(255,255,255,0.05)', pointerEvents:'none' }} />
-                  <div style={{ position:'absolute', bottom:p(-25), left:'38%', width:p(120), height:p(120), borderRadius:'50%', background:'rgba(0,0,0,0.06)', pointerEvents:'none' }} />
+                {/* ── CABEÇALHO ── */}
+                <div style={{ flexShrink: 0, background: '#0c0c0c', borderBottom: `${p(3)}px solid #dc2626` }}>
+                  <div style={{ display: 'flex', alignItems: 'stretch' }}>
 
-                  <div style={{ display:'flex', alignItems:'center', gap:p(16), position:'relative', zIndex:1 }}>
-
-                    {/* Validade */}
-                    <div style={{ flexShrink:0, minWidth:p(140) }}>
-                      <p style={{ color:'rgba(255,255,255,0.6)', fontSize:p(8), fontWeight:600, margin:0, textTransform:'uppercase', letterSpacing:p(1) }}>Oferta Válida</p>
-                      <p style={{ color:'#fbbf24', fontSize:p(12), fontWeight:900, margin:`${p(2)}px 0` }}>{today}</p>
-                      <p style={{ color:'rgba(255,255,255,0.5)', fontSize:p(7.5), margin:0, lineHeight:1.4 }}>Ou enquanto durarem os estoques</p>
-                    </div>
-
-                    {/* Título central */}
-                    <div style={{ flex:1, textAlign:'center' }}>
-                      <p style={{ color:'rgba(255,255,255,0.75)', fontSize:p(10), fontWeight:700, margin:`0 0 ${p(2)}px`, textTransform:'uppercase', letterSpacing:p(3.5) }}>OFERTAS DA SEMANA</p>
-                      <p style={{ color:'#ffffff', fontSize:p(28), fontWeight:900, margin:0, textTransform:'uppercase', lineHeight:1, textShadow:`0 ${p(2)}px ${p(14)}px rgba(0,0,0,0.35)`, letterSpacing:p(1) }}>PREÇO BAIXO</p>
-                      <p style={{ color:'#fbbf24', fontSize:p(21), fontWeight:900, margin:`${p(1)}px 0 0`, textTransform:'uppercase', letterSpacing:p(4.5), textShadow:`0 ${p(2)}px ${p(8)}px rgba(0,0,0,0.3)` }}>TODO DIA</p>
-                    </div>
-
-                    {/* Logo */}
-                    <div style={{ flexShrink:0, display:'flex', flexDirection:'column', alignItems:'center', gap:p(4), minWidth:p(95) }}>
+                    {/* Logo + Nome */}
+                    <div style={{
+                      padding: `${p(16)}px ${p(18)}px`,
+                      display: 'flex', flexDirection: 'column',
+                      alignItems: 'center', justifyContent: 'center',
+                      gap: p(8), flexShrink: 0,
+                      background: 'linear-gradient(160deg, #1c0000 0%, #0c0c0c 100%)',
+                      borderRight: `${p(2)}px solid rgba(220,38,38,0.25)`,
+                      minWidth: p(180),
+                    }}>
                       {settings?.logoUrl ? (
                         <img
-                          src={settings.logoUrl}
-                          alt="Logo"
+                          src={settings.logoUrl} alt="Logo"
                           crossOrigin="anonymous"
-                          style={{ width:p(64), height:p(64), objectFit:'contain', objectPosition:'center', borderRadius:p(12), border:`${p(2.5)}px solid rgba(255,255,255,0.45)`, boxShadow:`0 ${p(3)}px ${p(14)}px rgba(0,0,0,0.35)`, background:'rgba(255,255,255,0.1)' }}
+                          style={{ width: p(88), height: p(88), objectFit: 'contain', borderRadius: p(14) }}
                           onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
                         />
                       ) : (
-                        <div style={{ width:p(64), height:p(64), borderRadius:p(12), background:'rgba(255,255,255,0.15)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:p(28), border:`${p(2.5)}px solid rgba(255,255,255,0.3)` }}>🍺</div>
+                        <div style={{ width: p(88), height: p(88), borderRadius: p(14), background: '#1f0000', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: p(44), border: `${p(2)}px solid rgba(220,38,38,0.4)` }}>🍺</div>
                       )}
-                      <p style={{ color:'white', fontSize:p(8), fontWeight:800, margin:0, textAlign:'center', lineHeight:1.2 }}>
-                        {(settings?.name || 'GELADÃO SUL').toUpperCase()}
+                      <div style={{ textAlign: 'center' }}>
+                        <p style={{ color: '#ffffff', fontSize: p(12), fontWeight: 900, margin: 0, lineHeight: 1.1, letterSpacing: p(0.5) }}>{storeName}</p>
+                        <p style={{ color: '#fbbf24', fontSize: p(8), fontWeight: 700, margin: `${p(3)}px 0 0`, lineHeight: 1 }}>{tagline}</p>
+                      </div>
+                    </div>
+
+                    {/* Centro — PROMOÇÕES */}
+                    <div style={{
+                      flex: 1, display: 'flex', flexDirection: 'column',
+                      alignItems: 'center', justifyContent: 'center',
+                      padding: `${p(18)}px ${p(12)}px`,
+                      background: 'linear-gradient(180deg, #1a0000 0%, #0c0c0c 100%)',
+                      gap: p(10),
+                    }}>
+                      <p style={{
+                        color: '#ffffff', fontSize: p(58), fontWeight: 900, margin: 0, lineHeight: 0.9,
+                        textTransform: 'uppercase', letterSpacing: p(2),
+                        textShadow: `0 ${p(3)}px ${p(14)}px rgba(220,38,38,0.5), 0 ${p(2)}px ${p(6)}px rgba(0,0,0,0.8)`,
+                      }}>
+                        PROMOÇÕES
+                      </p>
+                      <div style={{
+                        background: 'linear-gradient(90deg, #7f1d1d, #dc2626, #7f1d1d)',
+                        padding: `${p(6)}px ${p(30)}px`, borderRadius: p(4),
+                        boxShadow: `0 ${p(2)}px ${p(14)}px rgba(220,38,38,0.45)`,
+                      }}>
+                        <p style={{ color: '#fbbf24', fontSize: p(20), fontWeight: 900, margin: 0, letterSpacing: p(5), lineHeight: 1, textShadow: `0 ${p(1)}px ${p(4)}px rgba(0,0,0,0.6)` }}>
+                          APROVEITE!
+                        </p>
+                      </div>
+                      <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: p(7.5), fontWeight: 600, margin: 0, letterSpacing: p(1.5), textTransform: 'uppercase' }}>
+                        Oferta válida em {today} · enquanto durarem os estoques
                       </p>
                     </div>
+
+                    {/* Direita — bullets */}
+                    <div style={{
+                      flexShrink: 0, padding: `${p(16)}px ${p(18)}px`,
+                      display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: p(11),
+                      borderLeft: `${p(2)}px solid rgba(220,38,38,0.25)`,
+                      background: 'linear-gradient(160deg, #0c0c0c 0%, #1c0000 100%)',
+                      minWidth: p(200),
+                    }}>
+                      {[
+                        { icon: '💰', t1: 'PREÇOS BAIXOS', t2: 'TODO DIA!' },
+                        { icon: '🧊', t1: 'BEBIDAS SEMPRE', t2: 'GELADAS!' },
+                        { icon: '🛒', t1: 'COMPRE ONLINE', t2: 'OU NA LOJA!' },
+                      ].map((f, i) => (
+                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: p(8) }}>
+                          <div style={{
+                            width: p(26), height: p(26), borderRadius: '50%', flexShrink: 0,
+                            background: 'rgba(220,38,38,0.15)', border: `${p(1.5)}px solid rgba(220,38,38,0.4)`,
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: p(14),
+                          }}>{f.icon}</div>
+                          <div>
+                            <p style={{ color: '#ffffff', fontSize: p(9), fontWeight: 900, margin: 0, lineHeight: 1.2, letterSpacing: p(0.3) }}>{f.t1}</p>
+                            <p style={{ color: '#fbbf24', fontSize: p(9), fontWeight: 900, margin: 0, lineHeight: 1.2 }}>{f.t2}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
+
+                  {/* Faixa dourada */}
+                  <div style={{ height: p(3), background: 'linear-gradient(90deg, #78350f, #fbbf24, #fde68a, #fbbf24, #78350f)' }} />
                 </div>
 
-                {/* Faixa dourada */}
-                <div style={{ flexShrink:0, height:p(4.5), background:'linear-gradient(90deg, #92400e, #fbbf24, #fde68a, #fbbf24, #92400e)' }} />
-
-                {/* ── GRID DE PRODUTOS (flex:1 → ocupa toda a altura restante) ── */}
+                {/* ── GRID DE PRODUTOS ── */}
                 <div style={{
-                  flex: 1,               // preenche o espaço entre header e footer
-                  padding: p(10),
+                  flex: 1, padding: p(10),
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
-                  gridTemplateRows: `repeat(${numRows}, 1fr)`,   // distribui altura uniformemente
-                  gap: p(9),
-                  alignItems: 'stretch',
-                  minHeight: 0,          // necessário para flex:1 funcionar em colunas
+                  gridTemplateColumns: `repeat(${COLS}, 1fr)`,
+                  gridTemplateRows: `repeat(${numRows}, 1fr)`,
+                  gap: p(8),
+                  alignItems: 'stretch', minHeight: 0,
+                  background: '#000000',
                 }}>
                   {flyerProducts.map(prod => (
                     <React.Fragment key={prod.id}>
                       <ProductCard prod={prod} compact={compact} />
                     </React.Fragment>
                   ))}
-                  {/* Células invisíveis para completar última linha */}
                   {Array.from({ length: emptyCells }).map((_, i) => (
                     <div key={`ph-${i}`} style={{ visibility: 'hidden' }} />
                   ))}
                 </div>
 
-                {/* ── RODAPÉ (flex-shrink: 0) ── */}
+                {/* ── RODAPÉ ── */}
                 <div style={{
                   flexShrink: 0,
-                  background: 'linear-gradient(135deg, #7f1d1d 0%, #b91c1c 40%, #dc2626 100%)',
-                  padding: `${p(10)}px ${p(20)}px`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: p(10),
-                  borderTop: `${p(3.5)}px solid #fbbf24`,
+                  background: '#0c0c0c',
+                  borderTop: `${p(3)}px solid #dc2626`,
+                  padding: `${p(9)}px ${p(14)}px ${p(8)}px`,
                 }}>
+                  {/* WhatsApp */}
+                  <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: p(10),
+                    background: '#1a1a1a', borderRadius: p(6),
+                    padding: `${p(8)}px ${p(24)}px`, marginBottom: p(9),
+                    border: `${p(1)}px solid rgba(37,211,102,0.2)`,
+                  }}>
+                    <div style={{
+                      width: p(30), height: p(30), borderRadius: '50%',
+                      background: '#25d366', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: p(17), flexShrink: 0, boxShadow: `0 ${p(2)}px ${p(8)}px rgba(37,211,102,0.35)`,
+                    }}>📱</div>
+                    <div>
+                      <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: p(7), fontWeight: 700, margin: 0, textTransform: 'uppercase', letterSpacing: p(1.5) }}>
+                        Faça seu pedido pelo
+                      </p>
+                      <p style={{ color: '#25d366', fontSize: p(17), fontWeight: 900, margin: 0, letterSpacing: p(0.5) }}>
+                        WHATSAPP {phone}
+                      </p>
+                    </div>
+                    {address && (
+                      <>
+                        <div style={{ width: p(1), height: p(30), background: 'rgba(255,255,255,0.1)', flexShrink: 0, marginLeft: p(8) }} />
+                        <div style={{ marginLeft: p(8) }}>
+                          <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: p(7), fontWeight: 700, margin: 0, textTransform: 'uppercase', letterSpacing: p(1) }}>Endereço</p>
+                          <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: p(9.5), fontWeight: 700, margin: 0, lineHeight: 1.2 }}>{address}</p>
+                        </div>
+                      </>
+                    )}
+                  </div>
 
-                  {[
-                    { icon: '📱', bg: '#25d366', label: 'WhatsApp',  text: phone,                   sub: null },
-                    { icon: '📸', bg: 'linear-gradient(135deg,#f43f5e,#a855f7,#3b82f6)', label: 'Instagram', text: '@geladaosulsapiranga', sub: null },
-                    { icon: '📍', bg: 'rgba(255,255,255,0.15)', label: 'Endereço', text: address, sub: 'Sapiranga-Coité' },
-                  ].map((item, idx) => (
-                    <React.Fragment key={idx}>
-                      <div style={{ display:'flex', alignItems:'center', gap:p(7), flexShrink: idx === 2 ? 1 : 0 }}>
-                        <div style={{ width:p(28), height:p(28), borderRadius:'50%', background:item.bg, display:'flex', alignItems:'center', justifyContent:'center', fontSize:p(14), flexShrink:0, boxShadow:`0 ${p(2)}px ${p(5)}px rgba(0,0,0,0.25)` }}>{item.icon}</div>
-                        <div>
-                          <p style={{ color:'rgba(255,255,255,0.6)', fontSize:p(7), fontWeight:600, margin:0, textTransform:'uppercase', letterSpacing:p(0.8) }}>{item.label}</p>
-                          <p style={{ color:'#ffffff', fontSize:p(11), fontWeight:800, margin:0, lineHeight:1.2 }}>{item.text}</p>
-                          {item.sub && <p style={{ color:'rgba(255,255,255,0.7)', fontSize:p(9), margin:0 }}>{item.sub}</p>}
+                  {/* Feature icons */}
+                  <div style={{ display: 'flex', justifyContent: 'space-around', gap: p(6), marginBottom: p(7) }}>
+                    {FOOTER_FEATURES.map((f, i) => (
+                      <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: p(4), flex: 1 }}>
+                        <div style={{
+                          width: p(26), height: p(26), borderRadius: '50%',
+                          background: '#1f1f1f', border: `${p(1.5)}px solid rgba(220,38,38,0.4)`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: p(14),
+                        }}>{f.icon}</div>
+                        <div style={{ textAlign: 'center' }}>
+                          <p style={{ color: '#ffffff', fontSize: p(6.5), fontWeight: 800, margin: 0, lineHeight: 1.25, textTransform: 'uppercase' }}>{f.line1}</p>
+                          <p style={{ color: '#fbbf24', fontSize: p(6.5), fontWeight: 800, margin: 0, lineHeight: 1.25, textTransform: 'uppercase' }}>{f.line2}</p>
                         </div>
                       </div>
-                      {idx < 2 && <div style={{ width:p(1), height:p(30), background:'rgba(255,255,255,0.2)', flexShrink:0 }} />}
-                    </React.Fragment>
-                  ))}
+                    ))}
+                  </div>
 
+                  {/* Disclaimer */}
+                  <p style={{
+                    color: 'rgba(255,255,255,0.25)', fontSize: p(5.5), margin: 0,
+                    textAlign: 'center', lineHeight: 1.35,
+                  }}>
+                    *Ofertas válidas enquanto durarem os estoques. Imagens meramente ilustrativas. Beba com moderação. Proibida a venda de bebidas alcoólicas para menores de 18 anos.
+                  </p>
                 </div>
 
               </div>{/* fim flyerRef */}
@@ -558,7 +490,7 @@ export default function PromoFlyer() {
 
           {previewUrl ? (
             <div>
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">JPG Gerado · A4 300 dpi</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">JPG Gerado</p>
               <img src={previewUrl} alt="Encarte" className="w-full rounded-2xl shadow-lg border border-gray-200" />
               <div className="flex gap-2 mt-2">
                 <Button size="sm" onClick={handleDownload} className="flex-1 gap-1.5 bg-blue-600 hover:bg-blue-700 text-white">
@@ -571,14 +503,14 @@ export default function PromoFlyer() {
             </div>
           ) : (
             <div className="rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center py-10 gap-3 text-gray-400">
-              <p className="text-sm font-semibold text-center px-4">Gera JPG A4 paisagem (3508×2480 px)</p>
+              <p className="text-sm font-semibold text-center px-4">Gera JPG portrait (2160×2880 px)</p>
               <Button size="sm" onClick={generateImage} disabled={isGenerating}>
                 {isGenerating ? 'Gerando...' : 'Gerar Agora'}
               </Button>
             </div>
           )}
 
-          {/* Seleção */}
+          {/* Seleção de produtos */}
           <div>
             <div className="flex items-center justify-between mb-1">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Produtos no Encarte</p>
@@ -586,7 +518,7 @@ export default function PromoFlyer() {
             </div>
             {emptyCells > 0 && (
               <p className="text-[10px] text-amber-500 font-semibold mb-2 bg-amber-50 rounded-lg px-2 py-1">
-                💡 Selecione múltiplos de 4 para preencher todas as colunas.
+                💡 Selecione múltiplos de {COLS} para preencher todas as colunas (5, 10, 15…).
               </p>
             )}
             <div className="space-y-1.5 max-h-[520px] overflow-y-auto pr-1">
@@ -604,7 +536,8 @@ export default function PromoFlyer() {
                       {isChecked && <Check className="h-3 w-3 text-white" />}
                     </div>
                     {prod.imageUrl ? (
-                      <img src={prod.imageUrl} alt={prod.name} className="w-9 h-9 rounded-lg shrink-0 bg-gray-50" style={{ objectFit:'contain', padding:2 }} onError={e => { (e.target as HTMLImageElement).style.display='none'; }} />
+                      <img src={prod.imageUrl} alt={prod.name} className="w-9 h-9 rounded-lg shrink-0 bg-gray-50" style={{ objectFit: 'contain', padding: 2 }}
+                        onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                     ) : (
                       <div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center text-lg shrink-0">🥤</div>
                     )}
@@ -618,8 +551,8 @@ export default function PromoFlyer() {
               })}
             </div>
           </div>
-        </div>
 
+        </div>
       </div>
     </div>
   );
