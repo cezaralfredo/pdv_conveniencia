@@ -85,10 +85,23 @@ export default function Catalog() {
       if (document.visibilityState === 'visible' && Date.now() - lastFetchAt >= POLL_INTERVAL) load();
     };
     document.addEventListener('visibilitychange', handleVisibility);
+
+    let socket: { on: (ev: string, cb: (p: { model?: string }) => void) => void; disconnect: () => void } | null = null;
+    import('socket.io-client').then(({ io }) => {
+      socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+      socket.on('data:changed', ({ model }: { model?: string }) => {
+        if (model === 'companySettings' || model === 'product') {
+          lastFetchAt = 0;
+          load();
+        }
+      });
+    });
+
     return () => {
       clearInterval(dataInterval);
       clearInterval(clockInterval);
       document.removeEventListener('visibilitychange', handleVisibility);
+      socket?.disconnect();
     };
   }, []);
 
