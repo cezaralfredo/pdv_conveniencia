@@ -166,6 +166,53 @@ export default function POS() {
 
   const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
 
+  const handleQuickAmount = (value: number | 'exato') => {
+    const focusedKey = PAYMENT_MODAL_KEYS[focusedPaymentIndex];
+    let amountStr: string;
+    if (value === 'exato') {
+      const dinSingle = focusedKey === 'Dinheiro' && !isSplitPayment && paymentEntries[0]?.method === 'Dinheiro';
+      if (dinSingle) {
+        amountStr = formatPaymentEntryAmount(totalToPay);
+      } else {
+        const cur = parseCurrency(paymentEntries.find(e => e.method === focusedKey)?.amount || '');
+        amountStr = formatPaymentEntryAmount(roundCurrency(cur + remainder));
+      }
+    } else {
+      amountStr = `${value},00`;
+    }
+    const entryIdx = paymentEntries.findIndex(e => e.method === focusedKey);
+    const isPrimary = entryIdx === 0;
+    if (focusedKey === 'Dinheiro' && isPrimary && !isSplitPayment) {
+      setAmountReceived(amountStr); setAddChangeAsCredit(false); return;
+    }
+    if (focusedKey === 'Dinheiro' && entryIdx < 0) {
+      setAmountReceived(amountStr); setPaymentEntries([{ method: 'Dinheiro', amount: '' }]); return;
+    }
+    if (entryIdx >= 0) {
+      setPaymentEntries(prev => {
+        const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: amountStr } : en);
+        if (next.length === 2) {
+          const otherIdx = entryIdx === 0 ? 1 : 0;
+          const bal = formatPaymentEntryAmount(total - parseCurrency(amountStr));
+          return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
+        }
+        return next;
+      });
+    } else {
+      if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
+        setAmountReceived(''); setPaymentEntries([{ method: focusedKey, amount: amountStr }]);
+      } else {
+        setPaymentEntries(prev => {
+          const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
+          const ne = { method: focusedKey, amount: amountStr };
+          const nx = [...me, ne];
+          if (nx.length === 2) { const bal = formatPaymentEntryAmount(total - parseCurrency(amountStr)); return [{ ...nx[0], amount: bal }, ne]; }
+          return nx;
+        });
+      }
+    }
+  };
+
   // Sincroniza índice focado ao abrir o modal
   useEffect(() => {
     if (isPaymentModalOpen) {
@@ -2546,246 +2593,154 @@ export default function POS() {
               </div>
 
               {/* Lista de formas de pagamento */}
-              <div className="flex-1 overflow-y-auto border-t border-gray-100">
-                {paymentEntries.length > 1 && (
-                  <div className="flex items-center justify-between px-4 py-2 bg-blue-50 border-b border-blue-100">
-                    <span className="text-xs font-bold text-blue-600">Pagamento dividido ({paymentEntries.length} formas)</span>
-                    <button onClick={() => collapseToSinglePayment(paymentEntries[0])} className="text-xs font-bold text-blue-400 hover:text-blue-700 underline">Cancelar divisão</button>
-                  </div>
-                )}
+              <div className="flex-1 overflow-y-auto border-t border-gray-100 min-h-0">
                 {([
-                  { key: 'Pix',              label: 'Pix',              Icon: QrCode,     bg: 'bg-teal-100',   ic: 'text-teal-600'   },
-                  { key: 'Dinheiro',         label: 'Dinheiro',         Icon: Banknote,   bg: 'bg-green-100',  ic: 'text-green-600'  },
-                  { key: 'Débito',           label: 'Cartão de Débito', Icon: CreditCard, bg: 'bg-blue-100',   ic: 'text-blue-600'   },
-                  { key: 'Crédito',          label: 'Cartão de Crédito',Icon: CreditCard, bg: 'bg-purple-100', ic: 'text-purple-600' },
-                  { key: 'Crédito Parcelado',label: 'Parcelado',        Icon: Wallet,     bg: 'bg-indigo-100', ic: 'text-indigo-600' },
-                ] as const).map(({ key, label, Icon, bg, ic }, idx) => {
+                  { key: 'Pix' as PaymentKey,              label: 'PIX',               Icon: QrCode     },
+                  { key: 'Dinheiro' as PaymentKey,         label: 'Dinheiro',          Icon: Banknote   },
+                  { key: 'Débito' as PaymentKey,           label: 'Cartão de Débito',  Icon: CreditCard },
+                  { key: 'Crédito' as PaymentKey,          label: 'Cartão de Crédito', Icon: CreditCard },
+                  { key: 'Crédito Parcelado' as PaymentKey,label: 'Crédito Parcelado', Icon: Wallet     },
+                ] as const).map(({ key, label, Icon }, idx) => {
                   const entryIdx  = paymentEntries.findIndex(e => e.method === key);
                   const isActive  = entryIdx >= 0;
                   const isPrimary = entryIdx === 0;
-                  const color     = isActive ? ENTRY_COLORS[Math.min(entryIdx, ENTRY_COLORS.length - 1)] : null;
                   const focused   = focusedPaymentIndex === idx;
 
-                  const handleClick = () => {
-                    setFocusedPaymentIndex(idx);
-                    if (isActive) return;
-                    setPendingPaymentSelectAllKey(key);
-                    activatePaymentMethodOption(key);
-                  };
-
-                  const handleInputActivate = () => {
-                    handleClick();
-                  };
-
-                  const handleInputFocus = () => {
-                    setFocusedPaymentIndex(idx);
-                    if (!isActive) {
-                      return;
-                    }
-                  };
-
-                  const handleRemoveEntry = (e: React.MouseEvent<HTMLButtonElement>) => {
-                    e.stopPropagation();
-                    const nextEntries = paymentEntries.filter((_, i) => i !== entryIdx);
-                    if (nextEntries.length === 1) {
-                      collapseToSinglePayment(nextEntries[0]);
+                  let value: string;
+                  let handleChange: React.ChangeEventHandler<HTMLInputElement>;
+                  if (isActive) {
+                    if (isPrimary && !isSplitPayment && key === 'Dinheiro') {
+                      value = amountReceived || '';
+                      handleChange = (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); };
                     } else {
-                      setPaymentEntries(nextEntries);
+                      value = paymentEntries[entryIdx].amount || '';
+                      handleChange = (e) => {
+                        const v = formatCurrencyInput(e.target.value);
+                        setPaymentEntries(prev => {
+                          const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en);
+                          if (next.length === 2) {
+                            const otherIdx = entryIdx === 0 ? 1 : 0;
+                            const bal = formatPaymentEntryAmount(total - parseCurrency(v));
+                            return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
+                          }
+                          return next;
+                        });
+                      };
                     }
-                    setFocusedPaymentIndex(PAYMENT_MODAL_KEYS.indexOf(nextEntries[0]?.method ?? 'Pix'));
-                  };
+                  } else {
+                    value = '';
+                    handleChange = (e) => {
+                      const v = formatCurrencyInput(e.target.value);
+                      if (!v) return;
+                      if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
+                        if (key === 'Dinheiro') { setAmountReceived(v); setPaymentEntries([{ method: key, amount: '' }]); }
+                        else { setAmountReceived(''); setPaymentEntries([{ method: key, amount: v }]); }
+                        return;
+                      }
+                      setPaymentEntries(prev => {
+                        const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
+                        const ne = { method: key, amount: v };
+                        const nx = [...me, ne];
+                        if (nx.length === 2) { const bal = formatPaymentEntryAmount(total - parseCurrency(v)); return [{ ...nx[0], amount: bal }, ne]; }
+                        return nx;
+                      });
+                    };
+                  }
+
+                  const hasAmount = isActive && (key === 'Dinheiro' && !isSplitPayment && isPrimary
+                    ? parseCurrency(amountReceived) > 0
+                    : parseCurrency(paymentEntries[entryIdx]?.amount || '') > 0);
 
                   return (
                     <div
                       key={key}
-                      onClick={handleClick}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleClick();
-                        }
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      className={`w-full flex items-center gap-3 px-4 py-3.5 border-b border-gray-100 transition-colors text-left outline-none ${
-                        color ? color.bg : focused ? 'bg-gray-50' : 'hover:bg-gray-50'
-                      } ${focused && !isActive ? 'ring-2 ring-inset ring-gray-200' : ''}`}
+                      onClick={() => { setFocusedPaymentIndex(idx); setPendingPaymentSelectAllKey(key); }}
+                      className={`flex items-center gap-3 px-4 py-3 border-b border-gray-100 cursor-pointer transition-colors ${focused ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
                     >
-                      <div className={`w-9 h-9 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
-                        <Icon className={`w-5 h-5 ${ic}`} />
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${focused ? 'bg-blue-100' : 'bg-gray-100'}`}>
+                        <Icon className={`w-5 h-5 ${focused ? 'text-blue-600' : 'text-gray-500'}`} />
                       </div>
-                      <span className={`flex-1 text-sm font-semibold ${color ? color.text : 'text-gray-700'}`}>{label}</span>
-                      {isActive && !isPrimary && (
-                        <button
-                          type="button"
-                          onClick={handleRemoveEntry}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white hover:text-red-500"
-                          aria-label={`Remover ${label}`}
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      )}
-
-                      {/* Input unificado — mesmo nó DOM em todos os estados, foco preservado */}
-                      {(() => {
-                        const border  = color ? color.border : 'border-gray-200';
-                        const textCls = color ? color.text   : 'text-gray-300';
-                        let value: string;
-                        let handleChange: React.ChangeEventHandler<HTMLInputElement> | undefined;
-
-                        if (isActive) {
-                          const entry = paymentEntries[entryIdx];
-                          if (isPrimary && !isSplitPayment && key === 'Dinheiro') {
-                            // Dinheiro único: campo "quanto o cliente deu"
-                            value = amountReceived || '';
-                            handleChange = (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); };
-                          } else {
-                            value = entry.amount || '';
-                            handleChange = (e) => {
-                              const v = formatCurrencyInput(e.target.value);
-                              setPaymentEntries(prev => {
-                                const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en);
-                                // auto-balance só com exatamente 2 entradas
-                                if (next.length === 2) {
-                                  const otherIdx = entryIdx === 0 ? 1 : 0;
-                                  const bal = formatPaymentEntryAmount(total - parseCurrency(v));
-                                  return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
-                                }
-                                return next;
-                              });
-                            };
-                          }
-                        } else {
-                          // não está nas entradas: digitar adiciona nova entrada (sem auto-balance se já há 2+)
-                          value = '';
-                          handleChange = (e) => {
-                            const v = formatCurrencyInput(e.target.value);
-                            if (!v) return;
-                            if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
-                              if (key === 'Dinheiro') {
-                                setAmountReceived(v);
-                                setPaymentEntries([{ method: key, amount: '' }]);
-                              } else {
-                                setAmountReceived('');
-                                setPaymentEntries([{ method: key, amount: v }]);
-                              }
-                              return;
-                            }
-                            setPaymentEntries(prev => {
-                              const meaningfulEntries = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
-                              const newEntry = { method: key, amount: v };
-                              const next = [...meaningfulEntries, newEntry];
-                              if (next.length === 2) {
-                                const bal = formatPaymentEntryAmount(total - parseCurrency(v));
-                                return [{ ...next[0], amount: bal }, newEntry];
-                              }
-                              return next;
-                            });
-                          };
-                        }
-                        return (
-                          <div
-                            className={`flex items-center gap-1 border-2 ${border} bg-white rounded-lg px-2 h-10 min-w-[90px]`}
-                            onMouseDown={(e) => {
-                              if (isActive) return;
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleInputActivate();
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleInputActivate();
-                            }}
-                          >
-                            <span className="text-gray-400 text-sm">R$</span>
-                            <input type="text" inputMode="numeric"
-                              data-payment-key={key}
-                              className={`w-full bg-transparent text-right text-base font-bold ${textCls} outline-none`}
-                              value={value}
-                              onChange={handleChange}
-                              onMouseDown={(e) => {
-                                if (isActive) return;
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleInputActivate();
-                              }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleInputActivate();
-                              }}
-                              onFocus={handleInputFocus}
-                              placeholder={total.toFixed(2).replace('.', ',')}
-                            />
-                          </div>
-                        );
-                      })()}
+                      <span className="flex-1 text-sm font-semibold text-gray-700">{label}</span>
+                      <div
+                        className={`flex items-center gap-1 border-2 rounded-xl px-3 h-11 min-w-[110px] bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-gray-200'}`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <span className="text-gray-400 text-sm font-medium">R$</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          data-payment-key={key}
+                          className="w-full bg-transparent text-right text-base font-bold text-gray-800 outline-none"
+                          value={value}
+                          onChange={handleChange}
+                          onFocus={() => { setFocusedPaymentIndex(idx); }}
+                          placeholder="0,00"
+                        />
+                      </div>
                     </div>
                   );
                 })}
+              </div>
 
-                {/* Troco — Dinheiro único */}
-                {paymentMethod === 'Dinheiro' && !isSplitPayment && amountReceivedNum > 0 && (() => {
-                  const change = roundCurrency(amountReceivedNum - totalToPay);
+              {/* Botoes rapidos */}
+              <div className="px-4 py-3 border-t border-gray-100 shrink-0">
+                <div className="grid grid-cols-3 gap-2">
+                  {([10, 20, 50, 100, 200] as const).map(amt => (
+                    <button key={amt} type="button"
+                      onClick={() => handleQuickAmount(amt)}
+                      className="py-2.5 bg-gray-50 hover:bg-gray-100 active:bg-gray-200 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 transition-colors"
+                    >
+                      R$ {amt}
+                    </button>
+                  ))}
+                  <button type="button"
+                    onClick={() => handleQuickAmount('exato')}
+                    className="py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl text-sm font-bold text-white transition-colors"
+                  >
+                    Exato
+                  </button>
+                </div>
+              </div>
+
+              {/* Faltam / Troco / Completo */}
+              {(() => {
+                const dinSingle = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
+                const effectiveEntered = dinSingle ? amountReceivedNum : totalEntered;
+                const faltam = roundCurrency(Math.max(0, totalToPay - effectiveEntered));
+                const troco  = roundCurrency(Math.max(0, effectiveEntered - totalToPay));
+                if (faltam > 0.005) return (
+                  <div className="flex items-center justify-between px-5 py-3 bg-red-50 border-t border-red-100 shrink-0">
+                    <span className="text-sm font-bold text-red-500">Faltam</span>
+                    <span className="text-xl font-black text-red-600">{formatCurrency(faltam)}</span>
+                  </div>
+                );
+                if (troco > 0.005) {
                   const c = customers.find(cu => cu.id === selectedCustomer);
                   return (
-                    <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 space-y-3">
-                      <div className="flex gap-2">
-                        {[10, 20, 50, 100].map(amt => (
-                          <button key={amt} onClick={() => { setAmountReceived(`${amt},00`); setAddChangeAsCredit(false); }}
-                            className="flex-1 py-1.5 bg-white border border-gray-200 hover:border-gray-400 text-gray-600 text-xs font-bold rounded-lg transition-colors">
-                            R${amt}
-                          </button>
-                        ))}
+                    <div className="px-4 py-3 bg-green-50 border-t border-green-100 shrink-0 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-bold text-green-600">Troco</span>
+                        <span className="text-xl font-black text-green-600">{formatCurrency(troco)}</span>
                       </div>
-                      <div className={`rounded-xl border px-3 py-3 ${
-                        change >= 0
-                          ? 'bg-green-50 border-green-200'
-                          : 'bg-red-50 border-red-200'
-                      }`}>
-                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide">
-                          <span className="text-gray-500">Recebido</span>
-                          <span className="text-gray-700">{formatCurrency(amountReceivedNum)}</span>
-                        </div>
-                        <div className="mt-2 flex items-end justify-between gap-3">
-                          <div>
-                            <p className={`text-[11px] font-black uppercase tracking-wide ${
-                              change >= 0 ? 'text-green-700' : 'text-red-700'
-                            }`}>
-                              {change >= 0 ? 'Troco' : 'Falta'}
-                            </p>
-                            <p className={`text-2xl leading-none font-black mt-1 ${
-                              change >= 0 ? 'text-green-600' : 'text-red-600'
-                            }`}>
-                              {formatCurrency(Math.abs(change))}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Total</p>
-                            <p className="text-base font-black text-gray-700">{formatCurrency(total)}</p>
-                          </div>
-                        </div>
-                      </div>
-                      {change > 0 && c && (
+                      {c && (
                         <button onClick={() => setAddChangeAsCredit(v => !v)}
                           className={`w-full text-left px-3 py-2 rounded-lg border text-xs font-bold flex items-center gap-2 transition-all ${addChangeAsCredit ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>
                           <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${addChangeAsCredit ? 'border-white bg-white' : 'border-gray-400'}`}>
-                            {addChangeAsCredit && <span className="text-green-600 text-[8px] font-black leading-none">✓</span>}
+                            {addChangeAsCredit && <span className="text-green-600 text-[8px] font-black leading-none">&#10003;</span>}
                           </span>
-                          +{formatCurrency(change)} como crédito → {c.name.split(' ')[0]}
+                          +{formatCurrency(troco)} como cr&#233;dito &#8594; {c.name.split(' ')[0]}
                         </button>
                       )}
                     </div>
                   );
-                })()}
-
-                {/* Restante — quando a soma não cobre o total */}
-                {totalEntered > 0.005 && remainder > 0.005 && (
-                  <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex justify-between text-sm">
-                    <span className="text-violet-600 font-semibold">Restante</span>
-                    <span className="font-black text-violet-700">{formatCurrency(remainder)}</span>
+                }
+                return (
+                  <div className="flex items-center justify-between px-5 py-3 bg-green-50 border-t border-green-100 shrink-0">
+                    <span className="text-sm font-bold text-green-600">Valor completo</span>
+                    <span className="text-xl font-black text-green-600">&#10003;</span>
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Rodapé: Fiado + Concluir */}
               <div className="px-4 pt-3 pb-5 shrink-0 space-y-3 border-t border-gray-100">
