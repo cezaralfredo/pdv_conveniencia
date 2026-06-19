@@ -117,19 +117,24 @@ export default function PromoFlyer() {
   // null = auto-seleciona os primeiros 10; Set = seleção explícita do usuário
   const [selected, setSelected]         = useState<Set<string> | null>(null);
 
-  // useLayoutEffect garante que o scale é calculado antes do primeiro paint
+  // Calcula scale pelo menor entre: caber na largura OU na altura visível (70 vh)
   useLayoutEffect(() => {
     if (!wrapperRef.current) return;
     const update = () => {
       if (!wrapperRef.current) return;
-      const s = wrapperRef.current.offsetWidth / FLY_W;
+      const w  = wrapperRef.current.offsetWidth;
+      const mh = Math.round(window.innerHeight * 0.70); // 70 % da altura visível
+      const sByW = w  / FLY_W;
+      const sByH = mh / FLY_H;
+      const s = Math.min(sByW, sByH);
       scaleRef.current = s;
       setScale(s);
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(wrapperRef.current);
-    return () => ro.disconnect();
+    window.addEventListener('resize', update);
+    return () => { ro.disconnect(); window.removeEventListener('resize', update); };
   }, []);
 
   useDataSync(['productsUpdated', 'settingsUpdated'], useCallback(() => {
