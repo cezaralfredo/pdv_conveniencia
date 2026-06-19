@@ -2687,7 +2687,14 @@ export default function POS() {
                           className="w-full bg-transparent text-right text-base font-bold text-gray-800 outline-none"
                           value={value}
                           onChange={handleChange}
-                          onFocus={() => { setFocusedPaymentIndex(idx); }}
+                          onFocus={() => {
+                              setFocusedPaymentIndex(idx);
+                              setPendingPaymentSelectAllKey(key);
+                              if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
+                                setAmountReceived('');
+                                setPaymentEntries([{ method: key, amount: '' }]);
+                              }
+                            }}
                           placeholder="0,00"
                         />
                       </div>
