@@ -109,7 +109,7 @@ export default function PromoFlyer() {
   const flyerRef    = useRef<HTMLDivElement>(null);
   const scaleRef    = useRef(1);
 
-  const [scale,        setScale]        = useState(1);
+  const [scale,        setScale]        = useState(0);
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewUrl,   setPreviewUrl]   = useState<string | null>(null);
   const [products,     setProducts]     = useState(getProducts());
@@ -257,19 +257,20 @@ export default function PromoFlyer() {
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_290px] gap-5 items-start">
 
         {/* ══ PREVIEW ══ */}
-        <div>
+        {/* min-w-0 impede que o 1fr expanda além do espaço disponível */}
+        <div className="min-w-0 overflow-hidden">
           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">
             Preview · Portrait 1080×1600 — {flyerProducts.length} produto{flyerProducts.length !== 1 ? 's' : ''} · {numRows} linha{numRows !== 1 ? 's' : ''}
           </p>
-          {/* wrapperRef determina a largura usada para o cálculo de scale */}
-          <div ref={wrapperRef} style={{ width: '100%' }}>
-            {/* Container visível: exatamente (FLY_W × scale) × (FLY_H × scale) */}
+          {/* wrapperRef mede a largura real disponível */}
+          <div ref={wrapperRef} style={{ width: '100%', overflow: 'hidden' }}>
+            {/* Container visível: largura 100%, altura proporcional ao scale */}
             <div style={{
-              width: Math.round(FLY_W * scale),
-              height: Math.round(FLY_H * scale),
+              width: '100%',
+              height: scale > 0 ? Math.round(FLY_H * scale) : 0,
               position: 'relative', overflow: 'hidden',
-              borderRadius: 10,
-              boxShadow: '0 4px 32px rgba(0,0,0,0.45)',
+              borderRadius: scale > 0 ? 10 : 0,
+              boxShadow: scale > 0 ? '0 4px 32px rgba(0,0,0,0.45)' : 'none',
             }}>
               {/* ════ ENCARTE REAL 2160×3200 ════ */}
               <div
