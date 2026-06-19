@@ -34,12 +34,19 @@ function savePrinterConfig() {
 function serverConfigPath() {
   return path.join(app.getPath('userData'), 'server-config.json');
 }
+// URL pré-configurada no build (para instaladores por loja)
+function getBuiltInStoreUrl() {
+  try {
+    const cfgPath = path.join(__dirname, 'store-default.json');
+    return JSON.parse(fs.readFileSync(cfgPath, 'utf-8')).url || null;
+  } catch { return null; }
+}
 function loadServerConfig() {
   try {
     const data = JSON.parse(fs.readFileSync(serverConfigPath(), 'utf-8'));
-    return data.url || null;
+    return data.url || getBuiltInStoreUrl();
   } catch {
-    return null;
+    return getBuiltInStoreUrl();
   }
 }
 function saveServerConfig(url) {

@@ -225,12 +225,17 @@ export default function POS() {
   useEffect(() => {
     if (!isPaymentModalOpen) return;
     const handle = (e: KeyboardEvent) => {
+      const noAmountsYet = paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setFocusedPaymentIndex(i => Math.min(i + 1, PAYMENT_MODAL_KEYS.length - 1));
+        const newIdx = Math.min(focusedPaymentIndex + 1, PAYMENT_MODAL_KEYS.length - 1);
+        setFocusedPaymentIndex(newIdx);
+        if (noAmountsYet) { setAmountReceived(''); setPaymentEntries([{ method: PAYMENT_MODAL_KEYS[newIdx], amount: '' }]); }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setFocusedPaymentIndex(i => Math.max(i - 1, 0));
+        const newIdx = Math.max(focusedPaymentIndex - 1, 0);
+        setFocusedPaymentIndex(newIdx);
+        if (noAmountsYet) { setAmountReceived(''); setPaymentEntries([{ method: PAYMENT_MODAL_KEYS[newIdx], amount: '' }]); }
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const key = PAYMENT_MODAL_KEYS[focusedPaymentIndex];
@@ -2654,7 +2659,16 @@ export default function POS() {
                   return (
                     <div
                       key={key}
-                      onClick={() => { setFocusedPaymentIndex(idx); setPendingPaymentSelectAllKey(key); }}
+                      onClick={() => {
+                          setFocusedPaymentIndex(idx);
+                          setPendingPaymentSelectAllKey(key);
+                          // Se nenhum valor foi digitado ainda, troca o método primário
+                          // para que cardFee seja recalculado imediatamente ao selecionar cartão
+                          if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
+                            setAmountReceived('');
+                            setPaymentEntries([{ method: key, amount: '' }]);
+                          }
+                        }}
                       className={`flex items-center gap-3 px-4 py-3 border-b border-gray-100 cursor-pointer transition-colors ${focused ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
                     >
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${focused ? 'bg-blue-100' : 'bg-gray-100'}`}>

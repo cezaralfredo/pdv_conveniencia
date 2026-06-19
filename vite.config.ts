@@ -10,7 +10,9 @@ export default defineConfig(({mode}) => {
   const packageJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
   const buildTime = new Date().toISOString();
   const buildId = buildTime.replace(/[-:TZ.]/g, '').slice(0, 14);
+  const isElectronBuild = env.VITE_ELECTRON_BUILD === 'true';
   return {
+    base: isElectronBuild ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),

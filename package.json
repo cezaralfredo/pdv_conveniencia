@@ -1,7 +1,7 @@
 {
   "name": "gelado-sul-remix",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -17,8 +17,10 @@
     "electron:dev": "electron electron/main.cjs",
     "electron:build": "electron-builder --win",
     "electron:release": "electron-builder --win --publish always",
-    "electron:package": "npm run build && electron-builder --win",
-    "electron:package:release": "npm run build && electron-builder --win --publish always"
+    "electron:package": "npx prisma generate && npx vite build --mode electron && electron-builder --win",
+    "electron:package:release": "npm run build && electron-builder --win --publish always",
+    "electron:package:geladaosul": "node -e \"require('fs').writeFileSync('electron/store-default.json',JSON.stringify({url:'https://geladaosul.rsetbrasil.com.br'}))\" && npx prisma generate && npx vite build --mode electron && electron-builder --win",
+    "electron:package:mrbebidas": "node -e \"require('fs').writeFileSync('electron/store-default.json',JSON.stringify({url:'https://mrbebidas.rsetbrasil.com.br'}))\" && npx prisma generate && npx vite build --mode electron && electron-builder --win"
   },
   "build": {
     "appId": "br.com.geladaosul.app",
