@@ -1317,7 +1317,7 @@ export const deleteProduct = async (id: string) => {
 export const deleteAllProducts = async () => {
   state.products = [];
   try {
-    const response = await fetch('/api/products', { method: 'DELETE' });
+    const response = await apiFetch('/api/products', { method: 'DELETE' });
     if (!response.ok) throw new Error('Falha ao excluir todos os produtos.');
     window.dispatchEvent(new Event('productsUpdated'));
     return true;
@@ -1731,7 +1731,7 @@ export const validateManagerAuthorization = async (password: string): Promise<Ma
         // Cria uma sessão temporária apenas para a ação autorizada.
         // Isso evita deixar a aba inteira com escopo de gerente/admin.
         try {
-          const loginRes = await fetch('/api/auth/login', {
+          const loginRes = await apiFetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username: user.username, password: trimmedPassword }),

@@ -8,6 +8,12 @@
   --color-mr-bg: #f8fafc; /* Slate 50 - Cleaner, more modern background */
 }
 
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 body {
   background-color: var(--color-mr-bg);
   color: #212529;

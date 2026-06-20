@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Beer, Eye, EyeOff } from 'lucide-react';
-import { getCompanySettings, CompanySettings, setSession } from '@/store/data';
+import { getCompanySettings, CompanySettings, setSession, apiFetch } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { toast } from 'sonner';
 
@@ -17,7 +17,7 @@ export default function Login() {
 
   useEffect(() => {
     // Endpoint público — não requer autenticação; única fonte confiável no contexto de login
-    fetch('/api/public/company')
+    apiFetch('/api/public/company')
       .then(r => r.json())
       .then(data => { if (data?.name) setCompanySettings(prev => ({ ...prev, ...data })); })
       .catch(() => {});
@@ -31,7 +31,7 @@ export default function Login() {
     e.preventDefault();
 
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password })

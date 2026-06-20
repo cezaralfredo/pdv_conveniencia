@@ -16,7 +16,7 @@ export default defineConfig(({mode}) => {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
+      ...(isElectronBuild ? [] : [VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         workbox: {
@@ -52,7 +52,7 @@ export default defineConfig(({mode}) => {
         },
         // Sem manifest — não queremos prompt de instalação PWA para este sistema interno
         manifest: false,
-      }),
+      })]),
     ],
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || ''),

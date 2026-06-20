@@ -275,7 +275,7 @@ export default function Layout() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0 pb-20 md:pb-0">
+      <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0 md:pb-0" style={{ paddingBottom: 'max(5rem, calc(5rem + env(safe-area-inset-bottom, 0px)))' }}>
         {/* Barra de progresso sutil enquanto sync inicial não terminou */}
         {!syncDone && (
           <div className="absolute top-0 left-0 right-0 z-50 h-0.5 bg-gray-200 overflow-hidden">
@@ -356,8 +356,8 @@ export default function Layout() {
         </header>
 
         {/* Page Content */}
-        <div id="main-scroll-container" className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-6">
-          <div className="w-full h-full">
+        <div id="main-scroll-container" className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-8 md:pb-6">
+          <div className="w-full min-h-full">
             <Outlet />
           </div>
         </div>

@@ -477,7 +477,7 @@ export default function Products() {
     if (!trimmed.startsWith('http')) return;
     setIsUploadingImage(true);
     try {
-      const res = await fetch(`/api/resolve-image-url?url=${encodeURIComponent(trimmed)}`);
+      const res = await apiFetch(`/api/resolve-image-url?url=${encodeURIComponent(trimmed)}`);
       if (res.ok) {
         const { url } = await res.json();
         if (url) setCurrentProduct(prev => ({ ...prev, imageUrl: url }));
@@ -520,7 +520,7 @@ export default function Products() {
         canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
         try {
-          const res = await fetch('/api/upload-image', {
+          const res = await apiFetch('/api/upload-image', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ image: dataUrl }),
@@ -1259,7 +1259,7 @@ export default function Products() {
 
   const saveGlobalPkgs = async (pkgs: GlobalPkg[]) => {
     setGlobalPkgs(pkgs);
-    await fetch('/api/companySettings/packagesGlobalConfig', {
+    await apiFetch('/api/companySettings/packagesGlobalConfig', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ packagesGlobalConfig: JSON.stringify(pkgs) }),
