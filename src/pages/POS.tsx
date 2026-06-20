@@ -1830,7 +1830,7 @@ export default function POS() {
       <div className="flex flex-1 overflow-hidden min-h-0">
 
         {/* PAINEL ESQUERDO: Grade de produtos */}
-        <div className="hidden md:flex w-[300px] xl:w-[360px] shrink-0 flex-col bg-white border-r border-gray-200">
+        <div className="flex w-full md:w-[300px] xl:w-[360px] shrink-0 flex-col bg-white md:border-r border-gray-200">
           {/* Filtro de categorias */}
           <div className="shrink-0 flex gap-1.5 px-3 py-2.5 overflow-x-auto border-b border-gray-200" style={{ scrollbarWidth: 'none' }}>
             {categories.map(cat => (
@@ -1930,7 +1930,7 @@ export default function POS() {
         </div>
 
         {/* PAINEL DIREITO: Carrinho + Pagamento */}
-        <div className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden">
+        <div className="hidden md:flex flex-1 flex-col min-w-0 bg-white overflow-hidden">
 
           {/* Banner modo troca */}
           {tradeFromSaleId && (
