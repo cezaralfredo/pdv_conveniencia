@@ -357,7 +357,7 @@ export default function Layout() {
 
         {/* Page Content */}
         <div id="main-scroll-container" className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-8 md:pb-6">
-          <div className="w-full min-h-full">
+          <div className="w-full h-full">
             <Outlet />
           </div>
         </div>
