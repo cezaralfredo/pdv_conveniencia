@@ -1188,7 +1188,14 @@ export default function Products() {
       );
     }
 
-    return [...result].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' }));
+    return [...result].sort((a, b) => {
+      const aCode = a.code || 0;
+      const bCode = b.code || 0;
+      if (aCode && bCode) return aCode - bCode;
+      if (aCode) return -1;
+      if (bCode) return 1;
+      return (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' });
+    });
   }, [products, deferredSearch, selectedCategory, filterPromo]);
 
   const handleEditCategory = (category: Category) => {
