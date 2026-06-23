@@ -1188,10 +1188,7 @@ export default function Products() {
       );
     }
 
-    return [...result].sort((a, b) => {
-      if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
-      return (a.name || '').localeCompare(b.name || '');
-    });
+    return [...result].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' }));
   }, [products, deferredSearch, selectedCategory, filterPromo]);
 
   const handleEditCategory = (category: Category) => {
