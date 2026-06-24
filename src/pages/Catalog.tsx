@@ -86,7 +86,7 @@ export default function Catalog() {
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
-    let socket: { on: (ev: string, cb: (p: { model?: string }) => void) => void; disconnect: () => void } | null = null;
+    let socket: { on: (ev: string, cb: (p: any) => void) => void; disconnect: () => void } | null = null;
     import('socket.io-client').then(({ io }) => {
       socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
       socket.on('data:changed', ({ model }: { model?: string }) => {
@@ -95,10 +95,16 @@ export default function Catalog() {
           load();
         }
       });
-      socket.on('data:push', ({ model }: { model?: string }) => {
+      socket.on('data:push', ({ model, action, record }: { model?: string; action?: string; record?: any }) => {
         if (model === 'product') {
-          lastFetchAt = 0;
-          load();
+          if (action === 'update' && record?.id) {
+            setProducts(prev => prev.map(p => p.id === record.id ? { ...p, ...record } : p));
+          } else if (action === 'delete' && record?.id) {
+            setProducts(prev => prev.filter(p => p.id !== record.id));
+          } else {
+            lastFetchAt = 0;
+            load();
+          }
         }
       });
     });
