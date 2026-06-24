@@ -90,7 +90,13 @@ export default function Catalog() {
     import('socket.io-client').then(({ io }) => {
       socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
       socket.on('data:changed', ({ model }: { model?: string }) => {
-        if (model === 'companySettings' || model === 'product') {
+        if (model === 'companySettings' || model === 'product' || model === 'products') {
+          lastFetchAt = 0;
+          load();
+        }
+      });
+      socket.on('data:push', ({ model }: { model?: string }) => {
+        if (model === 'product') {
           lastFetchAt = 0;
           load();
         }

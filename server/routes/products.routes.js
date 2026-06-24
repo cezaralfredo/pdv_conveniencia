@@ -419,11 +419,14 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
             if (!hasCategory) sharedCache.category.push({ id: categoryId || String(Date.now()), name: item.category });
           }
 
+          purgeCatalog();
           emitPushNoInvalidate('product', 'update', formattedProduct);
         } else {
+          purgeCatalog();
           emitPush('product', 'update', _updProd);
         }
       } else {
+        purgeCatalog();
         io.emit('data:changed', { model: 'products' });
       }
       const pushFinishedAt = performance.now();
@@ -441,7 +444,6 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         movementType,
       });
       // #endregion
-      purgeCatalog();
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
