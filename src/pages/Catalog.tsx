@@ -241,7 +241,7 @@ export default function Catalog() {
   const hasKits = useMemo(() => products.some(p => p.isKit), [products]);
   const categories = useMemo(() => [
     'Todos',
-    ...(hasPromos ? ['Promoções'] : []),
+    ...(hasPromos ? ['Ofertas'] : []),
     ...(hasKits ? ['Kit'] : []),
     ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))
   ], [products, hasPromos, hasKits]);
@@ -270,7 +270,7 @@ export default function Catalog() {
           (p.barcode || '').includes(q);
         const matchesCategory =
           selectedCategory === 'Todos' ||
-          (selectedCategory === 'Promoções' ? !!(p.promoActive && p.promoPrice && p.promoPrice > 0) :
+          (selectedCategory === 'Ofertas' ? !!(p.promoActive && p.promoPrice && p.promoPrice > 0) :
            selectedCategory === 'Kit' ? !!p.isKit :
            p.category === selectedCategory);
         return matchesSearch && matchesCategory;
@@ -661,8 +661,8 @@ export default function Catalog() {
                     key={category}
                     onClick={() => setSelectedCategory(category)}
                     className={`whitespace-nowrap px-4 py-2 rounded-full text-[13px] font-medium transition-all duration-200 shrink-0 ${
-                      category === 'Promoções'
-                        ? selectedCategory === 'Promoções'
+                      category === 'Ofertas'
+                        ? selectedCategory === 'Ofertas'
                           ? 'bg-red-500 text-white shadow-md shadow-red-200'
                           : 'bg-red-50 text-red-500 border border-red-200 hover:bg-red-100'
                         : selectedCategory === category
@@ -749,7 +749,7 @@ export default function Catalog() {
                             </span>
                           ) : (
                             <span className="bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase shadow-sm">
-                              Promoção
+                              Oferta
                             </span>
                           )}
                         </div>
