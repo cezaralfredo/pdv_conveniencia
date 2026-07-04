@@ -33,6 +33,7 @@ export default function CatalogAtacado() {
   const [customerCompany, setCustomerCompany] = useState('');
 
   const [clockTick, setClockTick] = useState(0);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -45,8 +46,20 @@ export default function CatalogAtacado() {
         }
       } catch {}
     };
+    // Logo fora do payload do catálogo (~2 MB a menos); cache HTTP de 1h no browser
+    const loadLogo = async () => {
+      try {
+        const res = await fetch('/api/company/logo');
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          setLogoUrl(data?.logoUrl || null);
+        }
+      } catch {}
+    };
     load();
-    const dataInterval = setInterval(load, 15_000);
+    loadLogo();
+    // 60s: o endpoint tem Cache-Control de 60s — polling mais curto só repetiria a mesma resposta
+    const dataInterval = setInterval(load, 60_000);
     const clockInterval = setInterval(() => setClockTick(t => t + 1), 60_000);
     window.addEventListener('focus', load);
     return () => {
@@ -272,9 +285,9 @@ export default function CatalogAtacado() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             {/* Row 1: logo + nome + badge atacado + WhatsApp */}
             <div className="flex items-center gap-3 pt-3 pb-1">
-              {settings?.logoUrl ? (
+              {logoUrl ? (
                 <div className="shrink-0 h-12 w-12 rounded-2xl overflow-hidden bg-amber-50 ring-1 ring-black/[0.04] shadow-sm flex items-center justify-center">
-                  <img src={settings.logoUrl} alt={settings.name} className="h-10 w-10 object-contain" />
+                  <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-10 w-10 object-contain" />
                 </div>
               ) : (
                 <div className="shrink-0 w-12 h-12 bg-amber-500 rounded-2xl flex items-center justify-center shadow-sm">

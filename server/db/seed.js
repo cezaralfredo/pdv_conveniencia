@@ -26,7 +26,9 @@ export async function warmSyncCache(prisma) {
       prisma.category.findMany(),
       prisma.unit.findMany(),
       prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
-      prisma.companySettings.findUnique({ where: { id: 'company' } }),
+      // omit logoUrl: sem isso, todo terminal baixava ~2 MB no sync/fast nos primeiros
+      // 5 minutos após restart (o cache aquecido incluía a logo completa)
+      prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true } }),
       prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
       prisma.role.findMany(),
     ]);

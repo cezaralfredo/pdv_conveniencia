@@ -73,6 +73,7 @@ import { registerCrudRoutes } from './server/routes/crud.routes.js';
 // ─── Grupo 19 — inicialização do banco ────────────────────────────────────────
 import { applyMigrations } from './server/db/migrations.js';
 import { seedDefaultData, warmSyncCache } from './server/db/seed.js';
+import { warmPublicCatalog } from './server/services/publicCatalog.js';
 
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
@@ -208,6 +209,7 @@ const PORT = process.env.PORT || 3001;
 applyMigrations(prisma)
   .then(() => seedDefaultData(prisma))
   .then(() => warmSyncCache(prisma))
+  .then(() => warmPublicCatalog(prisma))
   .then(() => {
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 API Express + Socket.io rodando em: http://localhost:${PORT}`);

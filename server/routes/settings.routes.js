@@ -1,5 +1,13 @@
 import { purgeCatalog } from '../utils/cloudflare.js';
 
+// Push de settings sem a logo (~2 MB base64) — o frontend preserva a logo em memória
+// e a re-busca via /api/company/logo quando necessário.
+const stripLogo = (cfg) => {
+  if (!cfg) return cfg;
+  const { logoUrl: _logo, ...lean } = cfg;
+  return lean;
+};
+
 export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
 
   // --- CONFIGURAÇÕES DA EMPRESA (rota dedicada para evitar conflitos de campos) ---
@@ -105,7 +113,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
       });
 
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
-      if (_updCfg) emitPush('companySettings', 'update', _updCfg);
+      if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
       else io.emit('data:changed', { model: 'companySettings' });
       purgeCatalog();
       res.json({ success: true });
@@ -122,7 +130,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         create: { id: 'company', name: 'MR Bebidas', packagesGlobalConfig: packagesGlobalConfig || null }
       });
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
-      if (_updCfg) emitPush('companySettings', 'update', _updCfg);
+      if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
       else io.emit('data:changed', { model: 'companySettings' });
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
@@ -137,7 +145,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         create: { id: 'company', name: 'MR Bebidas', priceFieldsConfig: priceFieldsConfig || null }
       });
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
-      if (_updCfg) emitPush('companySettings', 'update', _updCfg);
+      if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
       else io.emit('data:changed', { model: 'companySettings' });
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }

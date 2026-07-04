@@ -1,15 +1,29 @@
+import { getPublicCatalog } from '../services/publicCatalog.js';
+
+// Endpoints públicos são cacheáveis: o middleware global aplica no-store em tudo,
+// então removemos esses headers aqui para o browser e o Cloudflare poderem cachear.
+// purgeCatalog() invalida o Cloudflare quando produto/configuração muda.
+const setPublicCache = (res, maxAge, swr = 300) => {
+  res.removeHeader('Surrogate-Control');
+  res.removeHeader('Pragma');
+  res.removeHeader('Expires');
+  res.set('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=${swr}`);
+};
+
 export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache }) {
 
-  // Endpoint público — retorna apenas nome e logo para a tela de login (sem autenticação)
+  // Endpoint público — nome/subtítulo para a tela de login (sem autenticação).
+  // logoUrl NÃO vem aqui (~2 MB base64): o frontend busca via /api/company/logo (cache 1h).
   app.get('/api/public/company', async (req, res) => {
+    setPublicCache(res, 300);
     try {
       const settings = await prisma.companySettings.findUnique({
         where: { id: 'company' },
-        select: { name: true, logoUrl: true, subtitle: true }
+        select: { name: true, subtitle: true }
       });
-      res.json(settings || { name: '', logoUrl: null, subtitle: '' });
+      res.json(settings || { name: '', subtitle: '' });
     } catch {
-      res.json({ name: '', logoUrl: null, subtitle: '' });
+      res.json({ name: '', subtitle: '' });
     }
   });
 
@@ -53,38 +67,9 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
   });
 
   app.get('/api/public/catalog', async (req, res) => {
-    const cached = getSyncCache('public_catalog');
-    if (cached) return res.json(cached);
-
+    setPublicCache(res, 60);
     try {
-      const [products, settings] = await Promise.all([
-        prisma.product.findMany({
-          where: { isActive: { not: false } },
-          include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
-          orderBy: { name: 'asc' },
-        }),
-        prisma.companySettings.findUnique({
-          where: { id: 'company' },
-          select: {
-            name: true, subtitle: true, logoUrl: true, phone: true, address: true,
-            businessHours: true, acceptedPayments: true, businessDescription: true,
-            deliveryEnabled: true, deliveryTiers: true,
-            storeLatitude: true, storeLongitude: true,
-            catalogOnline: true,
-          },
-        }),
-      ]);
-      const formattedProducts = products.map(p => ({
-        ...p,
-        category: p.category?.name || '',
-        unit: p.unit?.abbreviation || '',
-        promoPrice: p.promoPrice || 0,
-        promoActive: !!p.promoActive,
-        superPromo: !!p.superPromo,
-      }));
-      const payload = { products: formattedProducts, settings: settings || {} };
-      setSyncCache('public_catalog', payload, 300_000); // 5 min — reduz hits no banco
-      res.json(payload);
+      res.json(await getPublicCatalog(prisma));
     } catch (error) {
       res.status(500).json({ error: error.message });
     }

@@ -56,6 +56,7 @@ export default function Catalog() {
 
   const [clockTick, setClockTick] = useState(0);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let lastFetchAt = 0;
@@ -66,7 +67,9 @@ export default function Catalog() {
       if (now - lastFetchAt < 1000) return; // debounce para evitar duplos disparos
       lastFetchAt = now;
       try {
-        const res = await fetch(`/api/public/catalog?t=${now}`);
+        // Sem cache-buster: o endpoint envia Cache-Control público — browser e
+        // Cloudflare reaproveitam a resposta (o purge do servidor invalida quando muda)
+        const res = await fetch('/api/public/catalog');
         if (res.ok) {
           const data = await res.json();
           setProducts(data.products || []);
@@ -76,7 +79,20 @@ export default function Catalog() {
       } catch {}
     };
 
+    // Logo separada do payload (~2 MB a menos por carga); fresh=true fura o cache
+    // HTTP quando a logo acabou de ser alterada nas configurações
+    const loadLogo = async (fresh = false) => {
+      try {
+        const res = await fetch(fresh ? `/api/company/logo?v=${Date.now()}` : '/api/company/logo');
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          setLogoUrl(data?.logoUrl || null);
+        }
+      } catch {}
+    };
+
     load();
+    loadLogo();
     const dataInterval = setInterval(() => {
       if (document.visibilityState === 'visible') load();
     }, POLL_INTERVAL);
@@ -93,6 +109,7 @@ export default function Catalog() {
         if (model === 'companySettings' || model === 'product' || model === 'products') {
           lastFetchAt = 0;
           load();
+          if (model === 'companySettings') loadLogo(true);
         }
       });
       socket.on('data:push', ({ model, action, record }: { model?: string; action?: string; record?: any }) => {
@@ -544,9 +561,9 @@ export default function Catalog() {
             <div className="flex items-center justify-between gap-3 pt-3 pb-1">
               {/* Logo */}
               <div className="shrink-0">
-                {settings?.logoUrl ? (
+                {logoUrl ? (
                   <div className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-[#fff7dc] shadow-sm ring-1 ring-black/[0.04] overflow-hidden">
-                    <img src={settings.logoUrl} alt={settings.name} className="h-10 w-10 sm:h-12 sm:w-12 object-contain rounded-xl" />
+                    <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-10 w-10 sm:h-12 sm:w-12 object-contain rounded-xl" />
                   </div>
                 ) : (
                   <div className="w-12 h-12 bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm">

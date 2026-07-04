@@ -612,7 +612,11 @@ models.forEach(modelName => {
 
       if (SIMPLE_PUSH_MODELS.has(modelName)) {
         const _pushed = await prisma[modelName].findUnique({ where: { id } }).catch(() => null);
-        if (_pushed) emitPush(modelName, 'update', _pushed);
+        if (_pushed) {
+          // companySettings: push sem a logo (~2 MB) — clientes preservam a logo em memória
+          if (modelName === 'companySettings') delete _pushed.logoUrl;
+          emitPush(modelName, 'update', _pushed);
+        }
         else io.emit('data:changed', { model: modelName });
       } else {
         io.emit('data:changed', { model: modelName });

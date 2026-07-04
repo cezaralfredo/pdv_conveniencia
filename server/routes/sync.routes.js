@@ -1,6 +1,7 @@
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { formatRecordWithItems } from '../utils/formatting.js';
 import { CUSTOMER_SYNC_SELECT, SYNC_FAST_CACHE_TTL_MS } from '../utils/constants.js';
+import { getCompressedLogo, clearCompressedLogoCache } from '../utils/logo.js';
 
 // Cache em memória da logo — evita hit no DB a cada carregamento do sistema
 let _logoCache = null; // { logoUrl: string|null, cachedAt: number }
@@ -8,6 +9,7 @@ const LOGO_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
 
 export function clearLogoCache() {
   _logoCache = null;
+  clearCompressedLogoCache();
 }
 
 export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) {
@@ -30,7 +32,8 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
             prisma.category.findMany(),
             prisma.unit.findMany(),
             prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
-            prisma.companySettings.findUnique({ where: { id: 'company' } }),
+            // omit logoUrl: evita transferir ~2 MB do banco a cada rebuild do cache
+            prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true } }),
             prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
             prisma.role.findMany(),
           ]);
@@ -92,7 +95,9 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
         where: { id: 'company' },
         select: { logoUrl: true },
       });
-      _logoCache = { logoUrl: s?.logoUrl ?? null, cachedAt: Date.now() };
+      // Compressão em runtime (~2 MB → ~40 KB WebP) — o valor no banco permanece intacto
+      const logoUrl = await getCompressedLogo(s?.logoUrl ?? null);
+      _logoCache = { logoUrl, cachedAt: Date.now() };
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.json({ logoUrl: _logoCache.logoUrl });
     } catch (err) {
@@ -174,7 +179,8 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
           ? prisma.user.findMany({ include: { settings: true } })
           : prisma.user.findMany({ where: { id: scope.userId }, include: { settings: true } }),
         prisma.role.findMany(),
-        prisma.companySettings.findUnique({ where: { id: 'company' } }),
+        // omit logoUrl: evita transferir ~2 MB do banco a cada rebuild do cache
+        prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true } }),
         // Logs: reduzido de 500 para 100
         scope.canViewAll
           ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 })

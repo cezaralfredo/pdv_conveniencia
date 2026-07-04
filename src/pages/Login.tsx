@@ -16,10 +16,16 @@ export default function Login() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Endpoint público — não requer autenticação; única fonte confiável no contexto de login
+    // Endpoint público — não requer autenticação; única fonte confiável no contexto de login.
+    // A logo vem separada de /api/company/logo (comprimida + cache HTTP de 1h): a tela
+    // renderiza de imediato em vez de esperar ~2 MB de base64.
     apiFetch('/api/public/company')
       .then(r => r.json())
       .then(data => { if (data?.name) setCompanySettings(prev => ({ ...prev, ...data })); })
+      .catch(() => {});
+    apiFetch('/api/company/logo')
+      .then(r => r.json())
+      .then(data => { if (data?.logoUrl) setCompanySettings(prev => ({ ...prev, logoUrl: data.logoUrl })); })
       .catch(() => {});
   }, []);
 

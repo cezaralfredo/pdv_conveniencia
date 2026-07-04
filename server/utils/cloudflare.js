@@ -28,6 +28,7 @@ export function purgeCatalog() {
     },
     body: JSON.stringify({ files: [
       `${appUrl}/api/public/catalog`,
+      `${appUrl}/api/public/company`,
       `${appUrl}/api/company/logo`,
     ]}),
   }).catch(err => console.warn('[CF Purge]', err.message));

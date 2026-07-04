@@ -730,7 +730,15 @@ const refreshSingleModel = async (model: string) => {
 // Push direto: recebe o registro alterado e atualiza o estado local sem HTTP extra
 const applyDataPush = (model: string, action: 'create' | 'update' | 'delete', record: any) => {
   if (model === 'companySettings') {
-    if (action !== 'delete' && record) state.settings = withCompanySettingsDefaults(record);
+    if (action !== 'delete' && record) {
+      // O push vem sem logoUrl (payload leve) — preserva a logo em memória
+      // e re-busca em background caso ela tenha sido alterada
+      const preservedLogo = state.settings?.logoUrl;
+      state.settings = withCompanySettingsDefaults(
+        record.logoUrl !== undefined ? record : { ...record, logoUrl: preservedLogo }
+      );
+      if (record.logoUrl === undefined) void fetchCompanyLogo(true);
+    }
     window.dispatchEvent(new Event('settingsUpdated'));
     window.dispatchEvent(new Event('companySettingsUpdated'));
     return;
@@ -907,10 +915,11 @@ export const syncInitialData = async () => {
   await refreshAllData();
 };
 
-// Busca logoUrl separadamente (não vem no sync/fast para evitar 2 MB por polling)
-export const fetchCompanyLogo = async (): Promise<void> => {
+// Busca logoUrl separadamente (não vem no sync/fast para evitar 2 MB por polling).
+// fresh=true fura o cache HTTP de 1h — usado quando a logo acabou de ser alterada.
+export const fetchCompanyLogo = async (fresh = false): Promise<void> => {
   try {
-    const res = await apiFetch('/api/company/logo');
+    const res = await apiFetch(fresh ? `/api/company/logo?v=${Date.now()}` : '/api/company/logo');
     if (!res.ok) return;
     const data = await res.json().catch(() => null);
     if (data && data.logoUrl !== undefined) {
