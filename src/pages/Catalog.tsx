@@ -3,7 +3,7 @@ import { getProducts, Product, getCompanySettings, CompanySettings, getOrders, s
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ShoppingCart, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, Send, X, Package, ChevronDown, Info, Clock, CreditCard, DollarSign, Banknote } from 'lucide-react';
+import { ShoppingCart, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, Send, X, Package, ChevronDown, Info, Clock, CreditCard, DollarSign, Banknote, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, formatStockDisplay, companyLogoUrl } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -744,7 +744,8 @@ export default function Catalog() {
                         <div className="absolute top-2 left-2">
                           {isSuperPromo ? (
                             <span className="flex items-center gap-1 bg-gradient-to-r from-orange-500 to-red-500 text-white px-3 py-1 rounded-xl text-[11px] font-black tracking-wide uppercase shadow-lg animate-pulse" style={{boxShadow:'0 4px 14px rgba(234,88,12,0.5)'}}>
-                              ⚡ Oferta
+                              <Zap className="w-3.5 h-3.5 fill-white stroke-white shrink-0" />
+                              Oferta
                             </span>
                           ) : (
                             <span className="bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase shadow-sm">
