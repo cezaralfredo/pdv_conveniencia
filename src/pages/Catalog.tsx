@@ -655,7 +655,58 @@ export default function Catalog() {
           {/* Categories — dentro do header sticky */}
           <div className="w-full border-t border-zinc-100">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
-              <div className="flex overflow-x-auto hide-scrollbar gap-2">
+              {/* Mobile: chips rápidos (Todos/Ofertas) + dropdown com as categorias */}
+              <div className="flex sm:hidden items-center gap-2">
+                <button
+                  onClick={() => setSelectedCategory('Todos')}
+                  className={`whitespace-nowrap px-4 py-2 rounded-full text-[13px] font-medium transition-all duration-200 shrink-0 ${
+                    selectedCategory === 'Todos'
+                      ? 'bg-zinc-900 text-white shadow-sm'
+                      : 'bg-white text-zinc-500 border border-zinc-100'
+                  }`}
+                >
+                  Todos
+                </button>
+                {hasPromos && (
+                  <button
+                    onClick={() => setSelectedCategory('Ofertas')}
+                    className={`whitespace-nowrap px-4 py-2 rounded-full text-[13px] font-medium transition-all duration-200 shrink-0 ${
+                      selectedCategory === 'Ofertas'
+                        ? 'bg-red-500 text-white shadow-md shadow-red-200'
+                        : 'bg-red-50 text-red-500 border border-red-200'
+                    }`}
+                  >
+                    Ofertas
+                  </button>
+                )}
+                <div className="relative flex-1 min-w-0">
+                  {(() => {
+                    const dropdownCategories = categories.filter(c => c !== 'Todos' && c !== 'Ofertas');
+                    const isDropdownActive = dropdownCategories.includes(selectedCategory);
+                    return (
+                      <>
+                        <select
+                          value={isDropdownActive ? selectedCategory : ''}
+                          onChange={e => setSelectedCategory(e.target.value || 'Todos')}
+                          className={`w-full appearance-none whitespace-nowrap pl-4 pr-9 py-2 rounded-full text-[13px] font-medium transition-all duration-200 truncate ${
+                            isDropdownActive
+                              ? 'bg-zinc-900 text-white shadow-sm'
+                              : 'bg-white text-zinc-500 border border-zinc-100'
+                          }`}
+                        >
+                          <option value="">Categorias</option>
+                          {dropdownCategories.map(c => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 ${isDropdownActive ? 'text-white' : 'text-zinc-400'}`} />
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+              {/* Desktop: chips com scroll horizontal */}
+              <div className="hidden sm:flex overflow-x-auto hide-scrollbar gap-2">
                 {categories.map(category => (
                   <button
                     key={category}
