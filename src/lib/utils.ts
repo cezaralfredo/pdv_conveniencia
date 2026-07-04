@@ -100,6 +100,17 @@ export const formatStockDisplay = (stock: number, boxQuantity?: number, isWeight
   return `${parts.join(' ')} em estoque`;
 };
 
+// URL da logo versionada por build: cada deploy gera uma URL nova, furando a
+// entrada antiga no cache de borda do Cloudflare sem depender de purge por API.
+// fresh=true fura qualquer cache (usado quando a logo acabou de ser alterada).
+export const companyLogoUrl = (fresh = false): string => {
+  if (fresh) return `/api/company/logo?v=${Date.now()}`;
+  const build = typeof __APP_BUILD_TIME__ !== 'undefined'
+    ? __APP_BUILD_TIME__.replace(/\D/g, '').slice(0, 14)
+    : '';
+  return build ? `/api/company/logo?b=${build}` : '/api/company/logo';
+};
+
 export const formatCpfCnpj = (value: string) => {
   if (!value) return '';
   const digits = value.replace(/\D/g, '');

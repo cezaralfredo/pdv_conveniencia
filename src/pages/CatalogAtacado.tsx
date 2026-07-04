@@ -3,7 +3,7 @@ import { getProducts, Product, getCompanySettings, CompanySettings } from '@/sto
 import { useDataSync } from '@/hooks/useDataSync';
 import { Search, X, Package, Store, MapPin, ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, companyLogoUrl } from '@/lib/utils';
 import { toast } from 'sonner';
 
 interface CartItem {
@@ -49,7 +49,7 @@ export default function CatalogAtacado() {
     // Logo fora do payload do catálogo (~2 MB a menos); cache HTTP de 1h no browser
     const loadLogo = async () => {
       try {
-        const res = await fetch('/api/company/logo');
+        const res = await fetch(companyLogoUrl());
         if (res.ok) {
           const data = await res.json().catch(() => null);
           setLogoUrl(data?.logoUrl || null);

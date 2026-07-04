@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Beer, Eye, EyeOff } from 'lucide-react';
 import { getCompanySettings, CompanySettings, setSession, apiFetch } from '@/store/data';
+import { companyLogoUrl } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
 import { toast } from 'sonner';
 
@@ -23,7 +24,7 @@ export default function Login() {
       .then(r => r.json())
       .then(data => { if (data?.name) setCompanySettings(prev => ({ ...prev, ...data })); })
       .catch(() => {});
-    apiFetch('/api/company/logo')
+    apiFetch(companyLogoUrl())
       .then(r => r.json())
       .then(data => { if (data?.logoUrl) setCompanySettings(prev => ({ ...prev, logoUrl: data.logoUrl })); })
       .catch(() => {});

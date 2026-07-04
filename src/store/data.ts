@@ -1,3 +1,5 @@
+import { companyLogoUrl } from '@/lib/utils';
+
 const genId = (): string =>
   `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
 
@@ -919,7 +921,7 @@ export const syncInitialData = async () => {
 // fresh=true fura o cache HTTP de 1h — usado quando a logo acabou de ser alterada.
 export const fetchCompanyLogo = async (fresh = false): Promise<void> => {
   try {
-    const res = await apiFetch(fresh ? `/api/company/logo?v=${Date.now()}` : '/api/company/logo');
+    const res = await apiFetch(companyLogoUrl(fresh));
     if (!res.ok) return;
     const data = await res.json().catch(() => null);
     if (data && data.logoUrl !== undefined) {

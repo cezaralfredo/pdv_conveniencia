@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShoppingCart, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, Send, X, Package, ChevronDown, Info, Clock, CreditCard, DollarSign, Banknote } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, formatStockDisplay } from '@/lib/utils';
+import { formatCurrency, formatStockDisplay, companyLogoUrl } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export default function Catalog() {
@@ -83,7 +83,7 @@ export default function Catalog() {
     // HTTP quando a logo acabou de ser alterada nas configurações
     const loadLogo = async (fresh = false) => {
       try {
-        const res = await fetch(fresh ? `/api/company/logo?v=${Date.now()}` : '/api/company/logo');
+        const res = await fetch(companyLogoUrl(fresh));
         if (res.ok) {
           const data = await res.json().catch(() => null);
           setLogoUrl(data?.logoUrl || null);
