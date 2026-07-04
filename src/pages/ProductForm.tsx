@@ -1247,7 +1247,7 @@ export default function ProductForm() {
                         : 'bg-white text-gray-400 border-gray-200 hover:border-orange-300 hover:text-orange-500'
                     }`}
                   >
-                    ⚡ {superPromo ? 'SUPER PROMOÇÃO ATIVA' : 'Marcar como Super Promoção'}
+                    ⚡ {superPromo ? 'OFERTA ATIVA' : 'Marcar como Oferta'}
                   </button>
                 )}
               </div>
