@@ -149,6 +149,35 @@ export default function Dashboard() {
       sum + (s.items || []).reduce((acc, i) => acc + (Number(i.quantity) || 0), 0), 0)
   , [registerSales]);
 
+  // Vendas de ontem (dia completo) — base do comparativo "vs ontem" nos cards
+  const yesterdayStats = useMemo(() => {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const yesterdayStart = new Date(todayStart.getTime() - 86_400_000);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ySales = sales.filter((s: any) => {
+      if (!s || s.status === 'cancelled') return false;
+      const d = new Date(s.date);
+      return d >= yesterdayStart && d < todayStart;
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const total = ySales.reduce((sum, s: any) => sum + (Number(s.total) || 0), 0);
+    return { total, ticket: ySales.length > 0 ? total / ySales.length : 0 };
+  }, [sales]);
+
+  // Pill de comparação: verde/vermelho com % vs ontem; cai no rótulo padrão sem histórico
+  const deltaPill = (current: number, previous: number, fallback: React.ReactNode) => {
+    if (previous <= 0 || !metricsReady) return fallback;
+    const pct = Math.round(((current - previous) / previous) * 100);
+    const up = pct >= 0;
+    return (
+      <p className={`text-xs font-medium flex items-center mt-2 w-fit px-2 py-1 rounded-full ${up ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'}`}>
+        {up ? <ArrowUpRight className="w-3 h-3 mr-1" /> : <ArrowDownRight className="w-3 h-3 mr-1" />}
+        {up ? '+' : ''}{pct}% vs ontem
+      </p>
+    );
+  };
+
   const registerFlow = useMemo(() => {
     if (!currentRegister) return [];
     return cashFlow.filter(item => (item as any)?.registerId === currentRegister.id);
@@ -296,7 +325,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
 
-            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+            <Card onClick={() => hasPermission('produtos') && navigate('/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
               <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
                 <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
@@ -412,7 +441,9 @@ export default function Dashboard() {
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
             {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
-              <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full"><ArrowUpRight className="w-3 h-3 mr-1" />Faturamento do dia</p>
+              {deltaPill(totalToday, yesterdayStats.total,
+                <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full"><ArrowUpRight className="w-3 h-3 mr-1" />Faturamento do dia</p>
+              )}
             </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
           </CardContent>
         </Card>
@@ -474,7 +505,9 @@ export default function Dashboard() {
           <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
             {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(averageTicket)}</div>
-              <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
+              {deltaPill(averageTicket, yesterdayStats.ticket,
+                <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
+              )}
             </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-20" /></>}
           </CardContent>
         </Card>
@@ -530,7 +563,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+        <Card onClick={() => hasPermission('produtos') && navigate('/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
@@ -564,7 +597,7 @@ export default function Dashboard() {
                     return (
                       <div key={item.name} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-2">
                         <div className="text-[9px] font-bold text-gray-500 truncate max-w-full">
-                          {total > 0 ? formatCurrency(total) : '-'}
+                          {total > 0 ? formatCurrency(total) : ' '}
                         </div>
                         <div className="w-full flex-1 flex items-end">
                           <div
