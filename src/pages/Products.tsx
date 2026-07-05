@@ -3234,7 +3234,9 @@ export default function Products() {
       {/* Overlay de edição com ProductForm completo */}
       {iframeEditId && createPortal(
         <div className="fixed inset-0 z-[200] bg-black/60 flex items-center justify-center p-3 sm:p-6 md:p-10">
-          <div className="relative w-full max-w-4xl h-[calc(100vh-24px)] sm:h-[calc(100vh-48px)] md:h-[calc(100vh-80px)] max-h-[900px] flex flex-col">
+          {/* max-w-6xl: largura suficiente para o iframe passar do breakpoint lg (1024px)
+              e o formulário renderizar em duas colunas, igual à página cheia */}
+          <div className="relative w-full max-w-6xl h-[calc(100vh-24px)] sm:h-[calc(100vh-48px)] md:h-[calc(100vh-80px)] max-h-[900px] flex flex-col">
             <div className="w-full flex-1 min-h-0 bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
               {/* Barra de topo com botão fechar */}
               <div className="flex items-center justify-end px-4 pt-3 pb-2 shrink-0">
