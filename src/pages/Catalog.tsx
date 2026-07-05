@@ -590,8 +590,8 @@ export default function Catalog() {
                 {/* Logo */}
                 <div className="shrink-0">
                   {logoUrl ? (
-                    <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-[#fff7dc] shadow-sm ring-1 ring-black/[0.04] overflow-hidden">
-                      <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-12 w-12 sm:h-14 sm:w-14 object-contain rounded-xl" />
+                    <div className="flex h-[72px] w-[72px] sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-[#fff7dc] shadow-sm ring-1 ring-black/[0.04] overflow-hidden">
+                      <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-16 w-16 sm:h-14 sm:w-14 object-contain rounded-xl" />
                     </div>
                   ) : (
                     <div className="w-12 h-12 bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm">
