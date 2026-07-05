@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, Sale, Product, InternalConsumption, CashFlow, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
+import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, getCurrentRegister, Sale, Product, InternalConsumption, CashFlow, CashRegister, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,10 @@ export default function Reports() {
   const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded() || !isCashFlowDataLoaded());
 
   // Filter states
-  const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year' | 'custom'>('today');
+  // 'register' = caixa aberto atual: filtra por registerId, ignorando o dia do
+  // calendário — um caixa aberto às 22h continua no relatório depois da meia-noite
+  const [period, setPeriod] = useState<'register' | 'today' | 'week' | 'month' | 'year' | 'custom'>('today');
+  const [currentRegister, setCurrentRegister] = useState<CashRegister | null>(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showDetailedSales, setShowDetailedSales] = useState(false);
@@ -37,6 +40,11 @@ export default function Reports() {
     setConsumptions(getInternalConsumptions());
     setCashFlow(getCashFlow());
     setCompanySettings(getCompanySettings());
+
+    // Com caixa aberto, o relatório abre já filtrado nele (caso mais comum)
+    const reg = getCurrentRegister();
+    setCurrentRegister(reg);
+    if (reg) setPeriod('register');
 
     // Set default dates to today
     const now = new Date();
@@ -81,46 +89,57 @@ export default function Reports() {
     setEndDate(end);
   };
 
+  const byRegister = period === 'register' && !!currentRegister;
+
   const filteredSales = useMemo(() => {
     return sales.filter(s => {
       if ((s as any).status === 'cancelled') return false;
+      if (byRegister) return (s as any).registerId === currentRegister!.id;
       if (!startDate || !endDate) return true;
       const date = toLocalDateStr(s.date);
       return date >= startDate && date <= endDate;
     });
-  }, [sales, startDate, endDate]);
+  }, [sales, startDate, endDate, byRegister, currentRegister]);
 
   const cancelledSales = useMemo(() => {
     return sales.filter(s => {
       if ((s as any).status !== 'cancelled') return false;
+      if (byRegister) return (s as any).registerId === currentRegister!.id;
       if (!startDate || !endDate) return true;
       const date = toLocalDateStr(s.date);
       return date >= startDate && date <= endDate;
     });
-  }, [sales, startDate, endDate]);
+  }, [sales, startDate, endDate, byRegister, currentRegister]);
 
   const filteredCashFlow = useMemo(() => {
+    if (byRegister) return cashFlow.filter(cf => (cf as any).registerId === currentRegister!.id);
     if (!startDate || !endDate) return cashFlow;
     return cashFlow.filter(cf => {
       const date = toLocalDateStr(cf.date);
       return date >= startDate && date <= endDate;
     });
-  }, [cashFlow, startDate, endDate]);
+  }, [cashFlow, startDate, endDate, byRegister, currentRegister]);
 
   const filteredConsumptions = useMemo(() => {
+    if (byRegister) {
+      // Consumo não tem registerId — usa o horário de abertura do caixa
+      const openedAt = new Date(currentRegister!.openedAt).getTime();
+      return consumptions.filter(c => new Date(c.date).getTime() >= openedAt);
+    }
     if (!startDate || !endDate) return consumptions;
     return consumptions.filter(c => {
       const date = toLocalDateStr(c.date);
       return date >= startDate && date <= endDate;
     });
-  }, [consumptions, startDate, endDate]);
+  }, [consumptions, startDate, endDate, byRegister, currentRegister]);
 
-  const syncEvents = useMemo(() => ['salesUpdated', 'productsUpdated', 'consumptionsUpdated', 'cashflowUpdated'], []);
+  const syncEvents = useMemo(() => ['salesUpdated', 'productsUpdated', 'consumptionsUpdated', 'cashflowUpdated', 'registersUpdated'], []);
   useDataSync(syncEvents, () => {
     setSales(getSales());
     setProducts(getProducts());
     setConsumptions(getInternalConsumptions());
     setCashFlow(getCashFlow());
+    setCurrentRegister(getCurrentRegister());
   });
 
   const {
@@ -283,9 +302,19 @@ export default function Reports() {
       <Card className="border-0 shadow-sm rounded-2xl bg-white p-4">
         <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center">
           <div className="flex flex-wrap gap-2">
-            <Button 
-              size="sm" 
-              variant={period === 'today' ? 'default' : 'outline'} 
+            {currentRegister && (
+              <Button
+                size="sm"
+                variant={period === 'register' ? 'default' : 'outline'}
+                className={period === 'register' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
+                onClick={() => setPeriod('register')}
+              >
+                Caixa Atual
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={period === 'today' ? 'default' : 'outline'}
               className={period === 'today' ? 'bg-mr-red hover:bg-mr-red-dark' : ''}
               onClick={() => setPeriodFilter('today')}
             >
