@@ -7,6 +7,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      // Catálogo público: dispara a busca dos dados em paralelo com o download do JS.
+      // Sem isso, o fetch só começaria depois que todo o bundle carrega e o React monta.
+      if (location.pathname.indexOf('/catalogo') === 0 || location.pathname.indexOf('/atacado') === 0) {
+        window.__catalogPreload = fetch('/api/public/catalog')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

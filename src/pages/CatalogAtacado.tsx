@@ -38,6 +38,19 @@ export default function CatalogAtacado() {
   useEffect(() => {
     const load = async () => {
       try {
+        // Primeira carga: usa os dados pré-buscados pelo script inline do index.html
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const pre = (window as any).__catalogPreload as Promise<{ products?: Product[]; settings?: CompanySettings } | null> | undefined;
+        if (pre) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).__catalogPreload = undefined;
+          const data = await pre;
+          if (data) {
+            setProducts(data.products || []);
+            setSettings(data.settings || null);
+            return;
+          }
+        }
         const res = await fetch('/api/public/catalog');
         if (res.ok) {
           const data = await res.json();

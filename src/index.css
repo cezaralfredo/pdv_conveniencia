@@ -27,6 +27,13 @@ body {
   color: #212529;
 }
 
+/* Cards do catálogo: o browser pula layout/pintura dos cards fora da tela.
+   Com 159 produtos, corta o custo da primeira renderização no celular. */
+.product-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
 /* Custom scrollbar for a cleaner look */
 ::-webkit-scrollbar {
   width: 6px;

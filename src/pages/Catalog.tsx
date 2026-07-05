@@ -67,6 +67,21 @@ export default function Catalog() {
       if (now - lastFetchAt < 1000) return; // debounce para evitar duplos disparos
       lastFetchAt = now;
       try {
+        // Primeira carga: usa os dados pré-buscados pelo script inline do index.html
+        // (fetch disparado em paralelo com o download do JS) — consumidos uma única vez
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const pre = (window as any).__catalogPreload as Promise<{ products?: Product[]; settings?: CompanySettings } | null> | undefined;
+        if (pre) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).__catalogPreload = undefined;
+          const data = await pre;
+          if (data) {
+            setProducts(data.products || []);
+            setSettings(data.settings || null);
+            setDataLoaded(true);
+            return;
+          }
+        }
         // Sem cache-buster: o endpoint envia Cache-Control público — browser e
         // Cloudflare reaproveitam a resposta (o purge do servidor invalida quando muda)
         const res = await fetch('/api/public/catalog');

@@ -20,8 +20,23 @@ export default defineConfig(({mode}) => {
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         workbox: {
-          // Precache: todos os arquivos estáticos gerados pelo build
+          // Precache: apenas o shell da app (vendors comuns + catálogo + login).
+          // As telas autenticadas e libs pesadas (PDF, gráficos) ficam de fora:
+          // o precache completo baixava ~2,5 MB em background no celular de cada
+          // cliente que abria só o /catalogo, competindo com o carregamento.
+          // Essas telas carregam sob demanda com cache HTTP de 1 ano (hash no nome).
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
+          globIgnores: [
+            '**/vendor-pdf-*.js',
+            '**/vendor-charts-*.js',
+            '**/index.es-*.js',
+            '**/POS-*.js', '**/Products-*.js', '**/ProductForm-*.js',
+            '**/Settings-*.js', '**/Cashier-*.js', '**/Sales-*.js',
+            '**/Reports-*.js', '**/Dashboard-*.js', '**/PromoFlyer-*.js',
+            '**/GoodsReceipt-*.js', '**/InternalConsumption-*.js',
+            '**/StockLedger-*.js', '**/Stock-*.js', '**/Customers-*.js',
+            '**/Orders-*.js', '**/CardFees-*.js', '**/ManagerAuthLogs-*.js',
+          ],
           // Não intercepta chamadas de API
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [/^\/api\//],
@@ -93,6 +108,11 @@ export default defineConfig(({mode}) => {
           // Fase 2: separa bibliotecas pesadas do bundle principal para melhorar cache
           // Cada vendor chunk só é baixado uma vez e permanece no cache do browser entre deploys
           manualChunks(id) {
+            // Módulos virtuais do Rollup/Vite (helpers de interop CommonJS, preload):
+            // fixados no chunk base sempre carregado. Sem isso o Rollup os coloca
+            // dentro de vendor-pdf e TODAS as páginas passam a importar os 580 KB
+            // de jspdf/html2canvas só para pegar o helper.
+            if (id.startsWith('\0') || id.includes('commonjsHelpers')) return 'vendor-react';
             if (!id.includes('node_modules')) return undefined;
             // React core — deve ser instância única em toda a app
             if (
