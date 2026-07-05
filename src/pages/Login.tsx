@@ -31,7 +31,13 @@ export default function Login() {
   }, []);
 
   useDataSync(['settingsUpdated'], () => {
-    setCompanySettings(getCompanySettings());
+    // Antes do login o store só tem os defaults ('MR Bebidas') — nunca
+    // sobrescrever o nome/subtítulo vindos do endpoint público. Do evento
+    // aproveita-se apenas a logo, caso a busca própria ainda não tenha chegado.
+    const s = getCompanySettings();
+    if (s?.logoUrl) {
+      setCompanySettings(prev => ({ ...prev, logoUrl: prev.logoUrl || s.logoUrl }));
+    }
   });
 
   const handleLogin = async (e: React.FormEvent) => {
