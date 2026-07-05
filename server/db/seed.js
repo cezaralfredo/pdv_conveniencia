@@ -33,9 +33,11 @@ export async function warmSyncCache(prisma) {
       prisma.role.findMany(),
     ]);
     const formattedProducts = products.map(p => {
-      const { imageUrl: _imageUrl, ...productWithoutImage } = p;
+      const { imageUrl, ...productWithoutImage } = p;
       return {
         ...productWithoutImage,
+        // URLs curtas vão no cache aquecido; base64 legado fica fora do payload
+        imageUrl: imageUrl && !imageUrl.startsWith('data:') ? imageUrl : undefined,
         category: p.category?.name || '',
         unit: p.unit?.abbreviation || '',
         purchaseHistory: [],

@@ -1146,7 +1146,8 @@ export const ensureProductImagesLoaded = async (force = false) => {
   if (_productImagesLoaded && !force) return;
   _productImagesLoaded = true;
   try {
-    const res = await apiFetch('/api/products/images', { timeoutMs: 20000 });
+    // /api/product-media (sem "images" no caminho): adblockers bloqueavam a rota antiga
+    const res = await apiFetch('/api/product-media', { timeoutMs: 20000 });
     if (!res.ok) { _productImagesLoaded = false; return; }
     const images: { id: string; imageUrl: string }[] = await res.json();
     const imageMap = new Map(

@@ -40,7 +40,9 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
 
   // Endpoint dedicado para imagens — retorna só {id, imageUrl} de produtos com imagem.
   // Evita baixar 3+ MB de campos desnecessários só para atualizar as fotos no frontend.
-  app.get('/api/products/images', requireAuth, async (req, res) => {
+  // Rota principal SEM "/images" no caminho: bloqueadores de anúncio filtram URLs
+  // com "images" e derrubavam as fotos do PDV (ERR_BLOCKED_BY_CLIENT no Edge).
+  const productMediaHandler = async (req, res) => {
     try {
       const rows = await prisma.product.findMany({
         where: { imageUrl: { not: null } },
@@ -48,7 +50,9 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       });
       res.json(rows.filter(r => r.imageUrl));
     } catch (error) { res.status(500).json({ error: error.message }); }
-  });
+  };
+  app.get('/api/product-media', requireAuth, productMediaHandler);
+  app.get('/api/products/images', requireAuth, productMediaHandler); // alias legado
 
   app.post('/api/products/sync', async (req, res) => {
     try {

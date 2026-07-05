@@ -39,9 +39,12 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
           ]);
 
           const formattedProducts = products.map(p => {
-            const { imageUrl: _imageUrl, ...productWithoutImage } = p;
+            const { imageUrl, ...productWithoutImage } = p;
             return {
               ...productWithoutImage,
+              // Imagens hoje são URLs curtas (~16 KB no total) — vão direto no sync.
+              // Base64 legado (pesado) continua fora e é carregado sob demanda.
+              imageUrl: imageUrl && !imageUrl.startsWith('data:') ? imageUrl : undefined,
               category: p.category?.name || '',
               unit: p.unit?.abbreviation || '',
               purchaseHistory: [],
@@ -194,12 +197,12 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
         })
       ]);
 
-      // Format products: imageUrl excluída do sync — reduz payload ~74%
-      // imageUrl permanece disponível em GET /api/products e GET /api/products/:id
+      // Imagens (URLs curtas, ~16 KB no total) vão direto no sync; base64 legado fica fora
       const formattedProducts = products.map(p => {
-        const { imageUrl: _imageUrl, ...productWithoutImage } = p;
+        const { imageUrl, ...productWithoutImage } = p;
         return {
           ...productWithoutImage,
+          imageUrl: imageUrl && !imageUrl.startsWith('data:') ? imageUrl : undefined,
           category: p.category?.name || '',
           unit: p.unit?.abbreviation || '',
           purchaseHistory: [], // carregado sob demanda em /api/products/:id
