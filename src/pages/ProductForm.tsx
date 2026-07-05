@@ -874,8 +874,8 @@ export default function ProductForm() {
           </button>
         </div>
 
-        {/* Navegação por seções — fixa no topo enquanto o formulário rola */}
-        <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-gray-50/95 backdrop-blur-sm">
+        {/* Navegação por seções — só no mobile (no desktop tudo fica visível em 2 colunas) */}
+        <div className="lg:hidden sticky top-0 z-20 -mx-1 px-1 py-2 bg-gray-50/95 backdrop-blur-sm">
           <div className="flex gap-2 overflow-x-auto hide-scrollbar">
             {([
               { id: 'dados',   label: 'Dados',   Icon: Info },
@@ -899,8 +899,10 @@ export default function ProductForm() {
           </div>
         </div>
 
-        {/* Card Principal */}
-        <div ref={secRefs.dados} className="scroll-mt-16 bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+        {/* Card Principal — duas colunas no desktop: Dados + Estoque | Preços */}
+        <div ref={secRefs.dados} className="scroll-mt-16 bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-10 gap-y-5">
+          <div className="space-y-5">
 
           {/* ── Cabeçalho da seção Dados ── */}
           <div className="flex items-center gap-2 -mb-1">
@@ -1069,7 +1071,69 @@ export default function ProductForm() {
             })()}
           </div>
 
-          <div ref={secRefs.precos} className="scroll-mt-16 border-t border-gray-100 pt-4">
+          {/* ── Estoque (coluna esquerda) ── */}
+          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-gray-100 pt-4">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
+                <Package className="w-4 h-4 text-amber-600" />
+              </div>
+              <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Estoque</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
+                </label>
+                <Input
+                  value={stockDisplayInput}
+                  onFocus={() => setStockDisplayInput(
+                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                      ? String(currentStock).replace('.', ',')
+                      : String(currentStock)
+                  )}
+                  onChange={e => {
+                    setStockDisplayInput(e.target.value);
+                    const raw = e.target.value.replace(',', '.');
+                    const parsed = parseFloat(raw);
+                    if (!isNaN(parsed) && parsed >= 0) {
+                      setCurrentStock((['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                        ? Math.round(parsed * 1000) / 1000
+                        : Math.round(parsed));
+                    } else if (e.target.value === '') {
+                      setCurrentStock(0);
+                    }
+                  }}
+                  onBlur={() => setStockDisplayInput(
+                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                      ? currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+                      : String(currentStock)
+                  )}
+                  placeholder={(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) ? 'Ex: 37,500' : 'Ex: 480'}
+                  className="h-11 rounded-xl font-mono text-base border-gray-200"
+                />
+                {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
+                  <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                  Estoque Mínimo <span className="text-gray-400 font-normal">({baseUnit})</span>
+                </label>
+                <Input
+                  value={minStockInput}
+                  onChange={e => setMinStockInput(e.target.value.replace(/[^0-9,\.]/g, ''))}
+                  placeholder="0"
+                  className="h-11 rounded-xl font-mono text-base border-gray-200"
+                />
+                <p className="text-xs text-gray-400 mt-1">Alerta quando estoque ficar abaixo deste valor</p>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          {/* ── Coluna direita: Preços ── */}
+          <div className="lg:border-l lg:border-gray-100 lg:pl-10">
+          <div ref={secRefs.precos} className="scroll-mt-16 border-t lg:border-t-0 border-gray-100 pt-4 lg:pt-0">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
                 <DollarSign className="w-4 h-4 text-emerald-600" />
@@ -1078,7 +1142,7 @@ export default function ProductForm() {
             </div>
 
             {/* ── Custo + Venda ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Custo *</label>
                 <div className="relative">
@@ -1112,7 +1176,7 @@ export default function ProductForm() {
             </div>
 
             {/* ── Atacado ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1.5 align-middle" />
@@ -1132,7 +1196,7 @@ export default function ProductForm() {
             </div>
 
             {/* ── Atacarejo ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-1.5 align-middle" />
@@ -1173,12 +1237,12 @@ export default function ProductForm() {
             </div>
 
             {/* ── Caixa/Fardo + Atacado Caixa ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                   Preço Caixa / Fardo
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle">total embalagem</span>
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle whitespace-nowrap">total</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1201,7 +1265,7 @@ export default function ProductForm() {
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                   Atacado Caixa
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle">total embalagem</span>
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle whitespace-nowrap">total</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1295,63 +1359,7 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* ── Estoque ── */}
-          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-gray-100 pt-4">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
-                <Package className="w-4 h-4 text-amber-600" />
-              </div>
-              <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Estoque</p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
-                  Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
-                </label>
-                <Input
-                  value={stockDisplayInput}
-                  onFocus={() => setStockDisplayInput(
-                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                      ? String(currentStock).replace('.', ',')
-                      : String(currentStock)
-                  )}
-                  onChange={e => {
-                    setStockDisplayInput(e.target.value);
-                    const raw = e.target.value.replace(',', '.');
-                    const parsed = parseFloat(raw);
-                    if (!isNaN(parsed) && parsed >= 0) {
-                      setCurrentStock((['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                        ? Math.round(parsed * 1000) / 1000
-                        : Math.round(parsed));
-                    } else if (e.target.value === '') {
-                      setCurrentStock(0);
-                    }
-                  }}
-                  onBlur={() => setStockDisplayInput(
-                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                      ? currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
-                      : String(currentStock)
-                  )}
-                  placeholder={(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) ? 'Ex: 37,500' : 'Ex: 480'}
-                  className="h-11 rounded-xl font-mono text-base border-gray-200"
-                />
-                {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
-                  <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
-                  Estoque Mínimo <span className="text-gray-400 font-normal">({baseUnit})</span>
-                </label>
-                <Input
-                  value={minStockInput}
-                  onChange={e => setMinStockInput(e.target.value.replace(/[^0-9,\.]/g, ''))}
-                  placeholder="0"
-                  className="h-11 rounded-xl font-mono text-base border-gray-200"
-                />
-                <p className="text-xs text-gray-400 mt-1">Alerta quando estoque ficar abaixo deste valor</p>
-              </div>
-            </div>
+          </div>
           </div>
 
           {/* ── Painel de Lucro por Canal ── */}
@@ -1376,7 +1384,7 @@ export default function ProductForm() {
             const hasAny = sellPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(atacarejoPriceInput) > 0;
             if (!hasAny) return null;
             return (
-              <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 flex flex-wrap gap-x-6 gap-y-3">
+              <div className="mt-5 rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 flex flex-wrap gap-x-6 gap-y-3">
                 {mkCell('Varejo', sellPrice, buyPrice, 'text-emerald-600')}
                 {mkCell('Atacado', parseCurrency(wholesalePriceInput), buyPrice, 'text-amber-600')}
                 {mkCell('Atacarejo', parseCurrency(atacarejoPriceInput), buyPrice, 'text-orange-600')}
