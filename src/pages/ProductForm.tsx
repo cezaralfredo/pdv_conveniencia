@@ -142,7 +142,10 @@ export default function ProductForm() {
   const [products, setProducts] = useState<Product[]>(getProducts());
   const [categories, setCategories] = useState<Category[]>(getCategories());
 
-  useDataSync(['productsUpdated', 'settingsUpdated'], useCallback(() => {
+  // categoriesUpdated é essencial no modal iframe: lá as categorias chegam por
+  // fetch próprio DEPOIS dos eventos de produto/settings — sem esta inscrição
+  // o dropdown de categoria ficava vazio
+  useDataSync(['productsUpdated', 'settingsUpdated', 'categoriesUpdated'], useCallback(() => {
     setProducts(getProducts());
     setCategories(getCategories());
     if (!hasPopulated.current) {
