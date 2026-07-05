@@ -4,6 +4,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Search, X, Package, Store, MapPin, ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, companyLogoUrl } from '@/lib/utils';
+import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
 interface CartItem {
@@ -34,6 +35,12 @@ export default function CatalogAtacado() {
 
   const [clockTick, setClockTick] = useState(0);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+
+  // Após deploy: recarrega sozinho quando detectar versão nova, exceto com
+  // carrinho em uso (ref lida pelo watcher sem re-registrar o intervalo)
+  const cartBusyRef = React.useRef(false);
+  cartBusyRef.current = cart.length > 0 || isCheckout;
+  useEffect(() => startUpdateWatcher({ canReload: () => !cartBusyRef.current }), []);
 
   useEffect(() => {
     const load = async () => {

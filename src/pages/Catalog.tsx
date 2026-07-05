@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { ShoppingCart, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, Send, X, Package, ChevronDown, Info, Clock, CreditCard, DollarSign, Banknote, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, formatStockDisplay, companyLogoUrl } from '@/lib/utils';
+import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
 export default function Catalog() {
@@ -57,6 +58,15 @@ export default function Catalog() {
   const [clockTick, setClockTick] = useState(0);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+
+  // Ref atualizada a cada render — o watcher de versão (efeito de mount) lê o
+  // estado atual do carrinho sem re-registrar o intervalo
+  const cartBusyRef = useRef(false);
+  cartBusyRef.current = cart.length > 0 || isCheckout;
+
+  // Após deploy: recarrega sozinho quando detectar versão nova, mas nunca com
+  // carrinho em uso — nesse caso re-tenta a cada ciclo até estar seguro
+  useEffect(() => startUpdateWatcher({ canReload: () => !cartBusyRef.current }), []);
 
   useEffect(() => {
     let lastFetchAt = 0;

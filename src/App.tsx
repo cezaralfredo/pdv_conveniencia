@@ -13,6 +13,7 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved, initializeIframeMode } from '@/store/data';
+import { startUpdateWatcher, applyUpdateAndReload } from '@/lib/appUpdate';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Products = React.lazy(() => import('./pages/Products'));
@@ -106,6 +107,24 @@ export default function App() {
       cancelled = true;
       if (!isInIframe) stopDataPolling();
     };
+  }, []);
+
+  useEffect(() => {
+    // Detecta deploy novo e oferece atualização via toast (reload manual — nunca
+    // interrompe uma venda). Catálogos públicos têm watcher próprio com
+    // auto-reload; dentro de iframe não se recarrega nada.
+    const path = window.location.pathname;
+    const isInIframe = window !== window.parent;
+    if (isInIframe || path.startsWith('/catalogo') || path.startsWith('/atacado')) return;
+    return startUpdateWatcher({
+      onUpdate: () => {
+        toast.info('Nova versão do sistema disponível', {
+          description: 'Clique em Atualizar para carregar a versão mais recente.',
+          duration: Infinity,
+          action: { label: 'Atualizar', onClick: () => { void applyUpdateAndReload(); } },
+        });
+      },
+    });
   }, []);
 
   useEffect(() => {

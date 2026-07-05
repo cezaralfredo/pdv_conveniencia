@@ -1,5 +1,13 @@
+[variables]
+# O servidor de deploy não empacota o app desktop — pular o download do
+# binário do Electron (~100 MB) e dos browsers do Playwright encurta o
+# `npm install` de cada deploy em vários minutos.
+ELECTRON_SKIP_BINARY_DOWNLOAD = "1"
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+
 [phases.build]
 cmds = ["npm run build"]
 
 [start]
-cmd = "npx prisma generate && npx prisma db push --accept-data-loss && node server.js"
+# prisma generate já roda no build (npm run build) — não repetir no boot
+cmd = "npx prisma db push --accept-data-loss && node server.js"

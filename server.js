@@ -158,6 +158,18 @@ registerCashRegisterRoutes(app, { prisma, io });
 
 registerAdminRoutes(app, { prisma, io });
 
+// ---------- VERSÃO DO BUILD ----------
+// Hash do index.html do build atual — muda a cada deploy. O frontend consulta
+// periodicamente e se atualiza sozinho quando detecta versão nova (sem isso,
+// o service worker continua servindo o app antigo até um F5 manual).
+let buildVersion = 'dev';
+try {
+  buildVersion = crypto.createHash('sha1')
+    .update(fs.readFileSync(path.join(__dirname, 'dist', 'index.html')))
+    .digest('hex').slice(0, 12);
+} catch { /* dist ausente (ambiente de dev) — mantém 'dev' */ }
+app.get('/api/version', (req, res) => res.json({ v: buildVersion }));
+
 // ---------- UPLOAD DE IMAGENS ----------
 app.use('/uploads', express.static(uploadsDir));
 
