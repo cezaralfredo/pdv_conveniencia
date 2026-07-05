@@ -68,7 +68,7 @@ export default function POS() {
   const keyboardHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const [contextMenu, setContextMenu] = useState<{ product: Product; x: number; y: number } | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, stock: '' });
+  const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, superPromo: false, stock: '' });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [simQty, setSimQty] = useState('1');
   const [simCustomPrice, setSimCustomPrice] = useState('');
@@ -838,6 +838,9 @@ export default function POS() {
     setContextMenu(null);
     setEditingProduct(product);
     setSimCustomPrice('');
+    // Qtd do simulador já abre na quantidade da caixa/fardo do produto —
+    // mostra de cara quanto fica (e quanto lucra) a embalagem inteira
+    setSimQty(String(product.boxQuantity && product.boxQuantity > 1 ? product.boxQuantity : 1));
     setEditFields({
       name: product.name,
       sellPrice: (product.sellPrice || 0).toFixed(2).replace('.', ','),
@@ -846,6 +849,7 @@ export default function POS() {
       buyPrice: (product.buyPrice || 0).toFixed(2).replace('.', ','),
       promoPrice: (product.promoPrice || 0).toFixed(2).replace('.', ','),
       promoActive: product.promoActive || false,
+      superPromo: (product as any).superPromo || false,
       stock: String(product.stock || 0),
     });
   };
@@ -863,8 +867,9 @@ export default function POS() {
         buyPrice: parseCurrency(editFields.buyPrice),
         promoPrice: parseCurrency(editFields.promoPrice),
         promoActive: editFields.promoActive,
+        superPromo: editFields.promoActive && editFields.superPromo,
         stock: parseFloat(editFields.stock) || editingProduct.stock,
-      };
+      } as Product;
       await saveProductFast(updated);
       setProducts(prev => prev.map(p => p.id === updated.id ? updated : p));
       toast.success('Produto atualizado!');
@@ -2848,9 +2853,17 @@ export default function POS() {
                 <h2 className="text-base font-bold text-gray-900">Editar Produto</h2>
                 <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{editingProduct.name}</p>
               </div>
-              <button onClick={() => setEditingProduct(null)} className="p-1.5 rounded-lg hover:bg-gray-100">
-                <X className="h-5 w-5 text-gray-500" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => { const pid = editingProduct.id; setEditingProduct(null); navigate(`/produtos/editar/${pid}`); }}
+                  className="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                >
+                  Edição completa
+                </button>
+                <button onClick={() => setEditingProduct(null)} className="p-1.5 rounded-lg hover:bg-gray-100">
+                  <X className="h-5 w-5 text-gray-500" />
+                </button>
+              </div>
             </div>
             <div className="px-5 py-4 space-y-3 max-h-[70vh] overflow-y-auto">
               <div>
@@ -2922,32 +2935,49 @@ export default function POS() {
                   />
                 </div>
               </div>
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="promoActive"
-                  checked={editFields.promoActive}
-                  onChange={e => setEditFields(f => ({ ...f, promoActive: e.target.checked }))}
-                  className="h-4 w-4 rounded accent-mr-red"
-                />
-                <label htmlFor="promoActive" className="text-xs font-medium text-gray-600 cursor-pointer">
-                  Promoção ativa
-                </label>
+              <div className="flex items-center gap-4 pt-1">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="promoActive"
+                    checked={editFields.promoActive}
+                    onChange={e => setEditFields(f => ({ ...f, promoActive: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-mr-red"
+                  />
+                  <label htmlFor="promoActive" className="text-xs font-medium text-gray-600 cursor-pointer">
+                    Promoção ativa
+                  </label>
+                </div>
+                {editFields.promoActive && (
+                  <button
+                    type="button"
+                    onClick={() => setEditFields(f => ({ ...f, superPromo: !f.superPromo }))}
+                    className={`h-7 px-2.5 rounded-lg text-[11px] font-black border transition-all ${
+                      editFields.superPromo
+                        ? 'bg-orange-500 text-white border-orange-500'
+                        : 'bg-white text-gray-400 border-gray-200 hover:border-orange-300 hover:text-orange-500'
+                    }`}
+                  >
+                    ⚡ {editFields.superPromo ? 'OFERTA ATIVA' : 'Marcar Oferta'}
+                  </button>
+                )}
               </div>
 
               {/* Simulador de margem */}
               {(() => {
                 const custo = parseCurrency(editFields.buyPrice);
-                const calcMargem = (preco: number) => {
-                  if (!custo || !preco) return null;
-                  return ((preco - custo) / preco) * 100;
+                const boxQty = Math.max(1, editingProduct.boxQuantity || 1);
+                // custoBase por linha: a caixa/fardo custa custo × unidades da embalagem
+                const calcMargem = (preco: number, custoBase: number) => {
+                  if (!custoBase || !preco) return null;
+                  return ((preco - custoBase) / preco) * 100;
                 };
-                const calcLucro = (preco: number) => preco && custo ? preco - custo : null;
-                const rows: { label: string; preco: number }[] = [
-                  { label: 'Varejo', preco: parseCurrency(editFields.sellPrice) },
-                  { label: 'Atacado', preco: parseCurrency(editFields.wholesalePrice) },
-                  { label: 'Caixa/Fardo', preco: parseCurrency(editFields.boxPrice) },
-                  { label: 'Promo', preco: parseCurrency(editFields.promoPrice) },
+                const calcLucro = (preco: number, custoBase: number) => preco && custoBase ? preco - custoBase : null;
+                const rows: { label: string; preco: number; custoBase: number }[] = [
+                  { label: 'Varejo', preco: parseCurrency(editFields.sellPrice), custoBase: custo },
+                  { label: 'Atacado', preco: parseCurrency(editFields.wholesalePrice), custoBase: custo },
+                  { label: boxQty > 1 ? `Caixa (${boxQty}un)` : 'Caixa/Fardo', preco: parseCurrency(editFields.boxPrice), custoBase: custo * boxQty },
+                  { label: 'Promo', preco: parseCurrency(editFields.promoPrice), custoBase: custo },
                 ].filter(r => r.preco > 0);
                 if (!custo || rows.length === 0) return null;
                 const qty = Math.max(1, parseInt(simQty) || 1);
@@ -2966,20 +2996,31 @@ export default function POS() {
                         />
                       </div>
                     </div>
+                    {/* Cabeçalho das colunas */}
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[9px] font-bold text-blue-400 uppercase w-20">Preço</span>
+                      <span className="text-[9px] font-bold text-blue-400 uppercase w-16 text-right">Unit.</span>
+                      <span className="text-[9px] font-bold text-blue-400 uppercase w-12 text-right">Margem</span>
+                      <span className="text-[9px] font-bold text-blue-400 uppercase w-16 text-right">{qty > 1 ? `Total ×${qty}` : 'Total'}</span>
+                      <span className="text-[9px] font-bold text-blue-400 uppercase w-16 text-right">Lucro</span>
+                    </div>
                     <div className="space-y-1.5">
                       {rows.map(r => {
-                        const margem = calcMargem(r.preco);
-                        const lucro = calcLucro(r.preco);
+                        const margem = calcMargem(r.preco, r.custoBase);
+                        const lucro = calcLucro(r.preco, r.custoBase);
                         const cor = margem === null ? 'text-gray-400' : margem < 0 ? 'text-red-600' : margem < 10 ? 'text-orange-500' : 'text-green-600';
                         return (
                           <div key={r.label} className="flex items-center justify-between">
                             <span className="text-xs text-gray-600 w-20">{r.label}</span>
-                            <span className="text-xs text-gray-500">{formatCurrency(r.preco)}</span>
-                            <span className={`text-xs font-bold w-14 text-right ${cor}`}>
+                            <span className="text-xs text-gray-500 w-16 text-right">{formatCurrency(r.preco)}</span>
+                            <span className={`text-xs font-bold w-12 text-right ${cor}`}>
                               {margem !== null ? `${margem.toFixed(1)}%` : '—'}
                             </span>
-                            <span className={`text-xs font-medium w-20 text-right ${cor}`}>
-                              {lucro !== null ? `+${formatCurrency(lucro * qty)}` : '—'}
+                            <span className="text-xs font-semibold text-blue-700 w-16 text-right">
+                              {formatCurrency(r.preco * qty)}
+                            </span>
+                            <span className={`text-xs font-medium w-16 text-right ${cor}`}>
+                              {lucro !== null ? `${lucro >= 0 ? '+' : ''}${formatCurrency(lucro * qty)}` : '—'}
                             </span>
                           </div>
                         );
@@ -2987,8 +3028,8 @@ export default function POS() {
                       {/* Linha de preço personalizado */}
                       {(() => {
                         const customPreco = parseCurrency(simCustomPrice);
-                        const customMargem = customPreco > 0 ? calcMargem(customPreco) : null;
-                        const customLucro = customPreco > 0 ? calcLucro(customPreco) : null;
+                        const customMargem = customPreco > 0 ? calcMargem(customPreco, custo) : null;
+                        const customLucro = customPreco > 0 ? calcLucro(customPreco, custo) : null;
                         const cor = customMargem === null ? 'text-gray-400' : customMargem < 0 ? 'text-red-600' : customMargem < 10 ? 'text-orange-500' : 'text-green-600';
                         return (
                           <div className="flex items-center justify-between pt-1.5 border-t border-blue-200 mt-1">
@@ -2999,19 +3040,24 @@ export default function POS() {
                               placeholder="0,00"
                               value={simCustomPrice}
                               onChange={e => setSimCustomPrice(formatCurrencyInput(e.target.value))}
-                              className="w-20 h-6 text-xs text-center border border-blue-300 rounded-lg bg-white text-blue-800 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-blue-300"
+                              className="w-16 h-6 text-xs text-center border border-blue-300 rounded-lg bg-white text-blue-800 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-blue-300"
                             />
-                            <span className={`text-xs font-bold w-14 text-right ${cor}`}>
+                            <span className={`text-xs font-bold w-12 text-right ${cor}`}>
                               {customMargem !== null ? `${customMargem.toFixed(1)}%` : '—'}
                             </span>
-                            <span className={`text-xs font-medium w-20 text-right ${cor}`}>
+                            <span className="text-xs font-semibold text-blue-700 w-16 text-right">
+                              {customPreco > 0 ? formatCurrency(customPreco * qty) : '—'}
+                            </span>
+                            <span className={`text-xs font-medium w-16 text-right ${cor}`}>
                               {customLucro !== null ? `${customLucro >= 0 ? '+' : ''}${formatCurrency(customLucro * qty)}` : '—'}
                             </span>
                           </div>
                         );
                       })()}
                     </div>
-                    <p className="text-[10px] text-blue-400 mt-2">Custo: {formatCurrency(custo)} · Lucro = (preço − custo) × qtd</p>
+                    <p className="text-[10px] text-blue-400 mt-2">
+                      Custo unit.: {formatCurrency(custo)}{boxQty > 1 ? ` · caixa (${boxQty}un): ${formatCurrency(custo * boxQty)}` : ''} · Total e Lucro × Qtd
+                    </p>
                   </div>
                 );
               })()}
