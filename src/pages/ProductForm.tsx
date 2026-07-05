@@ -871,8 +871,41 @@ export default function ProductForm() {
           </button>
         </div>
 
+        {/* Navegação por seções — fixa no topo enquanto o formulário rola */}
+        <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-gray-50/95 backdrop-blur-sm">
+          <div className="flex gap-2 overflow-x-auto hide-scrollbar">
+            {([
+              { id: 'dados',   label: 'Dados',   Icon: Info },
+              { id: 'precos',  label: 'Preços',  Icon: DollarSign },
+              { id: 'estoque', label: 'Estoque', Icon: Package },
+            ] as const).map(({ id: sid, label, Icon }) => (
+              <button
+                key={sid}
+                type="button"
+                onClick={() => scrollTo(sid)}
+                className={`flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                  activeStep === sid
+                    ? 'bg-gray-900 text-white border-gray-900 shadow-sm'
+                    : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300 hover:text-gray-700'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Card Principal */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+        <div ref={secRefs.dados} className="scroll-mt-16 bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+
+          {/* ── Cabeçalho da seção Dados ── */}
+          <div className="flex items-center gap-2 -mb-1">
+            <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
+              <Info className="w-4 h-4 text-blue-600" />
+            </div>
+            <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Dados do Produto</p>
+          </div>
 
           {/* ── Imagem + Nome ── */}
           <div className="flex gap-4 items-start">
@@ -1033,8 +1066,13 @@ export default function ProductForm() {
             })()}
           </div>
 
-          <div className="border-t border-gray-100 pt-1">
-            <p className="text-xs font-black text-gray-400 uppercase tracking-wider mb-4">Preços</p>
+          <div ref={secRefs.precos} className="scroll-mt-16 border-t border-gray-100 pt-4">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
+                <DollarSign className="w-4 h-4 text-emerald-600" />
+              </div>
+              <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Preços</p>
+            </div>
 
             {/* ── Custo + Venda ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
@@ -1255,8 +1293,13 @@ export default function ProductForm() {
           </div>
 
           {/* ── Estoque ── */}
-          <div className="border-t border-gray-100 pt-1">
-            <p className="text-xs font-black text-gray-400 uppercase tracking-wider mb-4">Estoque</p>
+          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-gray-100 pt-4">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
+                <Package className="w-4 h-4 text-amber-600" />
+              </div>
+              <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Estoque</p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
