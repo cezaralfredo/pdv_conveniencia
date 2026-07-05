@@ -816,13 +816,20 @@ export default function ProductForm() {
   };
 
   // Total da embalagem ao lado dos preços unitários: com "Qtd por Caixa/Fardo"
-  // preenchida, mostra quanto fica a caixa naquele preço (ex.: "12 un: R$ 50,28")
+  // preenchida, mostra quanto fica a caixa naquele preço e o lucro total dela
+  // (ex.: "12 un: R$ 50,28 · lucro +R$ 12,36")
   const boxQtyNum = parseInt(boxQuantityInput) || 0;
   const boxTotalHint = (unitPrice: number) => {
     if (boxQtyNum > 1 && unitPrice > 0) {
+      const lucroTotal = buyPrice > 0 ? (unitPrice - buyPrice) * boxQtyNum : null;
       return (
         <p className="text-[11px] mt-0.5 font-semibold text-blue-500">
           {boxQtyNum} un: {formatCurrency(unitPrice * boxQtyNum)}
+          {lucroTotal !== null && (
+            <span className={lucroTotal >= 0 ? 'text-emerald-600' : 'text-red-500'}>
+              {' '}· lucro {lucroTotal >= 0 ? '+' : ''}{formatCurrency(lucroTotal)}
+            </span>
+          )}
         </p>
       );
     }
@@ -1065,7 +1072,7 @@ export default function ProductForm() {
                     </div>
                   </div>
                   {simLucro !== null && simMargem !== null && (
-                    <div className="flex items-center gap-3 pb-0.5 pt-6 shrink-0">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-0.5 pt-6 min-w-0">
                       <div className="text-center">
                         <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Lucro</p>
                         <p className={`text-sm font-black mt-1 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
@@ -1084,6 +1091,14 @@ export default function ProductForm() {
                           <p className="text-sm font-black mt-1 text-blue-600">
                             {formatCurrency(simPrice * boxQtyNum)}
                           </p>
+                          {buyPrice > 0 && (() => {
+                            const lt = (simPrice - buyPrice) * boxQtyNum;
+                            return (
+                              <p className={`text-[10px] font-bold ${lt >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                                lucro {lt >= 0 ? '+' : ''}{formatCurrency(lt)}
+                              </p>
+                            );
+                          })()}
                         </div>
                       )}
                     </div>
