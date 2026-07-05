@@ -881,6 +881,20 @@ export default function POS() {
     }
   };
 
+  // Lucro e margem exibidos logo abaixo de cada campo de preço da edição rápida
+  const quickEditHint = (precoStr: string, custoBase: number) => {
+    const preco = parseCurrency(precoStr);
+    if (!(preco > 0) || !(custoBase > 0)) return null;
+    const lucro = preco - custoBase;
+    const margem = (lucro / preco) * 100;
+    const pos = lucro >= 0;
+    return (
+      <p className={`text-[11px] mt-0.5 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>
+        {pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%
+      </p>
+    );
+  };
+
   const requestRemoveItem = (productId: string, price: number) => {
     removeFromCart(productId, price);
   };
@@ -2884,6 +2898,7 @@ export default function POS() {
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
+                  {quickEditHint(editFields.sellPrice, parseCurrency(editFields.buyPrice))}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Atacado</label>
@@ -2894,6 +2909,7 @@ export default function POS() {
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
+                  {quickEditHint(editFields.wholesalePrice, parseCurrency(editFields.buyPrice))}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Caixa/Fardo</label>
@@ -2904,6 +2920,7 @@ export default function POS() {
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
+                  {quickEditHint(editFields.boxPrice, parseCurrency(editFields.buyPrice) * Math.max(1, editingProduct.boxQuantity || 1))}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Custo</label>
@@ -2924,6 +2941,7 @@ export default function POS() {
                     className="h-9 text-sm"
                     placeholder="0,00"
                   />
+                  {quickEditHint(editFields.promoPrice, parseCurrency(editFields.buyPrice))}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Estoque</label>
