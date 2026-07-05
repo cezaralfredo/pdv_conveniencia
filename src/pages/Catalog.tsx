@@ -470,8 +470,13 @@ export default function Catalog() {
       return;
     }
     if (deliveryMethod === 'delivery') {
-      if (!cepData && !customerAddress) {
-        toast.warning('Por favor, informe o CEP de entrega.');
+      // Entrega exige CEP validado E número do endereço — sem exceção
+      if (!cepData) {
+        toast.warning('Informe o CEP para calcularmos a entrega.');
+        return;
+      }
+      if (!houseNumber.trim()) {
+        toast.warning('Informe o número do endereço (ex: 123, Apto 2).');
         return;
       }
       if (deliveryEnabled && deliveryOutOfRange) {
@@ -1097,6 +1102,11 @@ export default function Catalog() {
                           >
                             <Store className="w-5 h-5" />
                             Retirada
+                            <span className={`text-[10px] font-bold uppercase tracking-wide -mt-1 ${
+                              deliveryMethod === 'pickup' ? 'text-green-300' : 'text-green-600'
+                            }`}>
+                              Grátis
+                            </span>
                           </button>
                         </div>
                       </div>
@@ -1109,14 +1119,16 @@ export default function Catalog() {
                           exit={{ opacity: 0, height: 0 }}
                           className="space-y-3"
                         >
-                          <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Endereço de Entrega</label>
+                          <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+                            Endereço de Entrega <span className="text-red-400">*</span>
+                          </label>
                           {/* CEP input */}
                           <div className="relative">
                             <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-300" />
                             <input
                               type="text"
                               inputMode="numeric"
-                              placeholder="CEP (00000-000)"
+                              placeholder="CEP (obrigatório) 00000-000"
                               maxLength={9}
                               className="w-full h-11 pl-10 pr-4 bg-zinc-50 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white transition-all"
                               value={cep}
@@ -1141,8 +1153,10 @@ export default function Catalog() {
                               </p>
                               <input
                                 type="text"
-                                placeholder="Número e complemento (ex: 123, Apto 2)"
-                                className="w-full h-9 px-3 bg-white border-0 rounded-lg text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all"
+                                placeholder="Número e complemento (obrigatório)"
+                                className={`w-full h-9 px-3 bg-white rounded-lg text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 transition-all ${
+                                  houseNumber.trim() ? 'border-0 focus:ring-zinc-900/10' : 'border border-red-200 focus:ring-red-200'
+                                }`}
                                 value={houseNumber}
                                 onChange={e => setHouseNumber(e.target.value)}
                               />
@@ -1186,6 +1200,12 @@ export default function Catalog() {
                     <div className="flex justify-between items-center mb-1">
                       <span className="text-xs text-zinc-400">Subtotal</span>
                       <span className="text-sm text-zinc-500">{formatCurrency(cartSubtotal)}</span>
+                    </div>
+                  )}
+                  {isCheckout && deliveryMethod === 'pickup' && (
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs text-zinc-400">Retirada na loja</span>
+                      <span className="text-sm text-green-600 font-bold">Grátis</span>
                     </div>
                   )}
                   {isCheckout && deliveryMethod === 'delivery' && deliveryFee != null && deliveryFee > 0 && (
