@@ -1363,7 +1363,10 @@ export default function Products() {
   };
 
   const handleEditRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
-  const handleEditModalRef = useCallback((p: Product) => setIframeEditId(p.id), []);
+  // Edição unificada com o cadastro: mesma página cheia (/produtos/editar/:id).
+  // O modal iframe foi aposentado — criava inconsistência visual e bugs de
+  // sincronização (categorias vazias por corrida de eventos no iframe).
+  const handleEditModalRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
 
