@@ -815,6 +815,20 @@ export default function ProductForm() {
     setEntryType(label);
   };
 
+  // Total da embalagem ao lado dos preços unitários: com "Qtd por Caixa/Fardo"
+  // preenchida, mostra quanto fica a caixa naquele preço (ex.: "12 un: R$ 50,28")
+  const boxQtyNum = parseInt(boxQuantityInput) || 0;
+  const boxTotalHint = (unitPrice: number) => {
+    if (boxQtyNum > 1 && unitPrice > 0) {
+      return (
+        <p className="text-[11px] mt-0.5 font-semibold text-blue-500">
+          {boxQtyNum} un: {formatCurrency(unitPrice * boxQtyNum)}
+        </p>
+      );
+    }
+    return null;
+  };
+
   // �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
   // return
   return (
@@ -1064,6 +1078,14 @@ export default function ProductForm() {
                           {simMargem.toFixed(1)}%
                         </p>
                       </div>
+                      {boxQtyNum > 1 && simPrice > 0 && (
+                        <div className="text-center">
+                          <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">{boxQtyNum} un</p>
+                          <p className="text-sm font-black mt-1 text-blue-600">
+                            {formatCurrency(simPrice * boxQtyNum)}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1172,6 +1194,7 @@ export default function ProductForm() {
                   />
                 </div>
                 {buyPrice > 0 && sellPrice > 0 && (() => { const l = sellPrice - buyPrice; const m = (l / sellPrice) * 100; const p = l >= 0; return <p className={`text-xs mt-1 font-semibold ${p ? 'text-emerald-600' : 'text-red-500'}`}>{p?'+':''}{formatCurrency(l)} · {p?'+':''}{m.toFixed(1)}%</p>; })()}
+                {boxTotalHint(sellPrice)}
               </div>
             </div>
 
@@ -1188,6 +1211,7 @@ export default function ProductForm() {
                   <Input value={wholesalePriceInput} onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
                 </div>
                 {buyPrice > 0 && parseCurrency(wholesalePriceInput) > 0 && (() => { const wp = parseCurrency(wholesalePriceInput); const l = wp - buyPrice; const m = (l / wp) * 100; const p = l >= 0; return <p className={`text-xs mt-1 font-semibold ${p ? 'text-amber-600' : 'text-red-500'}`}>{p?'+':''}{formatCurrency(l)} · {p?'+':''}{m.toFixed(1)}%</p>; })()}
+                {boxTotalHint(parseCurrency(wholesalePriceInput))}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacado</label>
@@ -1208,6 +1232,7 @@ export default function ProductForm() {
                   <Input value={atacarejoPriceInput} onChange={e => setAtacarejoPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
                 </div>
                 {buyPrice > 0 && parseCurrency(atacarejoPriceInput) > 0 && (() => { const ap = parseCurrency(atacarejoPriceInput); const l = ap - buyPrice; const m = (l / ap) * 100; const p = l >= 0; return <p className={`text-xs mt-1 font-semibold ${p ? 'text-orange-600' : 'text-red-500'}`}>{p?'+':''}{formatCurrency(l)} · {p?'+':''}{m.toFixed(1)}%</p>; })()}
+                {boxTotalHint(parseCurrency(atacarejoPriceInput))}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacarejo</label>
@@ -1308,6 +1333,7 @@ export default function ProductForm() {
                   }
                   return null;
                 })()}
+                {boxTotalHint(parseCurrency(repricePriceInput))}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
@@ -1342,6 +1368,7 @@ export default function ProductForm() {
                   }
                   return null;
                 })()}
+                {boxTotalHint(parseCurrency(promoPriceInput))}
                 {promoActive && (
                   <button
                     type="button"
