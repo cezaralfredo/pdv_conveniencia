@@ -15,25 +15,43 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved, initializeIframeMode } from '@/store/data';
 import { startUpdateWatcher, applyUpdateAndReload } from '@/lib/appUpdate';
 
-const Dashboard = React.lazy(() => import('./pages/Dashboard'));
-const Products = React.lazy(() => import('./pages/Products'));
-const POS = React.lazy(() => import('./pages/POS'));
-const Customers = React.lazy(() => import('./pages/Customers'));
-const Cashier = React.lazy(() => import('./pages/Cashier'));
-const Reports = React.lazy(() => import('./pages/Reports'));
-const InternalConsumption = React.lazy(() => import('./pages/InternalConsumption'));
-const Settings = React.lazy(() => import('./pages/Settings'));
-const Sales = React.lazy(() => import('./pages/Sales'));
-const ManagerAuthLogs = React.lazy(() => import('./pages/ManagerAuthLogs'));
-const CardFees = React.lazy(() => import('./pages/CardFees'));
-const Orders = React.lazy(() => import('./pages/Orders'));
-const Catalog = React.lazy(() => import('./pages/Catalog'));
-const CatalogAtacado = React.lazy(() => import('./pages/CatalogAtacado'));
-const Stock = React.lazy(() => import('./pages/Stock'));
-const ProductForm = React.lazy(() => import('./pages/ProductForm'));
-const GoodsReceipt = React.lazy(() => import('./pages/GoodsReceipt'));
-const StockLedger = React.lazy(() => import('./pages/StockLedger'));
-const PromoFlyer = React.lazy(() => import('./pages/PromoFlyer'));
+// React.lazy com auto-recuperação: se o chunk da tela sumiu do servidor
+// (deploy novo no meio da sessão), recarrega a página uma única vez para
+// pegar o index.html novo — em vez de travar num spinner infinito.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const lazyPage = (importer: () => Promise<any>) =>
+  React.lazy(() =>
+    importer().catch(() => {
+      const key = 'chunk_reload_at';
+      const last = Number(sessionStorage.getItem(key) || 0);
+      if (Date.now() - last > 30_000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+      }
+      // Mantém o Suspense até o reload acontecer (evita crash do ErrorBoundary)
+      return new Promise<never>(() => {});
+    })
+  );
+
+const Dashboard = lazyPage(() => import('./pages/Dashboard'));
+const Products = lazyPage(() => import('./pages/Products'));
+const POS = lazyPage(() => import('./pages/POS'));
+const Customers = lazyPage(() => import('./pages/Customers'));
+const Cashier = lazyPage(() => import('./pages/Cashier'));
+const Reports = lazyPage(() => import('./pages/Reports'));
+const InternalConsumption = lazyPage(() => import('./pages/InternalConsumption'));
+const Settings = lazyPage(() => import('./pages/Settings'));
+const Sales = lazyPage(() => import('./pages/Sales'));
+const ManagerAuthLogs = lazyPage(() => import('./pages/ManagerAuthLogs'));
+const CardFees = lazyPage(() => import('./pages/CardFees'));
+const Orders = lazyPage(() => import('./pages/Orders'));
+const Catalog = lazyPage(() => import('./pages/Catalog'));
+const CatalogAtacado = lazyPage(() => import('./pages/CatalogAtacado'));
+const Stock = lazyPage(() => import('./pages/Stock'));
+const ProductForm = lazyPage(() => import('./pages/ProductForm'));
+const GoodsReceipt = lazyPage(() => import('./pages/GoodsReceipt'));
+const StockLedger = lazyPage(() => import('./pages/StockLedger'));
+const PromoFlyer = lazyPage(() => import('./pages/PromoFlyer'));
 
 const PageLoader = () => (
   <div className="flex items-center justify-center h-64">

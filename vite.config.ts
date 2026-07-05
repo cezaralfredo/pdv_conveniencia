@@ -27,6 +27,10 @@ export default defineConfig(({mode}) => {
           // Essas telas carregam sob demanda com cache HTTP de 1 ano (hash no nome).
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
           globIgnores: [
+            // index.html NUNCA entra no precache: servi-lo do cache foi o que
+            // deixava clientes presos num HTML velho apontando para chunks que
+            // já não existiam no servidor após o deploy seguinte (tela travada)
+            '**/index.html',
             '**/vendor-pdf-*.js',
             '**/vendor-charts-*.js',
             '**/index.es-*.js',
@@ -37,9 +41,10 @@ export default defineConfig(({mode}) => {
             '**/StockLedger-*.js', '**/Stock-*.js', '**/Customers-*.js',
             '**/Orders-*.js', '**/CardFees-*.js', '**/ManagerAuthLogs-*.js',
           ],
-          // Não intercepta chamadas de API
-          navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          // Navegação SEMPRE vai à rede buscar o index.html fresco (o servidor
+          // envia no-store). Servir navegação do cache era a causa raiz do
+          // "deploy não atualiza" e do sistema travado no carregamento.
+          navigateFallback: null,
           skipWaiting: true,
           clientsClaim: true,
           // Cache máximo: 30 dias para assets versionados
