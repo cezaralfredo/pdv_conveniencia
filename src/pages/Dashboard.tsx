@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock } from "lucide-react";
-import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData } from '@/store/data';
+import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -134,6 +134,20 @@ export default function Dashboard() {
     }, 0);
     return totalToday - totalCost;
   }, [registerSales, productMap, totalToday]);
+
+  // Lucro é informação restrita: apenas admin/gerente (quem fecha o caixa).
+  // Operadores veem "Itens Vendidos" no lugar do card de lucro.
+  const canSeeProfit = useMemo(
+    () => isManagerialRole(String(currentUser?.roleId || '')),
+    // roles na dependência: isManagerialRole também compara pelo NOME do perfil,
+    // que só fica disponível depois que os roles sincronizam
+    [currentUser?.roleId, roles]
+  );
+
+  const itemsSoldToday = useMemo(() =>
+    registerSales.reduce((sum, s) =>
+      sum + (s.items || []).reduce((acc, i) => acc + (Number(i.quantity) || 0), 0), 0)
+  , [registerSales]);
 
   const registerFlow = useMemo(() => {
     if (!currentRegister) return [];
@@ -418,20 +432,37 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro (Caixa)</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
-              <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
-              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
-              <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
-            </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
-          </CardContent>
-        </Card>
+        {canSeeProfit ? (
+          <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+            <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+              <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro (Caixa)</CardTitle>
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
+                <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
+              </div>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+              {metricsReady ? <>
+                <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
+                <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
+              </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+            <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
+              <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Itens Vendidos</CardTitle>
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
+                <Package className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
+              </div>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+              {metricsReady ? <>
+                <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{itemsSoldToday}</div>
+                <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Unidades no caixa</p>
+              </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
+            </CardContent>
+          </Card>
+        )}
 
         <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
