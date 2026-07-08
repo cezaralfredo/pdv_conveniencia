@@ -638,7 +638,7 @@ const fetchFromPrisma = async (collection: string) => {
 };
 
 // --- SOCKET.IO + POLLING DE BACKUP PARA TEMPO REAL ---
-const REALTIME_POLLING_INTERVAL_MS = 120000; // 2 min — socket.io handles realtime; polling is fallback only
+const REALTIME_POLLING_INTERVAL_MS = 30000; // 30s — rede de fallback caso um evento de socket se perca durante uma micro-queda; o socket segue sendo o caminho principal em tempo real
 let pollingInterval: NodeJS.Timeout | null = null;
 let isRefreshingAllData = false;
 let refreshAllDataQueued = false;
@@ -788,7 +788,13 @@ const connectSocket = () => {
         _firstConnect = false;
         console.log('⚡ Socket.io conectado — sincronização em tempo real ativa');
       } else {
-        console.log('🔄 Socket.io reconectado');
+        // RECONEXÃO: eventos data:changed emitidos enquanto o socket esteve
+        // fora NÃO são reenviados pelo Socket.io. Sem re-sincronizar aqui, o
+        // terminal ficava com dado velho até o polling de backup (a causa raiz
+        // do "às vezes não atualiza"). Um refresh completo recupera tudo que
+        // mudou durante a queda.
+        console.log('🔄 Socket.io reconectado — re-sincronizando dados');
+        void refreshAllData();
       }
     });
     _socket.on('disconnect', (reason: string) => console.log(`⚠️ Socket.io desconectado: ${reason}`));
@@ -824,10 +830,10 @@ export const initializeDataPolling = async () => {
   if (!removeRealtimeRefreshListeners && typeof window !== 'undefined') {
     const handleRealtimeRefresh = () => {
       if (document.visibilityState === 'visible') {
-        // Só re-sincroniza se passaram pelo menos 60s desde o último sync/all.
-        // O Socket.io já cobre atualizações em tempo real; este handler é apenas
-        // um safety net para reconexões — não precisa disparar em toda troca de aba.
-        if (Date.now() - _lastFullSync > 60_000) {
+        // Ao voltar o foco para a aba (operador voltou ao terminal), re-sincroniza
+        // se passaram 10s desde o último sync — pega qualquer mudança feita em
+        // outro terminal enquanto esta aba estava em segundo plano.
+        if (Date.now() - _lastFullSync > 10_000) {
           void refreshAllData();
         }
       }

@@ -97,7 +97,16 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
+const io = new Server(httpServer, {
+  cors: { origin: '*', methods: ['GET', 'POST'] },
+  // Recuperação de estado: se um cliente cair e reconectar em até 2 min, o
+  // Socket.io reenvia os eventos (data:changed/data:push) perdidos na queda —
+  // evita que o terminal fique com dado velho após uma micro-interrupção de rede.
+  connectionStateRecovery: {
+    maxDisconnectionDuration: 2 * 60 * 1000,
+    skipMiddlewares: true,
+  },
+});
 
 const { emitPush, emitPushNoInvalidate } = setupSocketEmitters(io);
 
