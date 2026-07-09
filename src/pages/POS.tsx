@@ -189,25 +189,14 @@ export default function POS() {
       setAmountReceived(amountStr); setPaymentEntries([{ method: 'Dinheiro', amount: '' }]); return;
     }
     if (entryIdx >= 0) {
-      setPaymentEntries(prev => {
-        const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: amountStr } : en);
-        if (next.length === 2) {
-          const otherIdx = entryIdx === 0 ? 1 : 0;
-          const bal = formatPaymentEntryAmount(total - parseCurrency(amountStr));
-          return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
-        }
-        return next;
-      });
+      setPaymentEntries(prev => prev.map((en, i) => i === entryIdx ? { ...en, amount: amountStr } : en));
     } else {
       if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
         setAmountReceived(''); setPaymentEntries([{ method: focusedKey, amount: amountStr }]);
       } else {
         setPaymentEntries(prev => {
           const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
-          const ne = { method: focusedKey, amount: amountStr };
-          const nx = [...me, ne];
-          if (nx.length === 2) { const bal = formatPaymentEntryAmount(total - parseCurrency(amountStr)); return [{ ...nx[0], amount: bal }, ne]; }
-          return nx;
+          return [...me, { method: focusedKey, amount: amountStr }];
         });
       }
     }
@@ -2640,15 +2629,10 @@ export default function POS() {
                       value = paymentEntries[entryIdx].amount || '';
                       handleChange = (e) => {
                         const v = formatCurrencyInput(e.target.value);
-                        setPaymentEntries(prev => {
-                          const next = prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en);
-                          if (next.length === 2) {
-                            const otherIdx = entryIdx === 0 ? 1 : 0;
-                            const bal = formatPaymentEntryAmount(total - parseCurrency(v));
-                            return next.map((en, i) => i === otherIdx ? { ...en, amount: bal } : en);
-                          }
-                          return next;
-                        });
+                        // Campos independentes: digitar numa forma NÃO altera a outra
+                        // (antes reescrevia o outro campo a cada tecla e travava a edição).
+                        // O rótulo "Faltam / Valor completo" guia; o botão Exato completa.
+                        setPaymentEntries(prev => prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en));
                       };
                     }
                   } else {
@@ -2662,11 +2646,9 @@ export default function POS() {
                         return;
                       }
                       setPaymentEntries(prev => {
+                        // Adiciona a forma como entrada independente — sem reescrever a primeira
                         const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
-                        const ne = { method: key, amount: v };
-                        const nx = [...me, ne];
-                        if (nx.length === 2) { const bal = formatPaymentEntryAmount(total - parseCurrency(v)); return [{ ...nx[0], amount: bal }, ne]; }
-                        return nx;
+                        return [...me, { method: key, amount: v }];
                       });
                     };
                   }
