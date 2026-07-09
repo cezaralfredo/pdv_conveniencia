@@ -88,7 +88,15 @@ export default function POS() {
   const deliveryFeeParsed = useMemo(() => parseCurrency(deliveryFee) || 0, [deliveryFee]);
   const discountParsed    = useMemo(() => parseCurrency(discount)     || 0, [discount]);
   const baseTotal = useMemo(() => roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + deliveryFeeParsed - discountParsed)), [cart, deliveryFeeParsed, discountParsed]);
-  const cardFee   = useMemo(() => !isSplitPayment ? computeCardFee(baseTotal, paymentMethod, companySettings) : 0, [isSplitPayment, baseTotal, paymentMethod, companySettings]);
+  const cardFee   = useMemo(() => {
+    // Sem nenhum valor digitado: forma única selecionada → taxa sobre o total
+    // (venda cheia no cartão, operador só clica F8).
+    const anyAmount = paymentEntries.some(e => parseCurrency(e.amount) > 0) || parseCurrency(amountReceived) > 0;
+    if (!anyAmount) return computeCardFee(baseTotal, paymentMethod, companySettings);
+    // Com valores digitados: taxa por forma sobre o valor de cada cartão,
+    // somada ao total — repasse ao cliente (igual à venda só no cartão).
+    return roundCurrency(paymentEntries.reduce((s, e) => s + computeCardFee(parseCurrency(e.amount), e.method, companySettings), 0));
+  }, [paymentEntries, amountReceived, baseTotal, paymentMethod, companySettings]);
   const total      = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
   const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
   const totalItems         = useMemo(() => cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0), [cart]);
@@ -186,6 +194,17 @@ export default function POS() {
       setAmountReceived(amountStr); setAddChangeAsCredit(false); return;
     }
     if (focusedKey === 'Dinheiro' && entryIdx < 0) {
+      // Se já existe outra forma com valor (split em andamento), adiciona o
+      // Dinheiro como entrada normal — NÃO reseta para "dinheiro recebido"
+      // (isso apagava as outras formas ao usar Exato no split).
+      const hasOther = paymentEntries.some(e => parseCurrency(e.amount) > 0);
+      if (hasOther) {
+        setPaymentEntries(prev => {
+          const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
+          return [...me, { method: 'Dinheiro', amount: amountStr }];
+        });
+        return;
+      }
       setAmountReceived(amountStr); setPaymentEntries([{ method: 'Dinheiro', amount: '' }]); return;
     }
     if (entryIdx >= 0) {
@@ -2601,7 +2620,7 @@ export default function POS() {
                   <p className="text-xs text-blue-500 font-semibold mt-1">{customerName}{usedCredit > 0 ? ` · -${formatCurrency(usedCredit)} crédito` : ''}</p>
                 )}
                 {(cardFee > 0) && (
-                  <p className="text-xs text-purple-500 font-semibold mt-0.5">Taxa {paymentMethod}: +{formatCurrency(cardFee)}</p>
+                  <p className="text-xs text-purple-500 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod}: +{formatCurrency(cardFee)}</p>
                 )}
               </div>
 
