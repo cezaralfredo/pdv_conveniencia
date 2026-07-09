@@ -2753,21 +2753,21 @@ export default function POS() {
                         const cardHint = isCardKey && !hasAmount ? cardChargeForRemaining(key) : 0;
                         return (
                           <div className="flex-1 min-w-0">
-                            <span className="text-base font-semibold text-gray-700">{label}</span>
+                            <span className="text-[15px] font-semibold text-gray-700 leading-tight">{label}</span>
                             {cardHint > 0 && (
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setFocusedPaymentIndex(idx); setCardAmount(key, cardHint); }}
-                                className="block text-[13px] font-semibold text-purple-500 hover:text-purple-700 mt-0.5 text-left"
+                                className="block text-[13px] font-semibold text-purple-500 hover:text-purple-700 mt-0.5 text-left whitespace-nowrap"
                               >
-                                restante c/ taxa: {formatCurrency(cardHint)}
+                                c/ taxa: {formatCurrency(cardHint)}
                               </button>
                             )}
                           </div>
                         );
                       })()}
                       <div
-                        className={`flex items-center gap-1 border-2 rounded-xl px-3 h-11 min-w-[110px] bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-gray-200'}`}
+                        className={`flex items-center gap-1 border-2 rounded-xl px-3 h-11 w-[104px] shrink-0 bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-gray-200'}`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <span className="text-gray-400 text-sm font-medium">R$</span>
