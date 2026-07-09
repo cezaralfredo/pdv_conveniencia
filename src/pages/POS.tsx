@@ -2767,7 +2767,7 @@ export default function POS() {
                         );
                       })()}
                       <div
-                        className={`flex items-center gap-1 border-2 rounded-xl px-3 h-11 w-[104px] shrink-0 bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-gray-200'}`}
+                        className={`flex items-center gap-1 border-2 rounded-xl px-2.5 h-11 w-[142px] shrink-0 bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-gray-200'}`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <span className="text-gray-400 text-sm font-medium">R$</span>
