@@ -165,8 +165,14 @@ export default function Dashboard() {
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const total = ySales.reduce((sum, s: any) => sum + saleNet(s), 0);
-    return { total, ticket: ySales.length > 0 ? total / ySales.length : 0 };
-  }, [sales]);
+    // Lucro de ontem: receita líquida − custo (mesma regra do lucro de hoje)
+    const profit = ySales.reduce((sum, s: any) => {
+      const cost = (Array.isArray(s.items) ? s.items : []).reduce((c: number, i: any) =>
+        c + ((Number(i.buyPriceAtSale ?? productMap.get(i.productId)?.buyPrice) || 0) * (Number(i.quantity) || 0)), 0);
+      return sum + (saleNet(s) - cost);
+    }, 0);
+    return { total, ticket: ySales.length > 0 ? total / ySales.length : 0, profit };
+  }, [sales, productMap]);
 
   // Pill de comparação: verde/vermelho com % vs ontem; cai no rótulo padrão sem histórico
   const deltaPill = (current: number, previous: number, fallback: React.ReactNode) => {
@@ -434,7 +440,7 @@ export default function Dashboard() {
       ) : (
         <div className="w-full animate-in fade-in duration-500">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 md:gap-6 mb-6">
-            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+            <Card onClick={() => hasPermission('vendas') && navigate('/vendas')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-50 flex items-center justify-center shadow-inner shrink-0">
@@ -451,7 +457,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+        <Card onClick={() => hasPermission('pedidos') && navigate('/pedidos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Pedidos (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 flex items-center justify-center shadow-inner shrink-0">
@@ -467,7 +473,7 @@ export default function Dashboard() {
         </Card>
 
         {canSeeProfit ? (
-          <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+          <Card onClick={() => hasPermission('relatorios') && navigate('/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
             <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
               <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro (Caixa)</CardTitle>
               <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
@@ -477,7 +483,9 @@ export default function Dashboard() {
             <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
               {metricsReady ? <>
                 <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
-                <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
+                {deltaPill(profitToday, yesterdayStats.profit,
+                  <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
+                )}
               </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
             </CardContent>
           </Card>
@@ -498,7 +506,7 @@ export default function Dashboard() {
           </Card>
         )}
 
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+        <Card onClick={() => hasPermission('vendas') && navigate('/vendas')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Ticket Médio</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-pink-50 flex items-center justify-center shadow-inner shrink-0">
@@ -515,7 +523,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
         
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+        <Card onClick={() => hasPermission('caixa') && navigate('/caixa')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Caixa (Aberto)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
@@ -533,7 +541,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+        <Card onClick={() => hasPermission('relatorios') && navigate('/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Melhor Produto</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 flex items-center justify-center shadow-inner shrink-0">
@@ -551,7 +559,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
+        <Card onClick={() => hasPermission('produtos') && navigate('/produtos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Produtos</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-yellow-50 flex items-center justify-center shadow-inner shrink-0">
@@ -592,6 +600,13 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent className="pt-4 flex-1 flex flex-col min-h-[300px]">
             <div className="w-full h-[260px]">
+              {chartData.every(item => (Number(item.total) || 0) <= 0) ? (
+                <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 flex flex-col items-center justify-center text-gray-400">
+                  <TrendingUp className="w-10 h-10 mb-2 opacity-20" />
+                  <p className="text-sm font-medium">Nenhuma venda ainda hoje</p>
+                  <p className="text-xs text-gray-300 mt-0.5">As vendas do caixa aparecem aqui por hora</p>
+                </div>
+              ) : (
               <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 px-3 py-4">
                 <div className="flex h-full items-end gap-2">
                   {chartData.map((item) => {
@@ -615,6 +630,7 @@ export default function Dashboard() {
                   })}
                 </div>
               </div>
+              )}
             </div>
           </CardContent>
         </Card>
