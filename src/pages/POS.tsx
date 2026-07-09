@@ -2753,12 +2753,12 @@ export default function POS() {
                         const cardHint = isCardKey && !hasAmount ? cardChargeForRemaining(key) : 0;
                         return (
                           <div className="flex-1 min-w-0">
-                            <span className="text-sm font-semibold text-gray-700">{label}</span>
+                            <span className="text-base font-semibold text-gray-700">{label}</span>
                             {cardHint > 0 && (
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setFocusedPaymentIndex(idx); setCardAmount(key, cardHint); }}
-                                className="block text-[11px] font-semibold text-purple-500 hover:text-purple-700 mt-0.5 text-left"
+                                className="block text-[13px] font-semibold text-purple-500 hover:text-purple-700 mt-0.5 text-left"
                               >
                                 restante c/ taxa: {formatCurrency(cardHint)}
                               </button>
@@ -2775,7 +2775,7 @@ export default function POS() {
                           type="text"
                           inputMode="numeric"
                           data-payment-key={key}
-                          className="w-full bg-transparent text-right text-base font-bold text-gray-800 outline-none"
+                          className="w-full bg-transparent text-right text-lg font-bold text-gray-800 outline-none"
                           value={value}
                           onChange={handleChange}
                           onFocus={() => {
