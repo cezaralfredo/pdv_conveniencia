@@ -117,8 +117,11 @@ export default function Dashboard() {
     });
   }, [sales, currentRegister]);
 
+  // Vendas do caixa SEM a taxa de cartão (a taxa vai para a operadora, não é
+  // receita da loja) — mesma regra do caixa/fechamento
+  const saleNet = (s: any) => (Number(s?.total) || 0) - (Number(s?.cardFee) || 0);
   const totalToday = useMemo(() =>
-    registerSales.reduce((sum, s) => sum + (Number((s as any)?.total) || 0), 0)
+    registerSales.reduce((sum, s) => sum + saleNet(s), 0)
   , [registerSales]);
 
   const totalOrdersToday = registerSales.length;
@@ -161,7 +164,7 @@ export default function Dashboard() {
       return d >= yesterdayStart && d < todayStart;
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const total = ySales.reduce((sum, s: any) => sum + (Number(s.total) || 0), 0);
+    const total = ySales.reduce((sum, s: any) => sum + saleNet(s), 0);
     return { total, ticket: ySales.length > 0 ? total / ySales.length : 0 };
   }, [sales]);
 
@@ -247,7 +250,7 @@ export default function Dashboard() {
       const hourKey = `${hour.toString().padStart(2, '0')}:00`;
       
       if (hours[hourKey] !== undefined) {
-        hours[hourKey] += (Number(sale.total) || 0);
+        hours[hourKey] += saleNet(sale);
       }
     });
 
