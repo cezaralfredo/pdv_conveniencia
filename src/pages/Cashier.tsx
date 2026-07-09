@@ -502,17 +502,26 @@ export default function Cashier() {
     });
 
     // Sales Payments
+    // A taxa de cartão (repassada ao cliente) NÃO entra no caixa: ela vai para a
+    // operadora do cartão. Cada forma de cartão conta o valor da venda (líquido),
+    // subtraindo a taxa da parte no cartão. Ex.: cobrado 50,40 no débito, taxa
+    // 0,45 → caixa conta 49,95.
+    const isCardM = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
     salesList.forEach(s => {
       const pm = (s as any).paymentMethod;
       const total = Number(s.total) || 0;
-      cardFees += Number((s as any).cardFee) || 0;
+      const fee = Number((s as any).cardFee) || 0;
+      cardFees += fee;
 
       if (pm.includes(' + ')) {
-        // Pagamento dividido: distribuir pelos valores reais de cada método
+        // Pagamento dividido: distribuir pelos valores reais de cada método,
+        // descontando a taxa proporcionalmente das partes no cartão
         const methods = pm.split(' + ');
         const amounts = [Number((s as any).splitAmount1) || 0, Number((s as any).splitAmount2) || 0];
+        const cardCharged = methods.reduce((acc, m, i) => isCardM(m) ? acc + amounts[i] : acc, 0);
         methods.forEach((method, i) => {
-          const amt = amounts[i];
+          let amt = amounts[i];
+          if (isCardM(method) && cardCharged > 0) amt = amt - fee * (amt / cardCharged); // líquido, sem taxa
           if (method === 'Pix') pix += amt;
           else if (method === 'Débito') { cartao += amt; debito += amt; }
           else if (method === 'Crédito') { cartao += amt; credito += amt; }
@@ -522,11 +531,12 @@ export default function Cashier() {
           else dinheiro += amt;
         });
       } else {
+        const net = total - fee; // valor da venda sem a taxa do cartão
         if (pm === 'Pix') pix += total;
-        else if (pm === 'Débito') { cartao += total; debito += total; }
-        else if (pm === 'Crédito') { cartao += total; credito += total; }
-        else if (pm === 'Crédito Parcelado') { cartao += total; parcelado += total; }
-        else if (pm === 'Cartão') { cartao += total; }
+        else if (pm === 'Débito') { cartao += net; debito += net; }
+        else if (pm === 'Crédito') { cartao += net; credito += net; }
+        else if (pm === 'Crédito Parcelado') { cartao += net; parcelado += net; }
+        else if (pm === 'Cartão') { cartao += net; }
         else if (pm === 'Pagar Depois') { pagarDepois += total; }
         else dinheiro += total;
       }

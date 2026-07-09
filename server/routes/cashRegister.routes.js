@@ -52,13 +52,20 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
       for (const s of dbSales) {
         const pm = s.paymentMethod || '';
         const total = Number(s.total) || 0;
+        // A taxa de cartão (repasse ao cliente) não entra no caixa — vai para a
+        // operadora. Cada forma de cartão conta o valor da venda (líquido).
+        const fee = Number(s.cardFee) || 0;
 
         if (pm.includes(' + ')) {
-          // Pagamento dividido: distribuir pelos valores reais de cada método
+          // Pagamento dividido: distribuir pelos valores reais de cada método,
+          // descontando a taxa proporcionalmente das partes no cartão
           const methods = pm.split(' + ');
           const amounts = [Number(s.splitAmount1) || 0, Number(s.splitAmount2) || 0];
+          const cardCharged = methods.reduce((acc, m, i) => isCard(m) ? acc + amounts[i] : acc, 0);
           for (let i = 0; i < methods.length; i++) {
-            const m = methods[i]; const amt = amounts[i];
+            const m = methods[i];
+            let amt = amounts[i];
+            if (isCard(m) && cardCharged > 0) amt = amt - fee * (amt / cardCharged); // líquido
             if (m === 'Pagar Depois')           byPM.pagarDepois += amt;
             else if (m === 'Pix')               byPM.pix += amt;
             else if (m === 'Débito')            { byPM.debito += amt; byPM.cartaoTotal += amt; }
@@ -68,12 +75,13 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
             else if (!isCard(m))                byPM.dinheiro += amt;
           }
         } else {
+          const net = total - fee; // valor da venda sem a taxa do cartão
           if (pm === 'Pagar Depois')           byPM.pagarDepois += total;
           else if (pm === 'Pix')               byPM.pix += total;
-          else if (pm === 'Débito')            { byPM.debito += total; byPM.cartaoTotal += total; }
-          else if (pm === 'Crédito')           { byPM.credito += total; byPM.cartaoTotal += total; }
-          else if (pm === 'Crédito Parcelado') { byPM.parcelado += total; byPM.cartaoTotal += total; }
-          else if (pm === 'Cartão')            byPM.cartaoTotal += total;
+          else if (pm === 'Débito')            { byPM.debito += net; byPM.cartaoTotal += net; }
+          else if (pm === 'Crédito')           { byPM.credito += net; byPM.cartaoTotal += net; }
+          else if (pm === 'Crédito Parcelado') { byPM.parcelado += net; byPM.cartaoTotal += net; }
+          else if (pm === 'Cartão')            byPM.cartaoTotal += net;
           else if (!isCard(pm))                byPM.dinheiro += total;
         }
 
@@ -104,7 +112,7 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
 
       const salesIn = dbSales
         .filter(s => s.paymentMethod !== 'Pagar Depois')
-        .reduce((a, s) => a + Number(s.total), 0);
+        .reduce((a, s) => a + (Number(s.total) - (Number(s.cardFee) || 0)), 0); // exclui taxa de cartão
       const manualFlowIn = dbFlows
         .filter(f =>
           f.type === 'in' && !f.orderId && !f.reversalOf &&
