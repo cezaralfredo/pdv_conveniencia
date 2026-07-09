@@ -144,7 +144,7 @@ export default function Reports() {
 
   const {
     totalRevenue, totalCost, estimatedProfit, profitMargin,
-    topProductsData, paymentMethodData, productProfitsData,
+    topProductsData, paymentMethodData, productProfitsData, mostSoldData,
   } = useMemo(() => {
     const productMap = new Map<string, Product>(products.map(p => [p.id, p]));
 
@@ -191,6 +191,8 @@ export default function Reports() {
         .slice(0, 5),
       paymentMethodData: Object.entries(paymentMethodSales).map(([name, value]) => ({ name, value })),
       productProfitsData: Object.values(productProfits).sort((a, b) => b.profit - a.profit),
+      // Todos os produtos ranqueados por quantidade vendida (relatório "mais vendidos")
+      mostSoldData: Object.values(productProfits).sort((a, b) => b.quantity - a.quantity),
     };
   }, [filteredSales, products]);
 
@@ -510,6 +512,55 @@ export default function Reports() {
           </Card>
         </motion.div>
       </div>
+
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.52 }}>
+        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <CardHeader className="border-b border-gray-100 pb-4 flex flex-row items-center justify-between">
+            <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
+              <BarChart3 className="w-5 h-5 text-mr-red" />
+              Produtos Mais Vendidos
+            </CardTitle>
+            <span className="text-xs font-semibold text-gray-400">{mostSoldData.length} produtos no período</span>
+          </CardHeader>
+          <CardContent className="p-0">
+            {mostSoldData.length > 0 ? (
+              <div className="max-h-[420px] overflow-y-auto custom-scrollbar">
+                {/* Cabeçalho (desktop) */}
+                <div className="hidden sm:grid grid-cols-[48px_1fr_110px_130px] gap-2 px-5 py-2.5 border-b border-gray-100 bg-gray-50/60 sticky top-0">
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider">#</span>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Produto</span>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider text-right">Qtd. vendida</span>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider text-right">Faturamento</span>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {mostSoldData.map((item, index) => (
+                    <div key={index} className="grid grid-cols-[40px_1fr_auto] sm:grid-cols-[48px_1fr_110px_130px] gap-2 items-center px-4 sm:px-5 py-3">
+                      <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+                        index === 0 ? 'bg-yellow-400 text-white' :
+                        index === 1 ? 'bg-gray-300 text-white' :
+                        index === 2 ? 'bg-orange-400 text-white' : 'bg-gray-100 text-gray-500'
+                      }`}>{index + 1}</span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-800 truncate">{item.name}</p>
+                        <p className="sm:hidden text-xs text-gray-400 mt-0.5">{formatCurrency(item.revenue)}</p>
+                      </div>
+                      <span className="text-sm font-black text-gray-900 text-right whitespace-nowrap tabular-nums">
+                        {item.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="text-[11px] font-medium text-gray-400">un</span>
+                      </span>
+                      <span className="hidden sm:block text-sm font-bold text-emerald-600 text-right whitespace-nowrap tabular-nums">{formatCurrency(item.revenue)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                <BarChart3 className="w-10 h-10 mb-2 opacity-20" />
+                <p className="text-sm">Nenhuma venda no período selecionado.</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </motion.div>
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.55 }}>
         <Card className="border-0 shadow-sm rounded-2xl bg-white">
