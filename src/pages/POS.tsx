@@ -221,6 +221,45 @@ export default function POS() {
     }
   };
 
+  // Config de taxa por forma de cartão (tipo + valor), lida das configurações
+  const cardFeeConfig = (method: string) => {
+    const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (m === 'debito') return { type: companySettings?.debitoFeeType, val: companySettings?.debitoFeeValue || 0 };
+    if (m === 'credito') return { type: companySettings?.creditoFeeType, val: companySettings?.creditoFeeValue || 0 };
+    if (m === 'credito parcelado') return { type: companySettings?.parceladoFeeType, val: companySettings?.parceladoFeeValue || 0 };
+    return null;
+  };
+
+  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
+  // JÁ com a taxa embutida (repasse). Ex.: falta R$ 29,95 e débito 2% → R$ 30,56.
+  const cardChargeForRemaining = (method: string) => {
+    const cfg = cardFeeConfig(method);
+    if (!cfg) return 0;
+    // Base já coberta pelas formas digitadas (cada uma cobre valor − taxa)
+    let baseCovered = paymentEntries.reduce((s, e) => {
+      const amt = parseCurrency(e.amount);
+      return amt > 0 ? s + (amt - computeCardFee(amt, e.method, companySettings)) : s;
+    }, 0);
+    const dinPrimary = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
+    if (dinPrimary) baseCovered += parseCurrency(amountReceived);
+    const remainingBase = roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
+    if (remainingBase <= 0.005) return 0;
+    if (cfg.val <= 0) return remainingBase;
+    if (cfg.type === 'fixed') return roundCurrency(remainingBase + cfg.val);
+    return roundCurrency(remainingBase / (1 - cfg.val / 100));
+  };
+
+  // Preenche uma forma de cartão com o valor calculado (restante c/ taxa)
+  const setCardAmount = (method: string, amountNum: number) => {
+    const amtStr = formatPaymentEntryAmount(amountNum);
+    setPaymentEntries(prev => {
+      const idx = prev.findIndex(e => e.method === method);
+      if (idx >= 0) return prev.map((e, i) => i === idx ? { ...e, amount: amtStr } : e);
+      const me = prev.filter((e, i) => i === 0 || parseCurrency(e.amount) > 0);
+      return [...me, { method: method as any, amount: amtStr }];
+    });
+  };
+
   // Sincroniza índice focado ao abrir o modal
   useEffect(() => {
     if (isPaymentModalOpen) {
@@ -2694,7 +2733,24 @@ export default function POS() {
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${focused ? 'bg-blue-100' : 'bg-gray-100'}`}>
                         <Icon className={`w-5 h-5 ${focused ? 'text-blue-600' : 'text-gray-500'}`} />
                       </div>
-                      <span className="flex-1 text-sm font-semibold text-gray-700">{label}</span>
+                      {(() => {
+                        const isCardKey = key === 'Débito' || key === 'Crédito' || key === 'Crédito Parcelado';
+                        const cardHint = isCardKey && !hasAmount ? cardChargeForRemaining(key) : 0;
+                        return (
+                          <div className="flex-1 min-w-0">
+                            <span className="text-sm font-semibold text-gray-700">{label}</span>
+                            {cardHint > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setFocusedPaymentIndex(idx); setCardAmount(key, cardHint); }}
+                                className="block text-[11px] font-semibold text-purple-500 hover:text-purple-700 mt-0.5 text-left"
+                              >
+                                restante c/ taxa: {formatCurrency(cardHint)}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div
                         className={`flex items-center gap-1 border-2 rounded-xl px-3 h-11 min-w-[110px] bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-gray-200'}`}
                         onClick={(e) => e.stopPropagation()}
