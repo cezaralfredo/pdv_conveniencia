@@ -253,11 +253,17 @@ export default function POS() {
   const setCardAmount = (method: string, amountNum: number) => {
     const amtStr = formatPaymentEntryAmount(amountNum);
     setPaymentEntries(prev => {
-      const idx = prev.findIndex(e => e.method === method);
-      if (idx >= 0) return prev.map((e, i) => i === idx ? { ...e, amount: amtStr } : e);
-      const me = prev.filter((e, i) => i === 0 || parseCurrency(e.amount) > 0);
-      return [...me, { method: method as any, amount: amtStr }];
+      // Mantém apenas formas com valor (descarta a pré-selecionada vazia, que
+      // ficava como principal e gravava a venda com o método errado) e a mesma forma
+      const kept = prev.filter(e => parseCurrency(e.amount) > 0 && e.method !== method);
+      // Preserva dinheiro digitado como primário (guardado em amountReceived)
+      const dinPrimary = prev[0]?.method === 'Dinheiro' && parseCurrency(prev[0]?.amount) <= 0;
+      if (dinPrimary && parseCurrency(amountReceived) > 0 && !kept.some(e => e.method === 'Dinheiro')) {
+        kept.unshift({ method: 'Dinheiro', amount: formatPaymentEntryAmount(parseCurrency(amountReceived)) });
+      }
+      return [...kept, { method: method as any, amount: amtStr }];
     });
+    if (parseCurrency(amountReceived) > 0) setAmountReceived('');
   };
 
   // Sincroniza índice focado ao abrir o modal
@@ -1074,9 +1080,12 @@ export default function POS() {
 
     const sales = getSales();
     const activeEntries = paymentEntries.filter(e => parseCurrency(e.amount) > 0);
+    // Método efetivo vem da(s) forma(s) que TÊM valor — não de uma forma
+    // pré-selecionada vazia (senão uma venda no débito era gravada como "Pix").
+    // Sem entradas com valor (dinheiro puro / fiado), usa o método primário.
     const effectivePaymentMethod = activeEntries.length >= 2
       ? activeEntries.map(e => e.method).join(' + ') as any
-      : paymentMethod;
+      : (activeEntries[0]?.method || paymentMethod);
 
     // Converte Record<productId, delta> → array para o endpoint atômico
     const stockChangesArray: CheckoutStockChange[] = Object.entries(stockChanges)
@@ -1163,16 +1172,22 @@ export default function POS() {
       } : {}),
     } as any;
 
-    // Monta lançamentos de caixa que entram na mesma transação
+    // Monta lançamentos de caixa que entram na mesma transação.
+    // A taxa de cartão NÃO entra no caixa (vai para a operadora): cada
+    // lançamento no cartão registra o valor líquido (cobrado − taxa).
+    const isCardMethod = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
     const cashFlowEntries: CashFlow[] = [];
     if (activeRegister && paymentMethod !== 'Pagar Depois') {
       if (activeEntries.length >= 2) {
         for (const entry of activeEntries) {
           const amt = parseCurrency(entry.amount);
-          if (amt > 0) cashFlowEntries.push({ id: generateId(), type: 'in', amount: roundCurrency(amt), description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
+          if (amt <= 0) continue;
+          const net = isCardMethod(entry.method) ? roundCurrency(amt - computeCardFee(amt, entry.method, companySettings)) : amt;
+          cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
       } else {
-        cashFlowEntries.push({ id: generateId(), type: 'in', amount: totalToPay, description: `Venda - ${paymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        const net = isCardMethod(effectivePaymentMethod) ? roundCurrency(totalToPay - cardFee) : totalToPay;
+        cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${effectivePaymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
       }
     }
 

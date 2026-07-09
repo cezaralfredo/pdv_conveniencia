@@ -574,7 +574,8 @@ export default function Cashier() {
 
     const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
     const totalPagarDepois = currentFin.pagarDepois;
-    const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total, 0) - totalPagarDepois;
+    // Entradas do caixa excluem a taxa de cartão (vai para a operadora, não é receita da loja)
+    const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - totalPagarDepois;
     const totalIn = salesIn + manualFlowIn + currentFin.orderPaymentsTotal;
     const totalDinheiroIn = currentFin.dinheiro + manualCashIn;
     const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut;
@@ -696,7 +697,7 @@ export default function Cashier() {
         profitVarejo: pVarejo,
         profitAtacado: pAtacado,
         profitFardo: pFardo,
-        totalIn: registerSales.reduce((acc, s) => acc + s.total, 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
+        totalIn: registerSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
         totalOut: tOut,
       });
     }
@@ -775,7 +776,7 @@ export default function Cashier() {
                 {otherOpen.map(reg => {
                   const regSales = (salesByRegisterId.get(reg.id) ?? [])
                     .filter(s => (s as any).status !== 'cancelled' && (s as any).paymentMethod !== 'Pagar Depois');
-                  const totalVendas = regSales.reduce((a, s) => a + s.total, 0);
+                  const totalVendas = regSales.reduce((a, s) => a + s.total - (Number((s as any).cardFee) || 0), 0);
                   const qtdVendas = regSales.length;
                   return (
                     <button
