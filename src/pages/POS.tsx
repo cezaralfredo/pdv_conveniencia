@@ -1007,17 +1007,32 @@ export default function POS() {
       return;
     }
 
+    // Comparações em centavos inteiros: em float, 76.00 - 75.99 dá 0.01000...5
+    // e estourava a tolerância de 1 centavo.
+    const toPayCents = Math.round(totalToPay * 100);
+
     if (paymentMethod === 'Dinheiro' && !isSplitPayment) {
       const received = parseCurrency(amountReceived);
-      if (received < total) {
+      if (Math.round(received * 100) < toPayCents) {
         showAlert('Valor recebido é menor que o total da venda!');
         return;
       }
     }
-    if (totalEntered > 0 && Math.abs(totalEntered - total) > 0.01) {
-      showAlert(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(total)}).`);
+
+    const enteredCents = Math.round(totalEntered * 100);
+    const cashEnteredCents = Math.round(paymentEntries.reduce((s, e) => s + (e.method === 'Dinheiro' ? parseCurrency(e.amount) : 0), 0) * 100);
+    if (enteredCents > 0 && enteredCents < toPayCents) {
+      showAlert(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(totalToPay)}). Faltam ${formatCurrency((toPayCents - enteredCents) / 100)}.`);
       return;
     }
+    // Excedente só é permitido se a parte em Dinheiro cobrir o troco
+    // (PIX/cartão não devolvem troco).
+    if (enteredCents > toPayCents && enteredCents - toPayCents > cashEnteredCents) {
+      showAlert(`Os valores informados (${formatCurrency(totalEntered)}) ultrapassam o total da venda (${formatCurrency(totalToPay)}) e o excedente não está coberto pela parte em Dinheiro para dar troco.`);
+      return;
+    }
+    // Troco devolvido ao cliente sobre a parte paga em Dinheiro (pagamento dividido)
+    const splitCashChange = enteredCents > toPayCents ? roundCurrency((enteredCents - toPayCents) / 100) : 0;
     if (isSplitPayment) {
       const amt1 = parseCurrency(splitAmount1);
       if (!amt1 || amt1 <= 0) {
@@ -1123,7 +1138,7 @@ export default function POS() {
         const currentCustomers = getCustomers();
         const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
         const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
-        const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange) : 0;
+        const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
         const previousUsedCredit = (originalSale as any)?.usedCredit || 0;
         const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
           ? { ...c, credit: Math.max(0, roundCurrency((c.credit || 0) + previousUsedCredit - usedCredit + creditToAdd)) }
@@ -1166,10 +1181,13 @@ export default function POS() {
       ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
       ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
       ...(editingOrderId ? { presaleId: editingOrderId } : {}),
-      ...(isSplitPayment ? {
-        splitAmount1: parseCurrency(splitAmount1),
-        splitAmount2: roundCurrency(totalToPay - parseCurrency(splitAmount1)),
-      } : {}),
+      ...(isSplitPayment ? (() => {
+        // Se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
+        const amt1 = parseCurrency(splitAmount1);
+        const change1 = paymentEntries[0]?.method === 'Dinheiro' ? Math.min(splitCashChange, amt1) : 0;
+        const s1 = roundCurrency(amt1 - change1);
+        return { splitAmount1: s1, splitAmount2: roundCurrency(totalToPay - s1) };
+      })() : {}),
     } as any;
 
     // Monta lançamentos de caixa que entram na mesma transação.
@@ -1179,9 +1197,18 @@ export default function POS() {
     const cashFlowEntries: CashFlow[] = [];
     if (activeRegister && paymentMethod !== 'Pagar Depois') {
       if (activeEntries.length >= 2) {
+        // O troco sai da parte em Dinheiro — o caixa registra só o líquido.
+        // Se o troco vira crédito do cliente, o dinheiro fica no caixa.
+        let changeLeft = addChangeAsCredit ? 0 : splitCashChange;
         for (const entry of activeEntries) {
-          const amt = parseCurrency(entry.amount);
+          let amt = parseCurrency(entry.amount);
           if (amt <= 0) continue;
+          if (entry.method === 'Dinheiro' && changeLeft > 0) {
+            const deducted = Math.min(amt, changeLeft);
+            amt = roundCurrency(amt - deducted);
+            changeLeft = roundCurrency(changeLeft - deducted);
+            if (amt <= 0) continue;
+          }
           const net = isCardMethod(entry.method) ? roundCurrency(amt - computeCardFee(amt, entry.method, companySettings)) : amt;
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
@@ -1211,7 +1238,7 @@ export default function POS() {
       const currentCustomers = getCustomers();
       const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
-      const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange) : 0;
+      const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
       const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
         ? { ...c, purchases: (c.purchases || 0) + 1, credit: Math.max(0, roundCurrency((c.credit || 0) - usedCredit + creditToAdd)) }
         : c);
