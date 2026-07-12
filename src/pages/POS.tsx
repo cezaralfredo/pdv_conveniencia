@@ -2242,7 +2242,7 @@ export default function POS() {
                   disabled={cart.length === 0}
                   onClick={handleSaveOrder}
                 >
-                  Pedido <span className="ml-1 text-[9px] bg-black/20 px-1 py-0.5 rounded">F7</span>
+                  Salvar Pedido <span className="ml-1 text-[9px] bg-black/20 px-1 py-0.5 rounded">F7</span>
                 </Button>
                 <Button
                   className={`flex-1 h-11 text-sm font-bold rounded-xl transition-all ${
