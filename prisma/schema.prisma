@@ -345,6 +345,9 @@ model CompanySettings {
   priceFieldsConfig    String?
   packagesGlobalConfig String?
   catalogOnline        Boolean @default(true)
+  ifoodFeePct          Float?  @default(12)
+  ifoodDeliveryFeePct  Float?  @default(23)
+  ifoodPaymentFeePct   Float?  @default(3.2)
 }
 
 model User {

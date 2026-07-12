@@ -93,6 +93,9 @@ export default function Settings() {
     autoPolling: false
   });
 
+  // Taxas iFood (editadas como texto, salvas no blur)
+  const [ifoodFeeInputs, setIfoodFeeInputs] = useState({ fee: '', delivery: '', payment: '' });
+
   // Electron printer state
   const [isElectron, setIsElectron] = useState(false);
   const [availablePrinters, setAvailablePrinters] = useState<{ name: string; isDefault: boolean }[]>([]);
@@ -209,6 +212,13 @@ export default function Settings() {
     setUsers(getUsers());
     setRoles(getRoles());
     setIntegrations(getIntegrationSettings());
+    const cs = getCompanySettings();
+    const pctStr = (v: number | undefined, def: number) => String(v ?? def).replace('.', ',');
+    setIfoodFeeInputs({
+      fee: pctStr(cs.ifoodFeePct, 12),
+      delivery: pctStr(cs.ifoodDeliveryFeePct, 23),
+      payment: pctStr(cs.ifoodPaymentFeePct, 3.2),
+    });
 
     // Detecta se está rodando no app Electron
     const isElectronEnv = /Electron\//.test(navigator.userAgent);
@@ -1995,6 +2005,46 @@ export default function Settings() {
               <p className="mt-4 text-xs text-gray-400 italic">
                 * Obtenha estas credenciais no portal de desenvolvedores do iFood (developer.ifood.com.br).
               </p>
+
+              {/* Taxas do iFood — usadas no cálculo de preço do cadastro de produto */}
+              <div className="mt-6 pt-5 border-t border-gray-100">
+                <h4 className="text-sm font-bold text-gray-800 mb-1">Taxas do iFood</h4>
+                <p className="text-xs text-gray-400 mb-4">
+                  Usadas no cadastro de produto para calcular quanto você recebe em cada venda no iFood.
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {([
+                    { key: 'fee' as const,      label: 'Comissão — entrega própria', hint: 'Plano Básico (você entrega)' },
+                    { key: 'delivery' as const, label: 'Comissão — entregador iFood', hint: 'Plano Entrega (entregadores do iFood)' },
+                    { key: 'payment' as const,  label: 'Taxa de pagamento online',    hint: 'Cobrada sobre pagamentos pelo app' },
+                  ]).map(({ key, label, hint }) => (
+                    <div key={key} className="space-y-2">
+                      <label className="text-sm font-semibold text-gray-700">{label}</label>
+                      <div className="relative">
+                        <Input
+                          value={ifoodFeeInputs[key]}
+                          onChange={e => setIfoodFeeInputs(prev => ({ ...prev, [key]: e.target.value.replace(/[^0-9.,]/g, '') }))}
+                          onBlur={() => {
+                            const parsed = parseFloat(ifoodFeeInputs[key].replace(',', '.'));
+                            const value = Number.isFinite(parsed) && parsed >= 0 && parsed < 100 ? parsed : null;
+                            if (value === null) return;
+                            const cs = getCompanySettings();
+                            const fieldMap = { fee: 'ifoodFeePct', delivery: 'ifoodDeliveryFeePct', payment: 'ifoodPaymentFeePct' } as const;
+                            if (cs[fieldMap[key]] === value) return;
+                            saveCompanySettings({ ...cs, [fieldMap[key]]: value });
+                            toast.success('Taxa iFood salva.');
+                          }}
+                          inputMode="decimal"
+                          placeholder="0"
+                          className="h-12 rounded-xl bg-gray-50 border-gray-200 pr-9"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">%</span>
+                      </div>
+                      <p className="text-[11px] text-gray-400">{hint}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </CardContent>
           </Card>
 

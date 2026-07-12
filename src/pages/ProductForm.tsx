@@ -223,6 +223,7 @@ export default function ProductForm() {
   const [pricePerKgInput, setPricePerKgInput] = useState('');
   const [packageWeightGramsInput, setPackageWeightGramsInput] = useState('');
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
+  const [ifoodUseDelivery, setIfoodUseDelivery] = useState(false); // true = entregador do iFood (plano entrega)
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
   const [superPromo, setSuperPromo] = useState(false);
@@ -393,6 +394,13 @@ export default function ProductForm() {
     setWholesaleBoxPriceInput(p.wholesaleBoxPrice ? p.wholesaleBoxPrice.toFixed(2).replace('.', ',') : '');
     setRepricePriceInput(p.repricePrice ? p.repricePrice.toFixed(2).replace('.', ',') : '');
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
+    // Restaura o modo de entrega a partir da comissão salva (mais próxima de qual plano)
+    if (p.ifoodCommission && p.ifoodCommission > 0) {
+      const cs = getCompanySettings();
+      const basicTotal    = (cs.ifoodFeePct ?? 12) + (cs.ifoodPaymentFeePct ?? 3.2);
+      const deliveryTotal = (cs.ifoodDeliveryFeePct ?? 23) + (cs.ifoodPaymentFeePct ?? 3.2);
+      setIfoodUseDelivery(Math.abs(p.ifoodCommission - deliveryTotal) < Math.abs(p.ifoodCommission - basicTotal));
+    }
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     setPromoActive(!!p.promoActive);
     setSuperPromo(!!p.superPromo);
@@ -452,6 +460,18 @@ export default function ProductForm() {
   const atacarejoPrice = parseCurrency(atacarejoPriceInput) || 0;
   const ifoodPrice = parseCurrency(ifoodPriceInput) || 0;
   const promoPrice = parseCurrency(promoPriceInput) || 0;
+
+  // ── Taxas iFood (globais em Configurações → Integrações) ──
+  const ifoodCfg = getCompanySettings();
+  const ifoodPaymentPct   = ifoodCfg.ifoodPaymentFeePct ?? 3.2;
+  const ifoodBasicPct     = (ifoodCfg.ifoodFeePct ?? 12) + ifoodPaymentPct;         // entrega própria
+  const ifoodDeliveryPct  = (ifoodCfg.ifoodDeliveryFeePct ?? 23) + ifoodPaymentPct; // entregador do iFood
+  const ifoodActivePct    = ifoodUseDelivery ? ifoodDeliveryPct : ifoodBasicPct;
+  const ifoodCalc = (price: number, pct: number) => {
+    const taxas = Math.round(price * pct) / 100; // pct já em %, arredonda a centavos
+    const liquido = Math.round((price - taxas) * 100) / 100;
+    return { taxas, liquido, lucro: Math.round((liquido - buyPrice) * 100) / 100 };
+  };
 
   // Entry �" multi-embalagem: total em unidades base = Σ(qty[pkg.id] * pkg.qty)
   const multiTotalUnits = packages.reduce((sum, pkg) => {
@@ -719,7 +739,7 @@ export default function ProductForm() {
       boxQuantity: parseInt(boxQuantityInput) || primaryPkg?.qty || 1,
       packagesConfig: JSON.stringify(packages),
       ifoodPrice: parseCurrency(ifoodPriceInput),
-      ifoodCommission: existingProduct?.ifoodCommission ?? 26.5,
+      ifoodCommission: Math.round(ifoodActivePct * 100) / 100,
       promoPrice: parseCurrency(promoPriceInput) || 0,
       promoActive,
       superPromo,
@@ -1399,6 +1419,80 @@ export default function ProductForm() {
                 )}
               </div>
             </div>
+
+            {/* ── iFood ── */}
+            <div className="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-4">
+              <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                <label className="text-sm font-semibold text-gray-700 flex items-center">
+                  <span className="w-5 h-5 rounded-md bg-red-600 text-white text-[8px] font-black flex items-center justify-center mr-2">iF</span>
+                  Preço iFood
+                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                </label>
+                <div className="flex rounded-lg border border-red-200 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setIfoodUseDelivery(false)}
+                    className={`px-2.5 py-1.5 text-[10px] font-black transition-all ${!ifoodUseDelivery ? 'bg-red-600 text-white' : 'bg-white text-gray-500 hover:bg-red-50'}`}
+                  >
+                    ENTREGA PRÓPRIA · {ifoodBasicPct.toFixed(1).replace('.', ',')}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIfoodUseDelivery(true)}
+                    className={`px-2.5 py-1.5 text-[10px] font-black transition-all ${ifoodUseDelivery ? 'bg-red-600 text-white' : 'bg-white text-gray-500 hover:bg-red-50'}`}
+                  >
+                    ENTREGADOR IFOOD · {ifoodDeliveryPct.toFixed(1).replace('.', ',')}%
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                    <Input value={ifoodPriceInput} onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-red-200 bg-white" />
+                  </div>
+                  {sellPrice > 0 && (() => {
+                    // Sugestão: preço no iFood que devolve líquido igual ao preço de varejo
+                    const sugerido = Math.ceil((sellPrice / (1 - ifoodActivePct / 100)) * 100) / 100;
+                    if (!(sugerido > 0) || !Number.isFinite(sugerido)) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setIfoodPriceInput(sugerido.toFixed(2).replace('.', ','))}
+                        className="mt-2 text-xs font-bold text-red-600 hover:text-red-800 text-left"
+                      >
+                        Sugerir {formatCurrency(sugerido)} → recebe o valor do varejo ({formatCurrency(sellPrice)})
+                      </button>
+                    );
+                  })()}
+                </div>
+                {ifoodPrice > 0 && (() => {
+                  const atual = ifoodCalc(ifoodPrice, ifoodActivePct);
+                  const outro = ifoodCalc(ifoodPrice, ifoodUseDelivery ? ifoodBasicPct : ifoodDeliveryPct);
+                  const margem = atual.lucro !== 0 && ifoodPrice > 0 ? (atual.lucro / ifoodPrice) * 100 : 0;
+                  const pos = atual.lucro >= 0;
+                  return (
+                    <div className="text-xs space-y-1">
+                      <p className="text-gray-500 font-semibold">
+                        Taxas iFood ({ifoodActivePct.toFixed(1).replace('.', ',')}%): <span className="text-red-500 font-bold">−{formatCurrency(atual.taxas)}</span>
+                      </p>
+                      <p className="text-gray-600 font-semibold">
+                        Você recebe: <span className="font-black text-gray-800">{formatCurrency(atual.liquido)}</span>
+                      </p>
+                      {buyPrice > 0 && (
+                        <p className={`font-bold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>
+                          Lucro: {pos ? '+' : ''}{formatCurrency(atual.lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%
+                        </p>
+                      )}
+                      <p className="text-[11px] text-gray-400">
+                        {ifoodUseDelivery ? 'Com entrega própria' : 'Com entregador iFood'}: recebe {formatCurrency(outro.liquido)}
+                        {buyPrice > 0 && <> · lucro {outro.lucro >= 0 ? '+' : ''}{formatCurrency(outro.lucro)}</>}
+                      </p>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
           </div>
 
           </div>
@@ -1433,6 +1527,12 @@ export default function ProductForm() {
                 {parseCurrency(boxPriceInput) > 0 && mkCell(`Caixa (${parseInt(boxQuantityInput)||1}un)`, parseCurrency(boxPriceInput), buyPrice * (parseInt(boxQuantityInput)||1), 'text-blue-600')}
                 {parseCurrency(wholesaleBoxPriceInput) > 0 && mkCell(`Atac. Caixa`, parseCurrency(wholesaleBoxPriceInput), buyPrice * (parseInt(boxQuantityInput)||1), 'text-blue-600')}
                 {parseCurrency(repricePriceInput) > 0 && mkCell('Repreço', parseCurrency(repricePriceInput), buyPrice, 'text-gray-500')}
+                {ifoodPrice > 0 && mkCell(
+                  `iFood (${ifoodUseDelivery ? 'entregador' : 'própria'})`,
+                  ifoodPrice,
+                  buyPrice + ifoodCalc(ifoodPrice, ifoodActivePct).taxas,
+                  'text-red-500'
+                )}
               </div>
             );
           })()}

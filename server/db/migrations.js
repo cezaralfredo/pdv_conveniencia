@@ -122,6 +122,14 @@ export async function applyMigrations(prisma) {
     );
     console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "packagesGlobalConfig" TEXT`);
+    // Taxas iFood (plano básico, plano com entregador iFood e pagamento online)
+    // Aditiva com defaults — rollback: basta ignorar as colunas (nunca dropar)
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "CompanySettings"
+      ADD COLUMN IF NOT EXISTS "ifoodFeePct"         DOUBLE PRECISION DEFAULT 12,
+      ADD COLUMN IF NOT EXISTS "ifoodDeliveryFeePct" DOUBLE PRECISION DEFAULT 23,
+      ADD COLUMN IF NOT EXISTS "ifoodPaymentFeePct"  DOUBLE PRECISION DEFAULT 3.2
+    `).catch(() => {});
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
 
     // ── ERP v2: AuditLog, Session, Livro-Caixa Imutável ──────────────────────

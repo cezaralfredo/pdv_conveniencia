@@ -253,6 +253,9 @@ export type CompanySettings = {
   priceFieldsConfig?: string; // JSON: PriceFieldConfig[]
   packagesGlobalConfig?: string;
   catalogOnline?: boolean;
+  ifoodFeePct?: number;         // comissão iFood (%) — entrega própria (plano básico)
+  ifoodDeliveryFeePct?: number; // comissão iFood (%) — com entregador do iFood (plano entrega)
+  ifoodPaymentFeePct?: number;  // taxa de pagamento online do iFood (%)
 };
 
 export type ManagerAuthLog = {
@@ -347,6 +350,9 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   printMode: 'browser' as const,
   showBluetoothPrint: false,
   showUsbPrint: false,
+  ifoodFeePct: 12,
+  ifoodDeliveryFeePct: 23,
+  ifoodPaymentFeePct: 3.2,
 };
 
 // Mesma lógica de hash do server.js — permite comparação client-side (gerente auth)
