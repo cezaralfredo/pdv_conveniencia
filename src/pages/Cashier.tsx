@@ -1482,7 +1482,7 @@ export default function Cashier() {
     return (
       <>
         {/* Cashier Closure Receipt (Hidden) */}
-        <div id="cashier-closure-receipt" className="hidden print:block p-2 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.4]">
+        <div id="cashier-closure-receipt" className="hidden print:block p-2 bg-white text-black font-sans font-bold text-[12px] w-full mx-auto leading-[1.4]">
           {lastClosedData && (
             <>
               <div className="text-center mb-2 border-b border-black pb-2">
@@ -1493,10 +1493,10 @@ export default function Cashier() {
                   <p className="text-[11px] font-bold">CNPJ: {companySettings.cnpj}</p>
                 )}
                 {companySettings?.phone && <p className="text-[11px] font-bold">WhatsApp: {companySettings.phone}</p>}
-                <p className="text-[10px] uppercase font-bold mt-1">FECHAMENTO DE CAIXA</p>
+                <p className="text-[13px] uppercase font-black mt-1">FECHAMENTO DE CAIXA</p>
               </div>
 
-              <div className="space-y-1 mb-3 text-[11px] font-bold">
+              <div className="space-y-1 mb-3 text-[12px] font-bold">
                 {lastClosedData.operatorName && (
                   <div className="flex justify-between">
                     <span>OPERADOR:</span>
@@ -1514,8 +1514,8 @@ export default function Cashier() {
               </div>
 
               <div className="border-t border-black pt-2 mb-3">
-                <h2 className="text-center font-bold mb-1 border-b border-dashed border-black pb-1">SITUAÇÃO FINANCEIRA</h2>
-                <div className="space-y-1 text-[11px]">
+                <h2 className="text-center font-black mb-1 border-b border-dashed border-black pb-1">SITUAÇÃO FINANCEIRA</h2>
+                <div className="space-y-1 text-[12px] font-bold">
                   <div className="flex justify-between">
                     <span>TROCO INICIAL:</span>
                     <span>{formatCurrency(lastClosedData.openingBalance)}</span>
@@ -1533,36 +1533,36 @@ export default function Cashier() {
                     <span>{formatCurrency(lastClosedData.totalCard)}</span>
                   </div>
                   {lastClosedData.totalDebito > 0 && (
-                    <div className="flex justify-between pl-3 text-[10px]">
+                    <div className="flex justify-between pl-3 text-[11px]">
                       <span>- Débito:</span>
                       <span>{formatCurrency(lastClosedData.totalDebito)}</span>
                     </div>
                   )}
                   {lastClosedData.totalCredito > 0 && (
-                    <div className="flex justify-between pl-3 text-[10px]">
+                    <div className="flex justify-between pl-3 text-[11px]">
                       <span>- Crédito:</span>
                       <span>{formatCurrency(lastClosedData.totalCredito)}</span>
                     </div>
                   )}
                   {(lastClosedData as any).totalParcelado > 0 && (
-                    <div className="flex justify-between pl-3 text-[10px]">
+                    <div className="flex justify-between pl-3 text-[11px]">
                       <span>- Parcelado:</span>
                       <span>{formatCurrency((lastClosedData as any).totalParcelado)}</span>
                     </div>
                   )}
                   {lastClosedData.totalCardFees > 0 && (
-                    <div className="flex justify-between pl-3 text-[10px] font-bold">
+                    <div className="flex justify-between pl-3 text-[11px] font-bold">
                       <span>- Taxa Cartão:</span>
                       <span>{formatCurrency(lastClosedData.totalCardFees)}</span>
                     </div>
                   )}
                   {(lastClosedData as any).totalPagarDepois > 0 && (
-                    <div className="flex justify-between text-[10px] font-bold">
+                    <div className="flex justify-between text-[11px] font-bold">
                       <span>FIADO (A RECEBER):</span>
                       <span>{formatCurrency((lastClosedData as any).totalPagarDepois)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between font-black border-t border-black pt-1 mt-1 text-[13px]">
+                  <div className="flex justify-between font-black border-t border-black pt-1 mt-1 text-[14px]">
                     <span>TOTAL GERAL:</span>
                     <span>{formatCurrency(lastClosedData.totalInCash + lastClosedData.totalPix + lastClosedData.totalCard)}</span>
                   </div>
@@ -1570,19 +1570,19 @@ export default function Cashier() {
               </div>
 
               <div className="border-t border-black pt-2 mb-3">
-                <h2 className="text-center font-bold mb-1 border-b border-dashed border-black pb-1">ANÁLISE DE VENDAS</h2>
-                <div className="space-y-1 text-[11px]">
+                <h2 className="text-center font-black mb-1 border-b border-dashed border-black pb-1">ANÁLISE DE VENDAS</h2>
+                <div className="space-y-1 text-[12px] font-bold">
                   <div className="flex justify-between">
                     <div>
                       <div className="font-bold">VAREJO</div>
-                      <div className="text-[10px] text-gray-600">(unit + fardo varejo)</div>
+                      <div className="text-[10px]">(unit + fardo varejo)</div>
                     </div>
                     <span className="text-right">{formatCurrency(lastClosedData.totalVarejo)}<br/><span className="text-[10px]">L: {formatCurrency(lastClosedData.profitVarejo)}</span></span>
                   </div>
                   <div className="flex justify-between">
                     <div>
                       <div className="font-bold">ATACADO</div>
-                      <div className="text-[10px] text-gray-600">(atacarejo + fardo atac.)</div>
+                      <div className="text-[10px]">(atacarejo + fardo atac.)</div>
                     </div>
                     <span className="text-right">{formatCurrency(lastClosedData.totalAtacado)}<br/><span className="text-[10px]">L: {formatCurrency(lastClosedData.profitAtacado)}</span></span>
                   </div>
@@ -1590,13 +1590,13 @@ export default function Cashier() {
               </div>
 
               <div className="border-t border-black pt-2 mb-3">
-                <h2 className="text-center font-bold mb-1 border-b border-dashed border-black pb-1">ENTRADAS E SAÍDAS</h2>
-                <div className="space-y-1 text-[11px]">
-                  <div className="flex justify-between text-green-700">
+                <h2 className="text-center font-black mb-1 border-b border-dashed border-black pb-1">ENTRADAS E SAÍDAS</h2>
+                <div className="space-y-1 text-[12px] font-bold">
+                  <div className="flex justify-between">
                     <span>TOTAL ENTRADAS:</span>
                     <span>+ {formatCurrency(lastClosedData.totalIn)}</span>
                   </div>
-                  <div className="flex justify-between text-red-700">
+                  <div className="flex justify-between">
                     <span>TOTAL SAÍDAS:</span>
                     <span>- {formatCurrency(lastClosedData.totalOut)}</span>
                   </div>
@@ -1612,28 +1612,28 @@ export default function Cashier() {
         </div>
 
         {/* Detailed Sales Report (Hidden) */}
-        <div id="cashier-sales-report" className="hidden print:block p-2 bg-white text-black font-sans w-full mx-auto leading-[1.3]">
+        <div id="cashier-sales-report" className="hidden print:block p-2 bg-white text-black font-sans font-bold w-full mx-auto leading-[1.3]">
           {lastClosedData && (
             <>
               <div className="text-center mb-2 border-b border-black pb-2">
-                <h1 className="font-bold text-[15px] uppercase">{companySettings?.name || 'MR BEBIDAS'}</h1>
-                {companySettings?.subtitle && <p className="text-[11px] font-bold uppercase">{companySettings.subtitle}</p>}
-                {companySettings?.address && <p className="text-[10px] font-bold uppercase">{companySettings.address}</p>}
+                <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'MR BEBIDAS'}</h1>
+                {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
+                {companySettings?.address && <p className="text-[11px] font-bold uppercase">{companySettings.address}</p>}
                 {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
-                  <p className="text-[10px] font-bold">CNPJ: {companySettings.cnpj}</p>
+                  <p className="text-[11px] font-bold">CNPJ: {companySettings.cnpj}</p>
                 )}
-                {companySettings?.phone && <p className="text-[10px] font-bold">WhatsApp: {companySettings.phone}</p>}
-                <p className="text-[10px] uppercase font-bold mt-1">RELATÓRIO DE VENDAS</p>
-                <p className="text-[9px] uppercase">CAIXA: {new Date(lastClosedData.openedAt).toLocaleDateString('pt-BR')} - {new Date(lastClosedData.closedAt).toLocaleTimeString('pt-BR')}</p>
+                {companySettings?.phone && <p className="text-[11px] font-bold">WhatsApp: {companySettings.phone}</p>}
+                <p className="text-[13px] uppercase font-black mt-1">RELATÓRIO DE VENDAS</p>
+                <p className="text-[10px] uppercase font-bold">CAIXA: {new Date(lastClosedData.openedAt).toLocaleDateString('pt-BR')} - {new Date(lastClosedData.closedAt).toLocaleTimeString('pt-BR')}</p>
               </div>
 
-              <table className="w-full border-collapse text-[8px] leading-[1.2]">
+              <table className="w-full border-collapse text-[11px] leading-[1.25]">
                 <thead>
-                  <tr className="border-b border-black font-bold uppercase">
+                  <tr className="border-b border-black font-black uppercase">
                     <th className="text-left py-0.5 w-10">HORA</th>
                     <th className="text-left py-0.5">PRODUTO</th>
                     <th className="text-left py-0.5 w-12">PAGTO</th>
-                    <th className="text-right py-0.5 w-6">QTD</th>
+                    <th className="text-right py-0.5 w-7">QTD</th>
                     <th className="text-right py-0.5 w-14">VALOR</th>
                     <th className="text-right py-0.5 w-14">TOTAL</th>
                   </tr>
@@ -1643,13 +1643,13 @@ export default function Cashier() {
                     sale.items.map((rawItem, idx) => {
                       const item = resolveItemData(rawItem);
                       return (
-                        <tr key={`${sale.id}-${idx}`} className="border-b border-gray-100 last:border-black">
+                        <tr key={`${sale.id}-${idx}`} className="border-b border-dotted border-black last:border-solid font-bold">
                           <td className="py-0.5 align-top">{new Date(sale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</td>
                           <td className="py-0.5 align-top">{item.name}</td>
                           <td className="py-0.5 align-top">{sale.paymentMethod || '-'}</td>
                           <td className="py-0.5 text-right align-top">{item.quantity}</td>
                           <td className="py-0.5 text-right align-top">{formatCurrency(item.price).replace('R$', '')}</td>
-                          <td className="py-0.5 text-right align-top font-bold">{formatCurrency(item.price * item.quantity).replace('R$', '')}</td>
+                          <td className="py-0.5 text-right align-top font-black">{formatCurrency(item.price * item.quantity).replace('R$', '')}</td>
                         </tr>
                       );
                     })
@@ -1658,11 +1658,11 @@ export default function Cashier() {
               </table>
 
               <div className="mt-3 border-t border-black pt-1">
-                <div className="flex justify-between font-black text-[11px]">
+                <div className="flex justify-between font-black text-[14px]">
                   <span>TOTAL DE VENDAS:</span>
                   <span>{formatCurrency(lastClosedSales.reduce((acc, sale) => acc + sale.total, 0))}</span>
                 </div>
-                <div className="flex justify-between text-[9px] mt-0.5 text-gray-600">
+                <div className="flex justify-between text-[11px] mt-0.5 font-bold">
                   <span>Qtd. Transações:</span>
                   <span>{lastClosedSales.length}</span>
                 </div>
