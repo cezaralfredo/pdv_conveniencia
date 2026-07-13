@@ -1537,6 +1537,50 @@ export const submitCheckout = async (
   }
 };
 
+// Cancela uma venda de forma atômica no servidor (estoque + crédito + status
+// em uma transação). O estoque é estornado com INCREMENT no banco — nunca com
+// valor absoluto calculado no cliente, que podia estar desatualizado.
+export const cancelSale = async (
+  saleId: string
+): Promise<{ ok: boolean; error?: string; creditRestored?: number; alreadyCancelled?: boolean }> => {
+  try {
+    const res = await apiFetch(`/api/sales/${saleId}/cancel`, { method: 'POST' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro ao cancelar venda' };
+    }
+    const body = await res.json();
+
+    // Atualiza estado local: venda cancelada + estoque restaurado pelo servidor
+    state.sales = state.sales.map((s: any) => s.id === saleId ? { ...s, status: 'cancelled' } : s);
+    window.dispatchEvent(new Event('salesUpdated'));
+
+    for (const { productId, newStock } of (body.restoredStock || [])) {
+      state.products = state.products.map((p: any) =>
+        p.id === productId ? { ...p, stock: newStock } : p
+      );
+    }
+    window.dispatchEvent(new Event('productsUpdated'));
+
+    if (body.creditRestored > 0) {
+      const sale: any = state.sales.find((s: any) => s.id === saleId);
+      if (sale?.customerId) {
+        state.customers = state.customers.map((c: any) =>
+          c.id === sale.customerId
+            ? { ...c, credit: Math.round(((c.credit || 0) + body.creditRestored) * 100) / 100 }
+            : c
+        );
+        window.dispatchEvent(new Event('customersUpdated'));
+      }
+    }
+
+    return { ok: true, creditRestored: body.creditRestored || 0, alreadyCancelled: !!body.alreadyCancelled };
+  } catch (err) {
+    console.error('cancelSale:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
 // Estorna um lançamento de caixa (livro-caixa imutável)
 export const voidCashFlowEntry = async (
   entryId: string,

@@ -286,4 +286,119 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     }
   });
 
+  // ============================================================
+  // ENDPOINT ATÔMICO: CANCELAMENTO DE VENDA
+  // Estorno de estoque com INCREMENT no banco (nunca escrita absoluta
+  // vinda do cliente — estado local desatualizado gravava estoque errado),
+  // estorno de crédito e status 'cancelled' na mesma transação.
+  // Idempotente: cancelar venda já cancelada não estorna de novo.
+  // ============================================================
+  app.post('/api/sales/:id/cancel', requireAuth, async (req, res) => {
+    const id = req.params.id.toString();
+    const session = req.sessionData;
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const sale = await tx.sale.findUnique({ where: { id }, include: { items: true } });
+        if (!sale) throw new Error('Venda não encontrada.');
+        if (sale.status === 'cancelled') {
+          return { alreadyCancelled: true, restoredStock: [], creditRestored: 0 };
+        }
+
+        // Agrupa quantidades por produto (mesmo produto pode aparecer em mais de um item)
+        const qtyByProduct = new Map();
+        for (const it of sale.items) {
+          const qty = safeParseFloat(it.quantity);
+          if (!it.productId || !(qty > 0)) continue;
+          qtyByProduct.set(it.productId, (qtyByProduct.get(it.productId) || 0) + qty);
+        }
+
+        const restoredStock = [];
+        for (const [productId, qty] of qtyByProduct) {
+          const product = await tx.product.findUnique({
+            where: { id: productId },
+            select: { id: true, name: true, stock: true },
+          });
+          if (!product) continue; // produto excluído — segue sem estornar este item
+
+          const previousStock = product.stock;
+          const newStock = Math.round((previousStock + qty) * 1000) / 1000;
+          await tx.product.update({
+            where: { id: productId },
+            data: { stock: { increment: qty } },
+          });
+          await createStockMovement(tx, {
+            productId,
+            productName:  product.name,
+            operatorId:   session?.userId   || null,
+            operatorName: session?.username || null,
+            registerId:   sale.registerId   || null,
+            type:         'cancel_sale',
+            quantity:     qty,
+            previousStock,
+            newStock,
+            reason:       'Estorno por cancelamento de venda',
+            referenceId:  id,
+          });
+          restoredStock.push({ productId, qty, newStock });
+        }
+
+        // Estorna crédito usado do cliente
+        let creditRestored = 0;
+        const usedCredit = safeParseFloat(sale.usedCredit);
+        if (usedCredit > 0 && sale.customerId) {
+          const customer = await tx.customer.findUnique({
+            where: { id: sale.customerId },
+            select: { credit: true },
+          });
+          if (customer) {
+            await tx.customer.update({
+              where: { id: sale.customerId },
+              data: { credit: Math.round(((customer.credit || 0) + usedCredit) * 100) / 100 },
+            });
+            creditRestored = usedCredit;
+          }
+        }
+
+        await tx.sale.update({ where: { id }, data: { status: 'cancelled' } });
+        return { alreadyCancelled: false, restoredStock, creditRestored };
+      }, { isolationLevel: 'Serializable', timeout: 15000 });
+
+      if (!result.alreadyCancelled) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'SALE_CANCELLED', entityType: 'sale', entityId: id,
+          newValue: { restoredStock: result.restoredStock, creditRestored: result.creditRestored },
+          ip: req.ip
+        });
+
+        // Atualiza estoque no fast_shared cache (mesmo padrão do checkout)
+        const sharedCache = getSyncCache('fast_shared');
+        if (sharedCache) {
+          if (!sharedCache._productIdx) {
+            sharedCache._productIdx = new Map(sharedCache.products.map(p => [p.id, p]));
+          }
+          for (const { productId, newStock } of result.restoredStock) {
+            const p = sharedCache._productIdx.get(productId);
+            if (p) p.stock = newStock;
+          }
+        }
+
+        io.emit('data:changed', { model: 'sale' });
+        io.emit('data:changed', { model: 'productStock' });
+        if (result.creditRestored > 0) io.emit('data:changed', { model: 'customer' });
+      }
+
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error('[CANCEL SALE]', error.message);
+      auditLog({
+        userId: session?.userId, username: session?.username,
+        action: 'SALE_CANCEL_FAILED', entityType: 'sale', entityId: id,
+        meta: { error: error.message }, ip: req.ip
+      });
+      res.status(400).json({ error: error.message });
+    }
+  });
+
 }

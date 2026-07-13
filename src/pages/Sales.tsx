@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
+import { getSales, saveSales, saveSale, deleteSale, cancelSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -102,56 +102,26 @@ export default function Sales() {
 
   const handleDeleteSale = async (sale: Sale) => {
     if (confirm('Tem certeza que deseja deletar (estornar) esta venda?')) {
-      try {
-        const cancelledSale = { ...sale, status: 'cancelled' };
-        const ops: Promise<unknown>[] = [];
-
-        // 1. Restore stock — only for products actually in this sale (1 PUT each, parallel)
-        const affectedIds = new Set(sale.items.map(i => i.productId).filter(Boolean));
-        getProducts()
-          .filter(p => affectedIds.has(p.id))
-          .forEach(p => {
-            const qty = sale.items
-              .filter(i => i.productId === p.id)
-              .reduce((sum, i) => sum + i.quantity, 0);
-            ops.push(saveProductFast({ ...p, stock: p.stock + qty }));
-          });
-
-        // 2. Estornar crédito usado — restaura saldo do cliente
-        // Nota: NÃO criamos entrada de estorno no fluxo de caixa.
-        // O Caixa já exclui vendas canceladas do ENTRADAS automaticamente,
-        // então criar um lançamento 'out' causaria dupla contagem negativa.
-        let creditRestoredMsg = '';
-        if ((sale as any).usedCredit > 0 && sale.customerId) {
-          const currentCustomers = getCustomers();
-          const updatedCustomers = currentCustomers.map(c => {
-            if (c.id === sale.customerId) {
-              const restored = Math.round(((c.credit || 0) + (sale as any).usedCredit) * 100) / 100;
-              creditRestoredMsg = ` Crédito de R$ ${((sale as any).usedCredit).toFixed(2).replace('.', ',')} estornado para ${c.name}.`;
-              return { ...c, credit: restored };
-            }
-            return c;
-          });
-          saveCustomers(updatedCustomers);
-          setCustomers(updatedCustomers);
-        }
-
-        // 4. Marcar venda como cancelada — 1 PUT
-        ops.push(saveSale(cancelledSale));
-
-        // Tudo em paralelo — último item é sempre o saveSale
-        const results = await Promise.all(ops);
-        const success = results[results.length - 1];
-
-        if (success) {
-          setSales(prev => prev.map(s => s.id === sale.id ? cancelledSale : s));
-          toast.success(`Venda cancelada e estoque estornado com sucesso!${creditRestoredMsg}`);
-        } else {
-          toast.error("Erro ao cancelar venda no servidor. Verifique sua conexão.");
-        }
-      } catch (error) {
-        console.error("Erro ao cancelar venda:", error);
-        toast.error("Erro ao cancelar venda. Tente novamente.");
+      // Cancelamento atômico no servidor: estoque (INCREMENT), crédito do
+      // cliente e status em uma única transação. O estorno client-side antigo
+      // gravava estoque absoluto a partir de estado local possivelmente
+      // desatualizado — vendas canceladas "criavam" estoque a mais.
+      // Nota: NÃO criamos entrada de estorno no fluxo de caixa.
+      // O Caixa já exclui vendas canceladas do ENTRADAS automaticamente,
+      // então criar um lançamento 'out' causaria dupla contagem negativa.
+      const result = await cancelSale(sale.id);
+      if (result.ok) {
+        setSales(prev => prev.map(s => s.id === sale.id ? { ...s, status: 'cancelled' } : s));
+        setCustomers(getCustomers());
+        setProducts(getProducts());
+        const creditMsg = (result.creditRestored || 0) > 0
+          ? ` Crédito de R$ ${result.creditRestored!.toFixed(2).replace('.', ',')} estornado para o cliente.`
+          : '';
+        toast.success(result.alreadyCancelled
+          ? 'Esta venda já estava cancelada.'
+          : `Venda cancelada e estoque estornado com sucesso!${creditMsg}`);
+      } else {
+        toast.error(result.error || 'Erro ao cancelar venda. Tente novamente.');
       }
     }
   };
