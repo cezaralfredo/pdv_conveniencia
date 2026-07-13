@@ -541,9 +541,9 @@ export default function Catalog() {
       if (fee > 0) message += `\n*Frete:* ${formatCurrency(fee)}`;
       if (cardFee > 0) {
         message += `\n*Taxa do cartão:* ${formatCurrency(cardFee)}`;
-        message += `\n*Total no cartão:* ${formatCurrency(cartSubtotal + fee + cardFee)}`;
+        message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee + cardFee)}`;
       } else {
-        message += `\n*Total:* ${formatCurrency(cartSubtotal + fee)}`;
+        message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee)}`;
       }
 
       const encodedMessage = encodeURIComponent(message);
