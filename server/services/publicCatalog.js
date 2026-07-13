@@ -26,6 +26,8 @@ export async function buildPublicCatalogPayload(prisma) {
         deliveryEnabled: true, deliveryTiers: true,
         storeLatitude: true, storeLongitude: true,
         catalogOnline: true,
+        debitoFeeType: true, debitoFeeValue: true,
+        creditoFeeType: true, creditoFeeValue: true,
       },
     }),
   ]);

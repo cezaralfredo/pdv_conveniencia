@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
-import { getProducts, Product, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, SaleItem } from '@/store/data';
+import { getProducts, Product, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, SaleItem, computeCardFee } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,6 +30,7 @@ export default function Catalog() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
+  const [paymentMethod, setPaymentMethod] = useState<'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null>(null);
   const [customerAutoFilled, setCustomerAutoFilled] = useState(false);
 
   const lookupCustomerByPhone = async (phone: string) => {
@@ -389,6 +390,12 @@ export default function Catalog() {
 
   const cartSubtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const cartTotal = cartSubtotal + (deliveryMethod === 'delivery' && deliveryFee != null ? deliveryFee : 0);
+  // Taxa de cartão (débito/crédito) — informativa: o pedido é salvo sem a taxa,
+  // que é aplicada de novo no PDV ao finalizar a venda no cartão
+  const cardFee = (paymentMethod === 'Débito' || paymentMethod === 'Crédito') && settings
+    ? computeCardFee(cartTotal, paymentMethod, settings as CompanySettings)
+    : 0;
+  const cartTotalWithFee = Math.round((cartTotal + cardFee) * 100) / 100;
   const cartItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const deliveryTiers = useMemo((): Array<{ maxKm: number; fee: number }> => {
@@ -469,6 +476,10 @@ export default function Catalog() {
       toast.warning('Por favor, preencha seu nome e telefone.');
       return;
     }
+    if (!paymentMethod) {
+      toast.warning('Escolha a forma de pagamento.');
+      return;
+    }
     if (deliveryMethod === 'delivery') {
       // Entrega exige CEP validado E número do endereço — sem exceção
       if (!cepData) {
@@ -520,13 +531,19 @@ export default function Catalog() {
       if (deliveryMethod === 'delivery') {
         message += `*Endereço:* ${finalAddress}\n`;
       }
+      message += `*Pagamento:* ${paymentMethod === 'Débito' ? 'Cartão de Débito' : paymentMethod === 'Crédito' ? 'Cartão de Crédito' : paymentMethod}\n`;
       message += `\n*Itens do Pedido:*\n`;
       cart.forEach(item => {
         message += `${item.quantity}x ${item.name} - ${formatCurrency(item.price * item.quantity)}\n`;
       });
       message += `\n*Subtotal:* ${formatCurrency(cartSubtotal)}`;
       if (fee > 0) message += `\n*Frete:* ${formatCurrency(fee)}`;
-      message += `\n*Total:* ${formatCurrency(cartSubtotal + fee)}`;
+      if (cardFee > 0) {
+        message += `\n*Taxa do cartão:* ${formatCurrency(cardFee)}`;
+        message += `\n*Total no cartão:* ${formatCurrency(cartSubtotal + fee + cardFee)}`;
+      } else {
+        message += `\n*Total:* ${formatCurrency(cartSubtotal + fee)}`;
+      }
 
       const encodedMessage = encodeURIComponent(message);
       window.open(`https://wa.me/55${phoneStr}?text=${encodedMessage}`, '_blank');
@@ -542,6 +559,7 @@ export default function Catalog() {
     setDeliveryFee(null);
     setDeliveryOutOfRange(false);
     setCustomerAddress('');
+    setPaymentMethod(null);
     setIsCartOpen(false);
     setIsCheckout(false);
   };
@@ -1178,6 +1196,40 @@ export default function Catalog() {
                         </motion.div>
                       )}
 
+                      {/* Payment Method */}
+                      <div className="space-y-3">
+                        <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+                          Pagamento <span className="text-red-400">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {([
+                            { key: 'Pix' as const,      label: 'PIX',               Icon: Zap },
+                            { key: 'Dinheiro' as const, label: 'Dinheiro',          Icon: Banknote },
+                            { key: 'Débito' as const,   label: 'Cartão de Débito',  Icon: CreditCard },
+                            { key: 'Crédito' as const,  label: 'Cartão de Crédito', Icon: CreditCard },
+                          ]).map(({ key, label, Icon }) => (
+                            <button
+                              key={key}
+                              onClick={() => setPaymentMethod(key)}
+                              className={`p-3 rounded-xl text-xs font-medium flex flex-col items-center gap-1.5 transition-all duration-200 ${
+                                paymentMethod === key
+                                  ? 'bg-zinc-900 text-white shadow-sm'
+                                  : 'bg-zinc-50 text-zinc-500 hover:bg-zinc-100'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" />
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        {cardFee > 0 && (
+                          <div className="flex items-center gap-2 text-xs font-semibold text-blue-700 bg-blue-50 rounded-lg px-2 py-1.5">
+                            <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                            <span>Taxa do cartão: + {formatCurrency(cardFee)} · Total: {formatCurrency(cartTotalWithFee)}</span>
+                          </div>
+                        )}
+                      </div>
+
                       {/* Order summary */}
                       <div className="space-y-2 pt-2">
                         <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Resumo</label>
@@ -1214,9 +1266,15 @@ export default function Catalog() {
                       <span className="text-sm text-green-600 font-medium">+ {formatCurrency(deliveryFee)}</span>
                     </div>
                   )}
+                  {isCheckout && cardFee > 0 && (
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs text-zinc-400">Taxa do cartão ({paymentMethod})</span>
+                      <span className="text-sm text-blue-600 font-medium">+ {formatCurrency(cardFee)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center mb-3">
-                    <span className="text-sm text-zinc-500">Total</span>
-                    <span className="text-xl font-bold text-zinc-900">{formatCurrency(cartTotal)}</span>
+                    <span className="text-sm text-zinc-500">Total{isCheckout && cardFee > 0 ? ' no cartão' : ''}</span>
+                    <span className="text-xl font-bold text-zinc-900">{formatCurrency(isCheckout ? cartTotalWithFee : cartTotal)}</span>
                   </div>
                   {isOrderingBlocked ? (
                     <div className="w-full rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-center">
