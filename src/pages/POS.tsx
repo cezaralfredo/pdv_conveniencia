@@ -212,16 +212,22 @@ export default function POS() {
     return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
   };
 
-  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
-  // JÁ com a taxa embutida (repasse). Ex.: falta R$ 29,95 e débito 2% → R$ 30,56.
-  const cardChargeForRemaining = (method: string) => {
+  // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
+  // (repasse). Ex.: base R$ 29,95 e débito 2% → R$ 30,56.
+  const grossChargeFor = (method: string, base: number) => {
     const cfg = cardFeeConfig(method);
-    if (!cfg) return 0;
+    if (!cfg || cfg.val <= 0) return base;
+    if (cfg.type === 'fixed') return roundCurrency(base + cfg.val);
+    return roundCurrency(base / (1 - cfg.val / 100));
+  };
+
+  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
+  // JÁ com a taxa embutida (repasse).
+  const cardChargeForRemaining = (method: string) => {
+    if (!cardFeeConfig(method)) return 0;
     const remainingBase = remainingBaseToCover();
     if (remainingBase <= 0.005) return 0;
-    if (cfg.val <= 0) return remainingBase;
-    if (cfg.type === 'fixed') return roundCurrency(remainingBase + cfg.val);
-    return roundCurrency(remainingBase / (1 - cfg.val / 100));
+    return grossChargeFor(method, remainingBase);
   };
 
   // Clique (ou Enter) numa forma de pagamento: preenche o campo com o valor
@@ -236,7 +242,27 @@ export default function POS() {
     if (currentVal > 0) return;
 
     const charge = cardFeeConfig(key) ? cardChargeForRemaining(key) : remainingBaseToCover();
-    if (charge <= 0.005) return;
+    if (charge <= 0.005) {
+      // Venda já coberta: se só UMA forma tem valor, clicar em outra TROCA o
+      // pagamento para ela (recalculando a taxa). Split real (2+ formas com
+      // valor) não é alterado — o operador edita os campos manualmente.
+      const entriesWithValue = paymentEntries.filter(e => parseCurrency(e.amount) > 0);
+      const dinReceived = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment && parseCurrency(amountReceived) > 0 ? 1 : 0;
+      if (entriesWithValue.length + dinReceived !== 1) return;
+      const fullBase = roundCurrency(Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid));
+      if (fullBase <= 0.005) return;
+      const switched = grossChargeFor(key, fullBase);
+      if (key === 'Dinheiro') {
+        setAmountReceived(formatPaymentEntryAmount(switched));
+        setPaymentEntries([{ method: 'Dinheiro', amount: '' }]);
+        setAddChangeAsCredit(false);
+      } else {
+        setAmountReceived('');
+        setPaymentEntries([{ method: key, amount: formatPaymentEntryAmount(switched) }]);
+      }
+      setPendingPaymentSelectAllKey(key);
+      return;
+    }
 
     const nothingTypedYet = paymentEntries.every(e => parseCurrency(e.amount) <= 0) && parseCurrency(amountReceived) <= 0;
     if (key === 'Dinheiro' && nothingTypedYet) {
