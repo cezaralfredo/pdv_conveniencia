@@ -142,37 +142,6 @@ export default function POS() {
     setAmountReceived('');
     setPaymentEntries([{ method: primaryEntry.method, amount: preservedAmount }]);
   };
-  const activatePaymentMethodOption = (key: PaymentKey) => {
-    const meaningfulEntries = paymentEntries.filter((entry, idx) => idx === 0 || parseCurrency(entry.amount) > 0);
-    const existingIdx = meaningfulEntries.findIndex(entry => entry.method === key);
-    if (existingIdx >= 0) return;
-
-    const primaryEntry = meaningfulEntries[0] ?? { method: key, amount: '' };
-    const singleEntry = meaningfulEntries.length === 1;
-    const primaryAmount = primaryEntry.method === 'Dinheiro' && singleEntry && !isSplitPayment
-      ? parseCurrency(amountReceived)
-      : parseCurrency(primaryEntry.amount);
-
-    if (singleEntry && primaryAmount > 0 && primaryAmount < totalToPay) {
-      setPaymentEntries([
-        { method: primaryEntry.method, amount: formatPaymentEntryAmount(primaryAmount) },
-        { method: key, amount: formatPaymentEntryAmount(roundCurrency(totalToPay - primaryAmount)) },
-      ]);
-      if (primaryEntry.method === 'Dinheiro') {
-        setAmountReceived('');
-      }
-      return;
-    }
-
-    if (singleEntry) {
-      setPaymentEntries([{ method: key, amount: '' }]);
-      if (key !== 'Dinheiro') setAmountReceived('');
-      return;
-    }
-
-    setPaymentEntries([...meaningfulEntries, { method: key, amount: '' }]);
-  };
-
   const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
 
   const handleQuickAmount = (value: number | 'exato') => {
@@ -231,23 +200,55 @@ export default function POS() {
     return null;
   };
 
-  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
-  // JÁ com a taxa embutida (repasse). Ex.: falta R$ 29,95 e débito 2% → R$ 30,56.
-  const cardChargeForRemaining = (method: string) => {
-    const cfg = cardFeeConfig(method);
-    if (!cfg) return 0;
-    // Base já coberta pelas formas digitadas (cada uma cobre valor − taxa)
+  // Base restante a cobrir (sem taxa), considerando o que já foi digitado
+  // (cada forma com valor cobre valor − taxa da própria forma)
+  const remainingBaseToCover = () => {
     let baseCovered = paymentEntries.reduce((s, e) => {
       const amt = parseCurrency(e.amount);
       return amt > 0 ? s + (amt - computeCardFee(amt, e.method, companySettings)) : s;
     }, 0);
     const dinPrimary = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
     if (dinPrimary) baseCovered += parseCurrency(amountReceived);
-    const remainingBase = roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
+    return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
+  };
+
+  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
+  // JÁ com a taxa embutida (repasse). Ex.: falta R$ 29,95 e débito 2% → R$ 30,56.
+  const cardChargeForRemaining = (method: string) => {
+    const cfg = cardFeeConfig(method);
+    if (!cfg) return 0;
+    const remainingBase = remainingBaseToCover();
     if (remainingBase <= 0.005) return 0;
     if (cfg.val <= 0) return remainingBase;
     if (cfg.type === 'fixed') return roundCurrency(remainingBase + cfg.val);
     return roundCurrency(remainingBase / (1 - cfg.val / 100));
+  };
+
+  // Clique (ou Enter) numa forma de pagamento: preenche o campo com o valor
+  // que fecha a venda — cartão já com a taxa embutida. O valor entra
+  // selecionado, então digitar por cima substitui. Não sobrescreve campo
+  // que já tem valor digitado.
+  const fillPaymentMethod = (key: PaymentKey) => {
+    const dinPrimary = key === 'Dinheiro' && paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
+    const currentVal = dinPrimary
+      ? parseCurrency(amountReceived)
+      : parseCurrency(paymentEntries.find(e => e.method === key)?.amount || '');
+    if (currentVal > 0) return;
+
+    const charge = cardFeeConfig(key) ? cardChargeForRemaining(key) : remainingBaseToCover();
+    if (charge <= 0.005) return;
+
+    const nothingTypedYet = paymentEntries.every(e => parseCurrency(e.amount) <= 0) && parseCurrency(amountReceived) <= 0;
+    if (key === 'Dinheiro' && nothingTypedYet) {
+      // Dinheiro como forma única usa amountReceived (permite receber a mais e dar troco)
+      setAmountReceived(formatPaymentEntryAmount(charge));
+      setPaymentEntries([{ method: 'Dinheiro', amount: '' }]);
+      setAddChangeAsCredit(false);
+      setPendingPaymentSelectAllKey(key);
+      return;
+    }
+    setCardAmount(key, charge);
+    setPendingPaymentSelectAllKey(key);
   };
 
   // Preenche uma forma de cartão com o valor calculado (restante c/ taxa)
@@ -293,7 +294,7 @@ export default function POS() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const key = PAYMENT_MODAL_KEYS[focusedPaymentIndex];
-        activatePaymentMethodOption(key);
+        fillPaymentMethod(key);
       } else if (e.key === 'Escape') {
         setIsPaymentModalOpen(false);
       }
@@ -2846,12 +2847,10 @@ export default function POS() {
                       onClick={() => {
                           setFocusedPaymentIndex(idx);
                           setPendingPaymentSelectAllKey(key);
-                          // Se nenhum valor foi digitado ainda, troca o método primário
-                          // para que cardFee seja recalculado imediatamente ao selecionar cartão
-                          if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
-                            setAmountReceived('');
-                            setPaymentEntries([{ method: key, amount: '' }]);
-                          }
+                          // Preenche o campo com o valor que fecha a venda
+                          // (cartão com taxa) — valor entra selecionado para
+                          // digitar por cima; não sobrescreve valor digitado
+                          fillPaymentMethod(key);
                         }}
                       className={`flex items-center gap-3 px-4 py-3 border-b border-gray-100 cursor-pointer transition-colors ${focused ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
                     >
@@ -2896,6 +2895,7 @@ export default function POS() {
                                 setPaymentEntries([{ method: key, amount: '' }]);
                               }
                             }}
+                          onClick={() => fillPaymentMethod(key)}
                           placeholder="0,00"
                         />
                       </div>
