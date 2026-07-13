@@ -612,6 +612,17 @@ export default function Orders() {
                         <span>{formatCurrency(viewingOrder.deliveryFee)}</span>
                       </div>
                     ) : null}
+                    {(viewingOrder.cardFee || 0) > 0 ? (
+                      <div className="flex justify-between text-sm text-gray-600">
+                        <span>Taxa do Cartão{viewingOrder.paymentMethod ? ` (${viewingOrder.paymentMethod})` : ''}</span>
+                        <span>{formatCurrency(viewingOrder.cardFee!)}</span>
+                      </div>
+                    ) : viewingOrder.paymentMethod ? (
+                      <div className="flex justify-between text-sm text-gray-600">
+                        <span>Pagamento</span>
+                        <span>{viewingOrder.paymentMethod}</span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
                       <span className="font-bold text-gray-900">Total Geral</span>
                       <span className="text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
@@ -802,6 +813,18 @@ export default function Orders() {
                 <div className="flex justify-between text-[11px] font-bold">
                   <span>DESCONTO:</span>
                   <span>- {formatCurrency(Number(printingOrder.discount))}</span>
+                </div>
+              ) : null}
+              {(printingOrder.cardFee || 0) > 0 ? (
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>TAXA CARTÃO:</span>
+                  <span>{formatCurrency(printingOrder.cardFee!)}</span>
+                </div>
+              ) : null}
+              {printingOrder.paymentMethod ? (
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>PAGAMENTO:</span>
+                  <span className="uppercase">{printingOrder.paymentMethod}</span>
                 </div>
               ) : null}
               <div className="flex justify-between font-black text-[14px] mt-1">

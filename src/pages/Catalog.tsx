@@ -513,6 +513,7 @@ export default function Catalog() {
       customerName,
       customerPhone,
       customerAddress: finalAddress,
+      ...(paymentMethod ? { paymentMethod } : {}),
       status: 'pending',
       source: 'catalog',
     };

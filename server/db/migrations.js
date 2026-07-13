@@ -122,6 +122,13 @@ export async function applyMigrations(prisma) {
     );
     console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "packagesGlobalConfig" TEXT`);
+    // Pedido com forma de pagamento e taxa de cartão embutida
+    // Aditiva com defaults — rollback: basta ignorar as colunas (nunca dropar)
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "Presale"
+      ADD COLUMN IF NOT EXISTS "cardFee"       DOUBLE PRECISION DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT
+    `).catch(() => {});
     // Taxas iFood (plano básico, plano com entregador iFood e pagamento online)
     // Aditiva com defaults — rollback: basta ignorar as colunas (nunca dropar)
     await prisma.$executeRawUnsafe(`

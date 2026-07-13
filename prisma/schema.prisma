@@ -115,6 +115,8 @@ model Presale {
   customerPhone   String?
   customerAddress String?
   discount        Float?   @default(0)
+  cardFee         Float?   @default(0)
+  paymentMethod   String?
   source          String?  // E.g., 'pos', 'ze', 'ifood'
   externalId      String?  // E.g., Order ID from Zé or iFood
   createdBy       String?

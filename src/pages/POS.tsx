@@ -61,6 +61,7 @@ export default function POS() {
   const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | null>(null);
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isSaveOrderPayOpen, setIsSaveOrderPayOpen] = useState(false); // forma de pagamento ao salvar pedido
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   const hasRetriedProductsBootstrap = useRef(false);
@@ -336,6 +337,11 @@ export default function POS() {
       setDeliveryAddress(order.customerAddress || '');
       setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
       setEditingOrderId(order.id);
+      // Pré-seleciona a forma combinada no pedido — no cartão, a taxa é
+      // recalculada sobre o total e bate com o valor salvo no pedido
+      if (order.paymentMethod && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(order.paymentMethod)) {
+        setPaymentEntries([{ method: order.paymentMethod as PaymentEntry['method'], amount: '' }]);
+      }
       const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
       setOrderPreviouslyPaid(roundCurrency(paidSoFar));
       // Clear state
@@ -503,11 +509,11 @@ export default function POS() {
       }
     }
 
-    // F7: Salvar Pedido
+    // F7: Salvar Pedido — pergunta a forma de pagamento antes
     if (e.key === 'F7') {
       e.preventDefault();
       if (cart.length > 0 && !isCompleted && !selectedProductForAdd) {
-        handleSaveOrder();
+        setIsSaveOrderPayOpen(true);
       }
     }
 
@@ -1255,9 +1261,16 @@ export default function POS() {
     setIsMobileCartOpen(false);
   };
 
-  const handleSaveOrder = () => {
+  const handleSaveOrder = (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null) => {
     if (cart.length === 0) return;
-    
+    setIsSaveOrderPayOpen(false);
+
+    // Taxa de cartão embutida no pedido quando a forma combinada é débito/crédito
+    const orderCardFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
+      ? computeCardFee(baseTotal, orderPayMethod, companySettings)
+      : 0;
+    const orderTotal = roundCurrency(Math.max(0, baseTotal + orderCardFee - usedCredit));
+
     const orders = getOrders();
     const currentProducts = getProducts();
     const oldOrder = editingOrderId ? orders.find(o => o.id === editingOrderId) : null;
@@ -1308,9 +1321,11 @@ export default function POS() {
       id: editingOrderId || generateId(),
       date: new Date().toISOString(),
       items: cart,
-      total,
+      total: orderTotal,
       deliveryFee: parseCurrency(deliveryFee) || 0,
       discount: parseCurrency(discount) || 0,
+      ...(orderCardFee > 0 ? { cardFee: orderCardFee } : {}),
+      ...(orderPayMethod ? { paymentMethod: orderPayMethod } : {}),
       status: 'pending'
     };
     
@@ -1348,6 +1363,7 @@ export default function POS() {
     setTradeFromSaleId(null);
     setTradeOriginalTotal(0);
     setIsCheckoutOpen(false);
+    setIsSaveOrderPayOpen(false);
   };
 
   const handleBluetoothPrint = async () => {
@@ -1872,7 +1888,7 @@ export default function POS() {
           <Button
             className="flex-1 h-14 text-base sm:text-lg rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/20 relative pr-10"
             disabled={cart.length === 0}
-            onClick={() => { if (!isCheckoutOpen) { setIsCheckoutOpen(true); return; } handleSaveOrder(); }}
+            onClick={() => { if (!isCheckoutOpen) { setIsCheckoutOpen(true); return; } setIsSaveOrderPayOpen(true); }}
           >
             <span className="truncate">{isCheckoutOpen ? 'Salvar Pedido' : 'Salvar Pedido'}</span>
             <span className="absolute right-2 text-[10px] sm:text-xs bg-black/20 px-1.5 py-0.5 rounded">F7</span>
@@ -2240,7 +2256,7 @@ export default function POS() {
                 <Button
                   className="h-11 px-4 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shrink-0"
                   disabled={cart.length === 0}
-                  onClick={handleSaveOrder}
+                  onClick={() => setIsSaveOrderPayOpen(true)}
                 >
                   Salvar Pedido <span className="ml-1 text-[9px] bg-black/20 px-1 py-0.5 rounded">F7</span>
                 </Button>
@@ -2658,6 +2674,73 @@ export default function POS() {
               <Button className="w-full h-12 text-lg rounded-xl" onClick={() => showAlert('')}>
                 Entendi
               </Button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal: forma de pagamento ao Salvar Pedido */}
+      <AnimatePresence>
+        {isSaveOrderPayOpen && (
+          <motion.div
+            key="save-order-pay-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 z-[200] flex items-center justify-center p-4"
+            onClick={(e) => { if (e.target === e.currentTarget) setIsSaveOrderPayOpen(false); }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-2xl"
+            >
+              <div className="flex items-center justify-between mb-1">
+                <h3 className="text-lg font-bold text-gray-900">Salvar Pedido</h3>
+                <button onClick={() => setIsSaveOrderPayOpen(false)} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-sm text-gray-500 mb-4">
+                Forma de pagamento combinada · Total: <span className="font-bold text-gray-800">{formatCurrency(Math.max(0, baseTotal - usedCredit))}</span>
+              </p>
+              <div className="space-y-2">
+                {([
+                  { key: 'Pix' as const,      label: 'PIX' },
+                  { key: 'Dinheiro' as const, label: 'Dinheiro' },
+                  { key: 'Débito' as const,   label: 'Cartão de Débito' },
+                  { key: 'Crédito' as const,  label: 'Cartão de Crédito' },
+                ]).map(({ key, label }) => {
+                  const fee = key === 'Débito' || key === 'Crédito'
+                    ? computeCardFee(baseTotal, key, companySettings)
+                    : 0;
+                  const totalComTaxa = roundCurrency(Math.max(0, baseTotal + fee - usedCredit));
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => handleSaveOrder(key)}
+                      className="w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 border-gray-200 hover:border-blue-400 hover:bg-blue-50 transition-all text-left"
+                    >
+                      <span className="text-sm font-bold text-gray-700">{label}</span>
+                      {fee > 0 ? (
+                        <span className="text-right">
+                          <span className="block text-sm font-black text-gray-900">{formatCurrency(totalComTaxa)}</span>
+                          <span className="block text-[11px] font-semibold text-blue-600">taxa + {formatCurrency(fee)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-sm font-black text-gray-900">{formatCurrency(totalComTaxa)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => handleSaveOrder(null)}
+                  className="w-full px-4 py-2.5 rounded-xl text-sm font-bold text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-all"
+                >
+                  Salvar sem definir pagamento
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

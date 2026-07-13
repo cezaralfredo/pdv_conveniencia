@@ -159,6 +159,8 @@ export type Order = {
   customerAddress?: string;
   deliveryFee?: number;
   discount?: number;
+  cardFee?: number;       // taxa de cartão embutida no total do pedido
+  paymentMethod?: string; // forma de pagamento combinada ao salvar o pedido
   status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched';
   source?: 'local' | 'ifood' | 'ze' | 'catalog';
   externalId?: string;

@@ -279,7 +279,7 @@ models.forEach(modelName => {
           cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
           cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
           cleanItem.discount = safeParseFloat(cleanItem.discount);
-          delete cleanItem.cardFee;
+          cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
           delete cleanItem.amountReceived;
           if (cleanItem.payments !== undefined) {
             cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
@@ -484,8 +484,7 @@ models.forEach(modelName => {
         cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
         cleanItem.discount    = safeParseFloat(cleanItem.discount);
-        // cardFee não existe no schema Presale — deletar para evitar erro Prisma
-        delete cleanItem.cardFee;
+        cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
         delete cleanItem.amountReceived;
         if (cleanItem.payments !== undefined) {
           cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
