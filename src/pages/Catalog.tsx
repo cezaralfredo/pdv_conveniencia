@@ -1274,7 +1274,7 @@ export default function Catalog() {
                     </div>
                   )}
                   <div className="flex justify-between items-center mb-3">
-                    <span className="text-sm text-zinc-500">Total{isCheckout && cardFee > 0 ? ' no cartão' : ''}</span>
+                    <span className="text-sm text-zinc-500">Total{isCheckout ? ' do Pedido' : ''}</span>
                     <span className="text-xl font-bold text-zinc-900">{formatCurrency(isCheckout ? cartTotalWithFee : cartTotal)}</span>
                   </div>
                   {isOrderingBlocked ? (
