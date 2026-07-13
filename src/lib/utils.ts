@@ -35,14 +35,15 @@ export const formatCurrencyInput = (value: string) => {
   return _fmtDec.format(parseInt(digits, 10) / 100);
 };
 
+// Máscara progressiva de telefone BR: formata enquanto digita.
+// (85) 9864-3849 com 10 dígitos, (85) 98643-8493 com 11 (máximo).
 export const formatPhone = (value: string) => {
   if (!value) return '';
-  const digits = value.replace(/\D/g, '');
-
-  if (digits.length <= 10) {
-    return digits.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
-  }
-  return digits.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
+  const d = value.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d.length ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 };
 
 // Formata o nome do produto com informações de unidade/fardo

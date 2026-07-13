@@ -3,7 +3,7 @@ import { getProducts, Product, getCompanySettings, CompanySettings } from '@/sto
 import { useDataSync } from '@/hooks/useDataSync';
 import { Search, X, Package, Store, MapPin, ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, companyLogoUrl } from '@/lib/utils';
+import { formatCurrency, companyLogoUrl, formatPhone } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
@@ -689,10 +689,13 @@ export default function CatalogAtacado() {
                           onChange={e => setCustomerName(e.target.value)}
                         />
                         <input
-                          placeholder="WhatsApp *"
+                          placeholder="WhatsApp * (85) 90000-0000"
+                          type="tel"
+                          inputMode="tel"
+                          maxLength={15}
                           className="w-full h-11 px-4 bg-zinc-50 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:bg-white transition-all"
                           value={customerPhone}
-                          onChange={e => setCustomerPhone(e.target.value)}
+                          onChange={e => setCustomerPhone(formatPhone(e.target.value))}
                         />
                       </div>
                       {/* Summary */}

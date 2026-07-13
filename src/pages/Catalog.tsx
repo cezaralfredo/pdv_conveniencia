@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShoppingCart, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, Send, X, Package, ChevronDown, Info, Clock, CreditCard, DollarSign, Banknote, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, formatStockDisplay, companyLogoUrl } from '@/lib/utils';
+import { formatCurrency, formatStockDisplay, companyLogoUrl, formatPhone } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
@@ -1072,10 +1072,13 @@ export default function Catalog() {
                           <div className="relative">
                             <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-300" />
                             <input
-                              placeholder="WhatsApp"
+                              placeholder="WhatsApp (85) 90000-0000"
+                              type="tel"
+                              inputMode="tel"
+                              maxLength={15}
                               className="w-full h-11 pl-10 pr-4 bg-zinc-50 border-0 rounded-xl text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white transition-all"
                               value={customerPhone}
-                              onChange={e => setCustomerPhone(e.target.value)}
+                              onChange={e => setCustomerPhone(formatPhone(e.target.value))}
                               onBlur={e => lookupCustomerByPhone(e.target.value)}
                             />
                           </div>
