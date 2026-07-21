@@ -602,3 +602,44 @@ export const printReceipt = (elementId: string) => {
   window.addEventListener('afterprint', cleanup, { once: true });
   setTimeout(cleanup, 5000);
 };
+
+/**
+ * Imprime uma seção em papel A4 (relatórios gerenciais, não cupom térmico).
+ * Sempre via window.print() do navegador — não usa o popup 80mm do Electron
+ * (printReceipt), que forçaria formatação de cupom numa impressora comum.
+ * No app Electron, window.print() é interceptado e imprime silenciosamente
+ * respeitando o @page definido aqui.
+ */
+export const printA4Section = (elementId: string) => {
+  const element = document.getElementById(elementId);
+  if (!element) {
+    toast.error('Conteúdo de impressão não encontrado.');
+    return;
+  }
+
+  document.getElementById('_print_a4_style')?.remove();
+  const styleEl = document.createElement('style');
+  styleEl.id = '_print_a4_style';
+  styleEl.textContent = `
+    @media print {
+      * { visibility: hidden !important; }
+      #${elementId} {
+        visibility: visible !important;
+        display: block !important;
+        position: absolute !important;
+        left: 0 !important; top: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: white !important;
+      }
+      #${elementId} * { visibility: visible !important; }
+      @page { margin: 14mm; size: A4 portrait; }
+    }
+  `;
+  document.head.appendChild(styleEl);
+  window.print();
+  const cleanup = () => document.getElementById('_print_a4_style')?.remove();
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 5000);
+};

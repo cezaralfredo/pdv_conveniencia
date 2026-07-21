@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { formatCurrency } from '@/lib/utils';
+import { printA4Section } from '@/lib/print';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -310,6 +311,14 @@ export default function Reports() {
     }
   };
 
+  const periodLabel = (() => {
+    if (byRegister) return `Caixa atual — aberto em ${new Date(currentRegister!.openedAt).toLocaleString('pt-BR')}`;
+    const fmt = (s: string) => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+    if (startDate && endDate && startDate === endDate) return fmt(startDate);
+    if (startDate && endDate) return `${fmt(startDate)} até ${fmt(endDate)}`;
+    return 'Todo o período';
+  })();
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500 max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -325,8 +334,15 @@ export default function Reports() {
           >
             <FileText className="mr-2 h-5 w-5" /> Ver Vendas
           </Button>
-          <Button 
-            onClick={handleExportPDF} 
+          <Button
+            onClick={() => printA4Section('reports-lucro-real-print')}
+            variant="outline"
+            className="border-gray-200 font-bold rounded-xl shadow-sm h-12 px-6"
+          >
+            <Printer className="mr-2 h-5 w-5" /> Imprimir Lucro Real
+          </Button>
+          <Button
+            onClick={handleExportPDF}
             className="bg-gray-900 hover:bg-gray-800 text-white font-bold rounded-xl shadow-sm h-12 px-6"
           >
             <Download className="mr-2 h-5 w-5" /> Exportar PDF
@@ -550,6 +566,66 @@ export default function Reports() {
           </CardContent>
         </Card>
       </motion.div>
+
+      {/* Versão A4 para impressão do Lucro Real — preto e branco, sem elementos de tela */}
+      <div id="reports-lucro-real-print" className="hidden print:block p-2 bg-white text-black font-sans">
+        <div className="text-center mb-6 border-b-2 border-black pb-3">
+          <h1 className="text-xl font-black uppercase">{companySettings?.name || 'Geladão Sul'}</h1>
+          {companySettings?.address && <p className="text-xs mt-0.5">{companySettings.address}</p>}
+          {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && <p className="text-xs">CNPJ: {companySettings.cnpj}</p>}
+          <p className="text-sm font-bold uppercase mt-2">Relatório de Lucro Real</p>
+          <p className="text-xs mt-0.5">Período: {periodLabel}</p>
+          <p className="text-[10px] text-gray-600 mt-0.5">Emitido em {new Date().toLocaleString('pt-BR')}</p>
+        </div>
+
+        <table className="w-full text-sm border-collapse">
+          <tbody>
+            <tr className="border-b border-gray-300">
+              <td className="py-2">Faturamento Bruto (vendas do período)</td>
+              <td className="py-2 text-right font-bold">{formatCurrency(totalRevenue)}</td>
+            </tr>
+            <tr className="border-b border-gray-300">
+              <td className="py-2">(−) Custo dos produtos vendidos</td>
+              <td className="py-2 text-right font-bold">− {formatCurrency(totalCost)}</td>
+            </tr>
+            <tr className="border-b-2 border-black bg-gray-50">
+              <td className="py-2 font-bold">= Lucro Bruto</td>
+              <td className="py-2 text-right font-bold">{formatCurrency(estimatedProfit)}</td>
+            </tr>
+            {realProfitData.cardFeesTotal > 0 && (
+              <tr className="border-b border-gray-300">
+                <td className="py-2">(−) Taxas de cartão (repassadas à operadora)</td>
+                <td className="py-2 text-right font-bold">− {formatCurrency(realProfitData.cardFeesTotal)}</td>
+              </tr>
+            )}
+            {realProfitData.cashOutTotal > 0 && (
+              <tr className="border-b border-gray-300">
+                <td className="py-2">(−) Devoluções, despesas e retiradas do caixa</td>
+                <td className="py-2 text-right font-bold">− {formatCurrency(realProfitData.cashOutTotal)}</td>
+              </tr>
+            )}
+            {realProfitData.unpaidConsumptionCost > 0 && (
+              <tr className="border-b border-gray-300">
+                <td className="py-2">(−) Perdas / consumo interno não pago</td>
+                <td className="py-2 text-right font-bold">− {formatCurrency(realProfitData.unpaidConsumptionCost)}</td>
+              </tr>
+            )}
+            <tr className="border-t-2 border-black">
+              <td className="pt-3">
+                <span className="text-base font-black uppercase">Lucro Líquido Real</span>
+                <span className="block text-xs text-gray-600">{realProfitData.realMargin.toFixed(1)}% de margem sobre o faturamento</span>
+              </td>
+              <td className="pt-3 text-right">
+                <span className="text-xl font-black">{formatCurrency(realProfitData.realProfit)}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p className="text-[10px] text-gray-600 mt-8 pt-3 border-t border-gray-300 leading-relaxed">
+          Este número já desconta o custo dos produtos, as taxas de cartão e o que saiu do caixa (devoluções, despesas, retiradas). Não inclui despesas fixas fora do caixa — aluguel, salários, contas — que ainda não são registradas no sistema.
+        </p>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
