@@ -4,7 +4,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LineChart, Line } from 'recharts';
-import { Download, TrendingUp, DollarSign, Percent, FileText, BarChart3, PieChart as PieChartIcon, Coffee, Activity, Printer, X, Ban } from 'lucide-react';
+import { Download, TrendingUp, DollarSign, Percent, FileText, BarChart3, PieChart as PieChartIcon, Coffee, Activity, Printer, X, Ban, Minus, Equal, AlertTriangle, Wallet } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -195,6 +195,40 @@ export default function Reports() {
       mostSoldData: Object.values(productProfits).sort((a, b) => b.quantity - a.quantity),
     };
   }, [filteredSales, products]);
+
+  // ── Lucro Real: o que efetivamente sobra no bolso, além do lucro bruto ──
+  // Descontos já saem do cálculo (sale.total é gravado após desconto).
+  // Prefixos excluídos das "saídas" abaixo (Troca -, Ajuste Venda, Estorno Venda)
+  // são ajustes que já foram embutidos no sale.total da própria venda — contá-los
+  // de novo aqui duplicaria a dedução. "Devolução Venda" fica incluído: o estorno
+  // não altera o total da venda original, então é uma saída de caixa real.
+  const CASHFLOW_SALE_LINKED_PREFIXES = ['Venda ', 'Troca -', 'Ajuste Venda', 'Estorno Venda'];
+  const realProfitData = useMemo(() => {
+    // Taxa de cartão: o cliente paga a mais para cobrir a taxa, mas esse
+    // valor vai para a operadora — não fica com a loja.
+    const cardFeesTotal = filteredSales.reduce((s, sale) => s + (Number(sale.cardFee) || 0), 0);
+
+    // Saídas de caixa reais no período (despesas, retiradas, sangria, devoluções)
+    // — exclui lançamentos que só existem como espelho de uma venda/troca/ajuste
+    // já contabilizada no faturamento, e lançamentos estornados (imutáveis, nunca deletados).
+    const cashOutTotal = filteredCashFlow
+      .filter(cf => cf.type === 'out'
+        && !(cf as any).voided
+        && !CASHFLOW_SALE_LINKED_PREFIXES.some(p => cf.description?.startsWith(p)))
+      .reduce((s, cf) => s + cf.amount, 0);
+
+    // Consumo interno / perdas SEM pagamento (Pendente) — mercadoria que saiu do
+    // estoque sem virar receita. Consumo PAGO gera entrada de caixa de valor igual
+    // ao custo (ver InternalConsumption.tsx) — é um "empate", por isso não entra aqui.
+    const unpaidConsumptionCost = filteredConsumptions
+      .filter(c => !c.paymentMethod)
+      .reduce((s, c) => s + (c.totalCost || 0), 0);
+
+    const realProfit = estimatedProfit - cardFeesTotal - cashOutTotal - unpaidConsumptionCost;
+    const realMargin = totalRevenue > 0 ? (realProfit / totalRevenue) * 100 : 0;
+
+    return { cardFeesTotal, cashOutTotal, unpaidConsumptionCost, realProfit, realMargin };
+  }, [filteredSales, filteredCashFlow, filteredConsumptions, estimatedProfit, totalRevenue]);
 
   const productMapRef = useMemo(() => new Map<string, Product>(products.map(p => [p.id, p])), [products]);
 
@@ -420,9 +454,10 @@ export default function Reports() {
                 <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center text-green-600">
                   <TrendingUp className="w-5 h-5" />
                 </div>
-                <h3 className="text-sm font-semibold text-green-800 uppercase tracking-wider">Lucro Bruto Estimado</h3>
+                <h3 className="text-sm font-semibold text-green-800 uppercase tracking-wider">Lucro Bruto (produto)</h3>
               </div>
               <p className="text-3xl font-bold text-green-700">{formatCurrency(estimatedProfit)}</p>
+              <p className="text-xs text-green-700/60 mt-1 font-medium">Faturamento − custo dos produtos. Ainda não desconta taxas e despesas.</p>
             </CardContent>
           </Card>
         </motion.div>
@@ -437,13 +472,84 @@ export default function Reports() {
                 <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600">
                   <Percent className="w-5 h-5" />
                 </div>
-                <h3 className="text-sm font-semibold text-purple-800 uppercase tracking-wider">Margem de Lucro</h3>
+                <h3 className="text-sm font-semibold text-purple-800 uppercase tracking-wider">Margem Bruta</h3>
               </div>
               <p className="text-3xl font-bold text-purple-700">{profitMargin.toFixed(1)}%</p>
             </CardContent>
           </Card>
         </motion.div>
       </div>
+
+      {/* ── Lucro Real: o que sobra de verdade, passo a passo ── */}
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
+        <Card className="border-0 shadow-lg rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 overflow-hidden relative">
+          <div className="absolute top-0 right-0 p-6 opacity-10">
+            <Wallet className="w-32 h-32 text-white" />
+          </div>
+          <CardContent className="p-6 sm:p-8 relative z-10">
+            <div className="flex items-center gap-3 mb-1">
+              <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-emerald-400">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-white">Lucro Real — o que sobra de verdade</h3>
+            </div>
+            <p className="text-sm text-gray-400 mb-6 ml-[52px]">
+              Do faturamento até o que realmente fica com você, passo a passo.
+            </p>
+
+            <div className="space-y-0 max-w-xl">
+              <div className="flex items-center justify-between py-2.5 border-b border-white/10">
+                <span className="text-sm text-gray-300">Faturamento Bruto (vendas do período)</span>
+                <span className="text-sm font-bold text-white tabular-nums">{formatCurrency(totalRevenue)}</span>
+              </div>
+              <div className="flex items-center justify-between py-2.5 border-b border-white/10">
+                <span className="text-sm text-gray-300 flex items-center gap-1.5"><Minus className="w-3.5 h-3.5 text-red-400 shrink-0" /> Custo dos produtos vendidos</span>
+                <span className="text-sm font-bold text-red-400 tabular-nums">− {formatCurrency(totalCost)}</span>
+              </div>
+              <div className="flex items-center justify-between py-2.5 border-b border-white/20 bg-white/5 -mx-2 px-2 rounded-lg">
+                <span className="text-sm text-gray-200 font-semibold flex items-center gap-1.5"><Equal className="w-3.5 h-3.5 text-gray-400 shrink-0" /> Lucro Bruto</span>
+                <span className="text-sm font-bold text-white tabular-nums">{formatCurrency(estimatedProfit)}</span>
+              </div>
+
+              {realProfitData.cardFeesTotal > 0 && (
+                <div className="flex items-center justify-between py-2.5 border-b border-white/10">
+                  <span className="text-sm text-gray-300 flex items-center gap-1.5"><Minus className="w-3.5 h-3.5 text-red-400 shrink-0" /> Taxas de cartão (repassadas à operadora)</span>
+                  <span className="text-sm font-bold text-red-400 tabular-nums">− {formatCurrency(realProfitData.cardFeesTotal)}</span>
+                </div>
+              )}
+              {realProfitData.cashOutTotal > 0 && (
+                <div className="flex items-center justify-between py-2.5 border-b border-white/10">
+                  <span className="text-sm text-gray-300 flex items-center gap-1.5"><Minus className="w-3.5 h-3.5 text-red-400 shrink-0" /> Devoluções, despesas e retiradas do caixa</span>
+                  <span className="text-sm font-bold text-red-400 tabular-nums">− {formatCurrency(realProfitData.cashOutTotal)}</span>
+                </div>
+              )}
+              {realProfitData.unpaidConsumptionCost > 0 && (
+                <div className="flex items-center justify-between py-2.5 border-b border-white/10">
+                  <span className="text-sm text-gray-300 flex items-center gap-1.5"><Minus className="w-3.5 h-3.5 text-red-400 shrink-0" /> Perdas / consumo interno não pago</span>
+                  <span className="text-sm font-bold text-red-400 tabular-nums">− {formatCurrency(realProfitData.unpaidConsumptionCost)}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-4 mt-1">
+                <div>
+                  <span className="text-base font-black text-white block">LUCRO LÍQUIDO REAL</span>
+                  <span className="text-xs text-emerald-400 font-semibold">{realProfitData.realMargin.toFixed(1)}% de margem sobre o faturamento</span>
+                </div>
+                <span className={`text-3xl font-black tabular-nums ${realProfitData.realProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {formatCurrency(realProfitData.realProfit)}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-white/10 flex items-start gap-2 max-w-xl">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-gray-400 leading-relaxed">
+                Este número já desconta o custo dos produtos, as taxas de cartão e o que saiu do caixa (devoluções, despesas, retiradas). Ele <span className="text-gray-300 font-medium">não inclui despesas fixas fora do caixa</span> — aluguel, salários, contas — que ainda não são registradas no sistema.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
