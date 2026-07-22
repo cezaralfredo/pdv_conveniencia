@@ -24,6 +24,8 @@ export type NavGroup = {
   id: string;
   label: string;
   items: NavItem[];
+  /** false = seção sempre expandida, sem seta de recolher (default: true) */
+  collapsible?: boolean;
 };
 
 export const SIDEBAR_GROUPS: NavGroup[] = [
@@ -37,6 +39,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'vendas',
     label: 'Vendas',
+    collapsible: false,
     items: [
       { id: 'pdv',      label: 'PDV',      path: '/pdv',      icon: ShoppingCart, permission: 'pdv'     },
       { id: 'pedidos',  label: 'Pedidos',  path: '/pedidos',  icon: ShoppingBag,  permission: 'pedidos' },
@@ -47,6 +50,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'produtos',
     label: 'Produtos',
+    collapsible: false,
     items: [
       { id: 'produtos',        label: 'Produtos',          path: '/produtos',        icon: Package,       permission: 'produtos' },
       { id: 'recebimento',     label: 'Recebimento',       path: '/recebimento',     icon: Truck,         permission: 'produtos' },
