@@ -63,9 +63,9 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Financeiro',
     items: [
       { id: 'caixa',          label: 'Caixa',            path: '/caixa',          icon: Wallet,       permission: 'caixa'   },
-      { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/contas-pagar',   icon: TrendingDown, permission: 'caixa',   comingSoon: true },
-      { id: 'contas-receber', label: 'Contas a Receber', path: '/contas-receber', icon: TrendingUp,   permission: 'caixa',   comingSoon: true },
-      { id: 'fluxo-caixa',    label: 'Fluxo de Caixa',  path: '/fluxo-caixa',    icon: Activity,     permission: 'caixa',   comingSoon: true },
+      { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/contas-pagar',   icon: TrendingDown, permission: 'caixa'   },
+      { id: 'contas-receber', label: 'Contas a Receber', path: '/contas-receber', icon: TrendingUp,   permission: 'caixa'   },
+      { id: 'fluxo-caixa',    label: 'Fluxo de Caixa',  path: '/fluxo-caixa',    icon: Activity,     permission: 'caixa'   },
       { id: 'consumo',        label: 'Consumo',          path: '/consumo',        icon: Coffee,       permission: 'consumo' },
     ],
   },

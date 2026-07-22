@@ -372,6 +372,52 @@ export async function applyMigrations(prisma) {
     `).catch(err => console.warn('⚠️ Stock constraint:', err.message));
     console.log('✅ Constraint stock >= 0 aplicada (após correção de negativos).');
 
+    // ── Contas a Pagar / Contas a Receber ──────────────────────────────────────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Payable" (
+        "id"          TEXT NOT NULL PRIMARY KEY,
+        "description" TEXT NOT NULL,
+        "supplier"    TEXT,
+        "category"    TEXT,
+        "amount"      DOUBLE PRECISION NOT NULL,
+        "dueDate"     TIMESTAMP(3) NOT NULL,
+        "status"      TEXT NOT NULL DEFAULT 'pending',
+        "paidAt"      TIMESTAMP(3),
+        "paidAmount"  DOUBLE PRECISION,
+        "cashFlowId"  TEXT,
+        "notes"       TEXT,
+        "createdBy"   TEXT,
+        "createdAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_payable_status"  ON "Payable"("status")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_payable_dueDate" ON "Payable"("dueDate")`);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Receivable" (
+        "id"             TEXT NOT NULL PRIMARY KEY,
+        "description"    TEXT NOT NULL,
+        "customerId"     TEXT,
+        "customerName"   TEXT,
+        "category"       TEXT,
+        "amount"         DOUBLE PRECISION NOT NULL,
+        "dueDate"        TIMESTAMP(3) NOT NULL,
+        "status"         TEXT NOT NULL DEFAULT 'pending',
+        "receivedAt"     TIMESTAMP(3),
+        "receivedAmount" DOUBLE PRECISION,
+        "cashFlowId"     TEXT,
+        "notes"          TEXT,
+        "createdBy"      TEXT,
+        "createdAt"      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt"      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_receivable_status"     ON "Receivable"("status")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_receivable_dueDate"    ON "Receivable"("dueDate")`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_receivable_customerId" ON "Receivable"("customerId")`);
+    console.log('✅ Contas a Pagar / Contas a Receber: tabelas e índices aplicados.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

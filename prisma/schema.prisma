@@ -100,6 +100,7 @@ model Customer {
 
   sales    Sale[]
   presales Presale[]
+  receivables Receivable[]
 
   @@index([phone])
 }
@@ -508,4 +509,50 @@ model CashFlowVoid {
   voidedByName    String?
   reason          String
   reversalEntryId String?  // ID do lançamento inverso criado
+}
+
+// ─── Contas a Pagar ────────────────────────────────────────────────────────
+model Payable {
+  id          String    @id @default(uuid())
+  description String
+  supplier    String?
+  category    String?   // aluguel | fornecedor | energia | agua | internet | salario | imposto | outro
+  amount      Float
+  dueDate     DateTime
+  status      String    @default("pending") // pending | paid | cancelled
+  paidAt      DateTime?
+  paidAmount  Float?
+  cashFlowId  String?   // vincula ao lançamento de saída gerado ao pagar
+  notes       String?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status])
+  @@index([dueDate])
+}
+
+// ─── Contas a Receber ──────────────────────────────────────────────────────
+model Receivable {
+  id             String    @id @default(uuid())
+  description    String
+  customerId     String?
+  customerName   String?
+  category       String?   // venda_prazo | emprestimo | servico | outro
+  amount         Float
+  dueDate        DateTime
+  status         String    @default("pending") // pending | received | cancelled
+  receivedAt     DateTime?
+  receivedAmount Float?
+  cashFlowId     String?   // vincula ao lançamento de entrada gerado ao receber
+  notes          String?
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([status])
+  @@index([dueDate])
+  @@index([customerId])
 }

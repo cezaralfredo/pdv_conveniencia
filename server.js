@@ -70,6 +70,9 @@ import { registerAdminRoutes } from './server/routes/admin.routes.js';
 // ─── Grupo 18 — CRUD genérico (models.forEach) ───────────────────────────────
 import { registerCrudRoutes } from './server/routes/crud.routes.js';
 
+// ─── Grupo 18b — Contas a Pagar / Receber (ações atômicas) ───────────────────
+import { registerFinanceAccountsRoutes } from './server/routes/financeAccounts.routes.js';
+
 // ─── Grupo 19 — inicialização do banco ────────────────────────────────────────
 import { applyMigrations } from './server/db/migrations.js';
 import { seedDefaultData, warmSyncCache } from './server/db/seed.js';
@@ -162,6 +165,7 @@ registerSalesRoutes(app, { prisma, io });
 
 
 registerCrudRoutes(app, { prisma, io, emitPush });
+registerFinanceAccountsRoutes(app, { prisma, io });
 
 registerCashRegisterRoutes(app, { prisma, io });
 

@@ -198,6 +198,41 @@ export type CashFlow = {
   orderId?: string;
 };
 
+export type PayableCategory = 'aluguel' | 'fornecedor' | 'energia' | 'agua' | 'internet' | 'salario' | 'imposto' | 'outro';
+export type Payable = {
+  id: string;
+  description: string;
+  supplier?: string;
+  category?: PayableCategory;
+  amount: number;
+  dueDate: string;
+  status: 'pending' | 'paid' | 'cancelled';
+  paidAt?: string;
+  paidAmount?: number;
+  cashFlowId?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt?: string;
+};
+
+export type ReceivableCategory = 'venda_prazo' | 'emprestimo' | 'servico' | 'outro';
+export type Receivable = {
+  id: string;
+  description: string;
+  customerId?: string;
+  customerName?: string;
+  category?: ReceivableCategory;
+  amount: number;
+  dueDate: string;
+  status: 'pending' | 'received' | 'cancelled';
+  receivedAt?: string;
+  receivedAmount?: number;
+  cashFlowId?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt?: string;
+};
+
 export type CashRegister = {
   id: string;
   openedAt: string;
@@ -415,6 +450,8 @@ interface AppState {
   integrations: IntegrationSettings;
   managerAuthLogs: ManagerAuthLog[];
   returns: ProductReturn[];
+  payables: Payable[];
+  receivables: Receivable[];
 }
 
 // --- SESSÃO EM MEMÓRIA ---
@@ -564,6 +601,8 @@ let state: AppState = {
     autoPolling: false
   },
   managerAuthLogs: [],
+  payables: [],
+  receivables: [],
 };
 
 // --- API SYNC HELPERS ---
@@ -661,6 +700,8 @@ let _salesWindowDays = 0; // 0 = não carregado, 30 = parcial, 90 = completo
 let _returnsLoaded = false;
 let _ordersLoaded = false;
 let _cashflowLoaded = false;
+let _payablesLoaded = false;
+let _receivablesLoaded = false;
 let _logsLoaded = false;
 let _productImagesLoaded = false;
 
@@ -679,6 +720,8 @@ const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
   role:                { key: 'roles',         url: '/api/role' },
   internalConsumption: { key: 'consumptions',  url: '/api/internalConsumption' },
   companySettings:     { key: 'settings',      url: '/api/companySettings' },
+  payable:             { key: 'payables',      url: '/api/payable' },
+  receivable:          { key: 'receivables',   url: '/api/receivable' },
 };
 
 const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
@@ -1024,7 +1067,7 @@ const applyFastSync = async (): Promise<boolean> => {
 
 // --- CARREGAMENTO LAZY (sob demanda por tela) ---
 
-export type HistoricalDataSection = 'sales' | 'orders' | 'cashflow' | 'logs' | 'returns';
+export type HistoricalDataSection = 'sales' | 'orders' | 'cashflow' | 'logs' | 'returns' | 'finance';
 
 export const loadHistoricalData = async (
   sections: HistoricalDataSection[] = ['sales', 'orders', 'cashflow', 'logs', 'returns'],
@@ -1048,6 +1091,10 @@ export const loadHistoricalData = async (
   }
   if (uniqueSections.includes('logs')) {
     tasks.push(ensureLogsLoaded(force));
+  }
+  if (uniqueSections.includes('finance')) {
+    tasks.push(ensurePayablesLoaded(force));
+    tasks.push(ensureReceivablesLoaded(force));
   }
 
   await Promise.all(tasks);
@@ -1139,6 +1186,37 @@ export const ensureCashFlowLoaded = async (force = false) => {
     _cashflowLoaded = false;
   }
 };
+
+export const ensurePayablesLoaded = async (force = false) => {
+  if (_payablesLoaded && !force) return;
+  _payablesLoaded = true;
+  try {
+    const res = await apiFetch('/api/payable', { timeoutMs: 15000 });
+    if (res.ok) {
+      state.payables = await res.json();
+      window.dispatchEvent(new Event('payablesUpdated'));
+    }
+  } catch {
+    _payablesLoaded = false;
+  }
+};
+
+export const ensureReceivablesLoaded = async (force = false) => {
+  if (_receivablesLoaded && !force) return;
+  _receivablesLoaded = true;
+  try {
+    const res = await apiFetch('/api/receivable', { timeoutMs: 15000 });
+    if (res.ok) {
+      state.receivables = await res.json();
+      window.dispatchEvent(new Event('receivablesUpdated'));
+    }
+  } catch {
+    _receivablesLoaded = false;
+  }
+};
+
+export const isPayablesLoaded = () => _payablesLoaded;
+export const isReceivablesLoaded = () => _receivablesLoaded;
 
 export const ensureLogsLoaded = async (force = false) => {
   if (_logsLoaded && !force) return;
@@ -2013,6 +2091,98 @@ export const saveReturn = async (ret: ProductReturn) => {
     }
   } catch (error) {
     console.error('Erro ao salvar devolução:', error);
+  }
+};
+
+// ─── Contas a Pagar ──────────────────────────────────────────────────────────
+export const getPayables = (): Payable[] => state.payables;
+
+export const savePayableFast = async (payable: Payable): Promise<boolean> => {
+  const isNew = !state.payables.some(p => p.id === payable.id);
+  state.payables = isNew
+    ? [...state.payables, payable]
+    : state.payables.map(p => p.id === payable.id ? payable : p);
+  window.dispatchEvent(new Event('payablesUpdated'));
+  return upsertOne('payable', payable);
+};
+
+export const deletePayable = async (id: string): Promise<boolean> => {
+  state.payables = state.payables.filter(p => p.id !== id);
+  window.dispatchEvent(new Event('payablesUpdated'));
+  return deleteFromPrisma('payable', id);
+};
+
+// Paga uma conta de forma atômica no servidor — cria o lançamento de saída
+// no Caixa na mesma transação (nunca fica "pago" sem rastro no livro-caixa).
+export const payBill = async (
+  id: string,
+  amount?: number
+): Promise<{ ok: boolean; error?: string; payable?: Payable }> => {
+  try {
+    const res = await apiFetch(`/api/payables/${id}/pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(amount != null ? { amount } : {}),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro ao pagar conta' };
+    }
+    const body = await res.json();
+    state.payables = state.payables.map(p => p.id === id ? body.payable : p);
+    window.dispatchEvent(new Event('payablesUpdated'));
+    // O pagamento cria um lançamento de caixa — recarrega o livro-caixa
+    void ensureCashFlowLoaded(true);
+    return { ok: true, payable: body.payable };
+  } catch (err) {
+    console.error('payBill:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
+// ─── Contas a Receber ────────────────────────────────────────────────────────
+export const getReceivables = (): Receivable[] => state.receivables;
+
+export const saveReceivableFast = async (receivable: Receivable): Promise<boolean> => {
+  const isNew = !state.receivables.some(r => r.id === receivable.id);
+  state.receivables = isNew
+    ? [...state.receivables, receivable]
+    : state.receivables.map(r => r.id === receivable.id ? receivable : r);
+  window.dispatchEvent(new Event('receivablesUpdated'));
+  return upsertOne('receivable', receivable);
+};
+
+export const deleteReceivable = async (id: string): Promise<boolean> => {
+  state.receivables = state.receivables.filter(r => r.id !== id);
+  window.dispatchEvent(new Event('receivablesUpdated'));
+  return deleteFromPrisma('receivable', id);
+};
+
+// Recebe um pagamento de forma atômica no servidor — cria o lançamento de
+// entrada no Caixa na mesma transação.
+export const receivePayment = async (
+  id: string,
+  amount?: number,
+  paymentMethod?: string
+): Promise<{ ok: boolean; error?: string; receivable?: Receivable }> => {
+  try {
+    const res = await apiFetch(`/api/receivables/${id}/receive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...(amount != null ? { amount } : {}), ...(paymentMethod ? { paymentMethod } : {}) }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro ao registrar recebimento' };
+    }
+    const body = await res.json();
+    state.receivables = state.receivables.map(r => r.id === id ? body.receivable : r);
+    window.dispatchEvent(new Event('receivablesUpdated'));
+    void ensureCashFlowLoaded(true);
+    return { ok: true, receivable: body.receivable };
+  } catch (err) {
+    console.error('receivePayment:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
   }
 };
 

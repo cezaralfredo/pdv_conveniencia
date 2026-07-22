@@ -15,8 +15,14 @@ export function registerCrudRoutes(app, { prisma, io, emitPush }) {
 // --- GENERIC CRUD FOR OTHER MODELS ---
 models.forEach(modelName => {
   const authIfFinancial = FINANCIAL_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
-  // Leituras de modelos isolados também exigem auth
-  const authIfIsolated = ISOLATED_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
+  // Leituras de modelos isolados também exigem auth.
+  // payable/receivable não entram em ISOLATED_MODELS (não são filtrados por
+  // operador — qualquer usuário com permissão 'caixa' vê todas as contas),
+  // mas ainda são dados financeiros sensíveis e não podem ficar com leitura
+  // sem sessão, então exigem auth aqui explicitamente.
+  const authIfIsolated = (ISOLATED_MODELS.has(modelName) || modelName === 'payable' || modelName === 'receivable')
+    ? requireAuth
+    : (req, res, next) => next();
 
   // Get All — modelos isolados exigem auth e aplicam filtro por operador
   app.get(`/api/${modelName}`, authIfIsolated, async (req, res) => {
@@ -169,6 +175,9 @@ models.forEach(modelName => {
         if (cleanItem.closedAt) cleanItem.closedAt = new Date(cleanItem.closedAt);
         if (cleanItem.createdAt) cleanItem.createdAt = new Date(cleanItem.createdAt);
         if (cleanItem.updatedAt) cleanItem.updatedAt = new Date(cleanItem.updatedAt);
+        if (cleanItem.dueDate) cleanItem.dueDate = new Date(cleanItem.dueDate);
+        if (cleanItem.paidAt) cleanItem.paidAt = new Date(cleanItem.paidAt);
+        if (cleanItem.receivedAt) cleanItem.receivedAt = new Date(cleanItem.receivedAt);
 
         // --- INICIO SANITIZAÇÃO DE DADOS ---
         delete cleanItem._count; // Usado pelo Prisma em selects, nunca no insert/update
@@ -298,6 +307,22 @@ models.forEach(modelName => {
           cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
           if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
           else delete cleanItem.amountReceived;
+        }
+        else if (modelName === 'payable') {
+          cleanItem.amount = safeParseFloat(cleanItem.amount);
+          if (cleanItem.paidAmount != null) cleanItem.paidAmount = safeParseFloat(cleanItem.paidAmount);
+          else delete cleanItem.paidAmount;
+          // Estado de pagamento é gerenciado só pelo endpoint /pay — nunca aceito direto do sync
+          delete cleanItem.status; delete cleanItem.paidAt; delete cleanItem.cashFlowId;
+          if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
+        }
+        else if (modelName === 'receivable') {
+          cleanItem.amount = safeParseFloat(cleanItem.amount);
+          if (cleanItem.receivedAmount != null) cleanItem.receivedAmount = safeParseFloat(cleanItem.receivedAmount);
+          else delete cleanItem.receivedAmount;
+          // Estado de recebimento é gerenciado só pelo endpoint /receive — nunca aceito direto do sync
+          delete cleanItem.status; delete cleanItem.receivedAt; delete cleanItem.cashFlowId;
+          if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
         }
         // --- FIM SANITIZAÇÃO ---
 
@@ -528,6 +553,18 @@ models.forEach(modelName => {
           console.warn(`[AUDITORIA] Produto ${id}: stock negativo bloqueado (${cleanItem.stock})`);
           cleanItem.stock = 0;
         }
+      }
+      else if (modelName === 'payable') {
+        cleanItem.amount = safeParseFloat(cleanItem.amount);
+        if (cleanItem.paidAmount != null) cleanItem.paidAmount = safeParseFloat(cleanItem.paidAmount);
+        // Estado de pagamento é gerenciado só pelo endpoint /pay
+        delete cleanItem.status; delete cleanItem.paidAt; delete cleanItem.cashFlowId;
+      }
+      else if (modelName === 'receivable') {
+        cleanItem.amount = safeParseFloat(cleanItem.amount);
+        if (cleanItem.receivedAmount != null) cleanItem.receivedAmount = safeParseFloat(cleanItem.receivedAmount);
+        // Estado de recebimento é gerenciado só pelo endpoint /receive
+        delete cleanItem.status; delete cleanItem.receivedAt; delete cleanItem.cashFlowId;
       }
 
       await prisma[modelName].upsert({
