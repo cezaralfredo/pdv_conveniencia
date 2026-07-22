@@ -944,6 +944,28 @@ export default function POS() {
     if (!editingProduct || isSavingProduct) return;
     setIsSavingProduct(true);
     try {
+      let finalStock = parseFloat(editFields.stock);
+      if (!Number.isFinite(finalStock)) finalStock = editingProduct.stock;
+
+      // Estoque: aplica a DIFERENÇA atomicamente no servidor antes de salvar
+      // o resto do produto — nunca grava o valor digitado como absoluto.
+      // Usa o stock mais recente conhecido (state `products`, sincronizado
+      // por socket/polling) como base, não o snapshot de quando o modal abriu.
+      const liveStock = getProducts().find(p => p.id === editingProduct.id)?.stock ?? editingProduct.stock;
+      const stockDelta = Math.round((finalStock - liveStock) * 1000) / 1000;
+      if (stockDelta !== 0) {
+        const stockResult = await adjustProductStock([{
+          productId: editingProduct.id, delta: stockDelta,
+          type: stockDelta > 0 ? 'purchase_entry' : 'manual_adjustment',
+          reason: 'Edição rápida no PDV',
+        }]);
+        if (!stockResult.ok) {
+          toast.error(stockResult.error || 'Erro ao ajustar estoque.');
+          return;
+        }
+        finalStock = stockResult.changes![0].newStock;
+      }
+
       const updated: Product = {
         ...editingProduct,
         name: editFields.name.trim() || editingProduct.name,
@@ -954,7 +976,7 @@ export default function POS() {
         promoPrice: parseCurrency(editFields.promoPrice),
         promoActive: editFields.promoActive,
         superPromo: editFields.promoActive && editFields.superPromo,
-        stock: parseFloat(editFields.stock) || editingProduct.stock,
+        stock: finalStock,
       } as Product;
       await saveProductFast(updated);
       setProducts(prev => prev.map(p => p.id === updated.id ? updated : p));

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  getProducts, saveProductFast, Product, getCategories, getCompanySettings, apiFetch, Category
+  getProducts, saveProductFast, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
@@ -713,6 +713,31 @@ export default function ProductForm() {
         return;
       }
     }
+    // Estoque: se estiver editando, aplica a DIFERENÇA (delta) atomicamente no
+    // servidor antes de salvar o resto do produto — nunca grava currentStock
+    // como valor absoluto. `existingProduct.stock` é o estoque mais recente
+    // conhecido pelo cliente (state sincronizado por socket/polling); mesmo
+    // não sendo garantidamente fresco no segundo exato do clique, isso reduz
+    // muito a janela de corrida em relação a formulários abertos por minutos.
+    const prevStock = existingProduct?.stock ?? 0;
+    let finalStock = currentStock;
+    if (existingProduct && currentStock !== prevStock) {
+      const stockDelta = roundStock(currentStock - prevStock);
+      if (stockDelta !== 0) {
+        const stockResult = await adjustProductStock([{
+          productId: existingProduct.id,
+          delta: stockDelta,
+          type: stockDelta > 0 ? 'purchase_entry' : 'manual_adjustment',
+          reason: stockDelta > 0 ? (purchaseHistory[0]?.supplier || 'Entrada de estoque') : 'Ajuste manual via formulário',
+        }]);
+        if (!stockResult.ok) {
+          toast.error(stockResult.error || 'Erro ao ajustar estoque.');
+          return;
+        }
+        finalStock = stockResult.changes![0].newStock;
+      }
+    }
+
     const primaryPkg = packages.find((p: PackageRow) => p.label === entryType)
       || packages.find((p: PackageRow) => p.qty > 1)
       || packages[0];
@@ -744,7 +769,7 @@ export default function ProductForm() {
       promoActive,
       superPromo,
       isActive,
-      stock: currentStock,
+      stock: finalStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
       imageUrl: imageUrl || undefined,
@@ -755,15 +780,12 @@ export default function ProductForm() {
     if (!existingProduct) {
       const maxCode = products.reduce((max, p) => Math.max(max, p.code || 0), 0);
       product.code = maxCode + 1;
-    }
-
-    // Se o estoque aumentou em relação ao produto existente, classifica como entrada de compra
-    const prevStock = existingProduct?.stock ?? 0;
-    if (currentStock !== prevStock) {
-      (product as any)._movementType   = currentStock > prevStock ? 'purchase_entry' : 'manual_adjustment';
-      (product as any)._movementReason = currentStock > prevStock
-        ? (purchaseHistory[0]?.supplier || 'Entrada de estoque')
-        : 'Ajuste manual via formulário';
+      // Produto novo: sem risco de concorrência (registro ainda não existe),
+      // grava direto — o ajuste atômico acima só se aplica a produtos existentes.
+      if (currentStock > 0) {
+        (product as any)._movementType   = 'purchase_entry';
+        (product as any)._movementReason = purchaseHistory[0]?.supplier || 'Entrada de estoque';
+      }
     }
 
     setIsSaving(true);

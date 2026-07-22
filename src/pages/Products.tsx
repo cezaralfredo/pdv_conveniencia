@@ -1148,6 +1148,30 @@ export default function Products() {
 
     const isExisting = products.some(p => p.id === finalProduct.id);
 
+    // Estoque: se estiver editando, aplica a DIFERENÇA (delta) atomicamente no
+    // servidor antes de salvar o resto do produto — nunca grava o valor
+    // acumulado no formulário (entrada por embalagem + correção manual) como
+    // absoluto. `products` é o state sincronizado por socket/polling — mais
+    // fresco que o snapshot que o formulário carregou ao abrir.
+    if (isExisting) {
+      const liveStock = products.find(p => p.id === finalProduct.id)?.stock ?? 0;
+      const stockDelta = Math.round(((finalProduct.stock || 0) - liveStock) * 1000) / 1000;
+      if (stockDelta !== 0) {
+        const stockResult = await adjustProductStock([{
+          productId: finalProduct.id,
+          delta: stockDelta,
+          type: stockDelta > 0 ? 'purchase_entry' : 'manual_adjustment',
+          reason: stockDelta > 0 ? (finalProduct.purchaseHistory?.[0]?.supplier || 'Entrada de estoque') : 'Ajuste manual via formulário',
+        }]);
+        if (!stockResult.ok) {
+          toast.error(stockResult.error || 'Erro ao ajustar estoque.');
+          setIsSaving(false);
+          return;
+        }
+        finalProduct.stock = stockResult.changes![0].newStock;
+      }
+    }
+
     // Optimistic update — UI is instant, server sync happens in background
     setProducts(prev => prev.some(p => p.id === finalProduct.id)
       ? prev.map(p => p.id === finalProduct.id ? finalProduct : p)
