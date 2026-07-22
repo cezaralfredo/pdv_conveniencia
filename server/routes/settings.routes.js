@@ -1,4 +1,5 @@
 import { purgeCatalog } from '../utils/cloudflare.js';
+import { requireAuth } from '../middleware/auth.js';
 
 // Push de settings sem a logo (~2 MB base64) — o frontend preserva a logo em memória
 // e a re-busca via /api/company/logo quando necessário.
@@ -48,7 +49,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
     res.send(vbs);
   });
 
-  app.get('/api/companySettings', async (req, res) => {
+  app.get('/api/companySettings', requireAuth, async (req, res) => {
     try {
       const settings = await prisma.companySettings.findUnique({ where: { id: 'company' } });
       if (settings) {
@@ -59,7 +60,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 
-  app.post('/api/companySettings/sync', async (req, res) => {
+  app.post('/api/companySettings/sync', requireAuth, async (req, res) => {
     try {
       const body = Array.isArray(req.body) ? req.body[0] : req.body;
 
@@ -124,7 +125,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
   });
 
   // Atualiza apenas packagesGlobalConfig — evita sobrescrever outros campos das configurações
-  app.patch('/api/companySettings/packagesGlobalConfig', async (req, res) => {
+  app.patch('/api/companySettings/packagesGlobalConfig', requireAuth, async (req, res) => {
     try {
       const { packagesGlobalConfig } = req.body;
       await prisma.companySettings.upsert({
@@ -139,7 +140,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 
-  app.patch('/api/companySettings/priceFieldsConfig', async (req, res) => {
+  app.patch('/api/companySettings/priceFieldsConfig', requireAuth, async (req, res) => {
     try {
       const { priceFieldsConfig } = req.body;
       await prisma.companySettings.upsert({

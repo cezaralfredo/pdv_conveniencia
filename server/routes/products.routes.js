@@ -14,7 +14,7 @@ const ProductPutSchema = z.object({
 
 export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io }) {
 
-  app.get('/api/products', async (req, res) => {
+  app.get('/api/products', requireAuth, async (req, res) => {
     try {
       const products = await prisma.product.findMany({
         include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
@@ -54,7 +54,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
   app.get('/api/product-media', requireAuth, productMediaHandler);
   app.get('/api/products/images', requireAuth, productMediaHandler); // alias legado
 
-  app.post('/api/products/sync', async (req, res) => {
+  app.post('/api/products/sync', requireAuth, async (req, res) => {
     try {
       const data = req.body;
 

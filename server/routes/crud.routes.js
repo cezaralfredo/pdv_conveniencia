@@ -5,7 +5,6 @@ import { formatRecordWithItems, isOpenRegisterConflict } from '../utils/formatti
 import { reportCashierPerfDebug } from '../utils/debug.js';
 import {
   models,
-  FINANCIAL_MODELS,
   ISOLATED_MODELS,
   SIMPLE_PUSH_MODELS,
 } from '../utils/constants.js';
@@ -13,19 +12,16 @@ import {
 export function registerCrudRoutes(app, { prisma, io, emitPush }) {
 
 // --- GENERIC CRUD FOR OTHER MODELS ---
+// Todo este loop exige sessão válida em GET/POST sync/PUT/DELETE — o catálogo
+// público usa rotas dedicadas e explicitamente públicas em public.routes.js,
+// nunca este CRUD genérico. Correção de uma falha crítica: antes, GET e
+// POST /sync só exigiam auth para uma lista específica de modelos
+// (ISOLATED_MODELS/FINANCIAL_MODELS), deixando user/role/customer/
+// companySettings e outros com leitura E escrita em massa sem login —
+// POST /api/user/sync com corpo [] apagava todos os usuários, por exemplo.
 models.forEach(modelName => {
-  const authIfFinancial = FINANCIAL_MODELS.has(modelName) ? requireAuth : (req, res, next) => next();
-  // Leituras de modelos isolados também exigem auth.
-  // payable/receivable não entram em ISOLATED_MODELS (não são filtrados por
-  // operador — qualquer usuário com permissão 'caixa' vê todas as contas),
-  // mas ainda são dados financeiros sensíveis e não podem ficar com leitura
-  // sem sessão, então exigem auth aqui explicitamente.
-  const authIfIsolated = (ISOLATED_MODELS.has(modelName) || modelName === 'payable' || modelName === 'receivable')
-    ? requireAuth
-    : (req, res, next) => next();
-
-  // Get All — modelos isolados exigem auth e aplicam filtro por operador
-  app.get(`/api/${modelName}`, authIfIsolated, async (req, res) => {
+  // Get All — modelos isolados aplicam filtro adicional por operador (ver abaixo)
+  app.get(`/api/${modelName}`, requireAuth, async (req, res) => {
     try {
       const shouldReportPerf =
         modelName === 'cashFlow' || modelName === 'cashRegister' || modelName === 'internalConsumption';
@@ -92,6 +88,8 @@ models.forEach(modelName => {
       const data = await prisma[modelName].findMany({
         where: Object.keys(where).length ? where : undefined,
         include: Object.keys(include).length ? include : undefined,
+        // Nunca devolver o hash de senha na listagem de usuários
+        omit: modelName === 'user' ? { password: true } : undefined,
         orderBy,
       });
       const queryFinishedAt = performance.now();
@@ -144,7 +142,7 @@ models.forEach(modelName => {
   // Sync / Upsert All
 
   // Sync / Upsert All
-  app.post(`/api/${modelName}/sync`, async (req, res) => {
+  app.post(`/api/${modelName}/sync`, requireAuth, async (req, res) => {
     try {
       // presale é append-only igual a sale: pedidos só são removidos por cancelamento explícito (PUT status=cancelled),
       // nunca pelo sync. Isso evita apagar pedidos quando o estado do frontend está incompleto.
@@ -219,7 +217,7 @@ models.forEach(modelName => {
           delete cleanItem.totalPagarDepois;  // not in schema, stored inside closingSnapshot
           delete cleanItem.closedBy;          // not in schema, stored inside closingSnapshot
           // Segurança: operador comum não pode atribuir caixa a outro usuário
-          // O req.sessionData está disponível aqui via closure do middleware authIfFinancial
+          // O req.sessionData está disponível aqui via closure do middleware requireAuth
           if (req.sessionData?.userId) {
             const existingReg = await prisma.cashRegister.findUnique({
               where: { id },
@@ -431,7 +429,7 @@ models.forEach(modelName => {
   });
 
   // Fast single-record upsert (no deleteMany, much faster than bulk sync)
-  app.put(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
+  app.put(`/api/${modelName}/:id`, requireAuth, async (req, res) => {
     try {
       const id = req.params.id;
       const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
@@ -670,7 +668,7 @@ models.forEach(modelName => {
   });
 
   // Delete One — cashFlow e sale têm rotas específicas registradas ANTES desta
-  app.delete(`/api/${modelName}/:id`, authIfFinancial, async (req, res) => {
+  app.delete(`/api/${modelName}/:id`, requireAuth, async (req, res) => {
     try {
       if (modelName === 'cashRegister') {
         // Impede exclusão de caixa que já foi fechado

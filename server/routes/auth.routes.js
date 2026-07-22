@@ -3,6 +3,7 @@ import { zodError } from '../utils/formatting.js';
 import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '../middleware/rateLimit.js';
 import { activeSessions, createSession, destroySession, getRequestSessionId, setSessionCookie, clearSessionCookie } from '../middleware/session.js';
 import { verifyPassword, hashPassword } from '../utils/crypto.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const LoginSchema = z.object({
   username: z.string().min(1, 'Username obrigatório').max(100),
@@ -161,7 +162,12 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
   });
 
   // --- USER SETTINGS (PREFERÊNCIAS DE UI) ---
-  app.get('/api/user-settings/:userId', async (req, res) => {
+  // IDOR: cada usuário só pode ler/gravar as próprias preferências — o :userId
+  // da URL precisa bater com a sessão autenticada.
+  app.get('/api/user-settings/:userId', requireAuth, async (req, res) => {
+    if (req.params.userId !== req.sessionData.userId) {
+      return res.status(403).json({ error: 'Acesso negado.' });
+    }
     try {
       const settings = await prisma.userSettings.findUnique({
         where: { userId: req.params.userId }
@@ -172,7 +178,10 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
     }
   });
 
-  app.put('/api/user-settings/:userId', async (req, res) => {
+  app.put('/api/user-settings/:userId', requireAuth, async (req, res) => {
+    if (req.params.userId !== req.sessionData.userId) {
+      return res.status(403).json({ error: 'Acesso negado.' });
+    }
     try {
       const { sidebarCollapsed, sidebarExpandedMenus } = req.body;
       const settings = await prisma.userSettings.upsert({

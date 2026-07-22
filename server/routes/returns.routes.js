@@ -1,8 +1,10 @@
+import { requireAuth } from '../middleware/auth.js';
+
 export function registerReturnsRoutes(app, { prisma, io }) {
 
   // --- PRODUCT RETURNS (DEVOLUÇÕES) ---
 
-  app.get('/api/returns', async (req, res) => {
+  app.get('/api/returns', requireAuth, async (req, res) => {
     try {
       const since90 = new Date();
       since90.setDate(since90.getDate() - 90);
@@ -17,7 +19,7 @@ export function registerReturnsRoutes(app, { prisma, io }) {
     }
   });
 
-  app.post('/api/returns', async (req, res) => {
+  app.post('/api/returns', requireAuth, async (req, res) => {
     try {
       const ret = await prisma.productReturn.create({
         data: req.body
@@ -29,7 +31,7 @@ export function registerReturnsRoutes(app, { prisma, io }) {
     }
   });
 
-  app.delete('/api/returns/:id', async (req, res) => {
+  app.delete('/api/returns/:id', requireAuth, async (req, res) => {
     try {
       await prisma.productReturn.delete({ where: { id: req.params.id } });
       io.emit('data:changed', { model: 'returns' });
