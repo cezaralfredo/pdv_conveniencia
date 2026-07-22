@@ -1469,6 +1469,46 @@ export const saveCustomers = (customers: Customer[]) => {
   return promise;
 };
 
+// Upsert de UM cliente (PUT single-record) — evita reenviar o array inteiro
+// de saveCustomers, que sobrescrevia (absoluto) todos os clientes de uma vez.
+export const saveCustomerFast = (customer: Customer): Promise<boolean> => {
+  state.customers = state.customers.some((c: Customer) => c.id === customer.id)
+    ? state.customers.map((c: Customer) => c.id === customer.id ? customer : c)
+    : [...state.customers, customer];
+  window.dispatchEvent(new Event('customersUpdated'));
+  return upsertOne('customer', customer);
+};
+
+// Ajusta o crédito do cliente por DELTA, de forma atômica no servidor —
+// nunca lê o saldo do cache local para calcular um valor absoluto (duas
+// operações concorrentes no mesmo cliente — ex.: venda usando crédito em
+// um terminal e devolução gerando crédito em outro — perdiam uma das
+// mudanças). positivo = credita; negativo = debita (com validação de saldo).
+export const adjustCustomerCredit = async (
+  customerId: string,
+  delta: number
+): Promise<{ ok: boolean; error?: string; credit?: number }> => {
+  if (!delta) return { ok: true, credit: state.customers.find(c => c.id === customerId)?.credit };
+  try {
+    const res = await apiFetch(`/api/customers/${customerId}/adjust-credit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ delta }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro ao ajustar crédito' };
+    }
+    const body = await res.json();
+    state.customers = state.customers.map((c: any) => c.id === customerId ? { ...c, credit: body.credit } : c);
+    window.dispatchEvent(new Event('customersUpdated'));
+    return { ok: true, credit: body.credit };
+  } catch (err) {
+    console.error('adjustCustomerCredit:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
 export const deleteCustomer = async (id: string) => {
   state.customers = state.customers.filter((c: any) => c.id !== id);
   const success = await deleteFromPrisma('customer', id);
@@ -2077,20 +2117,25 @@ export const fetchReturns = async (): Promise<ProductReturn[]> => {
   return state.returns;
 };
 
-export const saveReturn = async (ret: ProductReturn) => {
+// Retorna true/false — o chamador PRECISA checar o resultado antes de
+// prosseguir com ações dependentes (creditar cliente, imprimir recibo).
+// Antes, uma falha aqui era só logada no console e o resto do fluxo
+// seguia como se a devolução tivesse sido salva.
+export const saveReturn = async (ret: ProductReturn): Promise<boolean> => {
   try {
     const res = await apiFetch('/api/returns', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(ret)
     });
-    if (res.ok) {
-      const saved = await res.json();
-      state.returns = [saved, ...state.returns.filter(r => r.id !== saved.id)];
-      window.dispatchEvent(new Event('returnsUpdated'));
-    }
+    if (!res.ok) return false;
+    const saved = await res.json();
+    state.returns = [saved, ...state.returns.filter(r => r.id !== saved.id)];
+    window.dispatchEvent(new Event('returnsUpdated'));
+    return true;
   } catch (error) {
     console.error('Erro ao salvar devolução:', error);
+    return false;
   }
 };
 

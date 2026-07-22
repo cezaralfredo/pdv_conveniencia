@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -1199,16 +1199,21 @@ export default function POS() {
       saveSale(updatedSale as Sale);
 
       if (selectedCustomer) {
-        const currentCustomers = getCustomers();
         const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
         const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
         const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
         const previousUsedCredit = (originalSale as any)?.usedCredit || 0;
-        const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
-          ? { ...c, credit: Math.max(0, roundCurrency((c.credit || 0) + previousUsedCredit - usedCredit + creditToAdd)) }
-          : c);
-        saveCustomers(updatedCustomers);
-        setCustomers(updatedCustomers);
+        // Ajuste atômico por delta — restaura o crédito usado na venda
+        // original, consome o novo usedCredit e soma o troco convertido em
+        // crédito, tudo num único delta aplicado sobre o saldo real do banco.
+        const creditDelta = roundCurrency(previousUsedCredit - usedCredit + creditToAdd);
+        if (creditDelta !== 0) {
+          const creditResult = await adjustCustomerCredit(selectedCustomer, creditDelta);
+          if (!creditResult.ok) {
+            showAlert(creditResult.error || 'Erro ao ajustar crédito do cliente.');
+          }
+        }
+        setCustomers(getCustomers());
       }
 
       const activeRegisterTrade = getCurrentRegister();
@@ -1297,17 +1302,20 @@ export default function POS() {
     // Atualiza UI local com estado retornado pela função (já atualizado dentro de submitCheckout)
     setProducts(getProducts());
 
-    // Crédito do cliente (não faz parte da transação do caixa, mas é seguro por ser idempotente)
+    // Crédito do cliente: o CONSUMO de usedCredit já foi validado e debitado
+    // atomicamente dentro da transação do /api/checkout (server-side) —
+    // repetir aqui duplicaria o débito. Só falta o troco convertido em
+    // crédito, aplicado como delta atômico (nunca cálculo absoluto local).
     if (selectedCustomer) {
-      const currentCustomers = getCustomers();
       const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
-      const updatedCustomers = currentCustomers.map(c => c.id === selectedCustomer
-        ? { ...c, purchases: (c.purchases || 0) + 1, credit: Math.max(0, roundCurrency((c.credit || 0) - usedCredit + creditToAdd)) }
-        : c);
-      saveCustomers(updatedCustomers);
-      setCustomers(updatedCustomers);
+      if (creditToAdd > 0) {
+        const creditResult = await adjustCustomerCredit(selectedCustomer, creditToAdd);
+        if (!creditResult.ok) toast.error(creditResult.error || 'Erro ao creditar troco ao cliente.');
+      }
+      const customer = getCustomers().find(c => c.id === selectedCustomer);
+      if (customer) void saveCustomerFast({ ...customer, purchases: (customer.purchases || 0) + 1 });
     }
 
     if (editingOrderId) {

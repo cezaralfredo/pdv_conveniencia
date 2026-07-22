@@ -156,6 +156,28 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
+        // 2.5. Consome crédito do cliente atomicamente — valida saldo real do
+        // banco (não o que o frontend acha que tem) e decrementa na mesma
+        // transação. Só roda na CRIAÇÃO da venda (nunca em upsert de venda já
+        // existente), evitando debitar duas vezes numa reenvio/retry do
+        // mesmo checkout. Sem isso, dois terminais podiam "gastar" o mesmo
+        // crédito ao mesmo tempo (double-spend) — só o frontend limitava.
+        const existingSale = await tx.sale.findUnique({ where: { id }, select: { id: true } });
+        const isNewSale = !existingSale;
+        if (isNewSale && cleanSale.usedCredit > 0 && cleanSale.customerId) {
+          const customer = await tx.customer.findUnique({
+            where: { id: cleanSale.customerId },
+            select: { credit: true },
+          });
+          if (!customer || (customer.credit || 0) < cleanSale.usedCredit - 0.01) {
+            throw new Error('Crédito insuficiente para finalizar a venda.');
+          }
+          await tx.customer.update({
+            where: { id: cleanSale.customerId },
+            data: { credit: { decrement: cleanSale.usedCredit } },
+          });
+        }
+
         // 3. Upsert da venda
         await tx.sale.upsert({
           where: { id },
@@ -235,19 +257,20 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
-        return { id, total: cleanSale.total, presaleId };
+        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0 };
       }, { isolationLevel: 'Serializable', timeout: 15000 });
 
       auditLog({
         userId: session?.userId, username: session?.username,
         action: 'SALE_CREATED', entityType: 'sale', entityId: result.id,
-        newValue: { total: result.total, items: sale.items?.length, stockChanges: stockChanges.length },
+        newValue: { total: result.total, items: sale.items?.length, stockChanges: stockChanges.length, creditConsumed: result.creditConsumed },
         ip: req.ip
       });
 
       io.emit('data:changed', { model: 'sale' });
       io.emit('data:changed', { model: 'cashFlow' });
       if (result.presaleId) io.emit('data:changed', { model: 'presale' });
+      if (result.creditConsumed > 0) io.emit('data:changed', { model: 'customer' });
 
       // Atualiza estoque no fast_shared cache em vez de limpar — outros terminais servem do cache atualizado
       // sem precisar recarregar todos os produtos do banco a cada venda.
@@ -397,6 +420,40 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         action: 'SALE_CANCEL_FAILED', entityType: 'sale', entityId: id,
         meta: { error: error.message }, ip: req.ip
       });
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // ============================================================
+  // ENDPOINT ATÔMICO: AJUSTE DE CRÉDITO DO CLIENTE (delta, nunca absoluto)
+  // Mesmo padrão do ajuste de estoque: nunca lê o crédito do cache do
+  // navegador para calcular um novo valor — o delta é aplicado sobre o
+  // valor real do banco numa única UPDATE relativa. Usado por: troco
+  // convertido em crédito (venda/troca) e devolução com resolução "crédito".
+  // ============================================================
+  app.post('/api/customers/:id/adjust-credit', requireAuth, async (req, res) => {
+    const id = req.params.id.toString();
+    const delta = safeParseFloat(req.body?.delta);
+    if (!delta) return res.status(400).json({ error: 'delta obrigatório e diferente de zero.' });
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const customer = await tx.customer.findUnique({ where: { id }, select: { credit: true } });
+        if (!customer) throw new Error('Cliente não encontrado.');
+        if (delta < 0 && (customer.credit || 0) + delta < -0.01) {
+          throw new Error('Crédito insuficiente.');
+        }
+        const rows = await tx.$queryRawUnsafe(
+          `UPDATE "Customer" SET credit = GREATEST(0, credit + $1) WHERE id = $2 RETURNING credit`,
+          delta, id
+        );
+        return { newCredit: rows[0]?.credit ?? customer.credit };
+      }, { isolationLevel: 'Serializable', timeout: 15000 });
+
+      io.emit('data:changed', { model: 'customer' });
+      res.json({ success: true, credit: result.newCredit });
+    } catch (error) {
+      console.error('[ADJUST CREDIT]', error.message);
       res.status(400).json({ error: error.message });
     }
   });

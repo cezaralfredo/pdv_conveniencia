@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, cancelSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, adjustProductStock, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
+import { getSales, saveSales, saveSale, deleteSale, cancelSale, Sale, SaleItem, getCustomers, adjustCustomerCredit, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, adjustProductStock, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -231,19 +231,24 @@ export default function Sales() {
       refundMethod: returnResolution === 'refund' ? returnRefundMethod : undefined,
       registerId: getCurrentRegister()?.id,
     };
-    saveReturn(returnRecord);
+    // Aborta o restante do fluxo (crédito, impressão) se a devolução não foi
+    // realmente salva — antes, uma falha aqui era engolida silenciosamente:
+    // o recibo saía impresso e o cliente era creditado mesmo sem nenhum
+    // registro da devolução no banco.
+    const returnSaved = await saveReturn(returnRecord);
+    if (!returnSaved) {
+      toast.error('Erro ao salvar a devolução. Verifique sua conexão e tente novamente.');
+      return;
+    }
 
-    // 3b. Increment customer credit when resolution is 'credit'
+    // 3b. Increment customer credit when resolution is 'credit' — delta
+    // atômico no servidor, nunca cálculo absoluto a partir do cache local.
     if (returnResolution === 'credit' && returnSale?.customerId) {
-      const currentCustomers = getCustomers();
-      const updatedCustomers = currentCustomers.map(c => {
-        if (c.id === returnSale.customerId) {
-          return { ...c, credit: Math.max(0, roundCurrency((c.credit || 0) + returnedTotal)) };
-        }
-        return c;
-      });
-      saveCustomers(updatedCustomers);
-      setCustomers(updatedCustomers);
+      const creditResult = await adjustCustomerCredit(returnSale.customerId, returnedTotal);
+      if (!creditResult.ok) {
+        toast.error(creditResult.error || 'Devolução salva, mas houve erro ao creditar o cliente.');
+      }
+      setCustomers(getCustomers());
     }
 
     // 4. Print
