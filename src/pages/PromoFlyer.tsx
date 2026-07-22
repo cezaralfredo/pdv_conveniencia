@@ -19,8 +19,20 @@ const p = (n: number) => Math.round(n * 2);
 const HEADER_H = 594; // bloco1 (~321) + bloco2 (~273)
 const FOOTER_H = 156; // borda + conteudo + disclaimer
 
+// Trunca em JS (nunca depende de -webkit-line-clamp, que o html2canvas
+// renderiza de forma inconsistente — cortava letras no meio da linha em vez
+// de truncar limpo). maxLines aproxima quantos caracteres cabem no espaço
+// disponivel dado o tamanho de fonte e a largura util do card.
+function truncateName(name: string, usableW: number, fontSize: number, maxLines: number): string {
+  const upper = (name || '').toUpperCase().trim();
+  const avgCharW = fontSize * 0.60; // aproximacao para Arial Black maiusculo em negrito
+  const maxChars = Math.max(6, Math.floor((usableW / avgCharW) * maxLines));
+  if (upper.length <= maxChars) return upper;
+  return upper.slice(0, maxChars - 1).trimEnd() + '…';
+}
+
 // CARD — todos os tamanhos proporcionais a altura real do card
-function ProductCard({ prod, cardH }: { prod: any; cardH: number }) {
+function ProductCard({ prod, cardH, cardW }: { prod: any; cardH: number; cardW: number }) {
   const [imgOk, setImgOk] = useState(true);
   const price   = prod.promoPrice ?? 0;
   const intPart = Math.floor(price).toString();
@@ -35,6 +47,12 @@ function ProductCard({ prod, cardH }: { prod: any; cardH: number }) {
   const pos = Math.max(10, Math.round(cardH * 0.013)); // POR:
   const cas = Math.max( 9, Math.round(cardH * 0.011)); // CADA
   const pad = Math.round(cardH * 0.024);               // padding info vertical
+
+  const nameUsableW  = cardW * 0.86;
+  const displayName  = truncateName(prod.name, nameUsableW, ns, 2);
+  const placeholderNs = Math.round(imgH * 0.075);
+  const placeholderName = truncateName(prod.name, cardW * 0.72, placeholderNs, 2);
+  const nameBoxH = Math.round(ns * 1.24 * 2); // altura fixa = 2 linhas, nunca espreme o preco embaixo
 
   return (
     <div style={{
@@ -81,20 +99,19 @@ function ProductCard({ prod, cardH }: { prod: any; cardH: number }) {
             style={{ maxWidth: '90%', maxHeight: '90%', objectFit: 'contain' }} />
         ) : (
           <div style={{
-            width: '80%', height: '80%',
+            width: '78%', height: '78%',
             background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
             borderRadius: p(10),
             display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center', gap: Math.round(imgH * 0.04),
+            alignItems: 'center', justifyContent: 'center', gap: Math.round(imgH * 0.05),
           }}>
-            <span style={{ fontSize: Math.round(imgH * 0.22), lineHeight: 1 }}>&#127870;</span>
+            <span style={{ fontSize: Math.round(imgH * 0.16), lineHeight: 1 }}>&#127866;</span>
             <p style={{
-              color: '#92400e', fontSize: Math.round(imgH * 0.07), fontWeight: 800,
-              margin: 0, textAlign: 'center', lineHeight: 1.2, textTransform: 'uppercase',
-              padding: `0 ${Math.round(imgH * 0.06)}px`,
-              overflow: 'hidden', display: '-webkit-box',
-              WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
-            }}>{prod.name}</p>
+              color: '#92400e', fontSize: placeholderNs, fontWeight: 800,
+              margin: 0, textAlign: 'center', lineHeight: 1.24, textTransform: 'uppercase',
+              padding: `0 ${Math.round(imgH * 0.08)}px`,
+              height: Math.round(placeholderNs * 1.24 * 2), overflow: 'hidden',
+            }}>{placeholderName}</p>
           </div>
         )}
       </div>
@@ -102,25 +119,27 @@ function ProductCard({ prod, cardH }: { prod: any; cardH: number }) {
       {/* Info */}
       <div style={{
         flex: 1, padding: `${pad}px ${Math.round(pad * 1.1)}px`,
-        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+        display: 'flex', flexDirection: 'column',
         minHeight: 0, overflow: 'hidden',
       }}>
-        <p style={{
-          color: '#111', fontSize: ns, fontWeight: 800, margin: 0, lineHeight: 1.2,
-          overflow: 'hidden', display: '-webkit-box',
-          WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
-          textTransform: 'uppercase',
-        }}>{prod.name}</p>
+        {/* Nome: altura fixa (2 linhas) — nunca disputa espaço com o preço,
+            e o texto já vem truncado em JS (nunca corta letra no meio). */}
+        <div style={{ height: nameBoxH, overflow: 'hidden', flexShrink: 0 }}>
+          <p style={{
+            color: '#111', fontSize: ns, fontWeight: 800, margin: 0, lineHeight: 1.24,
+            textTransform: 'uppercase',
+          }}>{displayName}</p>
+        </div>
 
-        <div>
-          <p style={{ color: '#dc2626', fontSize: dos, fontWeight: 700, margin: `0 0 ${Math.round(cardH * 0.005)}px`, lineHeight: 1 }}>
+        <div style={{ marginTop: 'auto' }}>
+          <p style={{ color: '#dc2626', fontSize: dos, fontWeight: 700, margin: `0 0 ${Math.round(cardH * 0.005)}px`, lineHeight: 1, textDecoration: prod.sellPrice > 0 ? 'line-through' : 'none' }}>
             {prod.sellPrice > 0 ? `DE: R$ ${prod.sellPrice.toFixed(2).replace('.', ',')}` : ' '}
           </p>
           <p style={{ color: '#6b7280', fontSize: pos, fontWeight: 700, margin: `0 0 ${Math.round(cardH * 0.004)}px`, lineHeight: 1 }}>POR:</p>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: p(1) }}>
-            <span style={{ color: '#111', fontSize: cs, fontWeight: 900, marginTop: Math.round(ps * 0.04), lineHeight: 1 }}>R$</span>
-            <span style={{ color: '#111', fontSize: ps, fontWeight: 900, lineHeight: 0.88, letterSpacing: '-0.01em' }}>{intPart}</span>
-            <span style={{ color: '#111', fontSize: cs, fontWeight: 900, marginTop: Math.round(ps * 0.04), lineHeight: 1 }}>,{cents}</span>
+          <div style={{ display: 'flex', alignItems: 'baseline' }}>
+            <span style={{ color: '#111', fontSize: cs, fontWeight: 900, lineHeight: 1 }}>R$</span>
+            <span style={{ color: '#111', fontSize: ps, fontWeight: 900, lineHeight: 1, letterSpacing: '-0.01em', margin: `0 ${p(2)}px` }}>{intPart}</span>
+            <span style={{ color: '#111', fontSize: cs, fontWeight: 900, lineHeight: 1 }}>,{cents}</span>
           </div>
           <p style={{ color: '#9ca3af', fontSize: cas, fontWeight: 700, margin: `${Math.round(cardH * 0.006)}px 0 0`, lineHeight: 1 }}>CADA</p>
         </div>
@@ -182,6 +201,9 @@ export default function PromoFlyer() {
   const cardH = Math.max(400, Math.floor(
     (availForGrid - 2 * GRID_PAD - Math.max(0, numRows - 1) * GRID_GAP) / numRows
   ));
+  const cardW = Math.floor(
+    (FLY_W - 2 * GRID_PAD - (COLS - 1) * GRID_GAP) / COLS
+  );
 
   const toggleSelect = (id: string) => {
     setSelected(prev => {
@@ -450,7 +472,7 @@ export default function PromoFlyer() {
                 }}>
                   {flyerProducts.map(prod => (
                     <React.Fragment key={prod.id}>
-                      <ProductCard prod={prod} cardH={cardH} />
+                      <ProductCard prod={prod} cardH={cardH} cardW={cardW} />
                     </React.Fragment>
                   ))}
                   {Array.from({ length: emptyCells }).map((_, i) => (
