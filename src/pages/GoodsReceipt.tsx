@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Search, Plus, Trash2, CheckCircle, Truck, Package } from 'lucide-react';
 import { toast } from 'sonner';
-import { getProducts, saveProductFast, type Product, type PurchaseRecord } from '@/store/data';
+import { getProducts, saveProductFast, adjustProductStock, type Product, type PurchaseRecord } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
 
@@ -147,7 +147,26 @@ export default function GoodsReceipt() {
         }
       }
 
-      const saves = Array.from(productMap.values()).map(({ product, items }) => {
+      // 1. Ajuste atômico de estoque por delta — soma a quantidade recebida
+      // sobre o valor real do banco (nunca um valor absoluto calculado a
+      // partir do cache local, que podia estar desatualizado por vendas ou
+      // outros recebimentos concorrentes em outros terminais).
+      const stockChanges = Array.from(productMap.entries()).map(([productId, { items }]) => ({
+        productId,
+        delta: items.reduce((s, i) => s + i.totalUnits, 0),
+        type: 'purchase_entry' as const,
+        reason: supplier.trim() || 'Recebimento de mercadoria',
+      }));
+      const stockResult = await adjustProductStock(stockChanges);
+      if (!stockResult.ok) {
+        toast.error(stockResult.error || 'Erro ao ajustar estoque do recebimento.');
+        return;
+      }
+      const newStockByProduct = new Map((stockResult.changes || []).map(c => [c.productId, c.newStock]));
+
+      // 2. Atualiza custo (buyPrice) e histórico de compras — usa o estoque
+      // já confirmado pelo servidor no passo anterior, nunca recalcula.
+      const saves = Array.from(productMap.entries()).map(([productId, { product, items }]) => {
         let updated = { ...product };
         for (const item of items) {
           const record: PurchaseRecord = {
@@ -160,16 +179,14 @@ export default function GoodsReceipt() {
           };
           updated = {
             ...updated,
-            stock: (updated.stock ?? 0) + item.totalUnits,
             buyPrice: item.unitCost,
             purchaseHistory: [record, ...(updated.purchaseHistory ?? [])],
           };
         }
         return saveProductFast({
           ...updated,
-          _movementType:   'purchase_entry',
-          _movementReason: supplier.trim() || 'Recebimento de mercadoria',
-        } as any);
+          stock: newStockByProduct.get(productId) ?? updated.stock,
+        });
       });
 
       await Promise.all(saves);

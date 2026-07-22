@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, saveProductFast, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -114,23 +114,26 @@ export default function Orders() {
       const cancelledOrder = order ? { ...order, status: 'cancelled' as const } : null;
 
       if (cancelledOrder) {
-        const ops: Promise<boolean>[] = [];
+        // Ajuste atômico de estoque por delta — nunca escreve um valor
+        // absoluto calculado a partir do cache local do navegador.
+        const qtyByProduct = new Map<string, number>();
+        order!.items.forEach(i => {
+          if (!i.productId) return;
+          qtyByProduct.set(i.productId, (qtyByProduct.get(i.productId) || 0) + i.quantity);
+        });
+        const stockChanges = Array.from(qtyByProduct.entries()).map(([productId, delta]) => ({
+          productId, delta, type: 'cancel_order' as const, referenceId: idToCancel,
+        }));
 
-        // Restore stock — only affected products, all in parallel
-        const affectedIds = new Set(order!.items.map(i => i.productId).filter(Boolean));
-        getProducts()
-          .filter(p => affectedIds.has(p.id))
-          .forEach(p => {
-            const qty = order!.items
-              .filter(i => i.productId === p.id)
-              .reduce((sum, i) => sum + i.quantity, 0);
-            ops.push(saveProductFast({ ...p, stock: p.stock + qty }));
-          });
-
-        // Cancel order — 1 PUT, run all in parallel and await confirmation
-        ops.push(saveOrderFast(cancelledOrder));
         try {
-          await Promise.all(ops);
+          const [stockResult] = await Promise.all([
+            adjustProductStock(stockChanges, (order as any)?.registerId),
+            saveOrderFast(cancelledOrder),
+          ]);
+          if (!stockResult.ok) {
+            toast.error(stockResult.error || 'Erro ao estornar estoque do pedido.');
+            return;
+          }
         } catch {
           toast.error('Erro ao cancelar pedido. Verifique a conexão e tente novamente.');
           return;

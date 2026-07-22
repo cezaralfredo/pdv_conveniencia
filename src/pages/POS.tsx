@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomers, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -1140,15 +1140,24 @@ export default function POS() {
       .filter(([, delta]) => delta > 0)
       .map(([productId, delta]) => ({ productId, delta }));
 
-    // === MODO TROCA: atualiza a venda original no lugar (estoque pode ser negativo temporariamente) ===
+    // === MODO TROCA: atualiza a venda original no lugar ===
     if (tradeFromSaleId) {
-      // Para troca, atualiza estado local de estoque de forma otimista
-      const updatedProducts = currentProducts.map(p => {
-        const diff = stockChanges[p.id] || 0;
-        return diff !== 0 ? { ...p, stock: Math.max(0, roundCurrency(p.stock - diff)) } : p;
-      });
-      setProducts(updatedProducts);
-      updatedProducts.filter(p => stockChanges[p.id] !== undefined).forEach(p => saveProductFast(p));
+      // Ajuste atômico de estoque por delta — nunca escreve um valor absoluto
+      // calculado a partir do cache local (que podia estar desatualizado por
+      // vendas concorrentes em outros terminais). `stockChanges` aqui usa a
+      // convenção "positivo = decrementar"; o endpoint usa "positivo = somar
+      // ao estoque", daí o sinal invertido abaixo.
+      const tradeStockChanges = Object.entries(stockChanges)
+        .filter(([, delta]) => delta !== 0)
+        .map(([productId, delta]) => ({ productId, delta: -delta, type: 'trade' as const, referenceId: tradeFromSaleId }));
+      if (tradeStockChanges.length > 0) {
+        const stockResult = await adjustProductStock(tradeStockChanges, getCurrentRegister()?.id);
+        if (!stockResult.ok) {
+          showAlert(stockResult.error || 'Erro ao ajustar estoque da troca.');
+          return;
+        }
+        setProducts(getProducts());
+      }
 
       const originalSale = sales.find(s => s.id === tradeFromSaleId);
       const originalTotal = tradeOriginalTotal;
@@ -1288,7 +1297,7 @@ export default function POS() {
     setIsMobileCartOpen(false);
   };
 
-  const handleSaveOrder = (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null) => {
+  const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null) => {
     if (cart.length === 0) return;
     setIsSaveOrderPayOpen(false);
 
@@ -1331,18 +1340,25 @@ export default function POS() {
       });
     }
 
-    const updatedProducts = currentProducts.map(p => {
-      const diff = stockChanges[p.id] || 0;
-      if (diff !== 0) {
-        return { ...p, stock: Math.max(0, roundCurrency(p.stock - diff)) };
-      }
-      return p;
-    });
+    // Ajuste atômico de estoque por delta — nunca escreve um valor absoluto
+    // calculado a partir do cache local. `stockChanges` usa a convenção
+    // "positivo = decrementar"; o endpoint usa "positivo = somar ao
+    // estoque", daí o sinal invertido abaixo.
+    const orderStockChanges = Object.entries(stockChanges)
+      .filter(([, delta]) => delta !== 0)
+      .map(([productId, delta]) => ({
+        productId, delta: -delta, type: 'manual_adjustment' as const,
+        reason: editingOrderId ? 'Editar pedido' : 'Salvar pedido', referenceId: editingOrderId || undefined,
+      }));
 
-    setProducts(updatedProducts);
-    updatedProducts
-      .filter(p => stockChanges[p.id] !== undefined)
-      .forEach(p => saveProductFast(p));
+    if (orderStockChanges.length > 0) {
+      const stockResult = await adjustProductStock(orderStockChanges, getCurrentRegister()?.id);
+      if (!stockResult.ok) {
+        showAlert(stockResult.error || 'Erro ao ajustar estoque do pedido.');
+        return;
+      }
+      setProducts(getProducts());
+    }
 
     const newOrder: Order = {
       id: editingOrderId || generateId(),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, saveProductFast, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, adjustProductStock, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -379,9 +379,14 @@ export default function Cashier() {
               }
             }
           }
-          const affectedProducts = getProducts().filter(p => stockMap[p.id]);
+          // Ajuste atômico por delta — devolve ao estoque real do banco,
+          // nunca um valor absoluto calculado a partir do cache local.
+          const stockChanges = Object.entries(stockMap).map(([productId, delta]) => ({
+            productId, delta, type: 'cancel_order' as const,
+            reason: 'Fechamento de caixa — pedidos pendentes excluídos', referenceId: regId,
+          }));
           await Promise.all([
-            ...affectedProducts.map(p => saveProductFast({ ...p, stock: p.stock + stockMap[p.id] })),
+            adjustProductStock(stockChanges, regId),
             ...pendingOrders.map(o => apiFetch(`/api/presale/${o.id}`, { method: 'DELETE' })),
           ]);
           toast.info(
