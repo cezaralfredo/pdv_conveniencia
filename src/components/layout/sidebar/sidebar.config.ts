@@ -32,6 +32,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'principal',
     label: 'Principal',
+    collapsible: false,
     items: [
       { id: 'inicio', label: 'Início', path: '/', icon: LayoutDashboard, permission: 'dashboard' },
     ],
@@ -61,6 +62,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'financeiro',
     label: 'Financeiro',
+    collapsible: false,
     items: [
       { id: 'caixa',          label: 'Caixa',            path: '/caixa',          icon: Wallet,       permission: 'caixa'   },
       { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/contas-pagar',   icon: TrendingDown, permission: 'caixa'   },
@@ -72,6 +74,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'relatorios',
     label: 'Relatórios',
+    collapsible: false,
     items: [
       { id: 'relatorios', label: 'Relatórios', path: '/relatorios', icon: FileText,  permission: 'relatorios' },
       { id: 'dashboards', label: 'Dashboards', path: '/dashboards', icon: BarChart2, permission: 'dashboard', comingSoon: true },
@@ -80,6 +83,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'configuracoes',
     label: 'Configurações',
+    collapsible: false,
     items: [
       { id: 'taxas-cartao',   label: 'Taxas de Cartão',       path: '/taxas-cartao',  icon: CreditCard,   permission: 'taxas_cartao'  },
       { id: 'configuracoes',  label: 'Configurações',         path: '/configuracoes', icon: SettingsIcon, permission: 'configuracoes' },
@@ -89,6 +93,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     id: 'outros',
     label: 'Outros',
+    collapsible: false,
     items: [
       { id: 'flyer-promocoes', label: 'Flyer Promoções', path: '/flyer-promocoes', icon: Megaphone, permission: 'produtos' },
       { id: 'catalogo', label: 'Catálogo', path: '/catalogo', icon: Globe,  permission: 'dashboard',     external: true },
