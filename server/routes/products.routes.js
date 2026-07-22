@@ -222,6 +222,33 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 
+  // Renumera o campo `code` de vários produtos numa única transação —
+  // usa UPDATE parcial (só `code`), nunca toca em stock ou outros campos.
+  // Antes disso, "atribuir códigos internos" reenviava o catálogo inteiro
+  // (via /api/products/sync) só para mudar o code, sobrescrevendo o stock
+  // de todo mundo com o valor desatualizado do cache do navegador.
+  // Transação: `code` tem constraint @unique — trocar códigos entre dois
+  // produtos fora de uma transação pode colidir transitoriamente.
+  app.post('/api/products/codes-batch', requireAuth, async (req, res) => {
+    try {
+      const { changes } = req.body;
+      if (!Array.isArray(changes) || changes.length === 0) {
+        return res.status(400).json({ error: 'Array de mudanças é obrigatório.' });
+      }
+      await prisma.$transaction(async (tx) => {
+        for (const { id, code } of changes) {
+          if (!id || !Number.isFinite(code)) continue;
+          await tx.product.update({ where: { id: id.toString() }, data: { code } });
+        }
+      });
+      io.emit('data:changed', { model: 'products' });
+      res.json({ success: true, count: changes.length });
+    } catch (error) {
+      console.error('[PRODUCT CODES BATCH]', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  });
+
   // Busca produto único com purchaseHistory completo — chamado sob demanda ao abrir edição
   app.get('/api/products/:id', requireAuth, async (req, res) => {
     try {

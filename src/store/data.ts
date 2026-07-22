@@ -2016,24 +2016,11 @@ export const saveReturn = async (ret: ProductReturn) => {
   }
 };
 
-export const importProducts = (newProducts: Product[]) => {
-  const currentProducts = getProducts();
-  const mergedProducts = [...currentProducts];
-
-  newProducts.forEach(newP => {
-    const existingIdx = mergedProducts.findIndex(p => p.name.toLowerCase() === newP.name.toLowerCase());
-    if (existingIdx >= 0) {
-      mergedProducts[existingIdx] = { ...mergedProducts[existingIdx], ...newP };
-    } else {
-      mergedProducts.push({ ...newP, id: genId() });
-    }
-  });
-  saveProducts(mergedProducts);
-};
-
-export const assignInternalCodes = () => {
+// Renumera o campo `code` de todos os produtos numa única transação
+// atômica no servidor — nunca reenvia o catálogo inteiro (que sobrescrevia
+// o stock de todo mundo com o valor desatualizado do cache do navegador).
+export const assignInternalCodes = async (): Promise<boolean> => {
   const products = getProducts();
-  let updated = false;
 
   const sortedProducts = [...products].sort((a, b) => {
     if (a.code && !b.code) return -1;
@@ -2042,16 +2029,26 @@ export const assignInternalCodes = () => {
     return a.name.localeCompare(b.name);
   });
 
-  const productsWithCodes = sortedProducts.map((p, index) => {
-    const newCode = index + 1;
-    if (p.code !== newCode) {
-      updated = true;
-      return { ...p, code: newCode };
-    }
-    return p;
-  });
+  const changes = sortedProducts
+    .map((p, index) => ({ id: p.id, code: index + 1 }))
+    .filter((c, i) => sortedProducts[i].code !== c.code);
 
-  if (updated) {
-    saveProducts(productsWithCodes);
+  if (changes.length === 0) return true;
+
+  try {
+    const res = await apiFetch('/api/products/codes-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ changes }),
+    });
+    if (res.ok) {
+      const codeById = new Map(changes.map(c => [c.id, c.code]));
+      state.products = state.products.map((p: any) => codeById.has(p.id) ? { ...p, code: codeById.get(p.id) } : p);
+      window.dispatchEvent(new Event('productsUpdated'));
+    }
+    return res.ok;
+  } catch (err) {
+    console.error('assignInternalCodes:', err);
+    return false;
   }
 };

@@ -1846,11 +1846,12 @@ export default function Settings() {
                     Esta ação irá organizar seu catálogo, atribuindo números sequenciais a todos os produtos que ainda não possuem código ou possuem códigos duplicados.
                   </p>
                 </div>
-                <Button 
-                  onClick={() => {
+                <Button
+                  onClick={async () => {
                     if(window.confirm('Isso vai reorganizar e atribuir códigos a todos os produtos sem código. Continuar?')) {
-                      assignInternalCodes();
-                      toast.success('Códigos gerados e renumerados com sucesso!');
+                      const ok = await assignInternalCodes();
+                      if (ok) toast.success('Códigos gerados e renumerados com sucesso!');
+                      else toast.error('Erro ao renumerar códigos. Tente novamente.');
                     }
                   }}
                   className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-bold h-12 px-6 rounded-xl shrink-0"
