@@ -1,7 +1,117 @@
 import crypto from 'crypto';
+import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
+import { createStockMovement } from '../services/stock.js';
+import { zodError } from '../utils/formatting.js';
 
-export function registerStockRoutes(app, { prisma }) {
+const StockAdjustSchema = z.object({
+  changes: z.array(z.object({
+    productId: z.string().min(1),
+    delta: z.number().refine(v => v !== 0, 'delta não pode ser zero'),
+    type: z.string().min(1),
+    reason: z.string().optional().nullable(),
+    referenceId: z.string().optional().nullable(),
+  })).min(1),
+  registerId: z.string().optional().nullable(),
+});
+
+export function registerStockRoutes(app, { prisma, io, getSyncCache }) {
+
+  // ============================================================
+  // ENDPOINT ATÔMICO: AJUSTE DE ESTOQUE (deltas, nunca valor absoluto)
+  // Substitui o padrão antigo de "ler estoque do navegador, somar/subtrair
+  // e gravar valor absoluto" — que perdia baixas/entradas concorrentes de
+  // outros terminais. Cada produto é ajustado com uma única UPDATE relativa
+  // (stock = stock + delta) via SQL, nunca lendo-e-reescrevendo um número
+  // fixo. Clampa em 0 (nunca fica negativo) em vez de rejeitar a operação —
+  // mesma semântica que o código antigo já tinha ao usar Math.max(0, ...).
+  // Usado por: cancelamento de pedido, devolução/troca, edição de venda,
+  // consumo interno, recebimento, ajustes em massa, fechamento de caixa etc.
+  // ============================================================
+  app.post('/api/products/stock-adjust', requireAuth, async (req, res) => {
+    const parsed = StockAdjustSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
+    }
+    const { changes, registerId } = parsed.data;
+    const session = req.sessionData;
+
+    try {
+      const applied = await prisma.$transaction(async (tx) => {
+        const results = [];
+        for (const { productId, delta, type, reason, referenceId } of changes) {
+          const product = await tx.product.findUnique({
+            where: { id: productId },
+            select: { id: true, name: true, stock: true },
+          });
+          if (!product) continue; // produto excluído — ignora, não derruba o resto do lote
+
+          const previousStock = product.stock;
+          const rows = await tx.$queryRawUnsafe(
+            `UPDATE "Product" SET stock = GREATEST(0, stock + $1) WHERE id = $2 RETURNING stock`,
+            delta, productId
+          );
+          const newStock = rows[0]?.stock ?? previousStock;
+          const actualDelta = Math.round((newStock - previousStock) * 1000) / 1000;
+
+          if (actualDelta !== 0) {
+            await createStockMovement(tx, {
+              productId,
+              productName:  product.name,
+              operatorId:   session?.userId   || null,
+              operatorName: session?.username || null,
+              registerId:   registerId || null,
+              type, quantity: actualDelta, previousStock, newStock,
+              reason:      reason || null,
+              referenceId: referenceId || null,
+            });
+          }
+          results.push({ productId, previousStock, newStock });
+        }
+        return results;
+      }, { isolationLevel: 'Serializable', timeout: 15000 });
+
+      // Atualiza estoque no fast_shared cache (mesmo padrão do checkout)
+      const sharedCache = getSyncCache?.('fast_shared');
+      if (sharedCache) {
+        if (!sharedCache._productIdx) {
+          sharedCache._productIdx = new Map(sharedCache.products.map(p => [p.id, p]));
+        }
+        for (const { productId, newStock } of applied) {
+          const p = sharedCache._productIdx.get(productId);
+          if (p) p.stock = newStock;
+        }
+      }
+      io?.emit('data:changed', { model: 'productStock' });
+
+      res.json({ success: true, changes: applied });
+    } catch (error) {
+      console.error('[STOCK ADJUST]', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Atualiza somente packagesConfig — nunca toca em stock ou outros campos.
+  // Usado por "aplicar embalagens a todos os produtos", que antes reenviava
+  // o catálogo inteiro (via saveProducts) e sobrescrevia o estoque de todo
+  // mundo com o valor desatualizado que estava em cache no navegador.
+  app.patch('/api/products/:id/packages-config', requireAuth, async (req, res) => {
+    try {
+      const { packagesConfig } = req.body;
+      if (typeof packagesConfig !== 'string') {
+        return res.status(400).json({ error: 'packagesConfig deve ser uma string JSON.' });
+      }
+      await prisma.product.update({
+        where: { id: req.params.id.toString() },
+        data: { packagesConfig },
+      });
+      io?.emit('data:changed', { model: 'products' });
+      res.json({ success: true });
+    } catch (error) {
+      console.error('[PACKAGES CONFIG PATCH]', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  });
 
   // --- EXTRATO DE ESTOQUE — StockMovement ---
   // Append-only: apenas GET (leitura) e POST/batch (criação de lotes)

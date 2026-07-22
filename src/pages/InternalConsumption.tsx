@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getProducts, saveProducts, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption, apiFetch, loadHistoricalData } from '@/store/data';
+import { getProducts, adjustProductStock, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption, loadHistoricalData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -119,7 +119,7 @@ export default function InternalConsumptionPage() {
 
   const activeTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     if (cart.length === 0) {
       toast.warning('Adicione itens para registrar o consumo.');
       return;
@@ -138,43 +138,43 @@ export default function InternalConsumptionPage() {
       }
     }
 
-    // Update stock
-    let updatedProducts = [...products];
+    const finalConsumptionId = editingConsumption ? editingConsumption.id : generateId();
 
-    // If editing, first revert the old stock
+    // Ajuste atômico por delta no servidor: se estiver editando, devolve a
+    // quantidade antiga e desconta a nova — ambas somadas num único delta
+    // por produto, aplicado sobre o estoque real do banco (não sobre o
+    // cache local, que podia estar desatualizado por vendas concorrentes).
+    const deltaMap = new Map<string, number>();
     if (editingConsumption) {
-      updatedProducts = updatedProducts.map(p => {
-        const oldItem = editingConsumption.items.find(item => item.productId === p.id);
-        if (oldItem) {
-          return { ...p, stock: p.stock + oldItem.quantity };
-        }
-        return p;
+      editingConsumption.items.forEach(item => {
+        if (!item.productId) return;
+        deltaMap.set(item.productId, (deltaMap.get(item.productId) || 0) + item.quantity);
       });
     }
-
-    // Captura estoque anterior para cada item do carrinho (antes do decremento)
-    const stockBefore: Record<string, number> = {};
-    cart.forEach(cartItem => {
-      const p = updatedProducts.find(pr => pr.id === cartItem.productId);
-      if (p) stockBefore[cartItem.productId!] = p.stock;
+    cart.forEach(item => {
+      if (!item.productId) return;
+      deltaMap.set(item.productId, (deltaMap.get(item.productId) || 0) - item.quantity);
     });
+    const stockChanges = Array.from(deltaMap.entries())
+      .filter(([, delta]) => delta !== 0)
+      .map(([productId, delta]) => ({
+        productId, delta, type: 'consumption' as const,
+        reason: reason || 'Consumo interno',
+        referenceId: finalConsumptionId,
+      }));
 
-    // Then apply the new stock
-    updatedProducts = updatedProducts.map(p => {
-      const cartItem = cart.find(item => item.productId === p.id);
-      if (cartItem) {
-        return { ...p, stock: p.stock - cartItem.quantity };
+    if (stockChanges.length > 0) {
+      const result = await adjustProductStock(stockChanges, currentRegister?.id);
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao ajustar estoque do consumo.');
+        return;
       }
-      return p;
-    });
-
-    saveProducts(updatedProducts);
-    setProducts(updatedProducts);
+      setProducts(getProducts());
+    }
 
     // Save consumption record
     const currentConsumptions = getInternalConsumptions();
     let updatedConsumptions;
-    const finalConsumptionId = editingConsumption ? editingConsumption.id : generateId();
 
     const newConsumption: InternalConsumption = {
       id: finalConsumptionId,
@@ -188,43 +188,15 @@ export default function InternalConsumptionPage() {
     };
 
     if (editingConsumption) {
-      updatedConsumptions = currentConsumptions.map(c => 
+      updatedConsumptions = currentConsumptions.map(c =>
         c.id === editingConsumption.id ? newConsumption : c
       );
     } else {
       updatedConsumptions = [...currentConsumptions, newConsumption];
     }
-    
+
     saveInternalConsumptions(updatedConsumptions);
     setConsumptions(updatedConsumptions);
-
-    // Registra movimentações de estoque (consumo) — best-effort, não bloqueia o fluxo
-    if (!editingConsumption) {
-      const movements = cart
-        .filter(item => item.productId && stockBefore[item.productId] !== undefined)
-        .map(item => {
-          const prev = stockBefore[item.productId!];
-          return {
-            productId:    item.productId,
-            productName:  item.name,
-            type:        'consumption',
-            quantity:    -item.quantity,
-            previousStock: prev,
-            newStock:    Math.round((prev - item.quantity) * 1000) / 1000,
-            unitCost:    item.price,
-            totalCost:   Math.round(item.price * item.quantity * 100) / 100,
-            reason:      reason || 'Consumo interno',
-            referenceId: finalConsumptionId,
-          };
-        });
-      if (movements.length > 0) {
-        apiFetch('/api/stock-movements/batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ movements }),
-        }).catch(() => {});
-      }
-    }
 
     // If paid, create cash flow entry
     if (paymentMethod !== 'Pendente') {
@@ -277,18 +249,22 @@ export default function InternalConsumptionPage() {
     setPendingDeleteConsumption(consumption);
   };
 
-  const executeDeleteConsumption = (consumption: InternalConsumption) => {
-    // Revert stock
-    const updatedProducts = products.map(p => {
-      const item = consumption.items.find(i => i.productId === p.id);
-      if (item) {
-        return { ...p, stock: p.stock + item.quantity };
+  const executeDeleteConsumption = async (consumption: InternalConsumption) => {
+    // Estorno atômico por delta — devolve cada item ao estoque real do banco.
+    const stockChanges = consumption.items
+      .filter(item => item.productId)
+      .map(item => ({
+        productId: item.productId!, delta: item.quantity, type: 'consumption' as const,
+        reason: 'Exclusão de registro de consumo', referenceId: consumption.id,
+      }));
+    if (stockChanges.length > 0) {
+      const result = await adjustProductStock(stockChanges, consumption.registerId);
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao restaurar estoque.');
+        return;
       }
-      return p;
-    });
-
-    saveProducts(updatedProducts);
-    setProducts(updatedProducts);
+      setProducts(getProducts());
+    }
 
     // Remove consumption
     const updatedConsumptions = consumptions.filter(c => c.id !== consumption.id);
@@ -304,22 +280,26 @@ export default function InternalConsumptionPage() {
     setPriceType('cost');
   };
 
-  const handleSendToPDV = (consumption: InternalConsumption) => {
+  const handleSendToPDV = async (consumption: InternalConsumption) => {
     if (!window.confirm('Deseja enviar este consumo para o PDV? (O registro de consumo será convertido em uma venda e o estoque restaurado para ser vendido no caixa)')) {
       return;
     }
 
-    // Revert stock
-    const updatedProducts = products.map(p => {
-      const item = consumption.items.find(i => i.productId === p.id);
-      if (item) {
-        return { ...p, stock: p.stock + item.quantity };
+    // Estorno atômico por delta — devolve cada item ao estoque real do banco.
+    const stockChanges = consumption.items
+      .filter(item => item.productId)
+      .map(item => ({
+        productId: item.productId!, delta: item.quantity, type: 'consumption' as const,
+        reason: 'Envio de consumo ao PDV', referenceId: consumption.id,
+      }));
+    if (stockChanges.length > 0) {
+      const result = await adjustProductStock(stockChanges, consumption.registerId);
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao restaurar estoque.');
+        return;
       }
-      return p;
-    });
-
-    saveProducts(updatedProducts);
-    setProducts(updatedProducts);
+      setProducts(getProducts());
+    }
 
     // Remove consumption
     const updatedConsumptions = consumptions.filter(c => c.id !== consumption.id);

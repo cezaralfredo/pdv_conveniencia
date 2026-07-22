@@ -33,6 +33,10 @@ const MOVEMENT_CONFIGS: Record<string, MovementConfig> = {
   transfer:          { label: 'Transferência',     bg: 'bg-gray-100',   text: 'text-gray-700',   dot: 'bg-gray-500',   sign: '+' },
   cancel_sale:       { label: 'Canc. de Venda',    bg: 'bg-teal-100',   text: 'text-teal-700',   dot: 'bg-teal-500',   sign: '+' },
   cancel_purchase:   { label: 'Canc. de Entrada',  bg: 'bg-rose-100',   text: 'text-rose-700',   dot: 'bg-rose-500',   sign: '-' },
+  cancel_order:      { label: 'Canc. de Pedido',   bg: 'bg-cyan-100',   text: 'text-cyan-700',   dot: 'bg-cyan-500',   sign: '+' },
+  trade:             { label: 'Troca (PDV)',       bg: 'bg-indigo-100', text: 'text-indigo-700', dot: 'bg-indigo-500', sign: '+' },
+  edit_sale:         { label: 'Edição de Venda',   bg: 'bg-sky-100',    text: 'text-sky-700',    dot: 'bg-sky-500',    sign: '+' },
+  bulk_adjustment:   { label: 'Ajuste em Massa',   bg: 'bg-yellow-100', text: 'text-yellow-700', dot: 'bg-yellow-500', sign: '+' },
 };
 
 const getMovementConfig = (type: string): MovementConfig =>

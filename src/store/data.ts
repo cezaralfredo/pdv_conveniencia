@@ -1539,6 +1539,86 @@ export const submitCheckout = async (
   }
 };
 
+// Tipos de movimentação aceitos pelo ajuste atômico (StockMovement.type).
+export type StockAdjustType =
+  | 'cancel_sale' | 'cancel_order' | 'cancel_purchase' | 'return' | 'trade'
+  | 'edit_sale' | 'consumption' | 'purchase_entry' | 'manual_adjustment'
+  | 'bulk_adjustment' | 'loss' | 'transfer';
+
+export type StockAdjustChange = {
+  productId: string;
+  /** Positivo = devolve ao estoque; negativo = retira do estoque. */
+  delta: number;
+  type: StockAdjustType;
+  reason?: string;
+  referenceId?: string;
+};
+
+/**
+ * Ajusta o estoque de um ou mais produtos de forma atômica no servidor —
+ * cada produto é alterado com `stock = stock + delta` (nunca um valor
+ * absoluto calculado a partir do cache local, que pode estar desatualizado
+ * por vendas/ajustes concorrentes em outros terminais). Substitui o padrão
+ * antigo de ler `getProducts()`, somar/subtrair e gravar via saveProductFast
+ * ou saveProducts (que reenviava o catálogo inteiro com stock absoluto).
+ */
+const STOCK_ADJUST_CHUNK_SIZE = 150; // evita transação gigante/timeout em ajustes de catálogo inteiro
+
+export const adjustProductStock = async (
+  changes: StockAdjustChange[],
+  registerId?: string
+): Promise<{ ok: boolean; error?: string; changes?: { productId: string; previousStock: number; newStock: number }[] }> => {
+  if (changes.length === 0) return { ok: true, changes: [] };
+
+  const allApplied: { productId: string; previousStock: number; newStock: number }[] = [];
+  for (let i = 0; i < changes.length; i += STOCK_ADJUST_CHUNK_SIZE) {
+    const chunk = changes.slice(i, i + STOCK_ADJUST_CHUNK_SIZE);
+    try {
+      const res = await apiFetch('/api/products/stock-adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ changes: chunk, registerId }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        return { ok: false, error: body.error || 'Erro ao ajustar estoque', changes: allApplied };
+      }
+      const body = await res.json();
+      const applied: { productId: string; previousStock: number; newStock: number }[] = body.changes || [];
+      for (const { productId, newStock } of applied) {
+        state.products = state.products.map((p: any) => p.id === productId ? { ...p, stock: newStock } : p);
+      }
+      allApplied.push(...applied);
+    } catch (err) {
+      console.error('adjustProductStock:', err);
+      return { ok: false, error: 'Erro de conexão com o servidor', changes: allApplied };
+    }
+  }
+  window.dispatchEvent(new Event('productsUpdated'));
+  return { ok: true, changes: allApplied };
+};
+
+// Atualiza somente packagesConfig no servidor, sem tocar em stock ou outros
+// campos — usado por "aplicar embalagens a todos", que antes reenviava o
+// produto inteiro (com o stock desatualizado do cache local) via saveProducts.
+export const savePackagesConfigOnly = async (productId: string, packagesConfig: string): Promise<boolean> => {
+  try {
+    const res = await apiFetch(`/api/products/${productId}/packages-config`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packagesConfig }),
+    });
+    if (res.ok) {
+      state.products = state.products.map((p: any) => p.id === productId ? { ...p, packagesConfig } : p);
+      window.dispatchEvent(new Event('productsUpdated'));
+    }
+    return res.ok;
+  } catch (err) {
+    console.error('savePackagesConfigOnly:', err);
+    return false;
+  }
+};
+
 // Cancela uma venda de forma atômica no servidor (estoque + crédito + status
 // em uma transação). O estoque é estornado com INCREMENT no banco — nunca com
 // valor absoluto calculado no cliente, que podia estar desatualizado.

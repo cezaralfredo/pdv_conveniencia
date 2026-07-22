@@ -146,7 +146,7 @@ registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache });
 
 registerAuthRoutes(app, { prisma, auditLog });
 
-registerStockRoutes(app, { prisma });
+registerStockRoutes(app, { prisma, io, getSyncCache });
 
 registerReturnsRoutes(app, { prisma, io });
 

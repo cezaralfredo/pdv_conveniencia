@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, cancelSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, saveProducts, saveProductFast, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
+import { getSales, saveSales, saveSale, deleteSale, cancelSale, Sale, SaleItem, getCustomers, saveCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, adjustProductStock, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -159,15 +159,26 @@ export default function Sales() {
     const exchangeTotal = returnExchangeItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const balance = returnedTotal - exchangeTotal;
 
-    // 1. Restore stock for returned items
-    const currentProducts = getProducts();
-    const updatedProducts = currentProducts.map(p => {
-      const toReturn = selectedList.filter(si => si.item.productId === p.id).reduce((s, si) => s + si.qty, 0);
-      const toDeduct = returnExchangeItems.filter(ei => ei.productId === p.id).reduce((s, ei) => s + ei.quantity, 0);
-      const diff = toReturn - toDeduct;
-      return diff !== 0 ? { ...p, stock: p.stock + diff } : p;
-    });
-    await saveProducts(updatedProducts);
+    // 1. Restore stock for returned items — ajuste atômico por delta no
+    // servidor (nunca escreve um valor absoluto calculado no cache local).
+    const returnProductIds = new Set([
+      ...selectedList.map(si => si.item.productId).filter(Boolean),
+      ...returnExchangeItems.map(ei => ei.productId).filter(Boolean),
+    ]);
+    const stockChanges = Array.from(returnProductIds).map(productId => {
+      const toReturn = selectedList.filter(si => si.item.productId === productId).reduce((s, si) => s + si.qty, 0);
+      const toDeduct = returnExchangeItems.filter(ei => ei.productId === productId).reduce((s, ei) => s + ei.quantity, 0);
+      return { productId: productId as string, delta: toReturn - toDeduct, type: 'return' as const, referenceId: returnSale.id };
+    }).filter(c => c.delta !== 0);
+
+    if (stockChanges.length > 0) {
+      const stockResult = await adjustProductStock(stockChanges, getCurrentRegister()?.id);
+      if (!stockResult.ok) {
+        toast.error(stockResult.error || 'Erro ao ajustar estoque da devolução.');
+        return;
+      }
+      setProducts(getProducts());
+    }
 
     // 2. Cash flow
     if (returnResolution !== 'credit') {
@@ -1051,31 +1062,30 @@ export default function Sales() {
                   onClick={async () => {
                     if (!editingSale || !originalSale) return;
 
-                    // 1. Calculate stock difference and update
-                    const currentProducts = getProducts();
-                    const updatedProducts = [...currentProducts];
-
-                    // Return original quantities to stock
+                    // 1. Ajuste atômico de estoque por delta — devolve as quantidades
+                    // originais e desconta as novas, somadas por produto, aplicadas
+                    // sobre o estoque real do banco (não sobre o cache local).
+                    const editDeltaMap = new Map<string, number>();
                     originalSale.items.forEach(item => {
-                      const pIdx = updatedProducts.findIndex(p => p.id === item.productId);
-                      if (pIdx > -1) {
-                        updatedProducts[pIdx] = { 
-                          ...updatedProducts[pIdx], 
-                          stock: updatedProducts[pIdx].stock + Number(item.quantity)
-                        };
-                      }
+                      if (!item.productId) return;
+                      editDeltaMap.set(item.productId, (editDeltaMap.get(item.productId) || 0) + Number(item.quantity));
                     });
-
-                    // Subtract new quantities from stock
                     editingSale.items.forEach(item => {
-                      const pIdx = updatedProducts.findIndex(p => p.id === item.productId);
-                      if (pIdx > -1) {
-                        updatedProducts[pIdx] = { 
-                          ...updatedProducts[pIdx], 
-                          stock: updatedProducts[pIdx].stock - Number(item.quantity)
-                        };
-                      }
+                      if (!item.productId) return;
+                      editDeltaMap.set(item.productId, (editDeltaMap.get(item.productId) || 0) - Number(item.quantity));
                     });
+                    const editStockChanges = Array.from(editDeltaMap.entries())
+                      .filter(([, delta]) => delta !== 0)
+                      .map(([productId, delta]) => ({ productId, delta, type: 'edit_sale' as const, referenceId: editingSale.id }));
+
+                    if (editStockChanges.length > 0) {
+                      const stockResult = await adjustProductStock(editStockChanges, getCurrentRegister()?.id);
+                      if (!stockResult.ok) {
+                        toast.error(stockResult.error || 'Erro ao ajustar estoque da venda.');
+                        return;
+                      }
+                      setProducts(getProducts());
+                    }
 
                     // 2. Handle Cash Flow difference
                     const difference = editingSale.total - originalSale.total;
@@ -1095,10 +1105,7 @@ export default function Sales() {
                       }
                     }
 
-                    // 3. Save everything
-                    await saveProducts(updatedProducts);
-
-                    // Se a venda editada não tiver mais itens, vamos excluí-la completamente
+                    // 3. Se a venda editada não tiver mais itens, vamos excluí-la completamente
                     if (editingSale.items.length === 0) {
                       const success = await deleteSale(editingSale.id);
                       if (success) {
@@ -1113,8 +1120,7 @@ export default function Sales() {
                       // await the saveSale operation so we know it finished syncing
                       await saveSale(editingSale);
                     }
-                    
-                    setProducts(updatedProducts);
+
                     setShowEditModal(false);
                     setEditingSale(null);
                     setOriginalSale(null);

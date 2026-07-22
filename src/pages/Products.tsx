@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getProducts, saveProducts, saveProduct, saveProductFast, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete, ensureProductImagesLoaded } from '@/store/data';
+import { getProducts, saveProducts, saveProduct, saveProductFast, adjustProductStock, savePackagesConfigOnly, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete, ensureProductImagesLoaded } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -941,21 +941,30 @@ export default function Products() {
     return () => window.removeEventListener('initialSyncComplete', onSync);
   }, []);
 
-  const handleBulkZeroStock = () => {
+  const handleBulkZeroStock = async () => {
     if (!window.confirm('Deseja zerar o estoque de TODOS os produtos que possuem exatamente 100 unidades?')) {
       return;
     }
 
-    const newProducts = products.map(p => {
-      if (p.stock === 100) {
-        return { ...p, stock: 0 };
-      }
-      return p;
-    });
+    // Ajuste atômico por delta no servidor — nunca grava um valor absoluto
+    // calculado a partir do cache local (evitava reverter estoque baixado
+    // por vendas concorrentes em outros terminais).
+    const changes = getProducts()
+      .filter(p => p.stock === 100)
+      .map(p => ({ productId: p.id, delta: -100, type: 'bulk_adjustment' as const, reason: 'Zerar estoque em massa (100un)' }));
 
-    setProducts(newProducts);
-    saveProducts(newProducts);
-    toast.success('Operação concluída com sucesso!');
+    if (changes.length === 0) {
+      toast.warning('Nenhum produto com exatamente 100 unidades encontrado.');
+      return;
+    }
+
+    const result = await adjustProductStock(changes);
+    if (result.ok) {
+      setProducts(getProducts());
+      toast.success('Operação concluída com sucesso!');
+    } else {
+      toast.error(result.error || 'Erro ao zerar estoque em massa.');
+    }
   };
 
   const handleOpenBulkStockModal = () => {
@@ -984,13 +993,18 @@ export default function Products() {
 
     setIsApplyingBulkStock(true);
     try {
-      const updatedProducts = products.map(product => ({
-        ...product,
-        stock: Number((Number(product.stock || 0) + amount).toFixed(product.isWeighted ? 3 : 3))
+      // Ajuste atômico por delta — cada produto soma `amount` sobre o valor
+      // real do banco no momento da escrita, não sobre o cache do navegador.
+      const changes = getProducts().map(p => ({
+        productId: p.id, delta: amount, type: 'bulk_adjustment' as const,
+        reason: `Soma em massa: +${amount}`,
       }));
-
-      await saveProducts(updatedProducts);
-      setProducts(updatedProducts);
+      const result = await adjustProductStock(changes);
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao somar estoque em massa.');
+        return;
+      }
+      setProducts(getProducts());
       setShowBulkStockModal(false);
       setBulkStockInput('');
       toast.success(`Estoque somado com sucesso. Foram adicionados ${amount} ao estoque atual de todos os produtos.`);
@@ -1309,10 +1323,20 @@ export default function Products() {
       const configJson = JSON.stringify(
         globalPkgs.map(p => ({ id: p.id, label: p.label, qty: p.qty, editable: p.id !== 'un' }))
       );
-      const updated = products.map(p => ({ ...p, packagesConfig: configJson }));
-      await saveProducts(updated);
-      setProducts(updated);
-      toast.success(`Embalagens aplicadas a ${updated.length} produto(s)!`);
+      // Atualiza SÓ packagesConfig no servidor — nunca reenvia o produto
+      // inteiro (o stock do cache local podia estar desatualizado e
+      // sobrescrever silenciosamente vendas concorrentes em todo o catálogo).
+      const currentProducts = getProducts();
+      const results = await Promise.all(
+        currentProducts.map(p => savePackagesConfigOnly(p.id, configJson))
+      );
+      const failed = results.filter(ok => !ok).length;
+      setProducts(getProducts());
+      if (failed > 0) {
+        toast.error(`Embalagens aplicadas com ${failed} falha(s) de ${currentProducts.length} produto(s).`);
+      } else {
+        toast.success(`Embalagens aplicadas a ${currentProducts.length} produto(s)!`);
+      }
     } finally {
       setIsApplyingPkgs(false);
     }
