@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, adjustProductStock, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
+import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -362,40 +362,12 @@ export default function Cashier() {
       setLastClosedData(receiptData);
       setLastClosedSales(capturedSales);
 
-      // Auto-excluir pedidos pendentes do caixa atual e restaurar estoque
-      try {
-        const regId = capturedRegister.id;
-        const opId = capturedRegister.operatorId;
-        const pendingOrders = getOrders().filter(o =>
-          o.status === 'pending' &&
-          ((o as any).registerId === regId || (o as any).operatorId === opId)
-        );
-        if (pendingOrders.length > 0) {
-          const stockMap: Record<string, number> = {};
-          for (const order of pendingOrders) {
-            for (const item of order.items) {
-              if (item.productId) {
-                stockMap[item.productId] = (stockMap[item.productId] || 0) + item.quantity;
-              }
-            }
-          }
-          // Ajuste atômico por delta — devolve ao estoque real do banco,
-          // nunca um valor absoluto calculado a partir do cache local.
-          const stockChanges = Object.entries(stockMap).map(([productId, delta]) => ({
-            productId, delta, type: 'cancel_order' as const,
-            reason: 'Fechamento de caixa — pedidos pendentes excluídos', referenceId: regId,
-          }));
-          await Promise.all([
-            adjustProductStock(stockChanges, regId),
-            ...pendingOrders.map(o => apiFetch(`/api/presale/${o.id}`, { method: 'DELETE' })),
-          ]);
-          toast.info(
-            `${pendingOrders.length} pedido${pendingOrders.length > 1 ? 's pendentes foram excluídos' : ' pendente foi excluído'} ao fechar o caixa.`
-          );
-        }
-      } catch {
-        toast.warning('Não foi possível excluir todos os pedidos pendentes.');
-      }
+      // Fechar o caixa NÃO mexe em pedidos pendentes — eles continuam na
+      // fila de Pedidos para serem retomados por qualquer operador depois.
+      // Antes, isso apagava automaticamente todo pedido pendente do
+      // operador (mesmo pedidos de semanas atrás, sem relação com este
+      // caixa) só por compartilhar o operatorId, causando perda de pedidos
+      // reais de clientes sem nenhuma ação explícita do usuário.
 
       if (currentRegister?.id === closedRegister.id) {
         setCurrentRegister(null);
