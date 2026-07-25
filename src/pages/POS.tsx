@@ -37,6 +37,7 @@ export default function POS() {
   const [amountReceived, setAmountReceived] = useState<string>('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
+  const [isPreFinalized, setIsPreFinalized] = useState(false);
   const [btStatus, setBtStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
   const [usbStatus, setUsbStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
@@ -613,9 +614,9 @@ export default function POS() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  // Auto-print receipt when sale is completed (only if enabled in settings)
+  // Auto-print receipt when sale is completed ou pré-finalizada (só se habilitado nas configurações)
   useEffect(() => {
-    if (!isCompleted) return;
+    if (!isCompleted && !isPreFinalized) return;
     if (!companySettings?.autoPrint) return;
     const timer = setTimeout(() => {
       if (companySettings.printMode === 'bluetooth') {
@@ -626,7 +627,7 @@ export default function POS() {
       }
     }, 600);
     return () => clearTimeout(timer);
-  }, [isCompleted, companySettings?.autoPrint, companySettings?.printMode]);
+  }, [isCompleted, isPreFinalized, companySettings?.autoPrint, companySettings?.printMode]);
 
   const filteredCustomers = useMemo(() => {
     if (selectedCustomer) return [];
@@ -1054,13 +1055,16 @@ export default function POS() {
     setCart(nextCart);
   };
 
-  const handleCheckout = async () => {
-    if (cart.length === 0 || isCheckoutProcessing) return;
-
-    if (!currentRegister && paymentMethod !== 'Pagar Depois') {
-      showAlert('O caixa está FECHADO! Para finalizar esta venda, você deve primeiro abrir o caixa na aba lateral.');
-      return;
-    }
+  // Validação dos valores informados no pagamento + método/troco efetivos.
+  // Compartilhada entre `handleCheckout` (finaliza na hora) e `handlePreFinalize`
+  // (pré-finaliza aguardando troco/maquininha) para nunca divergir a regra.
+  const computePaymentBreakdown = (): {
+    error: string | null;
+    splitCashChange: number;
+    activeEntries: { method: string; amount: string }[];
+    effectivePaymentMethod: string;
+  } => {
+    const invalid = (error: string) => ({ error, splitCashChange: 0, activeEntries: [], effectivePaymentMethod: '' });
 
     // Comparações em centavos inteiros: em float, 76.00 - 75.99 dá 0.01000...5
     // e estourava a tolerância de 1 centavo.
@@ -1069,32 +1073,54 @@ export default function POS() {
     if (paymentMethod === 'Dinheiro' && !isSplitPayment) {
       const received = parseCurrency(amountReceived);
       if (Math.round(received * 100) < toPayCents) {
-        showAlert('Valor recebido é menor que o total da venda!');
-        return;
+        return invalid('Valor recebido é menor que o total da venda!');
       }
     }
 
     const enteredCents = Math.round(totalEntered * 100);
     const cashEnteredCents = Math.round(paymentEntries.reduce((s, e) => s + (e.method === 'Dinheiro' ? parseCurrency(e.amount) : 0), 0) * 100);
     if (enteredCents > 0 && enteredCents < toPayCents) {
-      showAlert(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(totalToPay)}). Faltam ${formatCurrency((toPayCents - enteredCents) / 100)}.`);
-      return;
+      return invalid(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(totalToPay)}). Faltam ${formatCurrency((toPayCents - enteredCents) / 100)}.`);
     }
     // Excedente só é permitido se a parte em Dinheiro cobrir o troco
     // (PIX/cartão não devolvem troco).
     if (enteredCents > toPayCents && enteredCents - toPayCents > cashEnteredCents) {
-      showAlert(`Os valores informados (${formatCurrency(totalEntered)}) ultrapassam o total da venda (${formatCurrency(totalToPay)}) e o excedente não está coberto pela parte em Dinheiro para dar troco.`);
-      return;
+      return invalid(`Os valores informados (${formatCurrency(totalEntered)}) ultrapassam o total da venda (${formatCurrency(totalToPay)}) e o excedente não está coberto pela parte em Dinheiro para dar troco.`);
     }
     // Troco devolvido ao cliente sobre a parte paga em Dinheiro (pagamento dividido)
     const splitCashChange = enteredCents > toPayCents ? roundCurrency((enteredCents - toPayCents) / 100) : 0;
     if (isSplitPayment) {
       const amt1 = parseCurrency(splitAmount1);
       if (!amt1 || amt1 <= 0) {
-        showAlert('Informe um valor válido para a primeira forma de pagamento.');
-        return;
+        return invalid('Informe um valor válido para a primeira forma de pagamento.');
       }
     }
+
+    const activeEntries = paymentEntries.filter(e => parseCurrency(e.amount) > 0);
+    // Método efetivo vem da(s) forma(s) que TÊM valor — não de uma forma
+    // pré-selecionada vazia (senão uma venda no débito era gravada como "Pix").
+    // Sem entradas com valor (dinheiro puro / fiado), usa o método primário.
+    const effectivePaymentMethod = activeEntries.length >= 2
+      ? activeEntries.map(e => e.method).join(' + ')
+      : (activeEntries[0]?.method || paymentMethod);
+
+    return { error: null, splitCashChange, activeEntries, effectivePaymentMethod };
+  };
+
+  const handleCheckout = async () => {
+    if (cart.length === 0 || isCheckoutProcessing) return;
+
+    if (!currentRegister && paymentMethod !== 'Pagar Depois') {
+      showAlert('O caixa está FECHADO! Para finalizar esta venda, você deve primeiro abrir o caixa na aba lateral.');
+      return;
+    }
+
+    const breakdown = computePaymentBreakdown();
+    if (breakdown.error !== null) {
+      showAlert(breakdown.error);
+      return;
+    }
+    const { splitCashChange, effectivePaymentMethod: computedEffectiveMethod } = breakdown;
 
     // Update stock
     const currentProducts = getProducts();
@@ -1149,13 +1175,8 @@ export default function POS() {
     }
 
     const sales = getSales();
-    const activeEntries = paymentEntries.filter(e => parseCurrency(e.amount) > 0);
-    // Método efetivo vem da(s) forma(s) que TÊM valor — não de uma forma
-    // pré-selecionada vazia (senão uma venda no débito era gravada como "Pix").
-    // Sem entradas com valor (dinheiro puro / fiado), usa o método primário.
-    const effectivePaymentMethod = activeEntries.length >= 2
-      ? activeEntries.map(e => e.method).join(' + ') as any
-      : (activeEntries[0]?.method || paymentMethod);
+    const activeEntries = breakdown.activeEntries;
+    const effectivePaymentMethod = computedEffectiveMethod as any;
 
     // Converte Record<productId, delta> → array para o endpoint atômico
     const stockChangesArray: CheckoutStockChange[] = Object.entries(stockChanges)
@@ -1327,6 +1348,113 @@ export default function POS() {
     setIsMobileCartOpen(false);
   };
 
+  // Pré-finaliza a venda/pedido quando o pagamento só se resolve depois —
+  // troco que o operador vai devolver ao retornar, ou confirmação da
+  // maquininha de cartão. Estoque é baixado agora (produto já saiu), mas
+  // nenhum CashFlow é criado: isso só acontece na confirmação, em /pedidos
+  // (ver `confirmPreFinalizedOrder` em Orders.tsx), via /api/checkout.
+  const handlePreFinalize = async () => {
+    if (cart.length === 0 || isCheckoutProcessing || tradeFromSaleId || paymentMethod === 'Pagar Depois') return;
+
+    const breakdown = computePaymentBreakdown();
+    if (breakdown.error !== null) {
+      showAlert(breakdown.error);
+      return;
+    }
+    const { splitCashChange, effectivePaymentMethod } = breakdown;
+
+    const currentProducts = getProducts();
+    const allOrders = getOrders();
+    const oldOrder = editingOrderId ? allOrders.find(o => o.id === editingOrderId) : null;
+
+    const stockChanges: Record<string, number> = {};
+    cart.forEach(item => {
+      const product = currentProducts.find(p => p.id === item.productId);
+      if (product?.isKit && product.kitItems && product.kitItems.length > 0) {
+        product.kitItems.forEach(kitItem => {
+          stockChanges[kitItem.productId] = (stockChanges[kitItem.productId] || 0) + (kitItem.quantity * item.quantity);
+        });
+      } else {
+        stockChanges[item.productId] = (stockChanges[item.productId] || 0) + item.quantity;
+      }
+    });
+    if (oldOrder) {
+      oldOrder.items.forEach(item => {
+        const product = currentProducts.find(p => p.id === item.productId);
+        if (product?.isKit && product.kitItems && product.kitItems.length > 0) {
+          product.kitItems.forEach(kitItem => {
+            stockChanges[kitItem.productId] = (stockChanges[kitItem.productId] || 0) - (kitItem.quantity * item.quantity);
+          });
+        } else {
+          stockChanges[item.productId] = (stockChanges[item.productId] || 0) - item.quantity;
+        }
+      });
+    }
+
+    // Ajuste atômico de estoque por delta — mesmo padrão de `handleSaveOrder`.
+    const orderStockChanges = Object.entries(stockChanges)
+      .filter(([, delta]) => delta !== 0)
+      .map(([productId, delta]) => ({
+        productId, delta: -delta, type: 'manual_adjustment' as const,
+        reason: 'Pré-finalizar venda (aguardando confirmação)', referenceId: editingOrderId || undefined,
+      }));
+
+    setIsCheckoutProcessing(true);
+    try {
+      if (orderStockChanges.length > 0) {
+        const stockResult = await adjustProductStock(orderStockChanges, getCurrentRegister()?.id);
+        if (!stockResult.ok) {
+          showAlert(stockResult.error || 'Erro ao ajustar estoque do pedido.');
+          return;
+        }
+        setProducts(getProducts());
+      }
+
+      const activeRegister = getCurrentRegister();
+      const newOrder: Order = {
+        id: editingOrderId || generateId(),
+        date: new Date().toISOString(),
+        items: cart,
+        total: totalToPay,
+        paymentMethod: effectivePaymentMethod,
+        deliveryFee: parseCurrency(deliveryFee) || 0,
+        discount: parseCurrency(discount) || 0,
+        ...(cardFee > 0 ? { cardFee } : {}),
+        ...(usedCredit > 0 ? { usedCredit } : {}),
+        ...(paymentMethod === 'Dinheiro' && !isSplitPayment ? { amountReceived: parseCurrency(amountReceived) } : {}),
+        changeAsCredit: addChangeAsCredit,
+        registerId: activeRegister?.id,
+        status: 'awaiting_confirmation',
+        ...(isSplitPayment ? (() => {
+          // Mesma convenção da Sale: se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
+          const amt1 = parseCurrency(splitAmount1);
+          const change1 = paymentEntries[0]?.method === 'Dinheiro' ? Math.min(splitCashChange, amt1) : 0;
+          const s1 = roundCurrency(amt1 - change1);
+          return { splitAmount1: s1, splitAmount2: roundCurrency(totalToPay - s1) };
+        })() : {}),
+      } as Order;
+
+      if (selectedCustomer) {
+        newOrder.customerId = selectedCustomer;
+        const customer = customers.find(c => c.id === selectedCustomer);
+        if (customer) newOrder.customerPhone = customer.phone;
+      }
+      if (customerName.trim()) newOrder.customerName = customerName.trim();
+      if (deliveryAddress.trim()) newOrder.customerAddress = deliveryAddress.trim();
+
+      const saved = await saveOrderFast(newOrder);
+      if (!saved) {
+        toast.error('Erro ao pré-finalizar. Verifique a conexão e tente novamente.');
+        return;
+      }
+
+      setIsPreFinalized(true);
+      setIsMobileCartOpen(false);
+    } finally {
+      setIsCheckoutProcessing(false);
+    }
+  };
+
   const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null) => {
     if (cart.length === 0) return;
     setIsSaveOrderPayOpen(false);
@@ -1428,6 +1556,7 @@ export default function POS() {
     setPaymentEntries([{ method: 'Pix', amount: '' }]);
     setIsFiado(false);
     setIsCompleted(false);
+    setIsPreFinalized(false);
     setEditingOrderId(null);
     setAmountReceived('');
     setAddChangeAsCredit(false);
@@ -1495,14 +1624,18 @@ export default function POS() {
     }
   };
 
-  if (isCompleted) {
+  if (isCompleted || isPreFinalized) {
+    const pendingConfirmation = isPreFinalized && !isCompleted;
     return (
       <>
         <div className="flex flex-col items-center justify-center h-[80vh] space-y-6 animate-in zoom-in duration-300">
-          <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center">
-            <CheckCircle2 className="w-12 h-12 text-green-600" />
+          <div className={`w-24 h-24 rounded-full flex items-center justify-center ${pendingConfirmation ? 'bg-amber-100' : 'bg-green-100'}`}>
+            <CheckCircle2 className={`w-12 h-12 ${pendingConfirmation ? 'text-amber-600' : 'text-green-600'}`} />
           </div>
-          <h2 className="text-3xl font-bold text-gray-800">Venda Finalizada!</h2>
+          <h2 className="text-3xl font-bold text-gray-800">{pendingConfirmation ? 'Pré-Finalizado — Aguardando Confirmação' : 'Venda Finalizada!'}</h2>
+          {pendingConfirmation && (
+            <p className="text-sm text-gray-500 -mt-4 text-center max-w-md">Confirme em <strong>Pedidos</strong> quando devolver o troco ou confirmar a maquininha.</p>
+          )}
           <p className="text-2xl font-bold text-mr-red">{formatCurrency(total)}</p>
           <div className="flex flex-col gap-3 w-full max-w-md">
             <div className="flex gap-3">
@@ -1650,7 +1783,9 @@ export default function POS() {
 
           <div className="flex justify-center mt-3">
             <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
-              <div style={{ fontSize: '26px', fontWeight: '900', letterSpacing: '6px', lineHeight: 1.1 }}>PAGO</div>
+              <div style={{ fontSize: pendingConfirmation ? '16px' : '26px', fontWeight: '900', letterSpacing: pendingConfirmation ? '2px' : '6px', lineHeight: 1.1 }}>
+                {pendingConfirmation ? 'AGUARDANDO CONFIRMAÇÃO' : 'PAGO'}
+              </div>
             </div>
           </div>
 
@@ -3066,6 +3201,18 @@ export default function POS() {
                 >
                   {isCheckoutProcessing ? 'Processando…' : tradeFromSaleId ? 'F8  CONCLUIR TROCA' : paymentMethod === 'Pagar Depois' ? 'F8  CONFIRMAR FIADO' : 'F8  CONCLUIR'}
                 </Button>
+
+                {!tradeFromSaleId && paymentMethod !== 'Pagar Depois' && (
+                  <Button
+                    variant="outline"
+                    className="w-full h-11 rounded-xl font-bold text-sm text-amber-700 border-amber-300 hover:bg-amber-50"
+                    disabled={isCheckoutProcessing || !currentRegister}
+                    onClick={() => { setIsPaymentModalOpen(false); handlePreFinalize(); }}
+                    title="Salva com comprovante completo; confirme depois com o troco ou a maquininha em Pedidos"
+                  >
+                    Pré-Finalizar (aguardar troco/maquininha)
+                  </Button>
+                )}
               </div>
             </motion.div>
           </motion.div>

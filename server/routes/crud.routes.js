@@ -74,7 +74,7 @@ models.forEach(modelName => {
         where = { ...where, openedAt: { gte: since90 } };
       } else if (modelName === 'presale') {
         // Presales: apenas status ativos — completados/cancelados não retornam para o frontend
-        const activeStatus = { status: { in: ['pending', 'confirming', 'preparing', 'dispatched'] } };
+        const activeStatus = { status: { in: ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'] } };
         where = Object.keys(where).length ? { AND: [where, activeStatus] } : activeStatus;
       }
 
@@ -287,7 +287,18 @@ models.forEach(modelName => {
           cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
           cleanItem.discount = safeParseFloat(cleanItem.discount);
           cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
-          delete cleanItem.amountReceived;
+          // Detalhe de pagamento da pré-finalização (troco/maquininha pendente) —
+          // só grava se vier preenchido; usado para reconstruir a Sale na confirmação.
+          if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
+          else delete cleanItem.amountReceived;
+          if (cleanItem.splitAmount1 != null) cleanItem.splitAmount1 = safeParseFloat(cleanItem.splitAmount1);
+          else delete cleanItem.splitAmount1;
+          if (cleanItem.splitAmount2 != null) cleanItem.splitAmount2 = safeParseFloat(cleanItem.splitAmount2);
+          else delete cleanItem.splitAmount2;
+          if (cleanItem.usedCredit != null) cleanItem.usedCredit = safeParseFloat(cleanItem.usedCredit);
+          else delete cleanItem.usedCredit;
+          if (cleanItem.changeAsCredit != null) cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
+          else delete cleanItem.changeAsCredit;
           if (cleanItem.payments !== undefined) {
             cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
           }

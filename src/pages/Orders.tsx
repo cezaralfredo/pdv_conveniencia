@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,7 @@ import { toast } from 'sonner';
 
 // Definida uma única vez — usada em todo o componente
 const isPending = (status: string) =>
-  ['pending', 'confirming', 'preparing', 'dispatched'].includes(status);
+  ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'].includes(status);
 
 
 export default function Orders() {
@@ -38,6 +38,7 @@ export default function Orders() {
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
+  const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(() => !isOrdersLoaded());
 
   useEffect(() => {
@@ -212,6 +213,72 @@ export default function Orders() {
     setPaymentAmount('');
   };
 
+  // Confirma um pedido pré-finalizado no PDV (troco/maquininha pendente):
+  // monta a Sale a partir dos dados de pagamento já gravados no pedido e
+  // chama o mesmo endpoint atômico do checkout do PDV — o estoque NÃO é
+  // debitado de novo (já foi baixado quando o pedido foi pré-finalizado).
+  const confirmPreFinalizedOrder = async (order: Order) => {
+    if (confirmingOrderId) return;
+    const currentRegister = getCurrentRegister();
+    if (!currentRegister) {
+      toast.error('Abra o caixa antes de confirmar o pagamento.');
+      return;
+    }
+    setConfirmingOrderId(order.id);
+    try {
+      const sale: Sale = {
+        id: order.id,
+        date: new Date().toISOString(),
+        items: order.items,
+        total: order.total,
+        paymentMethod: order.paymentMethod as Sale['paymentMethod'],
+        deliveryFee: order.deliveryFee,
+        discount: order.discount,
+        cardFee: order.cardFee,
+        usedCredit: order.usedCredit,
+        splitAmount1: order.splitAmount1,
+        splitAmount2: order.splitAmount2,
+        registerId: currentRegister.id,
+        customerId: order.customerId,
+        customerName: order.customerName,
+        deliveryAddress: order.customerAddress,
+        presaleId: order.id,
+      } as any;
+
+      const cashFlowEntries = buildPaymentCashFlowEntries({
+        paymentMethod: order.paymentMethod || '',
+        total: order.total,
+        cardFee: order.cardFee,
+        splitAmount1: order.splitAmount1,
+        splitAmount2: order.splitAmount2,
+        registerId: currentRegister.id,
+        companySettings,
+        descriptionPrefix: 'Venda',
+      });
+
+      const result = await submitCheckout(sale, [], cashFlowEntries);
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao confirmar pagamento do pedido.');
+        return;
+      }
+
+      if (order.customerId) {
+        const troco = order.paymentMethod !== 'Pagar Depois' && (order.amountReceived || 0) > order.total
+          ? (order.amountReceived || 0) - order.total
+          : 0;
+        if (order.changeAsCredit && troco > 0) {
+          const creditResult = await adjustCustomerCredit(order.customerId, troco);
+          if (!creditResult.ok) toast.error(creditResult.error || 'Erro ao creditar troco ao cliente.');
+        }
+      }
+
+      setOrders(prev => prev.filter(o => o.id !== order.id));
+      toast.success('Pedido confirmado! Venda lançada no caixa.');
+    } finally {
+      setConfirmingOrderId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -288,15 +355,17 @@ export default function Orders() {
                         )}
                         {order.status !== 'pending' && (
                           <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 ${
-                            order.status === 'confirming' ? 'bg-blue-50 text-blue-600' : 
+                            order.status === 'awaiting_confirmation' ? 'bg-amber-50 text-amber-700' :
+                            order.status === 'confirming' ? 'bg-blue-50 text-blue-600' :
                             order.status === 'preparing' ? 'bg-orange-50 text-orange-600' :
                             'bg-indigo-50 text-indigo-600'
                           }`}>
-                            {order.status === 'confirming' ? <Clock className="w-3 h-3" /> : 
-                             order.status === 'preparing' ? <ChefHat className="w-3 h-3" /> : 
+                            {order.status === 'awaiting_confirmation' || order.status === 'confirming' ? <Clock className="w-3 h-3" /> :
+                             order.status === 'preparing' ? <ChefHat className="w-3 h-3" /> :
                              <Truck className="w-3 h-3" />}
-                            {order.status === 'confirming' ? 'Confirmando' : 
-                             order.status === 'preparing' ? 'Preparando' : 
+                            {order.status === 'awaiting_confirmation' ? 'Aguardando Confirmação' :
+                             order.status === 'confirming' ? 'Confirmando' :
+                             order.status === 'preparing' ? 'Preparando' :
                              'Despachado'}
                           </div>
                         )}
@@ -417,6 +486,17 @@ export default function Orders() {
                         >
                           <CheckCircle2 className="w-4 h-4 mr-2" />
                           {order.status === 'dispatched' ? 'Entregue' : 'Finalizar'}
+                        </Button>
+                      )}
+                      {order.status === 'awaiting_confirmation' && (
+                        <Button
+                          size="sm"
+                          className="flex-1 lg:flex-none bg-amber-600 hover:bg-amber-700 text-white h-10 px-6 rounded-lg font-bold"
+                          disabled={confirmingOrderId === order.id}
+                          onClick={() => confirmPreFinalizedOrder(order)}
+                        >
+                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          {confirmingOrderId === order.id ? 'Confirmando...' : 'Confirmar'}
                         </Button>
                       )}
                     </div>
@@ -834,7 +914,43 @@ export default function Orders() {
                 <span>TOTAL PEDIDO:</span>
                 <span>{formatCurrency(printingOrder.total)}</span>
               </div>
+              {printingOrder.splitAmount1 != null && printingOrder.splitAmount2 != null ? (() => {
+                const parts = (printingOrder.paymentMethod || '').split(' + ');
+                return (
+                  <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+                    <div className="flex justify-between">
+                      <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
+                      <span>{formatCurrency(printingOrder.splitAmount1)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
+                      <span>{formatCurrency(printingOrder.splitAmount2)}</span>
+                    </div>
+                  </div>
+                );
+              })() : printingOrder.amountReceived != null ? (
+                <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+                  <div className="flex justify-between">
+                    <span>PAGO ({(printingOrder.paymentMethod || '').toUpperCase()}):</span>
+                    <span>{formatCurrency(printingOrder.amountReceived)}</span>
+                  </div>
+                  {printingOrder.amountReceived > printingOrder.total && (
+                    <div className="flex justify-between font-black">
+                      <span>TROCO:</span>
+                      <span>{formatCurrency(printingOrder.amountReceived - printingOrder.total)}</span>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
+
+            {printingOrder.status === 'awaiting_confirmation' && (
+              <div className="flex justify-center mt-3">
+                <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
+                  <div style={{ fontSize: '16px', fontWeight: '900', letterSpacing: '2px', lineHeight: 1.1 }}>AGUARDANDO CONFIRMAÇÃO</div>
+                </div>
+              </div>
+            )}
 
             <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
               <p>Obrigado pela preferência!</p>

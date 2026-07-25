@@ -1,4 +1,4 @@
-import { companyLogoUrl } from '@/lib/utils';
+import { companyLogoUrl, generateId } from '@/lib/utils';
 
 const genId = (): string =>
   `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
@@ -161,10 +161,17 @@ export type Order = {
   discount?: number;
   cardFee?: number;       // taxa de cartão embutida no total do pedido
   paymentMethod?: string; // forma de pagamento combinada ao salvar o pedido
-  status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched';
+  status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched' | 'awaiting_confirmation';
   source?: 'local' | 'ifood' | 'ze' | 'catalog';
   externalId?: string;
   payments?: OrderPayment[];
+  // Pré-finalização (troco/maquininha pendente de confirmação) — dados para
+  // reconstruir a Sale completa quando o operador confirmar em /pedidos
+  amountReceived?: number;
+  splitAmount1?: number;
+  splitAmount2?: number;
+  usedCredit?: number;
+  changeAsCredit?: boolean;
   pinned?: boolean;
   registerId?: string;
   operatorId?: string;
@@ -420,6 +427,48 @@ export const computeCardFee = (baseAmount: number, method: string, settings: Com
     return settings.parceladoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
   }
   return 0;
+};
+
+const isCardPaymentMethod = (method: string) =>
+  method === 'Débito' || method === 'Crédito' || method === 'Crédito Parcelado' || method === 'Cartão';
+
+// Reconstrói os lançamentos de caixa (CashFlow) a partir dos dados de pagamento
+// gravados numa Sale ou num Presale pré-finalizado. Usado tanto ao concluir uma
+// venda na hora (POS) quanto ao confirmar depois um pedido pré-finalizado
+// (troco/maquininha pendente) — mesma convenção de "paymentMethod.split(' + ')"
+// já usada para exibir pagamentos divididos em Sales.tsx.
+export const buildPaymentCashFlowEntries = (params: {
+  paymentMethod: string;
+  total: number;
+  cardFee?: number;
+  splitAmount1?: number | null;
+  splitAmount2?: number | null;
+  registerId?: string | null;
+  companySettings: CompanySettings | null;
+  descriptionPrefix?: string;
+}): CashFlow[] => {
+  const { paymentMethod, total, cardFee = 0, splitAmount1, splitAmount2, registerId, companySettings, descriptionPrefix = 'Venda' } = params;
+  if (!registerId || !paymentMethod || paymentMethod === 'Pagar Depois') return [];
+  const now = new Date().toISOString();
+
+  if (splitAmount1 != null && splitAmount2 != null) {
+    const parts = paymentMethod.split(' + ');
+    const legs: Array<[string, number]> = [[parts[0] || paymentMethod, splitAmount1], [parts[1] || paymentMethod, splitAmount2]];
+    return legs
+      .filter(([, amt]) => amt > 0)
+      .map(([method, amt]) => ({
+        id: generateId(),
+        type: 'in',
+        amount: isCardPaymentMethod(method) ? Math.round((amt - computeCardFee(amt, method, companySettings)) * 100) / 100 : amt,
+        description: `${descriptionPrefix} - ${method}`,
+        date: now,
+        registerId,
+        paymentMethod: method,
+      }));
+  }
+
+  const net = isCardPaymentMethod(paymentMethod) ? Math.round((total - cardFee) * 100) / 100 : total;
+  return [{ id: generateId(), type: 'in', amount: net, description: `${descriptionPrefix} - ${paymentMethod}`, date: now, registerId, paymentMethod }];
 };
 
 const withCompanySettingsDefaults = (settings?: Partial<CompanySettings> | null): CompanySettings => ({

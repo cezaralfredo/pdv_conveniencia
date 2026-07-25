@@ -108,7 +108,7 @@ model Customer {
 model Presale {
   id              String   @id @default(uuid())
   date            DateTime @default(now())
-  status          String   @default("pending") // pending | confirming | preparing | dispatched | completed | cancelled
+  status          String   @default("pending") // pending | confirming | preparing | dispatched | awaiting_confirmation | completed | cancelled
   total           Float    @default(0)
   subtotal        Float?   @default(0)
   deliveryFee     Float?   @default(0)
@@ -118,6 +118,12 @@ model Presale {
   discount        Float?   @default(0)
   cardFee         Float?   @default(0)
   paymentMethod   String?
+  // Pré-finalização (troco/maquininha pendente de confirmação) — mesmos campos que Sale
+  amountReceived  Float?
+  splitAmount1    Float?
+  splitAmount2    Float?
+  usedCredit      Float?
+  changeAsCredit  Boolean? @default(false)
   source          String?  // E.g., 'pos', 'ze', 'ifood'
   externalId      String?  // E.g., Order ID from Zé or iFood
   createdBy       String?

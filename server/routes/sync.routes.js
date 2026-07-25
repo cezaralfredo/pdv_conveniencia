@@ -166,7 +166,7 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
         prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
         // Presales: apenas status ativos — completados/cancelados não retornam para o frontend
         prisma.presale.findMany({
-          where: { status: { in: ['pending','confirming','preparing','dispatched'] } },
+          where: { status: { in: ['pending','confirming','preparing','dispatched','awaiting_confirmation'] } },
           include: { items: true }
         }),
         // Sales: últimos 90 dias
