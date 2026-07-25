@@ -287,18 +287,25 @@ models.forEach(modelName => {
           cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
           cleanItem.discount = safeParseFloat(cleanItem.discount);
           cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
-          // Detalhe de pagamento da pré-finalização (troco/maquininha pendente) —
-          // só grava se vier preenchido; usado para reconstruir a Sale na confirmação.
-          if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
-          else delete cleanItem.amountReceived;
-          if (cleanItem.splitAmount1 != null) cleanItem.splitAmount1 = safeParseFloat(cleanItem.splitAmount1);
-          else delete cleanItem.splitAmount1;
-          if (cleanItem.splitAmount2 != null) cleanItem.splitAmount2 = safeParseFloat(cleanItem.splitAmount2);
-          else delete cleanItem.splitAmount2;
-          if (cleanItem.usedCredit != null) cleanItem.usedCredit = safeParseFloat(cleanItem.usedCredit);
-          else delete cleanItem.usedCredit;
-          if (cleanItem.changeAsCredit != null) cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
-          else delete cleanItem.changeAsCredit;
+          // Detalhe de pagamento da pré-finalização (troco/maquininha pendente).
+          // `!== undefined` preserva a distinção entre "campo não enviado" (não mexe
+          // na coluna) e "enviado como null" (limpa a coluna) — usado para desfazer
+          // uma pré-finalização em `clearOrderPayment` (Orders.tsx).
+          if (cleanItem.amountReceived !== undefined) {
+            cleanItem.amountReceived = cleanItem.amountReceived == null ? null : safeParseFloat(cleanItem.amountReceived);
+          }
+          if (cleanItem.splitAmount1 !== undefined) {
+            cleanItem.splitAmount1 = cleanItem.splitAmount1 == null ? null : safeParseFloat(cleanItem.splitAmount1);
+          }
+          if (cleanItem.splitAmount2 !== undefined) {
+            cleanItem.splitAmount2 = cleanItem.splitAmount2 == null ? null : safeParseFloat(cleanItem.splitAmount2);
+          }
+          if (cleanItem.usedCredit !== undefined) {
+            cleanItem.usedCredit = cleanItem.usedCredit == null ? null : safeParseFloat(cleanItem.usedCredit);
+          }
+          if (cleanItem.changeAsCredit !== undefined) {
+            cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
+          }
           if (cleanItem.payments !== undefined) {
             cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
           }
@@ -519,7 +526,25 @@ models.forEach(modelName => {
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
         cleanItem.discount    = safeParseFloat(cleanItem.discount);
         cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
-        delete cleanItem.amountReceived;
+        // Detalhe de pagamento da pré-finalização (troco/maquininha pendente).
+        // `!== undefined` preserva a distinção entre "campo não enviado" (não mexe
+        // na coluna) e "enviado como null" (limpa a coluna) — usado para desfazer
+        // uma pré-finalização em `clearOrderPayment` (Orders.tsx).
+        if (cleanItem.amountReceived !== undefined) {
+          cleanItem.amountReceived = cleanItem.amountReceived == null ? null : safeParseFloat(cleanItem.amountReceived);
+        }
+        if (cleanItem.splitAmount1 !== undefined) {
+          cleanItem.splitAmount1 = cleanItem.splitAmount1 == null ? null : safeParseFloat(cleanItem.splitAmount1);
+        }
+        if (cleanItem.splitAmount2 !== undefined) {
+          cleanItem.splitAmount2 = cleanItem.splitAmount2 == null ? null : safeParseFloat(cleanItem.splitAmount2);
+        }
+        if (cleanItem.usedCredit !== undefined) {
+          cleanItem.usedCredit = cleanItem.usedCredit == null ? null : safeParseFloat(cleanItem.usedCredit);
+        }
+        if (cleanItem.changeAsCredit !== undefined) {
+          cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
+        }
         if (cleanItem.payments !== undefined) {
           cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
         }

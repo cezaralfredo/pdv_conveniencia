@@ -279,6 +279,31 @@ export default function Orders() {
     }
   };
 
+  // Desfaz uma pré-finalização feita por engano: volta o pedido para 'pending'
+  // e apaga os dados de pagamento (troco/maquininha). Os itens e o estoque já
+  // baixado NÃO são mexidos — só o pagamento é removido.
+  const clearOrderPayment = async (order: Order) => {
+    const cleared = {
+      ...order,
+      status: 'pending',
+      paymentMethod: null,
+      cardFee: 0,
+      amountReceived: null,
+      splitAmount1: null,
+      splitAmount2: null,
+      usedCredit: null,
+      changeAsCredit: false,
+    } as any as Order;
+
+    const saved = await saveOrderFast(cleared);
+    if (!saved) {
+      toast.error('Erro ao limpar pagamento do pedido.');
+      return;
+    }
+    setOrders(prev => prev.map(o => o.id === order.id ? cleared : o));
+    toast.success('Pagamento removido — pedido voltou para pendente.');
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -706,6 +731,34 @@ export default function Orders() {
                         <span>{viewingOrder.paymentMethod}</span>
                       </div>
                     ) : null}
+                    {viewingOrder.splitAmount1 != null && viewingOrder.splitAmount2 != null ? (() => {
+                      const parts = (viewingOrder.paymentMethod || '').split(' + ');
+                      return (
+                        <>
+                          <div className="flex justify-between text-sm text-gray-600">
+                            <span>Pago ({parts[0] || '?'})</span>
+                            <span>{formatCurrency(viewingOrder.splitAmount1!)}</span>
+                          </div>
+                          <div className="flex justify-between text-sm text-gray-600">
+                            <span>Pago ({parts[1] || '?'})</span>
+                            <span>{formatCurrency(viewingOrder.splitAmount2!)}</span>
+                          </div>
+                        </>
+                      );
+                    })() : viewingOrder.amountReceived != null ? (
+                      <>
+                        <div className="flex justify-between text-sm text-gray-600">
+                          <span>Valor Recebido</span>
+                          <span>{formatCurrency(viewingOrder.amountReceived)}</span>
+                        </div>
+                        {viewingOrder.amountReceived > viewingOrder.total && (
+                          <div className="flex justify-between text-sm font-bold text-amber-600">
+                            <span>Troco a devolver</span>
+                            <span>{formatCurrency(viewingOrder.amountReceived - viewingOrder.total)}</span>
+                          </div>
+                        )}
+                      </>
+                    ) : null}
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
                       <span className="font-bold text-gray-900">Total Geral</span>
                       <span className="text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
@@ -714,32 +767,59 @@ export default function Orders() {
                 </div>
 
                 <div className="flex gap-3">
-                  <Button 
-                    variant="outline" 
-                    className="flex-1 h-12 rounded-xl" 
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-12 rounded-xl"
                     onClick={() => setViewingOrder(null)}
                   >
                     Fechar
                   </Button>
+                  {viewingOrder.status === 'awaiting_confirmation' ? (
+                    <Button
+                      className="flex-1 h-12 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+                      disabled={confirmingOrderId === viewingOrder.id}
+                      onClick={() => {
+                        const order = viewingOrder;
+                        setViewingOrder(null);
+                        confirmPreFinalizedOrder(order);
+                      }}
+                    >
+                      <CheckCircle2 className="w-4 h-4 mr-2" />
+                      Confirmar Pagamento
+                    </Button>
+                  ) : (
+                    <Button
+                      className="flex-1 h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
+                      onClick={() => {
+                        setViewingOrder(null);
+                        navigate('/pdv', { state: { editOrder: viewingOrder } });
+                      }}
+                    >
+                      <CheckCircle2 className="w-4 h-4 mr-2" />
+                      Finalizar no PDV
+                    </Button>
+                  )}
                   <Button
-                    className="flex-1 h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
-                    onClick={() => {
-                      setViewingOrder(null);
-                      navigate('/pdv', { state: { editOrder: viewingOrder } });
-                    }}
-                  >
-                    <CheckCircle2 className="w-4 h-4 mr-2" />
-                    Finalizar no PDV
-                  </Button>
-                  <Button 
                     variant="outline"
-                    className="flex-1 h-12 rounded-xl text-gray-600" 
+                    className="flex-1 h-12 rounded-xl text-gray-600"
                     onClick={() => handlePrint(viewingOrder)}
                   >
                     <Printer className="w-4 h-4 mr-2" />
                     Imprimir
                   </Button>
                 </div>
+                {viewingOrder.status === 'awaiting_confirmation' && (
+                  <button
+                    className="w-full text-center text-xs font-semibold text-gray-400 hover:text-red-500 underline underline-offset-2"
+                    onClick={() => {
+                      const order = viewingOrder;
+                      setViewingOrder(null);
+                      clearOrderPayment(order);
+                    }}
+                  >
+                    Limpar pagamento e voltar pedido para pendente
+                  </button>
+                )}
               </div>
             </motion.div>
           </motion.div>
