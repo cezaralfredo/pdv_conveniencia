@@ -63,6 +63,8 @@ export default function POS() {
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isSaveOrderPayOpen, setIsSaveOrderPayOpen] = useState(false); // forma de pagamento ao salvar pedido
+  const [saveOrderCashStep, setSaveOrderCashStep] = useState(false); // sub-tela: valor recebido em dinheiro + troco
+  const [saveOrderCashAmount, setSaveOrderCashAmount] = useState('');
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   const hasRetriedProductsBootstrap = useRef(false);
@@ -1455,15 +1457,25 @@ export default function POS() {
     }
   };
 
-  const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null) => {
+  const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null, cashAmount?: number) => {
     if (cart.length === 0) return;
-    setIsSaveOrderPayOpen(false);
 
     // Taxa de cartão embutida no pedido quando a forma combinada é débito/crédito
     const orderCardFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
       ? computeCardFee(baseTotal, orderPayMethod, companySettings)
       : 0;
     const orderTotal = roundCurrency(Math.max(0, baseTotal + orderCardFee - usedCredit));
+
+    if (orderPayMethod === 'Dinheiro' && cashAmount != null) {
+      if (Math.round(cashAmount * 100) < Math.round(orderTotal * 100)) {
+        showAlert('Valor recebido é menor que o total do pedido!');
+        return;
+      }
+    }
+
+    setIsSaveOrderPayOpen(false);
+    setSaveOrderCashStep(false);
+    setSaveOrderCashAmount('');
 
     const orders = getOrders();
     const currentProducts = getProducts();
@@ -1527,6 +1539,7 @@ export default function POS() {
       discount: parseCurrency(discount) || 0,
       ...(orderCardFee > 0 ? { cardFee: orderCardFee } : {}),
       ...(orderPayMethod ? { paymentMethod: orderPayMethod } : {}),
+      ...(orderPayMethod === 'Dinheiro' && cashAmount != null ? { amountReceived: cashAmount } : {}),
       status: 'pending'
     };
     
@@ -1566,6 +1579,8 @@ export default function POS() {
     setTradeOriginalTotal(0);
     setIsCheckoutOpen(false);
     setIsSaveOrderPayOpen(false);
+    setSaveOrderCashStep(false);
+    setSaveOrderCashAmount('');
   };
 
   const handleBluetoothPrint = async () => {
@@ -2896,7 +2911,7 @@ export default function POS() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/60 z-[200] flex items-center justify-center p-4"
-            onClick={(e) => { if (e.target === e.currentTarget) setIsSaveOrderPayOpen(false); }}
+            onClick={(e) => { if (e.target === e.currentTarget) { setIsSaveOrderPayOpen(false); setSaveOrderCashStep(false); setSaveOrderCashAmount(''); } }}
           >
             <motion.div
               initial={{ scale: 0.95, y: 20 }}
@@ -2905,50 +2920,105 @@ export default function POS() {
               className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-2xl"
             >
               <div className="flex items-center justify-between mb-1">
-                <h3 className="text-lg font-bold text-gray-900">Salvar Pedido</h3>
-                <button onClick={() => setIsSaveOrderPayOpen(false)} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100">
+                <h3 className="text-lg font-bold text-gray-900">{saveOrderCashStep ? 'Valor em Dinheiro' : 'Salvar Pedido'}</h3>
+                <button onClick={() => { setIsSaveOrderPayOpen(false); setSaveOrderCashStep(false); setSaveOrderCashAmount(''); }} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100">
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-sm text-gray-500 mb-4">
-                Forma de pagamento combinada · Total: <span className="font-bold text-gray-800">{formatCurrency(Math.max(0, baseTotal - usedCredit))}</span>
-              </p>
-              <div className="space-y-2">
-                {([
-                  { key: 'Pix' as const,      label: 'PIX' },
-                  { key: 'Dinheiro' as const, label: 'Dinheiro' },
-                  { key: 'Débito' as const,   label: 'Cartão de Débito' },
-                  { key: 'Crédito' as const,  label: 'Cartão de Crédito' },
-                ]).map(({ key, label }) => {
-                  const fee = key === 'Débito' || key === 'Crédito'
-                    ? computeCardFee(baseTotal, key, companySettings)
-                    : 0;
-                  const totalComTaxa = roundCurrency(Math.max(0, baseTotal + fee - usedCredit));
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => handleSaveOrder(key)}
-                      className="w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 border-gray-200 hover:border-blue-400 hover:bg-blue-50 transition-all text-left"
-                    >
-                      <span className="text-sm font-bold text-gray-700">{label}</span>
-                      {fee > 0 ? (
-                        <span className="text-right">
-                          <span className="block text-sm font-black text-gray-900">{formatCurrency(totalComTaxa)}</span>
-                          <span className="block text-[11px] font-semibold text-blue-600">taxa + {formatCurrency(fee)}</span>
-                        </span>
+
+              {saveOrderCashStep ? (() => {
+                const orderTotalNow = roundCurrency(Math.max(0, baseTotal - usedCredit));
+                const receivedNow = parseCurrency(saveOrderCashAmount);
+                const trocoNow = roundCurrency(Math.max(0, receivedNow - orderTotalNow));
+                return (
+                  <div className="space-y-3">
+                    <p className="text-sm text-gray-500">
+                      Total do pedido: <span className="font-bold text-gray-800">{formatCurrency(orderTotalNow)}</span>
+                    </p>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold">R$</span>
+                      <Input
+                        type="text" inputMode="numeric" autoFocus
+                        className="w-full h-12 pl-10 rounded-lg border-gray-200 bg-white text-lg font-bold focus:ring-2 focus:ring-mr-red focus:border-transparent"
+                        value={saveOrderCashAmount || ''}
+                        onChange={(e) => setSaveOrderCashAmount(formatCurrencyInput(e.target.value))}
+                        placeholder="0,00"
+                      />
+                    </div>
+                    {receivedNow > 0 && (
+                      trocoNow > 0.005 ? (
+                        <div className="flex items-center justify-between px-4 py-2.5 rounded-lg bg-green-50 border border-green-100">
+                          <span className="text-sm font-bold text-green-600">Troco</span>
+                          <span className="text-lg font-black text-green-600">{formatCurrency(trocoNow)}</span>
+                        </div>
+                      ) : receivedNow < orderTotalNow ? (
+                        <div className="flex items-center justify-between px-4 py-2.5 rounded-lg bg-red-50 border border-red-100">
+                          <span className="text-sm font-bold text-red-500">Faltam</span>
+                          <span className="text-lg font-black text-red-600">{formatCurrency(roundCurrency(orderTotalNow - receivedNow))}</span>
+                        </div>
                       ) : (
-                        <span className="text-sm font-black text-gray-900">{formatCurrency(totalComTaxa)}</span>
-                      )}
+                        <div className="flex items-center justify-between px-4 py-2.5 rounded-lg bg-green-50 border border-green-100">
+                          <span className="text-sm font-bold text-green-600">Valor exato</span>
+                          <span className="text-lg font-black text-green-600">&#10003;</span>
+                        </div>
+                      )
+                    )}
+                    <div className="flex gap-2 pt-1">
+                      <Button variant="outline" className="flex-1 h-11 rounded-xl" onClick={() => { setSaveOrderCashStep(false); setSaveOrderCashAmount(''); }}>
+                        Voltar
+                      </Button>
+                      <Button
+                        className="flex-1 h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                        onClick={() => handleSaveOrder('Dinheiro', receivedNow)}
+                      >
+                        Salvar Pedido
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })() : (
+                <>
+                  <p className="text-sm text-gray-500 mb-4">
+                    Forma de pagamento combinada · Total: <span className="font-bold text-gray-800">{formatCurrency(Math.max(0, baseTotal - usedCredit))}</span>
+                  </p>
+                  <div className="space-y-2">
+                    {([
+                      { key: 'Pix' as const,      label: 'PIX' },
+                      { key: 'Dinheiro' as const, label: 'Dinheiro' },
+                      { key: 'Débito' as const,   label: 'Cartão de Débito' },
+                      { key: 'Crédito' as const,  label: 'Cartão de Crédito' },
+                    ]).map(({ key, label }) => {
+                      const fee = key === 'Débito' || key === 'Crédito'
+                        ? computeCardFee(baseTotal, key, companySettings)
+                        : 0;
+                      const totalComTaxa = roundCurrency(Math.max(0, baseTotal + fee - usedCredit));
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => key === 'Dinheiro' ? setSaveOrderCashStep(true) : handleSaveOrder(key)}
+                          className="w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 border-gray-200 hover:border-blue-400 hover:bg-blue-50 transition-all text-left"
+                        >
+                          <span className="text-sm font-bold text-gray-700">{label}</span>
+                          {fee > 0 ? (
+                            <span className="text-right">
+                              <span className="block text-sm font-black text-gray-900">{formatCurrency(totalComTaxa)}</span>
+                              <span className="block text-[11px] font-semibold text-blue-600">taxa + {formatCurrency(fee)}</span>
+                            </span>
+                          ) : (
+                            <span className="text-sm font-black text-gray-900">{formatCurrency(totalComTaxa)}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    <button
+                      onClick={() => handleSaveOrder(null)}
+                      className="w-full px-4 py-2.5 rounded-xl text-sm font-bold text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-all"
+                    >
+                      Salvar sem definir pagamento
                     </button>
-                  );
-                })}
-                <button
-                  onClick={() => handleSaveOrder(null)}
-                  className="w-full px-4 py-2.5 rounded-xl text-sm font-bold text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-all"
-                >
-                  Salvar sem definir pagamento
-                </button>
-              </div>
+                  </div>
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}
