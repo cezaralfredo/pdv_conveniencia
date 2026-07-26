@@ -7,9 +7,10 @@ type Props = {
   key?: React.Key;
   item: NavItem;
   isCollapsed: boolean;
+  badgeCount?: number;
 };
 
-export function SidebarItem({ item, isCollapsed }: Props) {
+export function SidebarItem({ item, isCollapsed, badgeCount }: Props) {
   const location = useLocation();
   const isActive = location.pathname === item.path;
   const Icon = item.icon;
@@ -42,15 +43,27 @@ export function SidebarItem({ item, isCollapsed }: Props) {
     </div>
   );
 
+  const hasBadge = !!badgeCount && badgeCount > 0;
+
   const content = (
     <>
-      <Icon
-        size={18}
-        strokeWidth={isActive ? 2.5 : 2}
-        className={cn('shrink-0 transition-colors', isActive ? 'text-gray-900' : 'opacity-80 group-hover/item:opacity-100')}
-      />
+      <span className="relative shrink-0">
+        <Icon
+          size={18}
+          strokeWidth={isActive ? 2.5 : 2}
+          className={cn('transition-colors', isActive ? 'text-gray-900' : 'opacity-80 group-hover/item:opacity-100')}
+        />
+        {hasBadge && isCollapsed && (
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-mr-red" aria-hidden />
+        )}
+      </span>
       {!isCollapsed && (
         <span className="flex-1 leading-none truncate">{item.label}</span>
+      )}
+      {!isCollapsed && hasBadge && (
+        <span className="ml-auto shrink-0 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold bg-amber-400 text-gray-900 rounded-full">
+          {badgeCount}
+        </span>
       )}
       {!isCollapsed && item.comingSoon && (
         <span className="ml-auto shrink-0 text-[8px] font-bold bg-white/10 text-white/40 px-1.5 py-0.5 rounded-full uppercase tracking-wide">

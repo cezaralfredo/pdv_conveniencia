@@ -11,9 +11,10 @@ type Props = {
   isCollapsed: boolean;
   isGroupCollapsed: boolean;
   onToggle: () => void;
+  badges?: Record<string, number>;
 };
 
-export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle }: Props) {
+export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle, badges }: Props) {
   const visibleItems = group.items.filter(item => hasPermission(item.permission));
   if (visibleItems.length === 0) return null;
 
@@ -53,7 +54,7 @@ export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle }:
       {(!effectivelyCollapsed || isCollapsed) && (
         <div className="overflow-hidden space-y-0.5">
           {visibleItems.map(item => (
-            <SidebarItem key={item.id} item={item} isCollapsed={isCollapsed} />
+            <SidebarItem key={item.id} item={item} isCollapsed={isCollapsed} badgeCount={badges?.[item.id]} />
           ))}
         </div>
       )}

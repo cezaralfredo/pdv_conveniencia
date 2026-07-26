@@ -17,6 +17,44 @@ export const formatRecordWithItems = (record, { stripImageUrl = false } = {}) =>
   return formatted;
 };
 
+// Sanitização compartilhada do Presale — usada pela rota de sync em lote
+// (POST /api/presale/sync) E pela rota de update individual (PUT /api/presale/:id).
+// Extraída depois de um bug real: as duas rotas tinham cada uma sua própria cópia
+// dessa lógica e uma delas ficou desatualizada, apagando o troco da pré-finalização
+// (amountReceived) silenciosamente a cada save. Import de safeParseFloat fica a
+// cargo de quem chama, para não criar dependência circular entre utils.
+//
+// `!== undefined` preserva a distinção entre "campo não enviado" (não mexe na
+// coluna) e "enviado como null" (limpa a coluna) — usado para desfazer uma
+// pré-finalização em `clearOrderPayment` (Orders.tsx).
+export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
+  cleanItem.total       = safeParseFloat(cleanItem.total);
+  cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
+  cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
+  cleanItem.discount    = safeParseFloat(cleanItem.discount);
+  cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
+
+  if (cleanItem.amountReceived !== undefined) {
+    cleanItem.amountReceived = cleanItem.amountReceived == null ? null : safeParseFloat(cleanItem.amountReceived);
+  }
+  if (cleanItem.splitAmount1 !== undefined) {
+    cleanItem.splitAmount1 = cleanItem.splitAmount1 == null ? null : safeParseFloat(cleanItem.splitAmount1);
+  }
+  if (cleanItem.splitAmount2 !== undefined) {
+    cleanItem.splitAmount2 = cleanItem.splitAmount2 == null ? null : safeParseFloat(cleanItem.splitAmount2);
+  }
+  if (cleanItem.usedCredit !== undefined) {
+    cleanItem.usedCredit = cleanItem.usedCredit == null ? null : safeParseFloat(cleanItem.usedCredit);
+  }
+  if (cleanItem.changeAsCredit !== undefined) {
+    cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
+  }
+  if (cleanItem.payments !== undefined) {
+    cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
+  }
+  return cleanItem;
+};
+
 // Formata erros Zod em mensagem legível (Zod v4 usa .issues; v3 usava .errors)
 export const zodError = (err) => (err.issues ?? err.errors ?? []).map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
 

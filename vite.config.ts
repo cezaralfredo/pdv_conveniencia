@@ -91,6 +91,11 @@ export default defineConfig(({mode}) => {
       hmr: process.env.DISABLE_HMR !== 'true',
     },
     build: {
+      // vendor-pdf/vendor-charts só carregam nas rotas que os usam (Reports,
+      // PromoFlyer, CashFlowForecast — todas lazy via React.lazy em App.tsx),
+      // nunca no carregamento inicial. O aviso padrão de 500 kB é falso alarme
+      // aqui; o limite existe só para não afogar builds futuros em ruído.
+      chunkSizeWarningLimit: 700,
       modulePreload: {
         resolveDependencies: (_filename, deps) =>
           deps.filter(d => !d.includes('vendor-pdf')),

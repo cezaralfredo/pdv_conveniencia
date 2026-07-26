@@ -1,7 +1,7 @@
 import { requireAuth, getAccessScope, invalidateRoleCache } from '../middleware/auth.js';
 import { auditLog } from '../services/audit.js';
 import { safeParseFloat } from '../utils/parsing.js';
-import { formatRecordWithItems, isOpenRegisterConflict } from '../utils/formatting.js';
+import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem } from '../utils/formatting.js';
 import { reportCashierPerfDebug } from '../utils/debug.js';
 import {
   models,
@@ -282,33 +282,7 @@ models.forEach(modelName => {
           }
         }
         else if (modelName === 'presale') {
-          cleanItem.total = safeParseFloat(cleanItem.total);
-          cleanItem.subtotal = safeParseFloat(cleanItem.subtotal);
-          cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
-          cleanItem.discount = safeParseFloat(cleanItem.discount);
-          cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
-          // Detalhe de pagamento da pré-finalização (troco/maquininha pendente).
-          // `!== undefined` preserva a distinção entre "campo não enviado" (não mexe
-          // na coluna) e "enviado como null" (limpa a coluna) — usado para desfazer
-          // uma pré-finalização em `clearOrderPayment` (Orders.tsx).
-          if (cleanItem.amountReceived !== undefined) {
-            cleanItem.amountReceived = cleanItem.amountReceived == null ? null : safeParseFloat(cleanItem.amountReceived);
-          }
-          if (cleanItem.splitAmount1 !== undefined) {
-            cleanItem.splitAmount1 = cleanItem.splitAmount1 == null ? null : safeParseFloat(cleanItem.splitAmount1);
-          }
-          if (cleanItem.splitAmount2 !== undefined) {
-            cleanItem.splitAmount2 = cleanItem.splitAmount2 == null ? null : safeParseFloat(cleanItem.splitAmount2);
-          }
-          if (cleanItem.usedCredit !== undefined) {
-            cleanItem.usedCredit = cleanItem.usedCredit == null ? null : safeParseFloat(cleanItem.usedCredit);
-          }
-          if (cleanItem.changeAsCredit !== undefined) {
-            cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
-          }
-          if (cleanItem.payments !== undefined) {
-            cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
-          }
+          sanitizePresaleItem(cleanItem, safeParseFloat);
           // Sprint 3B: grava operatorId sempre da sessão (nunca confiar no frontend)
           if (req.sessionData?.userId) {
             if (!cleanItem.operatorId) cleanItem.operatorId = req.sessionData.userId;
@@ -521,33 +495,7 @@ models.forEach(modelName => {
       else if (modelName === 'presale') {
         // Qualquer operador autenticado pode atualizar qualquer pedido
         // (fila compartilhada — todos veem e gerenciam todos os pedidos)
-        cleanItem.total       = safeParseFloat(cleanItem.total);
-        cleanItem.subtotal    = safeParseFloat(cleanItem.subtotal);
-        cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
-        cleanItem.discount    = safeParseFloat(cleanItem.discount);
-        cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
-        // Detalhe de pagamento da pré-finalização (troco/maquininha pendente).
-        // `!== undefined` preserva a distinção entre "campo não enviado" (não mexe
-        // na coluna) e "enviado como null" (limpa a coluna) — usado para desfazer
-        // uma pré-finalização em `clearOrderPayment` (Orders.tsx).
-        if (cleanItem.amountReceived !== undefined) {
-          cleanItem.amountReceived = cleanItem.amountReceived == null ? null : safeParseFloat(cleanItem.amountReceived);
-        }
-        if (cleanItem.splitAmount1 !== undefined) {
-          cleanItem.splitAmount1 = cleanItem.splitAmount1 == null ? null : safeParseFloat(cleanItem.splitAmount1);
-        }
-        if (cleanItem.splitAmount2 !== undefined) {
-          cleanItem.splitAmount2 = cleanItem.splitAmount2 == null ? null : safeParseFloat(cleanItem.splitAmount2);
-        }
-        if (cleanItem.usedCredit !== undefined) {
-          cleanItem.usedCredit = cleanItem.usedCredit == null ? null : safeParseFloat(cleanItem.usedCredit);
-        }
-        if (cleanItem.changeAsCredit !== undefined) {
-          cleanItem.changeAsCredit = !!cleanItem.changeAsCredit;
-        }
-        if (cleanItem.payments !== undefined) {
-          cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
-        }
+        sanitizePresaleItem(cleanItem, safeParseFloat);
         // Nunca deixar operatorId ser sobrescrito pelo frontend
         delete cleanItem.operatorId;
       }

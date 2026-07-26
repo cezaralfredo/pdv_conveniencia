@@ -368,10 +368,25 @@ export default function POS() {
       setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
       setEditingOrderId(order.id);
       // Pré-seleciona a forma combinada no pedido — no cartão, a taxa é
-      // recalculada sobre o total e bate com o valor salvo no pedido
-      if (order.paymentMethod && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(order.paymentMethod)) {
+      // recalculada sobre o total e bate com o valor salvo no pedido.
+      // Se o pedido já tinha valor recebido/troco anotado (pré-finalização ou
+      // "Salvar Pedido" em Dinheiro), restaura também — evita o operador ter
+      // que digitar tudo de novo na hora de finalizar.
+      const asCurrencyStr = (n: number) => n.toFixed(2).replace('.', ',');
+      if (order.splitAmount1 != null && order.splitAmount2 != null && order.paymentMethod) {
+        const [method1, method2] = order.paymentMethod.split(' + ');
+        const isValidMethod = (m?: string): m is PaymentEntry['method'] =>
+          !!m && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(m);
+        setPaymentEntries([
+          { method: isValidMethod(method1) ? method1 : 'Pix', amount: asCurrencyStr(order.splitAmount1) },
+          { method: isValidMethod(method2) ? method2 : 'Dinheiro', amount: asCurrencyStr(order.splitAmount2) },
+        ]);
+      } else if (order.paymentMethod && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(order.paymentMethod)) {
         setPaymentEntries([{ method: order.paymentMethod as PaymentEntry['method'], amount: '' }]);
+        if (order.amountReceived != null) setAmountReceived(asCurrencyStr(order.amountReceived));
       }
+      setUsedCredit(order.usedCredit || 0);
+      setAddChangeAsCredit(!!order.changeAsCredit);
       const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
       setOrderPreviouslyPaid(roundCurrency(paidSoFar));
       // Clear state

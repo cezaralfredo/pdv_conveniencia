@@ -7,13 +7,14 @@ import { cn } from '@/lib/utils';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   getCompanySettings, saveCompanySettings, CompanySettings, hasPermission, getRoles,
-  getCurrentUser, clearSession, apiFetch, isInitialSyncComplete,
+  getCurrentUser, clearSession, apiFetch, isInitialSyncComplete, getOrders,
 } from '@/store/data';
 import { toast } from 'sonner';
 import type { Permission, User } from '@/store/data';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { Sidebar } from './layout/sidebar/Sidebar';
 import { SIDEBAR_GROUPS } from './layout/sidebar/sidebar.config';
+import { useDataSync } from '@/hooks/useDataSync';
 
 export default function Layout() {
   const location = useLocation();
@@ -24,6 +25,9 @@ export default function Layout() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [syncDone, setSyncDone] = useState(isInitialSyncComplete());
+  const [awaitingConfirmationCount, setAwaitingConfirmationCount] = useState(
+    () => getOrders().filter(o => o.status === 'awaiting_confirmation').length,
+  );
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isTogglingCatalog, setIsTogglingCatalog] = useState(false);
   // Stores group IDs that are currently collapsed (groups default to open)
@@ -125,6 +129,12 @@ export default function Layout() {
     }
   };
 
+  // Pedidos pré-finalizados aguardando o operador voltar com o troco/confirmar
+  // a maquininha — badge amarelo no menu pra não ficarem esquecidos.
+  useDataSync(['ordersUpdated'], () => {
+    setAwaitingConfirmationCount(getOrders().filter(o => o.status === 'awaiting_confirmation').length);
+  });
+
   const handleLogout = useCallback(async () => {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
@@ -168,6 +178,7 @@ export default function Layout() {
         onToggleGroup={toggleGroupCollapse}
         onLogout={handleLogout}
         buildGeneratedAt={buildGeneratedAt}
+        badges={{ pedidos: awaitingConfirmationCount }}
       />
 
       {/* Mobile Header */}
@@ -406,8 +417,11 @@ export default function Layout() {
                 }}
                 className={cn('flex flex-col items-center justify-center flex-1 h-full space-y-1 transition-colors', isActive ? 'text-mr-red' : 'text-gray-400')}
               >
-                <div className={cn('p-2 rounded-xl transition-all duration-200', isActive ? 'bg-mr-red/5' : 'bg-transparent')}>
+                <div className={cn('relative p-2 rounded-xl transition-all duration-200', isActive ? 'bg-mr-red/5' : 'bg-transparent')}>
                   <Icon size={24} strokeWidth={isActive ? 2.5 : 2} />
+                  {item.path === '/pedidos' && awaitingConfirmationCount > 0 && (
+                    <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" aria-hidden />
+                  )}
                 </div>
                 <span className="text-[10px] font-bold uppercase tracking-tighter">{item.name}</span>
               </Link>
