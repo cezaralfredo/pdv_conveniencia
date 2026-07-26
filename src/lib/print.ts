@@ -3,6 +3,8 @@
  */
 import { toast } from 'sonner';
 import { getElectronAPI } from './electronBridge';
+import { Capacitor } from '@capacitor/core';
+import { BleClient, numbersToDataView, type BleService } from '@capacitor-community/bluetooth-le';
 
 // ─────────────────────────────────────────────
 // ESC/POS (CUPOM)
@@ -71,7 +73,73 @@ export const printViaUSBSerial = async (lines: string[]) => {
   }
 };
 
+// ─────────────────────────────────────────────
+// BLUETOOTH NATIVO (Android/Capacitor)
+// Web Bluetooth (navigator.bluetooth) não funciona dentro da WebView do app
+// Android — só o Chrome propriamente dito implementa o seletor nativo de
+// dispositivo que o requestDevice() precisa. No app empacotado usamos o
+// plugin @capacitor-community/bluetooth-le, que fala com o mesmo hardware
+// (BLE) através da ponte nativa do Capacitor.
+// ─────────────────────────────────────────────
+
+type BleTarget = { deviceId: string; serviceUuid: string; characteristicUuid: string; writeWithoutResponse: boolean };
+
+const findWritableCharacteristic = (services: BleService[]): { serviceUuid: string; characteristicUuid: string; writeWithoutResponse: boolean } | null => {
+  const wanted = new Set(BLE_PRINT_SERVICES.map(u => u.toLowerCase()));
+  for (const service of services) {
+    if (!wanted.has(service.uuid.toLowerCase())) continue;
+    const characteristic = service.characteristics.find(c => c.properties.write || c.properties.writeWithoutResponse);
+    if (characteristic) {
+      return {
+        serviceUuid: service.uuid,
+        characteristicUuid: characteristic.uuid,
+        writeWithoutResponse: !!characteristic.properties.writeWithoutResponse,
+      };
+    }
+  }
+  return null;
+};
+
+const connectToPrinterNative = async (): Promise<BleTarget> => {
+  await BleClient.initialize({ androidNeverForLocation: true });
+  const device = await BleClient.requestDevice({ optionalServices: BLE_PRINT_SERVICES });
+  await BleClient.connect(device.deviceId);
+
+  const services = await BleClient.getServices(device.deviceId);
+  const target = findWritableCharacteristic(services);
+  if (!target) {
+    await BleClient.disconnect(device.deviceId).catch(() => {});
+    throw new Error('Impressora não encontrada');
+  }
+  return { deviceId: device.deviceId, ...target };
+};
+
+const writeInChunksNative = async (target: BleTarget, data: Uint8Array) => {
+  for (let i = 0; i < data.length; i += 200) {
+    const chunk = numbersToDataView(Array.from(data.slice(i, i + 200)));
+    if (target.writeWithoutResponse) {
+      await BleClient.writeWithoutResponse(target.deviceId, target.serviceUuid, target.characteristicUuid, chunk);
+    } else {
+      await BleClient.write(target.deviceId, target.serviceUuid, target.characteristicUuid, chunk);
+    }
+    await new Promise(r => setTimeout(r, 30));
+  }
+};
+
+const printViaBluetoothNative = async (lines: string[]) => {
+  const target = await connectToPrinterNative();
+  try {
+    await writeInChunksNative(target, buildESCPOS(lines));
+  } finally {
+    await BleClient.disconnect(target.deviceId).catch(() => {});
+  }
+};
+
 export const printViaBluetooth = async (lines: string[]) => {
+  if (Capacitor.isNativePlatform()) {
+    return printViaBluetoothNative(lines);
+  }
+
   const device = await (navigator as any).bluetooth.requestDevice({
     acceptAllDevices: true,
     optionalServices: BLE_PRINT_SERVICES,
@@ -135,6 +203,16 @@ PRINT
 };
 
 const sendBLEData = async (data: Uint8Array) => {
+  if (Capacitor.isNativePlatform()) {
+    const target = await connectToPrinterNative();
+    try {
+      await writeInChunksNative(target, data);
+    } finally {
+      await BleClient.disconnect(target.deviceId).catch(() => {});
+    }
+    return;
+  }
+
   const device = await (navigator as any).bluetooth.requestDevice({
     acceptAllDevices: true,
     optionalServices: BLE_PRINT_SERVICES,
