@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Pin, PinOff
+  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
@@ -146,12 +146,6 @@ export default function Orders() {
     } finally {
       setIsCancelling(false);
     }
-  };
-
-  const handleTogglePin = (order: Order) => {
-    const updated = { ...order, pinned: !order.pinned };
-    setOrders(prev => prev.map(o => o.id === order.id ? updated : o));
-    saveOrderFast(updated).catch(() => toast.error('Erro ao fixar pedido.'));
   };
 
   const handlePrint = (order: Order) => {
@@ -356,15 +350,10 @@ export default function Orders() {
                 const customer = customerMap.get(order.customerId || '');
                 const displayName = order.customerName || (customer ? customer.name : 'Cliente Padrão');
                 return (
-                  <div key={order.id} className={`bg-white border rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:shadow-md transition-shadow ${order.pinned ? 'border-amber-300 bg-amber-50/30' : ''}`}>
+                  <div key={order.id} className="bg-white border rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:shadow-md transition-shadow">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-mono text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">#{order.id.slice(-6)}</span>
-                        {order.pinned && (
-                          <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded-full">
-                            <Pin className="w-2.5 h-2.5" /> Fixado
-                          </span>
-                        )}
                         <span className="text-xs text-gray-400">
                           {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
@@ -465,16 +454,6 @@ export default function Orders() {
                       >
                         <Edit className="w-4 h-4 mr-2" />
                         Editar
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        title={order.pinned ? 'Desafixar pedido' : 'Fixar pedido (destaca visualmente na lista)'}
-                        className={`flex-1 lg:flex-none h-10 px-4 rounded-lg ${order.pinned ? 'text-amber-600 border-amber-300 bg-amber-50 hover:bg-amber-100' : 'text-gray-500 hover:text-amber-600 hover:border-amber-300'}`}
-                        onClick={() => handleTogglePin(order)}
-                      >
-                        {order.pinned ? <PinOff className="w-4 h-4 mr-2" /> : <Pin className="w-4 h-4 mr-2" />}
-                        {order.pinned ? 'Desafixar' : 'Fixar'}
                       </Button>
                       <Button
                         variant="outline"
