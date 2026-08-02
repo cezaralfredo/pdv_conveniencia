@@ -469,7 +469,7 @@ export default function Orders() {
                       <Button
                         variant="outline"
                         size="sm"
-                        title={order.pinned ? 'Desafixar pedido' : 'Fixar pedido (protege de limpeza automática)'}
+                        title={order.pinned ? 'Desafixar pedido' : 'Fixar pedido (destaca visualmente na lista)'}
                         className={`flex-1 lg:flex-none h-10 px-4 rounded-lg ${order.pinned ? 'text-amber-600 border-amber-300 bg-amber-50 hover:bg-amber-100' : 'text-gray-500 hover:text-amber-600 hover:border-amber-300'}`}
                         onClick={() => handleTogglePin(order)}
                       >
