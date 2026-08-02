@@ -10,6 +10,7 @@ import {
   Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Pin, PinOff
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { roundCurrency } from '@/lib/weight';
 import { motion, AnimatePresence } from 'motion/react';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
@@ -226,6 +227,13 @@ export default function Orders() {
     }
     setConfirmingOrderId(order.id);
     try {
+      // `order.total` é o valor CHEIO do pedido (mesma convenção de Sale.total
+      // — bate com os itens). Se o pedido já tinha pagamento parcial recebido
+      // antes da pré-finalização (via "Receber"), só o que falta é que entra
+      // no caixa agora — senão o valor já recebido seria cobrado de novo.
+      const alreadyPaid = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+      const amountDueNow = roundCurrency(order.total - alreadyPaid);
+
       const sale: Sale = {
         id: order.id,
         date: new Date().toISOString(),
@@ -247,7 +255,7 @@ export default function Orders() {
 
       const cashFlowEntries = buildPaymentCashFlowEntries({
         paymentMethod: order.paymentMethod || '',
-        total: order.total,
+        total: amountDueNow,
         cardFee: order.cardFee,
         splitAmount1: order.splitAmount1,
         splitAmount2: order.splitAmount2,
@@ -263,8 +271,8 @@ export default function Orders() {
       }
 
       if (order.customerId) {
-        const troco = order.paymentMethod !== 'Pagar Depois' && (order.amountReceived || 0) > order.total
-          ? (order.amountReceived || 0) - order.total
+        const troco = order.paymentMethod !== 'Pagar Depois' && (order.amountReceived || 0) > amountDueNow
+          ? (order.amountReceived || 0) - amountDueNow
           : 0;
         if (order.changeAsCredit && troco > 0) {
           const creditResult = await adjustCustomerCredit(order.customerId, troco);
@@ -745,20 +753,27 @@ export default function Orders() {
                           </div>
                         </>
                       );
-                    })() : viewingOrder.amountReceived != null ? (
-                      <>
-                        <div className="flex justify-between text-sm text-gray-600">
-                          <span>Valor Recebido</span>
-                          <span>{formatCurrency(viewingOrder.amountReceived)}</span>
-                        </div>
-                        {viewingOrder.amountReceived > viewingOrder.total && (
-                          <div className="flex justify-between text-sm font-bold text-amber-600">
-                            <span>Troco a devolver</span>
-                            <span>{formatCurrency(viewingOrder.amountReceived - viewingOrder.total)}</span>
+                    })() : viewingOrder.amountReceived != null ? (() => {
+                      // Se o pedido já tinha pagamento parcial (via "Receber") antes de
+                      // ser pré-finalizado, o valor recebido cobre só o que faltava —
+                      // não o total cheio do pedido.
+                      const alreadyPaid = (viewingOrder.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+                      const dueAtPreFinalizacao = viewingOrder.total - alreadyPaid;
+                      return (
+                        <>
+                          <div className="flex justify-between text-sm text-gray-600">
+                            <span>Valor Recebido</span>
+                            <span>{formatCurrency(viewingOrder.amountReceived!)}</span>
                           </div>
-                        )}
-                      </>
-                    ) : null}
+                          {viewingOrder.amountReceived! > dueAtPreFinalizacao && (
+                            <div className="flex justify-between text-sm font-bold text-amber-600">
+                              <span>Troco a devolver</span>
+                              <span>{formatCurrency(viewingOrder.amountReceived! - dueAtPreFinalizacao)}</span>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })() : null}
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
                       <span className="font-bold text-gray-900">Total Geral</span>
                       <span className="text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
@@ -1008,20 +1023,24 @@ export default function Orders() {
                     </div>
                   </div>
                 );
-              })() : printingOrder.amountReceived != null ? (
-                <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-                  <div className="flex justify-between">
-                    <span>PAGO ({(printingOrder.paymentMethod || '').toUpperCase()}):</span>
-                    <span>{formatCurrency(printingOrder.amountReceived)}</span>
-                  </div>
-                  {printingOrder.amountReceived > printingOrder.total && (
-                    <div className="flex justify-between font-black">
-                      <span>TROCO:</span>
-                      <span>{formatCurrency(printingOrder.amountReceived - printingOrder.total)}</span>
+              })() : printingOrder.amountReceived != null ? (() => {
+                const alreadyPaid = (printingOrder.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+                const dueAtPreFinalizacao = printingOrder.total - alreadyPaid;
+                return (
+                  <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+                    <div className="flex justify-between">
+                      <span>PAGO ({(printingOrder.paymentMethod || '').toUpperCase()}):</span>
+                      <span>{formatCurrency(printingOrder.amountReceived!)}</span>
                     </div>
-                  )}
-                </div>
-              ) : null}
+                    {printingOrder.amountReceived! > dueAtPreFinalizacao && (
+                      <div className="flex justify-between font-black">
+                        <span>TROCO:</span>
+                        <span>{formatCurrency(printingOrder.amountReceived! - dueAtPreFinalizacao)}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })() : null}
             </div>
 
             {printingOrder.status === 'awaiting_confirmation' && (

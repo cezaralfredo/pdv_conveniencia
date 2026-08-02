@@ -1446,7 +1446,12 @@ export default function POS() {
         id: editingOrderId || generateId(),
         date: new Date().toISOString(),
         items: cart,
-        total: totalToPay,
+        // Valor cheio do pedido (não `totalToPay`) — mesma convenção de
+        // `handleSaveOrder`. `totalToPay` já desconta `orderPreviouslyPaid`
+        // (pagamento parcial anterior via "Receber"); se fosse gravado aqui,
+        // o pedido perderia o valor total real (mismatch com os itens) e
+        // `confirmPreFinalizedOrder` cobraria de novo o que já foi recebido.
+        total,
         paymentMethod: effectivePaymentMethod,
         deliveryFee: parseCurrency(deliveryFee) || 0,
         discount: parseCurrency(discount) || 0,
