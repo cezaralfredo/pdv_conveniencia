@@ -55,6 +55,7 @@ export default function POS() {
   const [addChangeAsCredit, setAddChangeAsCredit] = useState(false);
   const [usedCredit, setUsedCredit] = useState(0);
   const [orderPreviouslyPaid, setOrderPreviouslyPaid] = useState(0);
+  const [orderPreviousPaymentsLabel, setOrderPreviousPaymentsLabel] = useState('');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [tradeFromSaleId, setTradeFromSaleId] = useState<string | null>(null);
   const [tradeOriginalTotal, setTradeOriginalTotal] = useState<number>(0);
@@ -389,6 +390,19 @@ export default function POS() {
       setAddChangeAsCredit(!!order.changeAsCredit);
       const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
       setOrderPreviouslyPaid(roundCurrency(paidSoFar));
+      if (order.payments && order.payments.length > 0) {
+        // Agrupa por forma de pagamento — um pedido pode ter recebido mais de
+        // um pagamento parcial (ex: sinal em Pix, depois mais em Dinheiro).
+        const byMethod = new Map<string, number>();
+        order.payments.forEach(p => {
+          byMethod.set(p.paymentMethod, roundCurrency((byMethod.get(p.paymentMethod) || 0) + (p.amount || 0)));
+        });
+        setOrderPreviousPaymentsLabel(
+          Array.from(byMethod.entries()).map(([method, amt]) => `${method} ${formatCurrency(amt)}`).join(' + ')
+        );
+      } else {
+        setOrderPreviousPaymentsLabel('');
+      }
       // Clear state
       window.history.replaceState({}, document.title);
     } else if (location.state?.importCart) {
@@ -1590,6 +1604,7 @@ export default function POS() {
     setAddChangeAsCredit(false);
     setUsedCredit(0);
     setOrderPreviouslyPaid(0);
+    setOrderPreviousPaymentsLabel('');
     setTradeFromSaleId(null);
     setTradeOriginalTotal(0);
     setIsCheckoutOpen(false);
@@ -2480,7 +2495,10 @@ export default function POS() {
               {orderPreviouslyPaid > 0 && (
                 <div className="flex items-center justify-between mb-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200">
                   <span className="text-[11px] font-bold text-gray-500">Pedido {formatCurrency(total)}</span>
-                  <span className="text-xs font-bold text-green-600">✓ Pago: {formatCurrency(orderPreviouslyPaid)}</span>
+                  <span className="text-xs font-bold text-green-600">
+                    ✓ Pago: {formatCurrency(orderPreviouslyPaid)}
+                    {orderPreviousPaymentsLabel && <span className="font-semibold text-green-500"> ({orderPreviousPaymentsLabel})</span>}
+                  </span>
                 </div>
               )}
               <div className="flex justify-between items-center mb-2.5">
@@ -3077,6 +3095,7 @@ export default function POS() {
                 {orderPreviouslyPaid > 0 && (
                   <p className="text-xs text-amber-600 font-semibold mt-1">
                     Total pedido: {formatCurrency(total)} · Pago anteriormente: {formatCurrency(orderPreviouslyPaid)}
+                    {orderPreviousPaymentsLabel && ` (${orderPreviousPaymentsLabel})`}
                   </p>
                 )}
                 {customerName && (
