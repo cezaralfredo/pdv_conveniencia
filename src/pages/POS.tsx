@@ -2477,12 +2477,18 @@ export default function POS() {
 
             {/* Total + botões de ação */}
             <div className="px-4 pt-2 pb-2.5 bg-white border-t border-gray-100 shrink-0">
+              {orderPreviouslyPaid > 0 && (
+                <div className="flex items-center justify-between mb-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200">
+                  <span className="text-[11px] font-bold text-gray-500">Pedido {formatCurrency(total)}</span>
+                  <span className="text-xs font-bold text-green-600">✓ Pago: {formatCurrency(orderPreviouslyPaid)}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center mb-2.5">
                 <span className="text-sm text-gray-500">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
                 <div className="text-right">
                   {orderPreviouslyPaid > 0 && (
-                    <div className="text-[11px] text-amber-600 font-semibold leading-none mb-0.5">
-                      pedido {formatCurrency(total)} · pago {formatCurrency(orderPreviouslyPaid)}
+                    <div className="text-[11px] text-amber-600 font-black uppercase tracking-wide leading-none mb-0.5">
+                      Restante a cobrar
                     </div>
                   )}
                   <span className="text-[1.75rem] font-black text-gray-900 tabular-nums leading-none">
