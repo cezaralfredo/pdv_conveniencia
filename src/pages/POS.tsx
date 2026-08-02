@@ -3418,6 +3418,17 @@ export default function POS() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Custo</label>
+                  <Input
+                    value={editFields.buyPrice}
+                    onChange={e => setEditFields(f => ({ ...f, buyPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
+                    inputMode="numeric"
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                </div>
+                <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Varejo</label>
                   <Input
                     value={editFields.sellPrice}
@@ -3466,17 +3477,6 @@ export default function POS() {
                     placeholder="0,00"
                   />
                   {quickEditHint(editFields.boxPrice, parseCurrency(editFields.buyPrice) * Math.max(1, editingProduct.boxQuantity || 1))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Custo</label>
-                  <Input
-                    value={editFields.buyPrice}
-                    onChange={e => setEditFields(f => ({ ...f, buyPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Promo</label>
