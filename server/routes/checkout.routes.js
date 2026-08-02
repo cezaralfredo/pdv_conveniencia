@@ -72,6 +72,24 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
 
     try {
       const result = await prisma.$transaction(async (tx) => {
+        // 0. Se a venda vem de um pedido (presaleId), garante que ele ainda está
+        // aguardando confirmação. Sem isso, dois terminais confirmando o mesmo
+        // pedido pré-finalizado quase ao mesmo tempo (ou duplo clique além do
+        // bloqueio da UI) lançariam dois CashFlow de entrada para o mesmo
+        // dinheiro. A leitura roda dentro da transação Serializable, então a
+        // segunda chamada concorrente vê o status já atualizado e aborta aqui
+        // em vez de duplicar o lançamento de caixa.
+        const presaleIdForGuard = sale.presaleId ? sale.presaleId.toString() : null;
+        if (presaleIdForGuard) {
+          const presaleGuard = await tx.presale.findUnique({
+            where: { id: presaleIdForGuard },
+            select: { status: true },
+          });
+          if (presaleGuard && presaleGuard.status === 'completed') {
+            throw new Error('Este pedido já foi confirmado anteriormente.');
+          }
+        }
+
         // 1. Valida e decrementa estoque de cada produto
         for (const { productId, delta } of stockChanges) {
           if (!delta || delta <= 0) continue;
