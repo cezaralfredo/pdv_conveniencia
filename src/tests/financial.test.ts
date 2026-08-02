@@ -1,12 +1,20 @@
 /**
  * Testes Financeiros — Sistema de Caixa/PDV
  *
- * Para rodar:
- *   npm install -D vitest
- *   npx vitest run src/tests/financial.test.ts
+ * Para rodar: npm test (node --test, mesmo runner dos demais *.test.ts)
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { roundCurrency } from '@/lib/weight';
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { roundCurrency } from '../lib/weight';
+
+// Shim mínimo de matchers estilo Jest/Vitest sobre node:assert/strict —
+// evita reescrever as ~30 asserções abaixo linha a linha.
+const expect = (actual: any) => ({
+  toBe: (expected: any) => assert.strictEqual(actual, expected),
+  toBeLessThan: (expected: number) => assert.ok(actual < expected, `${actual} não é menor que ${expected}`),
+  toBeGreaterThan: (expected: number) => assert.ok(actual > expected, `${actual} não é maior que ${expected}`),
+  toBeLessThanOrEqual: (expected: number) => assert.ok(actual <= expected, `${actual} não é menor ou igual a ${expected}`),
+});
 
 // ─────────────────────────────────────────────
 // Helpers utilitários (sem dependência de DOM)

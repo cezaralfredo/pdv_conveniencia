@@ -1103,6 +1103,11 @@ export default function Products() {
       toast.warning('Informe o preço de venda.');
       return;
     }
+    if (!currentProduct.name?.trim()) {
+      setFormTab('dados');
+      toast.warning('Informe o nome do produto.');
+      return;
+    }
     if (isKit && kitItems.length === 0) {
       setFormTab('kit');
       toast.warning('Adicione ao menos um produto ao kit antes de salvar.');
@@ -1112,6 +1117,7 @@ export default function Products() {
 
     const productToSave: Product = {
       ...currentProduct,
+      name: currentProduct.name.trim(),
       description: descriptionInput.trim() || undefined,
       buyPrice: parseCurrency(buyPriceInput),
       sellPrice: currentProduct.isWeighted ? parseCurrency(sellPriceInput) : parseCurrency(sellPriceInput),
@@ -1131,7 +1137,9 @@ export default function Products() {
       promoActive: promoActive,
       isKit: isKit,
       kitItems: isKit ? kitItems : undefined,
-      id: currentProduct.id || Date.now().toString()
+      id: currentProduct.id || Date.now().toString(),
+      category: currentProduct.category || '',
+      stock: currentProduct.stock || 0,
     };
 
     if (!purchaseHistoryDirty) {

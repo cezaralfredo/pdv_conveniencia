@@ -96,6 +96,7 @@ export type Customer = {
   address?: string;
   purchases?: number;
   credit?: number;
+  avatarUrl?: string;
 };
 
 export type SaleItem = {
@@ -116,6 +117,7 @@ export type SaleItem = {
   isWholesale?: boolean;
   isAtacarejo?: boolean;
   isBox?: boolean;
+  isKit?: boolean;
   buyPriceAtSale?: number;
 };
 
@@ -132,6 +134,7 @@ export type Sale = {
   discount?: number;
   cardFee?: number;
   usedCredit?: number;
+  amountReceived?: number;
   splitAmount1?: number;
   splitAmount2?: number;
   status?: string;
@@ -203,6 +206,13 @@ export type CashFlow = {
   operatorId?: string;
   paymentMethod?: string;
   orderId?: string;
+  cashType?: string;
+  // Imutabilidade: nunca deletar, apenas anular (ver feedback_db_safety)
+  voided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidedReason?: string;
+  reversalOf?: string;
 };
 
 export type PayableCategory = 'aluguel' | 'fornecedor' | 'energia' | 'agua' | 'internet' | 'salario' | 'imposto' | 'outro';
