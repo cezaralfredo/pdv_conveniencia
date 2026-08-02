@@ -73,7 +73,7 @@ export default function POS() {
   const keyboardHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const [contextMenu, setContextMenu] = useState<{ product: Product; x: number; y: number } | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, superPromo: false, stock: '' });
+  const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', atacarejoPrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, superPromo: false, stock: '' });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [simQty, setSimQty] = useState('1');
   const [simCustomPrice, setSimCustomPrice] = useState('');
@@ -963,6 +963,7 @@ export default function POS() {
       name: product.name,
       sellPrice: (product.sellPrice || 0).toFixed(2).replace('.', ','),
       wholesalePrice: (product.wholesalePrice || 0).toFixed(2).replace('.', ','),
+      atacarejoPrice: (product.atacarejoPrice || 0).toFixed(2).replace('.', ','),
       boxPrice: (product.boxPrice || 0).toFixed(2).replace('.', ','),
       buyPrice: (product.buyPrice || 0).toFixed(2).replace('.', ','),
       promoPrice: (product.promoPrice || 0).toFixed(2).replace('.', ','),
@@ -974,10 +975,14 @@ export default function POS() {
 
   const handleSaveProductEdit = async () => {
     if (!editingProduct || isSavingProduct) return;
+    let finalStock = parseFloat(editFields.stock);
+    if (!Number.isFinite(finalStock)) finalStock = editingProduct.stock;
+    if (finalStock < 0) {
+      toast.error('Estoque não pode ser negativo.');
+      return;
+    }
     setIsSavingProduct(true);
     try {
-      let finalStock = parseFloat(editFields.stock);
-      if (!Number.isFinite(finalStock)) finalStock = editingProduct.stock;
 
       // Estoque: aplica a DIFERENÇA atomicamente no servidor antes de salvar
       // o resto do produto — nunca grava o valor digitado como absoluto.
@@ -1003,6 +1008,7 @@ export default function POS() {
         name: editFields.name.trim() || editingProduct.name,
         sellPrice: parseCurrency(editFields.sellPrice),
         wholesalePrice: parseCurrency(editFields.wholesalePrice),
+        atacarejoPrice: parseCurrency(editFields.atacarejoPrice),
         boxPrice: parseCurrency(editFields.boxPrice),
         buyPrice: parseCurrency(editFields.buyPrice),
         promoPrice: parseCurrency(editFields.promoPrice),
@@ -1033,6 +1039,10 @@ export default function POS() {
         {pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%
       </p>
     );
+  };
+
+  const submitEditOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { e.preventDefault(); handleSaveProductEdit(); }
   };
 
   const requestRemoveItem = (productId: string, price: number) => {
@@ -3399,8 +3409,10 @@ export default function POS() {
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Nome</label>
                 <Input
+                  autoFocus
                   value={editFields.name}
                   onChange={e => setEditFields(f => ({ ...f, name: e.target.value }))}
+                  onKeyDown={submitEditOnEnter}
                   className="h-9 text-sm"
                 />
               </div>
@@ -3410,6 +3422,7 @@ export default function POS() {
                   <Input
                     value={editFields.sellPrice}
                     onChange={e => setEditFields(f => ({ ...f, sellPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
                     inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
@@ -3421,6 +3434,7 @@ export default function POS() {
                   <Input
                     value={editFields.wholesalePrice}
                     onChange={e => setEditFields(f => ({ ...f, wholesalePrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
                     inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
@@ -3428,10 +3442,25 @@ export default function POS() {
                   {quickEditHint(editFields.wholesalePrice, parseCurrency(editFields.buyPrice))}
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Caixa/Fardo</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Atacarejo</label>
+                  <Input
+                    value={editFields.atacarejoPrice}
+                    onChange={e => setEditFields(f => ({ ...f, atacarejoPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
+                    inputMode="numeric"
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                  {quickEditHint(editFields.atacarejoPrice, parseCurrency(editFields.buyPrice))}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Preço Caixa/Fardo{editingProduct.boxQuantity && editingProduct.boxQuantity > 1 ? ` (${editingProduct.boxQuantity}un)` : ''}
+                  </label>
                   <Input
                     value={editFields.boxPrice}
                     onChange={e => setEditFields(f => ({ ...f, boxPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
                     inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
@@ -3443,6 +3472,7 @@ export default function POS() {
                   <Input
                     value={editFields.buyPrice}
                     onChange={e => setEditFields(f => ({ ...f, buyPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
                     inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
@@ -3453,6 +3483,7 @@ export default function POS() {
                   <Input
                     value={editFields.promoPrice}
                     onChange={e => setEditFields(f => ({ ...f, promoPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
                     inputMode="numeric"
                     className="h-9 text-sm"
                     placeholder="0,00"
@@ -3464,9 +3495,13 @@ export default function POS() {
                   <Input
                     value={editFields.stock}
                     onChange={e => setEditFields(f => ({ ...f, stock: e.target.value }))}
+                    onKeyDown={submitEditOnEnter}
                     className="h-9 text-sm"
                     placeholder="0"
                   />
+                  {parseFloat(editFields.stock) < 0 && (
+                    <p className="text-[11px] mt-0.5 font-semibold text-red-500">Estoque não pode ser negativo</p>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-4 pt-1">
@@ -3510,6 +3545,7 @@ export default function POS() {
                 const rows: { label: string; preco: number; custoBase: number }[] = [
                   { label: 'Varejo', preco: parseCurrency(editFields.sellPrice), custoBase: custo },
                   { label: 'Atacado', preco: parseCurrency(editFields.wholesalePrice), custoBase: custo },
+                  { label: 'Atacarejo', preco: parseCurrency(editFields.atacarejoPrice), custoBase: custo },
                   { label: boxQty > 1 ? `Caixa (${boxQty}un)` : 'Caixa/Fardo', preco: parseCurrency(editFields.boxPrice), custoBase: custo * boxQty },
                   { label: 'Promo', preco: parseCurrency(editFields.promoPrice), custoBase: custo },
                 ].filter(r => r.preco > 0);
