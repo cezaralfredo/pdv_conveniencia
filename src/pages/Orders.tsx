@@ -45,7 +45,7 @@ function OrderReceiptBody({
         <p>Nao e Documento Fiscal</p>
       </div>
 
-      <div className="text-center mb-1">
+      <div className="text-center mb-2 pb-1">
         <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'Distribuidora'}</h1>
         {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
         <p className="uppercase text-[12px] font-bold">{companySettings?.address || ''}</p>
@@ -55,10 +55,10 @@ function OrderReceiptBody({
         <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
       </div>
 
-      <div className="border-t border-dashed border-black my-1 pt-1 text-[11px] font-bold">
+      <div className="border-t border-dashed border-black my-1 pt-1 pb-2 text-[11px] font-bold">
         <p>No: {order.id.slice(-8).toUpperCase()}</p>
         <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
-        <p className="truncate">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
+        <p className="break-words">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
         {(() => {
           const phone = order.customerPhone
             || customers.find(c => c.id === order.customerId)?.phone
