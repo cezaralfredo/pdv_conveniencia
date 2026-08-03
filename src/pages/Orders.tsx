@@ -163,7 +163,12 @@ export default function Orders() {
     setSharingOrderId(order.id);
     setPrintingOrder(order);
     setShareMode(true);
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Espera o layout assentar e a fonte Inter (carregada via Google Fonts
+    // com display=swap) trocar antes de capturar — sem isso o html2canvas
+    // às vezes captura no meio da troca de fonte e "rasura" as linhas.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    if (document.fonts?.ready) await document.fonts.ready.catch(() => {});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
     try {
       const el = document.getElementById('printable-order-receipt');
