@@ -112,8 +112,13 @@ export default function POS2() {
   // Adicionar item ao carrinho (bipar código + Enter)
   // ─────────────────────────────────────────────
   const addProductToCart = (product: Product, qty: number) => {
+    // Compara i.isKit contra o próprio produto — antes excluía QUALQUER
+    // linha de kit da soma/merge (mesmo quando o produto escaneado É um
+    // kit), então a quantidade já no carrinho nunca era contabilizada e
+    // cada nova leitura do mesmo kit criava uma linha nova em vez de somar.
+    const isKitProduct = !!product.isKit;
     const existingQty = cart
-      .filter(i => i.productId === product.id && !i.isBox && !i.isKit && !i.isWeighted)
+      .filter(i => i.productId === product.id && !i.isBox && i.isKit === isKitProduct && !i.isWeighted)
       .reduce((s, i) => s + i.quantity, 0);
 
     if (existingQty + qty > product.stock) {
@@ -124,7 +129,7 @@ export default function POS2() {
     const { price } = calculatePrice({ product, quantity: existingQty + qty });
 
     let nextCart = [...cart];
-    const idx = nextCart.findIndex(i => i.productId === product.id && i.price === price && !i.isBox && !i.isKit && !i.isWeighted);
+    const idx = nextCart.findIndex(i => i.productId === product.id && i.price === price && !i.isBox && i.isKit === isKitProduct && !i.isWeighted);
     if (idx >= 0) {
       nextCart[idx] = { ...nextCart[idx], quantity: roundCurrency(nextCart[idx].quantity + qty) };
     } else {
