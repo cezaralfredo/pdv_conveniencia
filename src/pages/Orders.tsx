@@ -25,6 +25,13 @@ import { toast } from 'sonner';
 const isPending = (status: string) =>
   ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'].includes(status);
 
+// O html2canvas (usado no botão Compartilhar) desenha qualquer
+// border-style:dashed na posição errada — risco atravessando o texto em
+// vez de ficar embaixo dele. Confirmado isoladamente: borda sólida
+// (attached direto no elemento, sem <img> nem elemento separado) sempre
+// renderiza certo; qualquer variação com dashed ou com <img>/SVG como
+// divisor reintroduz o bug. Por isso o comprovante usa só linhas sólidas.
+
 // Conteúdo do comprovante, compartilhado entre o bloco de impressão (window.print)
 // e a cópia renderizada via portal para captura em imagem (compartilhar no WhatsApp).
 function OrderReceiptBody({
@@ -55,7 +62,7 @@ function OrderReceiptBody({
         <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
       </div>
 
-      <div className="border-t border-dashed border-black my-1 pt-1 pb-2 text-[11px] font-bold">
+      <div className="border-t border-black my-1 pt-1 pb-2 text-[11px] font-bold">
         <p>No: {order.id.slice(-8).toUpperCase()}</p>
         <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
         <p className="break-words">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
@@ -69,31 +76,30 @@ function OrderReceiptBody({
         {order.source && <p>Origem: {order.source.toUpperCase()}</p>}
       </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', fontWeight: 'bold', marginTop: '4px', borderTop: '1px solid black' }}>
-        <thead>
-          <tr style={{ borderBottom: '1px solid black' }}>
-            <th style={{ width: '10%', textAlign: 'left', paddingBottom: '2px' }}>CÓD</th>
-            <th style={{ width: '43%', textAlign: 'left', paddingBottom: '2px' }}>DESCRIÇÃO</th>
-            <th style={{ width: '12%', textAlign: 'center', paddingBottom: '2px' }}>QT</th>
-            <th style={{ width: '15%', textAlign: 'right', paddingBottom: '2px' }}>UNID</th>
-            <th style={{ width: '20%', textAlign: 'right', paddingBottom: '2px' }}>TOTAL</th>
-          </tr>
-        </thead>
-        <tbody>
-          {order.items.map((rawItem, idx) => {
-            const item = resolveItemData(rawItem);
-            return (
-              <tr key={idx} style={{ borderBottom: '1px dashed black' }}>
-                <td style={{ textAlign: 'left', padding: '3px 2px 3px 0', verticalAlign: 'top', wordBreak: 'break-all' }}>{item.code || '---'}</td>
-                <td style={{ textAlign: 'left', padding: '3px 2px', verticalAlign: 'top', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</td>
-                <td style={{ textAlign: 'center', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</td>
-                <td style={{ textAlign: 'right', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</td>
-                <td style={{ textAlign: 'right', padding: '3px 0 3px 2px', verticalAlign: 'top', fontWeight: '900' }}>{(item.price * item.quantity).toFixed(2)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* Div/grid em vez de <table> (mais previsível pro html2canvas do que
+          border-collapse). Separador de cada linha é border-bottom sólido
+          cinza, direto no elemento — ver comentário no topo do arquivo. */}
+      <div style={{ borderTop: '1px solid black', marginTop: '4px', fontSize: '11px', fontWeight: 'bold' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '10% 43% 12% 15% 20%', borderBottom: '1px solid black', paddingBottom: '2px' }}>
+          <div style={{ textAlign: 'left' }}>CÓD</div>
+          <div style={{ textAlign: 'left' }}>DESCRIÇÃO</div>
+          <div style={{ textAlign: 'center' }}>QT</div>
+          <div style={{ textAlign: 'right' }}>UNID</div>
+          <div style={{ textAlign: 'right' }}>TOTAL</div>
+        </div>
+        {order.items.map((rawItem, idx) => {
+          const item = resolveItemData(rawItem);
+          return (
+            <div key={idx} style={{ display: 'grid', gridTemplateColumns: '10% 43% 12% 15% 20%', padding: '3px 0', borderBottom: '1px solid #999' }}>
+              <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
+              <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
+              <div style={{ textAlign: 'center', padding: '0 2px' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</div>
+              <div style={{ textAlign: 'right', padding: '0 2px' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</div>
+              <div style={{ textAlign: 'right', paddingLeft: '2px', fontWeight: 900 }}>{(item.price * item.quantity).toFixed(2)}</div>
+            </div>
+          );
+        })}
+      </div>
 
       <div className="border-t border-black pt-1 mt-1">
         {order.deliveryFee ? (
@@ -127,7 +133,7 @@ function OrderReceiptBody({
         {order.splitAmount1 != null && order.splitAmount2 != null ? (() => {
           const parts = (order.paymentMethod || '').split(' + ');
           return (
-            <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+            <div className="border-t border-black mt-1 pt-1 text-[11px] font-bold">
               <div className="flex justify-between">
                 <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
                 <span>{formatCurrency(order.splitAmount1)}</span>
@@ -142,7 +148,7 @@ function OrderReceiptBody({
           const alreadyPaid = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
           const dueAtPreFinalizacao = order.total - alreadyPaid;
           return (
-            <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+            <div className="border-t border-black mt-1 pt-1 text-[11px] font-bold">
               <div className="flex justify-between">
                 <span>PAGO ({(order.paymentMethod || '').toUpperCase()}):</span>
                 <span>{formatCurrency(order.amountReceived!)}</span>
@@ -166,7 +172,7 @@ function OrderReceiptBody({
         </div>
       )}
 
-      <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
+      <div className="text-center mt-3 pt-2 border-t border-black text-[12px] font-black">
         <p>Obrigado pela preferência!</p>
       </div>
     </>
