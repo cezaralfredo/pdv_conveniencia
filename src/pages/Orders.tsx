@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard
+  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from 'motion/react';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
+import html2canvas from 'html2canvas';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
 
@@ -36,6 +37,8 @@ export default function Orders() {
   const [products, setProducts] = useState<any[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
+  const [shareMode, setShareMode] = useState(false);
+  const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
@@ -153,6 +156,55 @@ export default function Orders() {
     setTimeout(() => {
       printReceipt('printable-order-receipt');
     }, 100);
+  };
+
+  const handleShare = async (order: Order) => {
+    setSharingOrderId(order.id);
+    setPrintingOrder(order);
+    setShareMode(true);
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    try {
+      const el = document.getElementById('printable-order-receipt');
+      if (!el) return;
+
+      const canvas = await html2canvas(el, {
+        scale: 3,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+      });
+      const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) {
+        toast.error('Erro ao gerar imagem do comprovante.');
+        return;
+      }
+
+      const fileName = `pedido-${order.id.slice(-8).toUpperCase()}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'Comprovante de Pedido' });
+        } catch (err: any) {
+          if (err?.name !== 'AbortError') toast.error('Erro ao compartilhar o comprovante.');
+        }
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success('Comprovante salvo. Anexe a imagem no WhatsApp.');
+      }
+    } catch (err) {
+      console.error('Erro ao gerar comprovante para compartilhar:', err);
+      toast.error('Erro ao gerar comprovante para compartilhar.');
+    } finally {
+      setShareMode(false);
+      setSharingOrderId(null);
+    }
   };
 
   const openPaymentModal = (order: Order) => {
@@ -437,8 +489,8 @@ export default function Orders() {
                         <Search className="w-4 h-4 mr-2" />
                         Ver
                       </Button>
-                      <Button 
-                        variant="outline" 
+                      <Button
+                        variant="outline"
                         size="sm"
                         className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
                         onClick={() => handlePrint(order)}
@@ -446,8 +498,18 @@ export default function Orders() {
                         <Printer className="w-4 h-4 mr-2" />
                         Imprimir
                       </Button>
-                      <Button 
-                        variant="outline" 
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
+                        disabled={sharingOrderId === order.id}
+                        onClick={() => handleShare(order)}
+                      >
+                        <Share2 className="w-4 h-4 mr-2" />
+                        {sharingOrderId === order.id ? 'Gerando...' : 'Compartilhar'}
+                      </Button>
+                      <Button
+                        variant="outline"
                         size="sm"
                         className="flex-1 lg:flex-none text-blue-600 h-10 px-4 rounded-lg"
                         onClick={() => navigate('/pdv', { state: { editOrder: order } })}
@@ -801,6 +863,15 @@ export default function Orders() {
                     <Printer className="w-4 h-4 mr-2" />
                     Imprimir
                   </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-12 rounded-xl text-gray-600"
+                    disabled={sharingOrderId === viewingOrder.id}
+                    onClick={() => handleShare(viewingOrder)}
+                  >
+                    <Share2 className="w-4 h-4 mr-2" />
+                    {sharingOrderId === viewingOrder.id ? 'Gerando...' : 'Compartilhar'}
+                  </Button>
                 </div>
                 {viewingOrder.status === 'awaiting_confirmation' && (
                   <button
@@ -901,7 +972,11 @@ export default function Orders() {
       </React.Suspense>
 
       {/* Hidden Printable Order Receipt */}
-      <div id="printable-order-receipt" className="hidden print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]">
+      <div
+        id="printable-order-receipt"
+        className={`${shareMode ? 'block' : 'hidden'} print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]`}
+        style={shareMode ? { position: 'fixed', left: '-9999px', top: 0, width: '320px', zIndex: -1 } : undefined}
+      >
         {printingOrder && (
           <>
             <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
