@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,153 @@ import { toast } from 'sonner';
 const isPending = (status: string) =>
   ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'].includes(status);
 
+// Conteúdo do comprovante, compartilhado entre o bloco de impressão (window.print)
+// e a cópia renderizada via portal para captura em imagem (compartilhar no WhatsApp).
+function OrderReceiptBody({
+  order,
+  companySettings,
+  customers,
+  resolveItemData,
+}: {
+  order: Order;
+  companySettings: CompanySettings | null;
+  customers: Customer[];
+  resolveItemData: (item: any) => any;
+}) {
+  return (
+    <>
+      <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
+        <p>Comprovante de Pedido</p>
+        <p>Nao e Documento Fiscal</p>
+      </div>
+
+      <div className="text-center mb-1">
+        <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'Distribuidora'}</h1>
+        {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
+        <p className="uppercase text-[12px] font-bold">{companySettings?.address || ''}</p>
+        {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
+          <p className="text-[12px] font-bold">CNPJ: {companySettings.cnpj}</p>
+        )}
+        <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
+      </div>
+
+      <div className="border-t border-dashed border-black my-1 pt-1 text-[11px] font-bold">
+        <p>No: {order.id.slice(-8).toUpperCase()}</p>
+        <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+        <p className="truncate">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
+        {(() => {
+          const phone = order.customerPhone
+            || customers.find(c => c.id === order.customerId)?.phone
+            || customers.find(c => c.name?.toLowerCase() === order.customerName?.toLowerCase())?.phone;
+          return phone ? <p>Tel: {phone}</p> : null;
+        })()}
+        {order.customerAddress && <p className="break-words">End: {order.customerAddress}</p>}
+        {order.source && <p>Origem: {order.source.toUpperCase()}</p>}
+      </div>
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', fontWeight: 'bold', marginTop: '4px', borderTop: '1px solid black' }}>
+        <thead>
+          <tr style={{ borderBottom: '1px solid black' }}>
+            <th style={{ width: '10%', textAlign: 'left', paddingBottom: '2px' }}>CÓD</th>
+            <th style={{ width: '43%', textAlign: 'left', paddingBottom: '2px' }}>DESCRIÇÃO</th>
+            <th style={{ width: '12%', textAlign: 'center', paddingBottom: '2px' }}>QT</th>
+            <th style={{ width: '15%', textAlign: 'right', paddingBottom: '2px' }}>UNID</th>
+            <th style={{ width: '20%', textAlign: 'right', paddingBottom: '2px' }}>TOTAL</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.items.map((rawItem, idx) => {
+            const item = resolveItemData(rawItem);
+            return (
+              <tr key={idx} style={{ borderBottom: '1px dashed black' }}>
+                <td style={{ textAlign: 'left', padding: '3px 2px 3px 0', verticalAlign: 'top', wordBreak: 'break-all' }}>{item.code || '---'}</td>
+                <td style={{ textAlign: 'left', padding: '3px 2px', verticalAlign: 'top', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</td>
+                <td style={{ textAlign: 'center', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</td>
+                <td style={{ textAlign: 'right', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</td>
+                <td style={{ textAlign: 'right', padding: '3px 0 3px 2px', verticalAlign: 'top', fontWeight: '900' }}>{(item.price * item.quantity).toFixed(2)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div className="border-t border-black pt-1 mt-1">
+        {order.deliveryFee ? (
+          <div className="flex justify-between text-[11px] font-bold">
+            <span>TAXA ENTREGA:</span>
+            <span>{formatCurrency(order.deliveryFee)}</span>
+          </div>
+        ) : null}
+        {Number(order.discount) > 0 ? (
+          <div className="flex justify-between text-[11px] font-bold">
+            <span>DESCONTO:</span>
+            <span>- {formatCurrency(Number(order.discount))}</span>
+          </div>
+        ) : null}
+        {(order.cardFee || 0) > 0 ? (
+          <div className="flex justify-between text-[11px] font-bold">
+            <span>TAXA CARTÃO:</span>
+            <span>{formatCurrency(order.cardFee!)}</span>
+          </div>
+        ) : null}
+        {order.paymentMethod ? (
+          <div className="flex justify-between text-[11px] font-bold">
+            <span>PAGAMENTO:</span>
+            <span className="uppercase">{order.paymentMethod}</span>
+          </div>
+        ) : null}
+        <div className="flex justify-between font-black text-[14px] mt-1">
+          <span>TOTAL PEDIDO:</span>
+          <span>{formatCurrency(order.total)}</span>
+        </div>
+        {order.splitAmount1 != null && order.splitAmount2 != null ? (() => {
+          const parts = (order.paymentMethod || '').split(' + ');
+          return (
+            <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+              <div className="flex justify-between">
+                <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
+                <span>{formatCurrency(order.splitAmount1)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
+                <span>{formatCurrency(order.splitAmount2)}</span>
+              </div>
+            </div>
+          );
+        })() : order.amountReceived != null ? (() => {
+          const alreadyPaid = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+          const dueAtPreFinalizacao = order.total - alreadyPaid;
+          return (
+            <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
+              <div className="flex justify-between">
+                <span>PAGO ({(order.paymentMethod || '').toUpperCase()}):</span>
+                <span>{formatCurrency(order.amountReceived!)}</span>
+              </div>
+              {order.amountReceived! > dueAtPreFinalizacao && (
+                <div className="flex justify-between font-black">
+                  <span>TROCO:</span>
+                  <span>{formatCurrency(order.amountReceived! - dueAtPreFinalizacao)}</span>
+                </div>
+              )}
+            </div>
+          );
+        })() : null}
+      </div>
+
+      {order.status === 'awaiting_confirmation' && (
+        <div className="flex justify-center mt-3">
+          <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
+            <div style={{ fontSize: '16px', fontWeight: '900', letterSpacing: '2px', lineHeight: 1.1 }}>AGUARDANDO CONFIRMAÇÃO</div>
+          </div>
+        </div>
+      )}
+
+      <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
+        <p>Obrigado pela preferência!</p>
+      </div>
+    </>
+  );
+}
 
 export default function Orders() {
   const navigate = useNavigate();
@@ -38,7 +186,7 @@ export default function Orders() {
   const [products, setProducts] = useState<any[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
-  const [shareMode, setShareMode] = useState(false);
+  const [sharingOrder, setSharingOrder] = useState<Order | null>(null);
   const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -60,11 +208,12 @@ export default function Orders() {
     setCompanySettings(getCompanySettings());
   }, []);
 
-  const syncEvents = useMemo(() => ['ordersUpdated', 'customersUpdated', 'productsUpdated'], []);
+  const syncEvents = useMemo(() => ['ordersUpdated', 'customersUpdated', 'productsUpdated', 'settingsUpdated', 'companySettingsUpdated'], []);
   useDataSync(syncEvents, () => {
     setOrders(getOrders().filter(o => isPending(o.status)));
     setCustomers(getCustomers());
     setProducts(getProducts());
+    setCompanySettings(getCompanySettings());
   });
 
   const resolveItemData = (item: any) => {
@@ -161,8 +310,10 @@ export default function Orders() {
 
   const handleShare = async (order: Order) => {
     setSharingOrderId(order.id);
-    setPrintingOrder(order);
-    setShareMode(true);
+    // Configurações da empresa podem ter mudado desde que a página montou
+    // (esta tela não escutava o evento de atualização) — busca na hora.
+    setCompanySettings(getCompanySettings());
+    setSharingOrder(order);
     // Espera o layout assentar e a fonte Inter (carregada via Google Fonts
     // com display=swap) trocar antes de capturar — sem isso o html2canvas
     // às vezes captura no meio da troca de fonte e "rasura" as linhas.
@@ -171,7 +322,7 @@ export default function Orders() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
     try {
-      const el = document.getElementById('printable-order-receipt');
+      const el = document.getElementById('printable-order-receipt-share');
       if (!el) return;
 
       const canvas = await html2canvas(el, {
@@ -213,7 +364,7 @@ export default function Orders() {
       console.error('Erro ao gerar comprovante para compartilhar:', err);
       toast.error('Erro ao gerar comprovante para compartilhar.');
     } finally {
-      setShareMode(false);
+      setSharingOrder(null);
       setSharingOrderId(null);
     }
   };
@@ -985,143 +1136,26 @@ export default function Orders() {
       {/* Hidden Printable Order Receipt */}
       <div
         id="printable-order-receipt"
-        className={`${shareMode ? 'block' : 'hidden'} print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]`}
-        style={shareMode ? { position: 'fixed', left: '-9999px', top: 0, width: '320px', zIndex: -1 } : undefined}
+        className="hidden print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]"
       >
         {printingOrder && (
-          <>
-            <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
-              <p>Comprovante de Pedido</p>
-              <p>Nao e Documento Fiscal</p>
-            </div>
-            
-            <div className="text-center mb-1">
-              <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'Distribuidora'}</h1>
-              {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
-              <p className="uppercase text-[12px] font-bold">{companySettings?.address || ''}</p>
-              {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
-                <p className="text-[12px] font-bold">CNPJ: {companySettings.cnpj}</p>
-              )}
-              <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
-            </div>
-
-            <div className="border-t border-dashed border-black my-1 pt-1 text-[11px] font-bold">
-              <p>No: {printingOrder.id.slice(-8).toUpperCase()}</p>
-              <p>Data: {new Date(printingOrder.date).toLocaleDateString('pt-BR')} {new Date(printingOrder.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
-              <p className="truncate">Cli: {(printingOrder.customerName || customers.find(c => c.id === printingOrder.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
-              {(() => {
-                const phone = printingOrder.customerPhone
-                  || customers.find(c => c.id === printingOrder.customerId)?.phone
-                  || customers.find(c => c.name?.toLowerCase() === printingOrder.customerName?.toLowerCase())?.phone;
-                return phone ? <p>Tel: {phone}</p> : null;
-              })()}
-              {printingOrder.customerAddress && <p className="break-words">End: {printingOrder.customerAddress}</p>}
-              {printingOrder.source && <p>Origem: {printingOrder.source.toUpperCase()}</p>}
-            </div>
-
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', fontWeight: 'bold', marginTop: '4px', borderTop: '1px solid black' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid black' }}>
-                  <th style={{ width: '10%', textAlign: 'left', paddingBottom: '2px' }}>CÓD</th>
-                  <th style={{ width: '43%', textAlign: 'left', paddingBottom: '2px' }}>DESCRIÇÃO</th>
-                  <th style={{ width: '12%', textAlign: 'center', paddingBottom: '2px' }}>QT</th>
-                  <th style={{ width: '15%', textAlign: 'right', paddingBottom: '2px' }}>UNID</th>
-                  <th style={{ width: '20%', textAlign: 'right', paddingBottom: '2px' }}>TOTAL</th>
-                </tr>
-              </thead>
-              <tbody>
-                {printingOrder.items.map((rawItem, idx) => {
-                  const item = resolveItemData(rawItem);
-                  return (
-                    <tr key={idx} style={{ borderBottom: '1px dashed black' }}>
-                      <td style={{ textAlign: 'left', padding: '3px 2px 3px 0', verticalAlign: 'top', wordBreak: 'break-all' }}>{item.code || '---'}</td>
-                      <td style={{ textAlign: 'left', padding: '3px 2px', verticalAlign: 'top', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</td>
-                      <td style={{ textAlign: 'center', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</td>
-                      <td style={{ textAlign: 'right', padding: '3px 2px', verticalAlign: 'top' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</td>
-                      <td style={{ textAlign: 'right', padding: '3px 0 3px 2px', verticalAlign: 'top', fontWeight: '900' }}>{(item.price * item.quantity).toFixed(2)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            <div className="border-t border-black pt-1 mt-1">
-              {printingOrder.deliveryFee ? (
-                <div className="flex justify-between text-[11px] font-bold">
-                  <span>TAXA ENTREGA:</span>
-                  <span>{formatCurrency(printingOrder.deliveryFee)}</span>
-                </div>
-              ) : null}
-              {Number(printingOrder.discount) > 0 ? (
-                <div className="flex justify-between text-[11px] font-bold">
-                  <span>DESCONTO:</span>
-                  <span>- {formatCurrency(Number(printingOrder.discount))}</span>
-                </div>
-              ) : null}
-              {(printingOrder.cardFee || 0) > 0 ? (
-                <div className="flex justify-between text-[11px] font-bold">
-                  <span>TAXA CARTÃO:</span>
-                  <span>{formatCurrency(printingOrder.cardFee!)}</span>
-                </div>
-              ) : null}
-              {printingOrder.paymentMethod ? (
-                <div className="flex justify-between text-[11px] font-bold">
-                  <span>PAGAMENTO:</span>
-                  <span className="uppercase">{printingOrder.paymentMethod}</span>
-                </div>
-              ) : null}
-              <div className="flex justify-between font-black text-[14px] mt-1">
-                <span>TOTAL PEDIDO:</span>
-                <span>{formatCurrency(printingOrder.total)}</span>
-              </div>
-              {printingOrder.splitAmount1 != null && printingOrder.splitAmount2 != null ? (() => {
-                const parts = (printingOrder.paymentMethod || '').split(' + ');
-                return (
-                  <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-                    <div className="flex justify-between">
-                      <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
-                      <span>{formatCurrency(printingOrder.splitAmount1)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
-                      <span>{formatCurrency(printingOrder.splitAmount2)}</span>
-                    </div>
-                  </div>
-                );
-              })() : printingOrder.amountReceived != null ? (() => {
-                const alreadyPaid = (printingOrder.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-                const dueAtPreFinalizacao = printingOrder.total - alreadyPaid;
-                return (
-                  <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-                    <div className="flex justify-between">
-                      <span>PAGO ({(printingOrder.paymentMethod || '').toUpperCase()}):</span>
-                      <span>{formatCurrency(printingOrder.amountReceived!)}</span>
-                    </div>
-                    {printingOrder.amountReceived! > dueAtPreFinalizacao && (
-                      <div className="flex justify-between font-black">
-                        <span>TROCO:</span>
-                        <span>{formatCurrency(printingOrder.amountReceived! - dueAtPreFinalizacao)}</span>
-                      </div>
-                    )}
-                  </div>
-                );
-              })() : null}
-            </div>
-
-            {printingOrder.status === 'awaiting_confirmation' && (
-              <div className="flex justify-center mt-3">
-                <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
-                  <div style={{ fontSize: '16px', fontWeight: '900', letterSpacing: '2px', lineHeight: 1.1 }}>AGUARDANDO CONFIRMAÇÃO</div>
-                </div>
-              </div>
-            )}
-
-            <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
-              <p>Obrigado pela preferência!</p>
-            </div>
-          </>
+          <OrderReceiptBody order={printingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
         )}
       </div>
+
+      {/* Cópia fora da árvore de layout (portal em document.body), usada só
+          para a captura de imagem do "Compartilhar" — o layout principal tem
+          containers com overflow/relative que recortavam o comprovante. */}
+      {sharingOrder && createPortal(
+        <div
+          id="printable-order-receipt-share"
+          style={{ position: 'absolute', top: 0, left: '-99999px', width: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
+          className="p-1 text-black text-[12px] leading-[1.3]"
+        >
+          <OrderReceiptBody order={sharingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
