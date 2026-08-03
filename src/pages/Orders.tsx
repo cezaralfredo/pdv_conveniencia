@@ -15,8 +15,8 @@ import { motion, AnimatePresence } from 'motion/react';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
-import { getElectronAPI } from '@/lib/electronBridge';
 import html2canvas from 'html2canvas';
+import { Capacitor } from '@capacitor/core';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
 
@@ -184,9 +184,10 @@ export default function Orders() {
       const fileName = `pedido-${order.id.slice(-8).toUpperCase()}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
 
-      // No app desktop (Electron) o navigator.share não tem integração real
-      // com o SO e sempre cai num diálogo de erro — nesse caso, baixa direto.
-      const canUseNativeShare = !getElectronAPI() && navigator.share && navigator.canShare?.({ files: [file] });
+      // No Windows (Electron ou navegador) o menu de compartilhar do SO é
+      // instável com arquivos e costuma falhar — usa o share nativo só no
+      // app mobile (Capacitor), onde a integração é confiável.
+      const canUseNativeShare = Capacitor.isNativePlatform() && navigator.share && navigator.canShare?.({ files: [file] });
 
       if (canUseNativeShare) {
         try {
