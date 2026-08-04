@@ -84,7 +84,7 @@ function OrderReceiptBody({
       </div>
 
       <SolidDivider spacing={3} />
-      <div className="pt-1 pb-2 text-[11px] font-bold">
+      <div className="pt-1 pb-1 text-[11px] font-bold">
         <p>No: {order.id.slice(-8).toUpperCase()}</p>
         <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
         <p className="break-words">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
