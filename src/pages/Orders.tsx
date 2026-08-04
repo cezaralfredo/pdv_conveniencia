@@ -115,7 +115,7 @@ function OrderReceiptBody({
           return (
             <div
               key={idx}
-              style={{ display: 'grid', gridTemplateColumns: '31px 134px 38px 47px 62px', alignItems: 'start', padding: '3px 0', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
+              style={{ display: 'grid', gridTemplateColumns: '31px 134px 38px 47px 62px', alignItems: 'center', padding: '3px 0', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
             >
               <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
               <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
