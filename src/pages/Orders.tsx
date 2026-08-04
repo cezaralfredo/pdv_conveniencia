@@ -17,6 +17,7 @@ const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').th
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
 import html2canvas from 'html2canvas';
+import { toPng } from 'html-to-image';
 import { Capacitor } from '@capacitor/core';
 import { getElectronAPI } from '@/lib/electronBridge';
 import { getCompanySettings, CompanySettings } from '@/store/data';
@@ -395,6 +396,25 @@ export default function Orders() {
         }
       }
 
+      // No navegador e no Capacitor (sem API do Electron), html-to-image é o
+      // método principal — usa <foreignObject> de SVG pra pedir pro próprio
+      // motor de renderização do navegador desenhar o DOM, em vez de
+      // reimplementar o layout/texto do zero como o html2canvas faz. Medido
+      // nesta investigação: elimina uma divergência de ~7px (linha de texto
+      // desenhada mais abaixo do que deveria) que o html2canvas introduzia
+      // de forma consistente e que nenhum ajuste de CSS conseguia corrigir.
+      if (!blob) {
+        try {
+          const dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff' });
+          blob = await (await fetch(dataUrl)).blob();
+          if (import.meta.env.DEV) console.log('[handleShare] comprovante gerado via html-to-image');
+        } catch (err) {
+          if (import.meta.env.DEV) console.warn('[handleShare] html-to-image falhou, caindo para html2canvas:', err);
+        }
+      }
+
+      // Último recurso: html2canvas, caso html-to-image também falhe por
+      // algum motivo (ex: navegador muito antigo sem suporte a foreignObject).
       if (!blob) {
         const canvas = await html2canvas(el, {
           scale: 3,
@@ -1218,14 +1238,21 @@ export default function Orders() {
 
       {/* Cópia fora da árvore de layout (portal em document.body), usada só
           para a captura de imagem do "Compartilhar" — o layout principal tem
-          containers com overflow/relative que recortavam o comprovante. */}
+          containers com overflow/relative que recortavam o comprovante.
+          O wrapper externo (0x0, overflow hidden) esconde o conteúdo da tela
+          sem usar position:absolute com offset extremo — o html-to-image não
+          consegue capturar elementos deslocados pra fora da viewport com
+          left/top muito negativo (sai em branco), mas captura normalmente um
+          elemento dentro de um ancestral 0x0 com overflow:hidden. */}
       {sharingOrder && createPortal(
-        <div
-          id="printable-order-receipt-share"
-          style={{ position: 'absolute', top: 0, left: '-99999px', width: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
-          className="p-1 text-black text-[12px] leading-[1.3]"
-        >
-          <OrderReceiptBody order={sharingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
+        <div style={{ position: 'fixed', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' }}>
+          <div
+            id="printable-order-receipt-share"
+            style={{ width: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
+            className="p-1 text-black text-[12px] leading-[1.3]"
+          >
+            <OrderReceiptBody order={sharingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
+          </div>
         </div>,
         document.body
       )}
