@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSelectedPrinter:  ()             => ipcRenderer.invoke('get-selected-printer'),
   setPrinter:          (name)         => ipcRenderer.invoke('set-printer', name),
   printHtml:           (html, styles) => ipcRenderer.invoke('print-html', html, styles),
+  captureReceiptPng:   (html, styles) => ipcRenderer.invoke('capture-receipt-png', html, styles),
 });
 
 // Fallback via window.postMessage (caso contextBridge falhe no app instalado)
@@ -24,6 +25,7 @@ window.addEventListener('message', async (event) => {
     else if (type === 'get-selected')    result = await ipcRenderer.invoke('get-selected-printer');
     else if (type === 'set-printer')     result = await ipcRenderer.invoke('set-printer', payload);
     else if (type === 'print-html')      result = await ipcRenderer.invoke('print-html', payload.html, payload.styles);
+    else if (type === 'capture-receipt-png') result = await ipcRenderer.invoke('capture-receipt-png', payload.html, payload.styles);
     window.postMessage({ __eIPCResult: true, id, result }, '*');
   } catch (e) {
     window.postMessage({ __eIPCResult: true, id, error: String(e) }, '*');

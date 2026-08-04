@@ -105,6 +105,113 @@ ipcMain.handle('print-html', (event, html, styles) => {
   });
 });
 
+// ─── IPC: captura do comprovante em PNG (janela oculta dedicada) ─────────────
+// Usa o Chromium real do Electron via capturePage() — fidelidade visual total,
+// sem as divergências de métrica de texto do html2canvas (usado como fallback
+// no navegador/Capacitor, onde esta API não existe). Layout é o MESMO html do
+// comprovante (mesmo html/styles que o print-html recebe) — não altera nada
+// de estilo, só troca window.print() por uma captura de imagem da janela.
+const CAPTURE_WIDTH_CSS = 320; // mesma largura do container do comprovante em Orders.tsx
+const CAPTURE_SCALE = 3;       // mesmo fator de escala usado no html2canvas (scale: 3)
+
+ipcMain.handle('capture-receipt-png', (event, html, styles) => {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimeout);
+      resolve(result);
+    };
+
+    const safetyTimeout = setTimeout(() => {
+      if (!app.isPackaged) console.error('[capture-receipt-png] timeout — abortando');
+      try { captureWin?.destroy(); } catch {}
+      finish(null);
+    }, 15000);
+
+    const fullHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { overflow: hidden; }
+    ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+    body { font-family: Arial, sans-serif; background: #ffffff; }
+    ${styles || ''}
+  </style>
+</head>
+<body>${html}</body>
+</html>`;
+
+    let captureWin;
+    try {
+      captureWin = new BrowserWindow({
+        show: false,
+        width: CAPTURE_WIDTH_CSS * CAPTURE_SCALE,
+        height: 100,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+        },
+      });
+    } catch (err) {
+      if (!app.isPackaged) console.error('[capture-receipt-png] falha ao criar janela:', err);
+      finish(null);
+      return;
+    }
+
+    captureWin.webContents.once('did-finish-load', async () => {
+      try {
+        // setZoomFactor precisa ser chamado DEPOIS do carregamento — chamado
+        // antes do loadURL, o zoom é resetado pela navegação e o conteúdo sai
+        // renderizado em 1x dentro do canvas maior (bug encontrado e
+        // confirmado nesta implementação). Escala a renderização pra alta
+        // resolução (equivalente ao scale:3 do html2canvas) sem afetar o
+        // layout CSS, que continua enxergando 320px de largura.
+        captureWin.webContents.setZoomFactor(CAPTURE_SCALE);
+
+        // Espera fontes carregarem (mesmo cuidado que o handleShare já toma pro html2canvas)
+        await captureWin.webContents.executeJavaScript(
+          'document.fonts && document.fonts.ready ? document.fonts.ready.then(() => true).catch(() => true) : true'
+        );
+
+        // Mede a altura real do conteúdo em px CSS (scrollHeight não é afetado pelo zoomFactor)
+        const contentHeightCss = await captureWin.webContents.executeJavaScript('document.body.scrollHeight');
+        const targetHeightPx = Math.max(1, Math.ceil(contentHeightCss * CAPTURE_SCALE));
+
+        captureWin.setContentSize(CAPTURE_WIDTH_CSS * CAPTURE_SCALE, targetHeightPx);
+
+        // Um frame extra pra garantir que o repaint do resize já aconteceu
+        await new Promise((r) => setTimeout(r, 50));
+
+        const image = await captureWin.webContents.capturePage();
+        const pngBase64 = image.toPNG().toString('base64');
+
+        if (!app.isPackaged) {
+          console.log('[capture-receipt-png] ok:', image.getSize(), 'bytes:', pngBase64.length);
+        }
+
+        finish(pngBase64);
+      } catch (err) {
+        if (!app.isPackaged) console.error('[capture-receipt-png] erro na captura:', err);
+        finish(null);
+      } finally {
+        try { captureWin.destroy(); } catch {}
+      }
+    });
+
+    captureWin.webContents.once('did-fail-load', (_e, code, desc) => {
+      if (!app.isPackaged) console.error('[capture-receipt-png] falha ao carregar:', code, desc);
+      try { captureWin.destroy(); } catch {}
+      finish(null);
+    });
+
+    captureWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(fullHtml));
+  });
+});
+
 // ─── IPC: impressão silenciosa (fallback window.print) ────────────────────────
 ipcMain.on('silent-print', () => {
   if (!mainWindow) return;

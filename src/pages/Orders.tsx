@@ -18,6 +18,7 @@ import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
 import html2canvas from 'html2canvas';
 import { Capacitor } from '@capacitor/core';
+import { getElectronAPI } from '@/lib/electronBridge';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
 
@@ -42,6 +43,13 @@ const isPending = (status: string) =>
 // a lista de itens usa fundo listrado (zebra) em vez de linha por item.
 function SolidDivider({ spacing = 4 }: { spacing?: number }) {
   return <div style={{ height: '2px', backgroundColor: '#000', margin: `${spacing}px 0` }} />;
+}
+
+function base64ToBlob(base64: string, mime: string): Blob {
+  const byteChars = atob(base64);
+  const byteNumbers = new Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+  return new Blob([new Uint8Array(byteNumbers)], { type: mime });
 }
 
 // Conteúdo do comprovante, compartilhado entre o bloco de impressão (window.print)
@@ -357,13 +365,46 @@ export default function Orders() {
       const el = document.getElementById('printable-order-receipt-share');
       if (!el) return;
 
-      const canvas = await html2canvas(el, {
-        scale: 3,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-      });
-      const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      let blob: Blob | null = null;
+
+      // No Electron, tenta a captura nativa (Chromium real via BrowserWindow
+      // oculta + capturePage) primeiro — fidelidade visual total, sem as
+      // divergências de métrica de texto do html2canvas documentadas nesta
+      // investigação. É o MESMO html/styles do elemento, só muda como a
+      // imagem é gerada. No navegador e no Capacitor essa API não existe
+      // (getElectronAPI() retorna null ali), então cai direto pro html2canvas.
+      const electronAPI = getElectronAPI();
+      if (electronAPI?.captureReceiptPng) {
+        try {
+          const styleTexts: string[] = [];
+          for (const sheet of Array.from(document.styleSheets)) {
+            try {
+              const rules = Array.from((sheet as CSSStyleSheet).cssRules).map(r => r.cssText).join('\n');
+              styleTexts.push(rules);
+            } catch { /* stylesheet cross-origin, ignora */ }
+          }
+          const base64 = await electronAPI.captureReceiptPng(el.outerHTML, styleTexts.join('\n'));
+          if (base64) {
+            blob = base64ToBlob(base64, 'image/png');
+            if (import.meta.env.DEV) console.log('[handleShare] comprovante gerado via captura nativa do Electron');
+          } else if (import.meta.env.DEV) {
+            console.warn('[handleShare] captura nativa retornou vazio, caindo para html2canvas');
+          }
+        } catch (err) {
+          if (import.meta.env.DEV) console.warn('[handleShare] captura nativa falhou, caindo para html2canvas:', err);
+        }
+      }
+
+      if (!blob) {
+        const canvas = await html2canvas(el, {
+          scale: 3,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+        });
+        blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      }
+
       if (!blob) {
         toast.error('Erro ao gerar imagem do comprovante.');
         return;
