@@ -25,12 +25,24 @@ import { toast } from 'sonner';
 const isPending = (status: string) =>
   ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'].includes(status);
 
-// O html2canvas (usado no botão Compartilhar) desenha qualquer
-// border-style:dashed na posição errada — risco atravessando o texto em
-// vez de ficar embaixo dele. Confirmado isoladamente: borda sólida
-// (attached direto no elemento, sem <img> nem elemento separado) sempre
-// renderiza certo; qualquer variação com dashed ou com <img>/SVG como
-// divisor reintroduz o bug. Por isso o comprovante usa só linhas sólidas.
+// O html2canvas (usado no botão Compartilhar) às vezes desenha texto/bordas
+// na posição errada — o traço de uma borda (ou até o próprio texto) sai
+// deslocado, atravessando a linha em vez de ficar embaixo/em cima dela.
+// Testado exaustivamente (dashed, solid, anexado, em <div> separado,
+// <img>/SVG, e até desenhando a linha manualmente no canvas com
+// getBoundingClientRect() real do navegador): NENHUMA variação de linha
+// fina foi confiável — o comportamento varia até entre execuções
+// idênticas (divergência do motor de renderização do html2canvas,
+// agravada em ambientes com Chromium diferente do usado em teste). A
+// única coisa que se mostrou 100% estável foi preenchimento de fundo
+// (background-color) cobrindo a altura real do bloco — mesmo que o
+// html2canvas erre a altura por alguns pixels, um preenchimento não cria
+// uma linha visível cortando texto. Por isso o comprovante não usa mais
+// nenhuma borda: divisores de seção são uma div vazia com fundo preto, e
+// a lista de itens usa fundo listrado (zebra) em vez de linha por item.
+function SolidDivider({ spacing = 4 }: { spacing?: number }) {
+  return <div style={{ height: '2px', backgroundColor: '#000', margin: `${spacing}px 0` }} />;
+}
 
 // Conteúdo do comprovante, compartilhado entre o bloco de impressão (window.print)
 // e a cópia renderizada via portal para captura em imagem (compartilhar no WhatsApp).
@@ -47,10 +59,11 @@ function OrderReceiptBody({
 }) {
   return (
     <>
-      <div className="text-center mb-1 text-[10px] font-bold uppercase border-b border-black pb-1">
+      <div className="text-center text-[10px] font-bold uppercase pb-1">
         <p>Comprovante de Pedido</p>
         <p>Nao e Documento Fiscal</p>
       </div>
+      <SolidDivider spacing={3} />
 
       <div className="text-center mb-2 pb-1">
         <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'Distribuidora'}</h1>
@@ -62,7 +75,8 @@ function OrderReceiptBody({
         <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
       </div>
 
-      <div className="border-t border-black my-1 pt-1 pb-2 text-[11px] font-bold">
+      <SolidDivider spacing={3} />
+      <div className="pt-1 pb-2 text-[11px] font-bold">
         <p>No: {order.id.slice(-8).toUpperCase()}</p>
         <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
         <p className="break-words">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
@@ -77,10 +91,11 @@ function OrderReceiptBody({
       </div>
 
       {/* Div/grid em vez de <table> (mais previsível pro html2canvas do que
-          border-collapse). Separador de cada linha é border-bottom sólido
-          cinza, direto no elemento — ver comentário no topo do arquivo. */}
-      <div style={{ borderTop: '1px solid black', marginTop: '4px', fontSize: '11px', fontWeight: 'bold' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '10% 43% 12% 15% 20%', borderBottom: '1px solid black', paddingBottom: '2px' }}>
+          border-collapse). Cabeçalho com fundo cinza e itens em zebra —
+          ver comentário de SolidDivider sobre por que não há linhas. */}
+      <SolidDivider spacing={2} />
+      <div style={{ fontSize: '11px', fontWeight: 'bold' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '10% 43% 12% 15% 20%', padding: '3px 0', backgroundColor: '#e5e5e5' }}>
           <div style={{ textAlign: 'left' }}>CÓD</div>
           <div style={{ textAlign: 'left' }}>DESCRIÇÃO</div>
           <div style={{ textAlign: 'center' }}>QT</div>
@@ -90,7 +105,10 @@ function OrderReceiptBody({
         {order.items.map((rawItem, idx) => {
           const item = resolveItemData(rawItem);
           return (
-            <div key={idx} style={{ display: 'grid', gridTemplateColumns: '10% 43% 12% 15% 20%', padding: '3px 0', borderBottom: '1px solid #999' }}>
+            <div
+              key={idx}
+              style={{ display: 'grid', gridTemplateColumns: '10% 43% 12% 15% 20%', padding: '3px 0', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
+            >
               <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
               <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
               <div style={{ textAlign: 'center', padding: '0 2px' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</div>
@@ -100,8 +118,9 @@ function OrderReceiptBody({
           );
         })}
       </div>
+      <SolidDivider spacing={4} />
 
-      <div className="border-t border-black pt-1 mt-1">
+      <div className="pt-1">
         {order.deliveryFee ? (
           <div className="flex justify-between text-[11px] font-bold">
             <span>TAXA ENTREGA:</span>
@@ -133,33 +152,39 @@ function OrderReceiptBody({
         {order.splitAmount1 != null && order.splitAmount2 != null ? (() => {
           const parts = (order.paymentMethod || '').split(' + ');
           return (
-            <div className="border-t border-black mt-1 pt-1 text-[11px] font-bold">
-              <div className="flex justify-between">
-                <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
-                <span>{formatCurrency(order.splitAmount1)}</span>
+            <>
+              <SolidDivider spacing={4} />
+              <div className="text-[11px] font-bold">
+                <div className="flex justify-between">
+                  <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
+                  <span>{formatCurrency(order.splitAmount1)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
+                  <span>{formatCurrency(order.splitAmount2)}</span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
-                <span>{formatCurrency(order.splitAmount2)}</span>
-              </div>
-            </div>
+            </>
           );
         })() : order.amountReceived != null ? (() => {
           const alreadyPaid = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
           const dueAtPreFinalizacao = order.total - alreadyPaid;
           return (
-            <div className="border-t border-black mt-1 pt-1 text-[11px] font-bold">
-              <div className="flex justify-between">
-                <span>PAGO ({(order.paymentMethod || '').toUpperCase()}):</span>
-                <span>{formatCurrency(order.amountReceived!)}</span>
-              </div>
-              {order.amountReceived! > dueAtPreFinalizacao && (
-                <div className="flex justify-between font-black">
-                  <span>TROCO:</span>
-                  <span>{formatCurrency(order.amountReceived! - dueAtPreFinalizacao)}</span>
+            <>
+              <SolidDivider spacing={4} />
+              <div className="text-[11px] font-bold">
+                <div className="flex justify-between">
+                  <span>PAGO ({(order.paymentMethod || '').toUpperCase()}):</span>
+                  <span>{formatCurrency(order.amountReceived!)}</span>
                 </div>
-              )}
-            </div>
+                {order.amountReceived! > dueAtPreFinalizacao && (
+                  <div className="flex justify-between font-black">
+                    <span>TROCO:</span>
+                    <span>{formatCurrency(order.amountReceived! - dueAtPreFinalizacao)}</span>
+                  </div>
+                )}
+              </div>
+            </>
           );
         })() : null}
       </div>
@@ -172,7 +197,8 @@ function OrderReceiptBody({
         </div>
       )}
 
-      <div className="text-center mt-3 pt-2 border-t border-black text-[12px] font-black">
+      <SolidDivider spacing={10} />
+      <div className="text-center pt-2 text-[12px] font-black">
         <p>Obrigado pela preferência!</p>
       </div>
     </>
