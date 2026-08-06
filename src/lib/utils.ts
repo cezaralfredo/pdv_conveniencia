@@ -10,6 +10,47 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// Quais vendas pertencem a um caixa: usado tanto pelo fechamento de caixa
+// quanto pelo Dashboard ("Vendas Hoje") — precisa ser a MESMA regra nos dois
+// lugares, senão os totais divergem (raiz do "caixa não bate com as vendas
+// do dia"). Vendas sem registerId gravado (pode acontecer na troca de turno)
+// caem no fallback por data de abertura + operador.
+export function filterSalesForRegister<T extends { registerId?: string | null; date: string | Date; operatorId?: string | null }>(
+  sales: T[],
+  register: { id: string; openedAt: string | Date; operatorId?: string | null } | null
+): T[] {
+  if (!register) return [];
+  return sales.filter(s => {
+    if (s.registerId) return s.registerId === register.id;
+    const saleDate = new Date(s.date).getTime();
+    const openDate = new Date(register.openedAt).getTime();
+    const operatorMatch = !register.operatorId || !s.operatorId || s.operatorId === register.operatorId;
+    return saleDate >= openDate && operatorMatch;
+  });
+}
+
+// Valor de uma venda que efetivamente entra no caixa: sem a taxa de cartão
+// (vai pra operadora) e sem a parte "Pagar Depois" (não é dinheiro que
+// entrou ainda — vira crédito do cliente). Cobre pagamento simples e
+// dividido (ex: "Pix + Pagar Depois"). Mesma regra usada no fechamento de
+// caixa (Cashier.tsx/calculateFinancials) — usar aqui evita duas contas
+// escritas separadas que divergem quando há venda fiada no dia.
+export function getSaleCashNet(sale: { total: number; cardFee?: number | null; paymentMethod?: string | null; splitAmount1?: number | null; splitAmount2?: number | null }): number {
+  const total = Number(sale.total) || 0;
+  const fee = Number(sale.cardFee) || 0;
+  const pm = String(sale.paymentMethod || '');
+
+  if (pm.includes(' + ')) {
+    const methods = pm.split(' + ');
+    const amounts = [Number(sale.splitAmount1) || 0, Number(sale.splitAmount2) || 0];
+    const pagarDepoisAmt = methods.reduce((acc, method, i) => method === 'Pagar Depois' ? acc + (amounts[i] || 0) : acc, 0);
+    return (total - fee) - pagarDepoisAmt;
+  }
+
+  if (pm === 'Pagar Depois') return 0;
+  return total - fee;
+}
+
 // Instâncias criadas uma única vez — Intl.NumberFormat é pesado e não deve ser recriado por chamada
 const _fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const _fmtDec = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

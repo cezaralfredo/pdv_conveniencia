@@ -8,7 +8,7 @@ import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLef
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, filterSalesForRegister } from '@/lib/utils';
 import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
@@ -246,16 +246,11 @@ export default function Cashier() {
     }
   };
 
-  const getSalesForRegister = (register: CashRegister | null) => {
-    if (!register) return [] as Sale[];
-    return sales.filter(s => {
-      if ((s as any).registerId) return (s as any).registerId === register.id;
-      const saleDate = new Date(s.date).getTime();
-      const openDate = new Date(register.openedAt).getTime();
-      const operatorMatch = !register.operatorId || !(s as any).operatorId || (s as any).operatorId === register.operatorId;
-      return saleDate >= openDate && operatorMatch;
-    });
-  };
+  // Regra compartilhada com o Dashboard (filterSalesForRegister em lib/utils)
+  // — precisa ser a MESMA nos dois lugares, senão "Vendas Hoje" e o total do
+  // caixa divergem quando há venda sem registerId gravado (troca de turno).
+  const getSalesForRegister = (register: CashRegister | null): Sale[] =>
+    filterSalesForRegister(sales, register);
 
   const affectsCashDrawer = (item: { paymentMethod?: string | null }) => {
     const pm = String(item.paymentMethod || '').trim();

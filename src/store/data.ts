@@ -528,7 +528,17 @@ export const getCurrentUser = (): (User & { settings?: any }) | null => currentU
 
 export const restoreSessionFromServer = async () => {
   try {
-    const res = await apiFetch('/api/auth/me', { timeoutMs: 10000 });
+    // apiFetch já reforça 401 transitório com retry, mas uma falha de rede total
+    // (ex: container do servidor reiniciando durante um deploy — conexão
+    // recusada, não 401) derruba o fetch inteiro antes disso. Tenta mais uma
+    // vez aqui antes de desistir, pra não deslogar por um soluço momentâneo.
+    let res: Response;
+    try {
+      res = await apiFetch('/api/auth/me', { timeoutMs: 10000 });
+    } catch {
+      await new Promise(r => setTimeout(r, 3000));
+      res = await apiFetch('/api/auth/me', { timeoutMs: 10000 });
+    }
     if (!res.ok) {
       currentSessionId = null;
       currentUserData = null;
@@ -616,7 +626,11 @@ export const apiFetch = async (input: RequestInfo | URL, init: ApiFetchInit = {}
   // #endregion
   if (response.status === 401) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    if (!url.includes('/api/auth') && currentSessionId) {
+    // Login/logout não entram nessa proteção (não há sessão válida a defender ali),
+    // mas /api/auth/me precisa do mesmo retry que qualquer outra rota autenticada —
+    // sem isso, um restart momentâneo do servidor (ex: deploy) derruba a sessão na
+    // hora em vez de só tentar de novo, mesmo com o token ainda válido no banco.
+    if (!url.includes('/api/auth/login') && !url.includes('/api/auth/logout') && currentSessionId) {
       // Aguarda 3s e tenta novamente antes de deslogar — protege contra restart momentâneo do servidor
       await new Promise(r => setTimeout(r, 3000));
       const retry = await doFetch().catch(() => null);

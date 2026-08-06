@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock } from "lucide-react";
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
 
 
@@ -111,17 +111,18 @@ export default function Dashboard() {
 
   const registerSales = useMemo(() => {
     if (!currentRegister) return [];
-    return sales.filter((s: any) => {
-      if (!s || s.status === 'cancelled') return false;
-      return (s as any).registerId === currentRegister.id;
-    });
+    return filterSalesForRegister(sales, currentRegister).filter((s: any) => s && s.status !== 'cancelled');
   }, [sales, currentRegister]);
 
   // Vendas do caixa SEM a taxa de cartão (a taxa vai para a operadora, não é
-  // receita da loja) — mesma regra do caixa/fechamento
+  // receita da loja) — usado nas métricas gerais (ontem, gráfico por hora)
   const saleNet = (s: any) => (Number(s?.total) || 0) - (Number(s?.cardFee) || 0);
+  // "Vendas Hoje" precisa bater com o caixa: sem a taxa de cartão E sem a
+  // parte "Pagar Depois" (mesma regra do fechamento de caixa — ver
+  // getSaleCashNet). Sem isso, "Vendas Hoje" ficava maior que o dinheiro
+  // real no caixa sempre que havia venda fiada no dia.
   const totalToday = useMemo(() =>
-    registerSales.reduce((sum, s) => sum + saleNet(s), 0)
+    registerSales.reduce((sum, s) => sum + getSaleCashNet(s as any), 0)
   , [registerSales]);
 
   const totalOrdersToday = registerSales.length;
