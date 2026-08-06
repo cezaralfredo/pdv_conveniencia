@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { zodError } from '../utils/formatting.js';
 import { reportProductSaveServerDebug } from '../utils/debug.js';
@@ -54,7 +54,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
   app.get('/api/product-media', requireAuth, productMediaHandler);
   app.get('/api/products/images', requireAuth, productMediaHandler); // alias legado
 
-  app.post('/api/products/sync', requireAuth, async (req, res) => {
+  app.post('/api/products/sync', requireAuth, requirePermission('editar_produto'), async (req, res) => {
     try {
       const data = req.body;
 
@@ -213,7 +213,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
     }
   });
 
-  app.delete('/api/products/:id', requireAuth, async (req, res) => {
+  app.delete('/api/products/:id', requireAuth, requirePermission('editar_produto'), async (req, res) => {
     try {
       await prisma.product.delete({ where: { id: req.params.id } });
       emitPush('product', 'delete', { id: req.params.id });
@@ -275,7 +275,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
   });
 
   // Fast single-record PUT for products (needs category/unit name→id resolution)
-  app.put('/api/products/:id', requireAuth, async (req, res) => {
+  app.put('/api/products/:id', requireAuth, requirePermission('editar_produto'), async (req, res) => {
     const parsedProduct = ProductPutSchema.safeParse(req.body);
     if (!parsedProduct.success) {
       return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsedProduct.error) });

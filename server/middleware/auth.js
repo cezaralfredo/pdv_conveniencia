@@ -6,23 +6,15 @@ import { SESSION_TTL_HOURS, ROLE_CACHE_TTL } from '../utils/constants.js';
 // ─── CONTROLE DE ACESSO POR OPERADOR ─────────────────────────────────────────
 // Cache de roles para evitar query DB a cada request (TTL 5 min).
 // Singleton Map — nunca recriar fora deste módulo.
-export const roleCache = new Map(); // userId → { isAdmin, cachedAt }
+export const roleCache = new Map(); // userId → { isAdmin, permissions, cachedAt }
 
 // Invalida cache quando role do usuário é alterada
 export const invalidateRoleCache = (userId) => roleCache.delete(userId);
 
-// Retorna escopo de acesso do operador autenticado
-// isAdmin → vê tudo; !isAdmin → vê apenas seus próprios dados
-export const getAccessScope = async (req) => {
-  const session = req.sessionData;
-  if (!session?.userId) return { userId: null, username: null, isAdmin: false, canViewAll: false };
-
-  const { userId, username } = session;
-
+// Busca (com cache) isAdmin + lista de permissões do usuário autenticado.
+const fetchRoleInfo = async (userId) => {
   const cached = roleCache.get(userId);
-  if (cached && Date.now() - cached.cachedAt < ROLE_CACHE_TTL) {
-    return { userId, username, isAdmin: cached.isAdmin, canViewAll: cached.isAdmin };
-  }
+  if (cached && Date.now() - cached.cachedAt < ROLE_CACHE_TTL) return cached;
 
   try {
     const user = await prisma.user.findUnique({
@@ -33,11 +25,45 @@ export const getAccessScope = async (req) => {
     const roleName = (user?.role?.name || '').toLowerCase();
     const isAdmin  = roleId === 'admin' || roleId === 'gerente' ||
                      roleName.includes('admin') || roleName.includes('gerente');
-    roleCache.set(userId, { isAdmin, cachedAt: Date.now() });
-    return { userId, username, isAdmin, canViewAll: isAdmin };
+    const info = { isAdmin, permissions: user?.role?.permissions || [], cachedAt: Date.now() };
+    roleCache.set(userId, info);
+    return info;
   } catch {
-    return { userId, username, isAdmin: false, canViewAll: false };
+    return { isAdmin: false, permissions: [], cachedAt: Date.now() };
   }
+};
+
+// Retorna escopo de acesso do operador autenticado
+// isAdmin → vê tudo; !isAdmin → vê apenas seus próprios dados
+export const getAccessScope = async (req) => {
+  const session = req.sessionData;
+  if (!session?.userId) return { userId: null, username: null, isAdmin: false, canViewAll: false };
+
+  const { userId, username } = session;
+  const info = await fetchRoleInfo(userId);
+  return { userId, username, isAdmin: info.isAdmin, canViewAll: info.isAdmin };
+};
+
+// ─── MIDDLEWARE DE PERMISSÃO GRANULAR ────────────────────────────────────────
+// Bloqueia a rota se o operador não for admin/gerente e não tiver a permissão
+// explícita no papel (role.permissions). Usar DEPOIS de requireAuth na cadeia
+// de middlewares (depende de req.sessionData). Sem isso, o RBAC só existia na
+// tela — qualquer usuário autenticado podia chamar a API direto (DevTools) e
+// contornar a checagem do frontend.
+export const requirePermission = (permission) => async (req, res, next) => {
+  const session = req.sessionData;
+  if (!session?.userId) return res.status(401).json({ error: 'Autenticação necessária.' });
+
+  const info = await fetchRoleInfo(session.userId);
+  if (info.isAdmin || info.permissions.includes(permission)) return next();
+
+  auditLog({
+    userId: session.userId, username: session.username,
+    action: 'PERMISSION_DENIED',
+    meta: { permission, path: req.path, method: req.method },
+    ip: req.ip,
+  });
+  return res.status(403).json({ error: 'Você não tem permissão para esta ação.' });
 };
 
 // ─── AUTENTICAÇÃO MIDDLEWARE ──────────────────────────────────────────────────
