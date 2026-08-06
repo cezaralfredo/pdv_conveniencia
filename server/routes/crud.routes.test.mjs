@@ -72,7 +72,8 @@ async function buildApp({ prismaOverrides = {}, canViewAll = true, user = { user
 
   // Abordagem: criar mini-app local que replica o forEach com mocks de auth injetados
   const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'presale']);
-  const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'presale']);
+  // 'presale' fica fora: fila compartilhada de pedidos, todo operador vê tudo
+  const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow']);
   const SIMPLE_PUSH_MODELS = new Set(['category', 'unit', 'customer', 'user', 'role', 'companySettings']);
   const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow',
     'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings',
@@ -380,10 +381,10 @@ console.log('\n[6] GET /api/cashFlow — sem auth → 401 (modelo isolado)');
   check(ISOLATED_MODELS.has('cashFlow'), 'cashFlow está em ISOLATED_MODELS');
   check(ISOLATED_MODELS.has('sale'), 'sale está em ISOLATED_MODELS');
   check(ISOLATED_MODELS.has('cashRegister'), 'cashRegister está em ISOLATED_MODELS');
-  check(ISOLATED_MODELS.has('presale'), 'presale está em ISOLATED_MODELS');
+  check(!ISOLATED_MODELS.has('presale'), 'presale NÃO está em ISOLATED_MODELS (fila compartilhada de pedidos)');
 }
 
-console.log('\n[7] GET /api/presale — non-admin obtém filtro por operatorId');
+console.log('\n[7] GET /api/presale — non-admin vê todos os pedidos (fila compartilhada, sem filtro por operatorId)');
 {
   let capturedWhere = null;
   const srv = await startServer(await buildApp({
@@ -400,9 +401,10 @@ console.log('\n[7] GET /api/presale — non-admin obtém filtro por operatorId')
     }
   }));
   await req(srv, 'GET', '/api/presale');
-  // Espera um filtro AND com operatorId
+  // Pedidos não podem ser filtrados por operatorId — todo operador precisa ver
+  // e gerenciar pedidos de qualquer colega ou de integrações (iFood/Zé).
   const hasOpFilter = JSON.stringify(capturedWhere).includes('operatorId');
-  check(hasOpFilter, 'filtro de operatorId aplicado para não-admin em presale');
+  check(!hasOpFilter, 'nenhum filtro de operatorId aplicado em presale, mesmo para não-admin');
   srv.close();
 }
 

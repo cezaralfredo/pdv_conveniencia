@@ -28,8 +28,13 @@ export const FAST_SYNC_MODELS = new Set([
 // Modelos com push direto via Socket — clientes atualizam estado local sem HTTP extra
 export const SIMPLE_PUSH_MODELS = new Set(['product', 'customer', 'category', 'unit', 'user', 'role', 'companySettings']);
 
-// Modelos com filtro por operador na leitura E que exigem auth
-export const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'presale']);
+// Modelos com filtro por operador na leitura E que exigem auth.
+// 'presale' (Pedidos) fica de fora de propósito: é fila compartilhada — todo
+// operador precisa ver e gerenciar pedidos de qualquer colega ou de
+// integrações (iFood/Zé), senão ninguém além de quem criou consegue
+// confirmar/preparar/despachar. Confirmado pelo próprio comportamento do PUT
+// (nunca restringe por operatorId) — a isolação no GET era uma inconsistência.
+export const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow']);
 
 // Modelos financeiros que exigem sessão para gravar/excluir
 export const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'presale', 'payable', 'receivable']);

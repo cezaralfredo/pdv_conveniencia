@@ -127,9 +127,8 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
       const saleWhere = scope.canViewAll ? {} : {
         OR: [{ operatorId: scope.userId }, { operatorId: null }],
       };
-      const presaleWhere = scope.canViewAll ? {} : {
-        OR: [{ operatorId: scope.userId }, { operatorId: null }],
-      };
+      // Pedidos (presale) não são filtrados por operador — fila compartilhada,
+      // ver comentário em ISOLATED_MODELS (server/utils/constants.js).
       const registerWhere = scope.canViewAll ? {} : {
         OR: [{ operatorId: scope.userId }, { operatorId: null }],
       };
