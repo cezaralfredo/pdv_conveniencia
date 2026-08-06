@@ -36,7 +36,6 @@ const lazyPage = (importer: () => Promise<any>) =>
 const Dashboard = lazyPage(() => import('./pages/Dashboard'));
 const Products = lazyPage(() => import('./pages/Products'));
 const POS = lazyPage(() => import('./pages/POS'));
-const POS2 = lazyPage(() => import('./pages/POS2'));
 const Customers = lazyPage(() => import('./pages/Customers'));
 const Cashier = lazyPage(() => import('./pages/Cashier'));
 const Reports = lazyPage(() => import('./pages/Reports'));
@@ -187,7 +186,6 @@ export default function App() {
         }>
           <Route index element={<PrivateRoute permission="dashboard">{wrap(<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>)}</PrivateRoute>} />
           <Route path="pdv" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS /></Suspense>)}</PrivateRoute>} />
-          <Route path="pdv2" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS2 /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><Products /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos/novo" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><ProductForm /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos/editar/:id" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><ProductForm /></Suspense>)}</PrivateRoute>} />
