@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -952,8 +952,22 @@ export default function POS() {
     handleSelectProduct(product);
   };
 
+  // Vendedor/Caixa não pode editar produto pelo PDV — só quem tem a
+  // permissão explícita 'editar_produto' (ou admin/gerente).
+  const canEditProduct = (): boolean => {
+    const user = getCurrentUser();
+    if (!user) return false;
+    const role = getRoles().find(r => r.id === user.roleId);
+    if (!role) return false;
+    return role.id === 'admin' || role.id === 'gerente' || role.permissions.includes('editar_produto');
+  };
+
   const openProductEdit = (product: Product) => {
     setContextMenu(null);
+    if (!canEditProduct()) {
+      toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+      return;
+    }
     setEditingProduct(product);
     setSimCustomPrice('');
     // Qtd do simulador já abre na quantidade da caixa/fardo do produto —
@@ -2278,7 +2292,7 @@ export default function POS() {
                             key={product.id}
                             id={`search-item-${index}`}
                             onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
-                            onContextMenu={e => { e.preventDefault(); setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
+                            onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
                             disabled={outOfStock || inactive}
                             className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all select-none ${
                               inactive
