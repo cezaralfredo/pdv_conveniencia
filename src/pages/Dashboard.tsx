@@ -6,6 +6,9 @@ import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrent
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { BarChart, Bar, Cell, LabelList, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 
 const getProductColor = (name: string) => {
@@ -270,10 +273,13 @@ export default function Dashboard() {
   }, [showStockDashboard, registerSales]);
 
   const averageTicket = registerSales.length > 0 ? totalToday / registerSales.length : 0;
-  const maxChartTotal = useMemo(
-    () => Math.max(1, ...chartData.map(item => Number(item.total) || 0)),
-    [chartData]
-  );
+  // Hora de pico — usado pra destacar a barra mais alta e rotular só ela
+  // (nunca um valor em cima de cada barra, vira poluição visual)
+  const peakHourEntry = useMemo(() => {
+    if (chartData.length === 0) return null;
+    const peak = chartData.reduce((max, item) => (Number(item.total) > Number(max.total) ? item : max), chartData[0]);
+    return Number(peak.total) > 0 ? peak : null;
+  }, [chartData]);
   const metricsReady = historicalMetricsReady && (syncReady || products.length > 0 || registers.length > 0 || cashFlow.length > 0 || sales.length > 0 || !shouldLoadHistoricalMetrics);
   const productsReady = syncReady || products.length > 0;
 
@@ -298,6 +304,18 @@ export default function Dashboard() {
         </div>
         <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-mr-yellow opacity-10 rounded-full blur-3xl"></div>
         <div className="absolute -left-4 -top-4 w-24 h-24 bg-white opacity-5 rounded-full blur-2xl"></div>
+      </div>
+
+      {/* Desktop Header */}
+      <div className="hidden md:flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-black text-gray-900 tracking-tight">
+            Olá, {currentUser?.name?.split(' ')[0] || 'Usuário'} <span className="inline-block">👋</span>
+          </h1>
+          <p className="text-sm text-gray-400 font-medium mt-0.5 capitalize">
+            {format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
+          </p>
+        </div>
       </div>
 
       {!currentRegister && !showStockDashboard && (
@@ -441,18 +459,33 @@ export default function Dashboard() {
       ) : (
         <div className="w-full animate-in fade-in duration-500">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 md:gap-6 mb-6">
-            <Card onClick={() => hasPermission('vendas') && navigate('/vendas')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+            <Card onClick={() => hasPermission('vendas') && navigate('/vendas')} className="relative border border-green-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-gradient-to-br from-white to-green-50/50 backdrop-blur-sm cursor-pointer overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-50 flex items-center justify-center shadow-inner shrink-0">
               <DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" />
             </div>
           </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
+          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0 relative">
             {metricsReady ? <>
               <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
               {deltaPill(totalToday, yesterdayStats.total,
                 <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full"><ArrowUpRight className="w-3 h-3 mr-1" />Faturamento do dia</p>
+              )}
+              {chartData.some(item => Number(item.total) > 0) && (
+                <div className="hidden sm:block h-8 -mx-1 mt-1 opacity-80">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <AreaChart data={chartData} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="salesSparkline" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#16a34a" stopOpacity={0.35} />
+                          <stop offset="100%" stopColor="#16a34a" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <Area type="monotone" dataKey="total" stroke="#16a34a" strokeWidth={1.5} fill="url(#salesSparkline)" isAnimationActive={false} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
               )}
             </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
           </CardContent>
@@ -608,28 +641,42 @@ export default function Dashboard() {
                   <p className="text-xs text-gray-300 mt-0.5">As vendas do caixa aparecem aqui por hora</p>
                 </div>
               ) : (
-              <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 px-3 py-4">
-                <div className="flex h-full items-end gap-2">
-                  {chartData.map((item) => {
-                    const total = Number(item.total) || 0;
-                    const heightPercent = total <= 0 ? 4 : Math.max(8, Math.round((total / maxChartTotal) * 100));
-                    return (
-                      <div key={item.name} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-2">
-                        <div className="text-[9px] font-bold text-gray-500 truncate max-w-full">
-                          {total > 0 ? formatCurrency(total) : ' '}
-                        </div>
-                        <div className="w-full flex-1 flex items-end">
-                          <div
-                            className="w-full rounded-t-xl bg-gradient-to-t from-amber-300 to-amber-500 shadow-sm"
-                            style={{ height: `${heightPercent}%` }}
-                            title={`${item.name}: ${formatCurrency(total)}`}
-                          />
-                        </div>
-                        <div className="text-[10px] font-semibold text-slate-400">{item.name}</div>
-                      </div>
-                    );
-                  })}
-                </div>
+              <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 pr-3 pt-4">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <BarChart data={chartData} margin={{ top: 18, right: 4, left: 4, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
+                    <XAxis
+                      dataKey="name"
+                      axisLine={false}
+                      tickLine={false}
+                      interval={1}
+                      tickFormatter={(value) => `${parseInt(value, 10)}h`}
+                      tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 600 }}
+                    />
+                    <YAxis hide domain={[0, (max) => max * 1.3]} />
+                    <Tooltip
+                      cursor={{ fill: '#fef3c7', radius: 8 }}
+                      formatter={(value) => [formatCurrency(value), 'Vendas']}
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', fontSize: '12px' }}
+                    />
+                    <Bar dataKey="total" radius={[6, 6, 0, 0]} maxBarSize={26} isAnimationActive={false}>
+                      {chartData.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={peakHourEntry && entry.name === peakHourEntry.name ? '#f59e0b' : '#fde68a'}
+                        />
+                      ))}
+                      <LabelList
+                        dataKey="total"
+                        position="top"
+                        style={{ fontSize: 10, fontWeight: 700, fill: '#b45309' }}
+                        formatter={(value) =>
+                          peakHourEntry && value === peakHourEntry.total && value > 0 ? formatCurrency(value) : ''
+                        }
+                      />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
               )}
             </div>
@@ -705,14 +752,20 @@ export default function Dashboard() {
                           </div>
                         )}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
                         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
+                        <div className="mt-1.5 h-1 w-16 bg-gray-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${product.stock <= 3 ? 'bg-red-400' : 'bg-orange-400'}`}
+                            style={{ width: `${Math.min(100, (product.stock / 10) * 100)}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="px-2 py-1 bg-orange-50 rounded-lg">
-                        <p className="font-black text-orange-600 text-xs">{product.stock} un</p>
+                      <div className={`px-2 py-1 rounded-lg ${product.stock <= 3 ? 'bg-red-50' : 'bg-orange-50'}`}>
+                        <p className={`font-black text-xs ${product.stock <= 3 ? 'text-red-600' : 'text-orange-600'}`}>{product.stock} un</p>
                       </div>
                     </div>
                   </div>
