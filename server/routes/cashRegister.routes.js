@@ -143,11 +143,12 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
       const totalCardFees = dbSales.reduce((a, s) => a + (Number(s.cardFee) || 0), 0);
       const openingBalance = Number(register.openingBalance) || 0;
 
-      // Dinheiro esperado na gaveta = saldo inicial + recebimentos em dinheiro - saídas
-      const orderDinheiroIn = orderFlows
-        .filter(f => !['Pix'].includes(f.paymentMethod || '') && !isCard(f.paymentMethod))
-        .reduce((a, f) => a + Number(f.amount), 0);
-      const expectedDinheiro = openingBalance + byPM.dinheiro + manualFlowIn + orderDinheiroIn - totalCashOut;
+      // Dinheiro esperado na gaveta = saldo inicial + recebimentos em dinheiro - saídas.
+      // byPM.dinheiro JÁ inclui os pagamentos de pedido em dinheiro (somados no
+      // loop de orderFlows acima) — somar de novo aqui duplicava o valor do
+      // sinal na gaveta esperada (raiz do "caixa não bate" quando havia sinal
+      // de pedido em dinheiro).
+      const expectedDinheiro = openingBalance + byPM.dinheiro + manualFlowIn - totalCashOut;
 
       const { countedCash: countedCashRaw, closedBy: closedByBody } = req.body || {};
       const closedAt = new Date().toISOString();

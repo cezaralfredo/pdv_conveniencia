@@ -90,6 +90,19 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
+        // 0.5. Sinal/pagamento parcial já recebido por este pedido antes da
+        // confirmação (lançado avulso no caixa via "Receber" em Pedidos, com
+        // orderId preenchido). O total da venda (passo 2) continua CHEIO —
+        // esses lançamentos avulsos são estornados depois que a venda for
+        // criada (passo 6.5), já que o valor deles passa a estar embutido
+        // nesse total; sem isso, contava duas vezes no caixa.
+        let priorOrderPayments = [];
+        if (presaleIdForGuard) {
+          priorOrderPayments = await tx.cashFlow.findMany({
+            where: { orderId: presaleIdForGuard, type: 'in', voided: false },
+          });
+        }
+
         // 1. Valida e decrementa estoque de cada produto
         for (const { productId, delta } of stockChanges) {
           if (!delta || delta <= 0) continue;
@@ -160,13 +173,23 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           date:          saleData.date ? new Date(saleData.date) : new Date(),
         };
 
-        // Recalculo server-side contra manipulação do frontend
+        // Recalculo server-side contra manipulação do frontend. Desconta
+        // usedCredit (crédito do cliente, validado no passo 2.5) — sem isso,
+        // toda venda com crédito usado parece "manipulada" (total menor que a
+        // soma dos itens) e o servidor reescrevia de volta pro valor cheio,
+        // cobrando o cliente de novo pelo que já foi pago com crédito.
+        //
+        // sale.total SEMPRE representa o valor CHEIO da venda (bate com os
+        // itens), mesmo quando parte já foi paga como sinal de pedido — isso
+        // mantém recibo/histórico corretos. O sinal já recebido não entra
+        // aqui: ele é estornado do caixa separadamente no passo 6.5, já que
+        // o valor dele passa a estar embutido neste total.
         if (saleItems.length > 0) {
           const recalcItems = saleItems.reduce((s, i) => {
             return s + Math.round(safeParseFloat(i.price || i.unitPrice) * safeParseFloat(i.quantity) * 100) / 100;
           }, 0);
           const recalcTotal = Math.round(
-            (recalcItems + cleanSale.deliveryFee - cleanSale.discount + cleanSale.cardFee) * 100
+            (recalcItems + cleanSale.deliveryFee - cleanSale.discount + cleanSale.cardFee - cleanSale.usedCredit) * 100
           ) / 100;
           if (Math.abs(recalcTotal - cleanSale.total) > 0.02) {
             console.warn(`[CHECKOUT] Venda ${id}: total frontend=${cleanSale.total} recalculado=${recalcTotal} — corrigindo`);
@@ -272,6 +295,47 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           const presaleExists = await tx.presale.findUnique({ where: { id: presaleId }, select: { id: true } });
           if (presaleExists) {
             await tx.presale.update({ where: { id: presaleId }, data: { status: 'completed' } });
+          }
+        }
+
+        // 6.5. Estorna o(s) sinal(is) recebido(s) antes da confirmação (passo 0.5)
+        // — o valor deles já está embutido no total cheio da venda (passo 2),
+        // então o lançamento avulso original ficaria duplicando o valor no
+        // caixa. Só roda numa venda NOVA (isNewSale), pra não reestornar de
+        // novo num retry/upsert da mesma venda já existente.
+        if (isNewSale && priorOrderPayments.length > 0) {
+          for (const entry of priorOrderPayments) {
+            const reversalId = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+            await tx.cashFlow.update({
+              where: { id: entry.id },
+              data: {
+                voided: true,
+                voidedAt: new Date(),
+                voidedBy: session?.username || null,
+                voidedReason: 'Pedido confirmado como venda — valor já contabilizado no total da venda',
+              },
+            });
+            await tx.cashFlow.create({
+              data: {
+                id: reversalId,
+                type: entry.type === 'in' ? 'out' : 'in',
+                amount: entry.amount,
+                description: `ESTORNO: ${entry.description} — pedido confirmado como venda`,
+                registerId: entry.registerId,
+                paymentMethod: entry.paymentMethod,
+                cashType: entry.cashType || 'other',
+                reversalOf: entry.id,
+                date: new Date(),
+              },
+            });
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "CashFlowVoid" ("id","originalEntryId","voidedBy","reason","reversalEntryId")
+               VALUES ($1,$2,$3,$4,$5) ON CONFLICT ("originalEntryId") DO NOTHING`,
+              `void_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+              entry.id, session?.username || null,
+              'Pedido confirmado como venda — valor já contabilizado no total da venda',
+              reversalId
+            );
           }
         }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, voidCashFlowEntry, Sale } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -571,19 +571,10 @@ export default function Orders() {
         return;
       }
 
-      // A venda leva o valor CHEIO do pedido (linha 542) — os pagamentos
-      // parciais recebidos antes (via "Receber") já entraram no caixa como
-      // lançamentos avulsos e agora estão embutidos nesse total. Sem estornar
-      // esses lançamentos, o valor já recebido conta duas vezes no caixa: uma
-      // no lançamento avulso, outra dentro do total da venda.
-      if (alreadyPaid > 0) {
-        const priorPaymentFlows = getCashFlow().filter(
-          f => f.type === 'in' && !f.voided && (f as any).orderId === order.id
-        );
-        await Promise.all(priorPaymentFlows.map(f =>
-          voidCashFlowEntry(f.id, 'Pedido confirmado como venda — valor já contabilizado no total da venda')
-        ));
-      }
+      // A venda leva o valor CHEIO do pedido (linha 542) — o /api/checkout
+      // estorna atomicamente, na mesma transação, qualquer pagamento parcial
+      // já recebido antes (via "Receber"), já que o valor dele passa a estar
+      // embutido nesse total. Sem isso, contava duas vezes no caixa.
 
       if (order.customerId) {
         const troco = order.paymentMethod !== 'Pagar Depois' && (order.amountReceived || 0) > amountDueNow
