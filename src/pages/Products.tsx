@@ -167,7 +167,7 @@ const ProductRowMobile = React.memo(({
                 PROMO {formatCurrency(product.promoPrice)}
               </span>
             )}
-            <p className="text-[10px] text-gray-400 mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
+            <p className="text-xs text-gray-600 font-semibold mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
             <div className="flex gap-1 mt-1 justify-end flex-wrap">
               {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
               {product.boxPrice > 0 && <span className="text-[8px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
@@ -322,7 +322,7 @@ const ProductRowDesktop = React.memo(({
               PROMO {formatCurrency(product.promoPrice)}
             </span>
           )}
-          <p className="text-[10px] text-gray-400 mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
+          <p className="text-xs text-gray-600 font-semibold mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
           <div className="flex gap-1 mt-0.5 flex-wrap">
             {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
             {product.atacarejoPrice > 0 && <span className="text-[8px] px-1 bg-cyan-50 text-cyan-700 rounded border border-cyan-100 font-bold uppercase">Atcj</span>}
