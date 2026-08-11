@@ -1082,17 +1082,10 @@ export default function Orders() {
                   </div>
                 </div>
 
-                <div className="flex gap-3">
-                  <Button
-                    variant="outline"
-                    className="flex-1 h-12 rounded-xl"
-                    onClick={() => setViewingOrder(null)}
-                  >
-                    Fechar
-                  </Button>
+                <div className="space-y-2">
                   {viewingOrder.status === 'awaiting_confirmation' ? (
                     <Button
-                      className="flex-1 h-12 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+                      className="w-full h-12 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
                       disabled={confirmingOrderId === viewingOrder.id}
                       onClick={() => {
                         const order = viewingOrder;
@@ -1105,7 +1098,7 @@ export default function Orders() {
                     </Button>
                   ) : (
                     <Button
-                      className="flex-1 h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
+                      className="w-full h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
                       onClick={() => {
                         setViewingOrder(null);
                         navigate('/pdv', { state: { editOrder: viewingOrder } });
@@ -1115,23 +1108,32 @@ export default function Orders() {
                       Finalizar no PDV
                     </Button>
                   )}
-                  <Button
-                    variant="outline"
-                    className="flex-1 h-12 rounded-xl text-gray-600"
-                    onClick={() => handlePrint(viewingOrder)}
-                  >
-                    <Printer className="w-4 h-4 mr-2" />
-                    Imprimir
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="flex-1 h-12 rounded-xl text-gray-600"
-                    disabled={sharingOrderId === viewingOrder.id}
-                    onClick={() => handleShare(viewingOrder)}
-                  >
-                    <Share2 className="w-4 h-4 mr-2" />
-                    {sharingOrderId === viewingOrder.id ? 'Gerando...' : 'Compartilhar'}
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      className="flex-1 h-12 rounded-xl"
+                      onClick={() => setViewingOrder(null)}
+                    >
+                      Fechar
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="flex-1 h-12 rounded-xl text-gray-600"
+                      onClick={() => handlePrint(viewingOrder)}
+                    >
+                      <Printer className="w-4 h-4 mr-2" />
+                      Imprimir
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="flex-1 h-12 rounded-xl text-gray-600"
+                      disabled={sharingOrderId === viewingOrder.id}
+                      onClick={() => handleShare(viewingOrder)}
+                    >
+                      <Share2 className="w-4 h-4 mr-2" />
+                      {sharingOrderId === viewingOrder.id ? 'Gerando...' : 'Compartilhar'}
+                    </Button>
+                  </div>
                 </div>
                 {viewingOrder.status === 'awaiting_confirmation' && (
                   <button
