@@ -35,41 +35,6 @@ const reportProductSaveDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: 
 };
 // #endregion
 
-// �"��"��"� Price fields config �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
-type PriceFieldConfig = { key: string; label: string; visible: boolean; required?: boolean };
-const DEFAULT_PRICE_FIELDS: PriceFieldConfig[] = [
-  // VAREJO
-  { key: 'sellPrice',         label: 'Preço Varejo',      visible: true,  required: true },
-  { key: 'promoPrice',        label: 'Promoção',           visible: true,  required: false },
-  // ATACADO / CAIXA
-  { key: 'boxPrice',          label: 'Preço Caixa/Fardo',  visible: true,  required: false },
-  { key: 'wholesalePrice',    label: 'Preço Atacado',      visible: true,  required: false },
-  { key: 'wholesaleMinQty',   label: 'Mín. Atacado (UN)',  visible: true,  required: false },
-  { key: 'wholesaleBoxPrice', label: 'Atacado Caixa',      visible: true,  required: false },
-  { key: 'atacarejoPrice',    label: 'Preço Atacarejo',    visible: true,  required: false },
-  // OUTROS
-  { key: 'ifoodPrice',        label: 'Preço iFood',        visible: true,  required: false },
-  { key: 'repricePrice',      label: 'Reposição',          visible: true,  required: false },
-];
-type PriceSection = { key: string; label: string; bg: string; text: string; border: string; fields: string[] };
-const PRICE_SECTIONS: PriceSection[] = [
-  { key: 'varejo',   label: 'VAREJO',          bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',  fields: ['sellPrice', 'promoPrice'] },
-  { key: 'atacado',  label: 'ATACADO / CAIXA', bg: 'bg-amber-50',  text: 'text-amber-700',  border: 'border-amber-200', fields: ['boxPrice', 'wholesalePrice', 'wholesaleMinQty', 'wholesaleBoxPrice', 'atacarejoPrice'] },
-  { key: 'outros',   label: 'OUTROS',          bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200',fields: ['ifoodPrice', 'repricePrice'] },
-];
-function parsePriceFields(json?: string | null): PriceFieldConfig[] {
-  try {
-    if (json) {
-      const parsed: PriceFieldConfig[] = JSON.parse(json);
-      return DEFAULT_PRICE_FIELDS.map(d => {
-        const s = parsed.find(p => p.key === d.key);
-        return s ? { ...d, label: s.label, visible: s.visible, required: s.required ?? d.required } : d;
-      });
-    }
-  } catch {}
-  return DEFAULT_PRICE_FIELDS.map(d => ({ ...d }));
-}
-
 // �"��"��"� Types �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 type PackageRow = {
   id: string;
@@ -169,10 +134,6 @@ export default function ProductForm() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const hasPopulated = useRef(false);
   const [errorField, setErrorField] = useState<string | null>(null);
-  const [priceFields, setPriceFields] = useState<PriceFieldConfig[]>(() =>
-    parsePriceFields(getCompanySettings().priceFieldsConfig)
-  );
-  const [isPriceEditing, setIsPriceEditing] = useState(false);
   const [showConversaoPreview, setShowConversaoPreview] = useState(false);
   const [showEmbalagens, setShowEmbalagens] = useState(false);
   const [showAllEntryPkgs, setShowAllEntryPkgs] = useState(false);
@@ -234,10 +195,6 @@ export default function ProductForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState('dados');
-  const [showPriceModal, setShowPriceModal] = useState(false);
-  const [activePriceTab, setActivePriceTab] = useState('varejo');
-  const [expandedPriceSections, setExpandedPriceSections] = useState<string[]>([]);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [stockDisplayInput, setStockDisplayInput] = useState('0');
 
   // �"��"� Base unit �"��"�
@@ -267,7 +224,6 @@ export default function ProductForm() {
     setUrlInput('');
     setIsUploadingImage(false);
     setErrorField(null);
-    setIsPriceEditing(false);
     setShowConversaoPreview(false);
     setShowEmbalagens(false);
     setShowAllEntryPkgs(false);
@@ -318,10 +274,6 @@ export default function ProductForm() {
 
     setIsSaving(false);
     setActiveStep('dados');
-    setShowPriceModal(false);
-    setActivePriceTab('varejo');
-    setExpandedPriceSections([]);
-    setAdvancedOpen(false);
     setStockDisplayInput('0');
     setBaseUnit('UN');
   }, [id, isEdit]);
@@ -434,24 +386,6 @@ export default function ProductForm() {
     }, 8000);
     return () => clearTimeout(timer);
   }, [isEdit, formReady]);
-
-  const savePriceFields = useCallback((fields: PriceFieldConfig[]) => {
-    apiFetch('/api/companySettings/priceFieldsConfig', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ priceFieldsConfig: JSON.stringify(fields) }),
-    }).catch(() => {});
-  }, []);
-
-  // Open relevant price sections when the modal is first shown
-  useEffect(() => {
-    if (!showPriceModal) return;
-    const open: string[] = [];
-    if (wholesalePriceInput || atacarejoPriceInput) open.push('atacado');
-    if (boxPriceInput || wholesaleBoxPriceInput) open.push('caixa');
-    if (ifoodPriceInput || repricePriceInput) open.push('extras');
-    setExpandedPriceSections(open);
-  }, [showPriceModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // �"��"� Derived values �"��"�
   const buyPrice = parseCurrency(buyPriceInput) || 0;
@@ -697,21 +631,11 @@ export default function ProductForm() {
     if (isSaving) return;
     if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
     if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
-
-    const priceInputMap: Record<string, string> = {
-      sellPrice: sellPriceInput, promoPrice: promoPriceInput,
-      boxPrice: boxPriceInput, wholesalePrice: wholesalePriceInput,
-      wholesaleMinQty: wholesaleMinQtyInput, wholesaleBoxPrice: wholesaleBoxPriceInput,
-      atacarejoPrice: atacarejoPriceInput, ifoodPrice: ifoodPriceInput, repricePrice: repricePriceInput,
-    };
-    for (const field of priceFields.filter(f => f.required && f.visible)) {
-      const val = priceInputMap[field.key];
-      if (!val || val === '0' || val === '0,00') {
-        toast.warning(`Informe o campo obrigatório: ${field.label}`);
-        setErrorField(field.key);
-        if (field.key === 'sellPrice') sellPriceRef.current?.focus();
-        return;
-      }
+    if (!sellPriceInput || sellPriceInput === '0' || sellPriceInput === '0,00') {
+      toast.warning('Informe o campo obrigatório: Preço Varejo');
+      setErrorField('sellPrice');
+      sellPriceRef.current?.focus();
+      return;
     }
     // Estoque: se estiver editando, aplica a DIFERENÇA (delta) atomicamente no
     // servidor antes de salvar o resto do produto — nunca grava currentStock
@@ -1032,6 +956,20 @@ export default function ProductForm() {
             </div>
           </div>
 
+          {/* ── Descrição ── */}
+          <div>
+            <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+              Descrição <span className="font-normal text-gray-400">(opcional, aparece no catálogo)</span>
+            </label>
+            <textarea
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder="Ex: Cachaça envelhecida, ideal para caipirinha..."
+              rows={2}
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-800 resize-none focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
+          </div>
+
           {/* ── Categoria + Unidade ── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -1237,7 +1175,7 @@ export default function ProductForm() {
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-600 mb-1.5">
-                  Preço de Venda
+                  Preço de Venda *
                   <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
                 </label>
                 <div className="relative">
