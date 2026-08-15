@@ -6,6 +6,21 @@
   --color-mr-yellow: #f59e0b; /* Amber 500 - Gold */
   --color-mr-yellow-dark: #d97706; /* Amber 600 */
   --color-mr-bg: #f8fafc; /* Slate 50 - Cleaner, more modern background */
+
+  /* Escala de raio "flat ERP" — substitui a escala padrão do Tailwind
+     (que ia de 2px a 24px) por valores bem mais discretos. rounded-full
+     não é tocado de propósito: avatares/bolinhas continuam redondos. */
+  --radius-sm: 0.125rem;  /* 2px */
+  --radius-md: 0.25rem;   /* 4px */
+  --radius-lg: 0.25rem;   /* 4px */
+  --radius-xl: 0.25rem;   /* 4px  (era 12px) */
+  --radius-2xl: 0.375rem; /* 6px  (era 16px) */
+  --radius-3xl: 0.375rem; /* 6px  (era 24px) */
+
+  /* Tokens reais pros componentes ui/ (que hoje referenciam variáveis
+     shadcn nunca definidas: bg-card, border-input, bg-background etc.) */
+  --color-border-flat: #d1d5db; /* gray-300 */
+  --color-label: #6b7280;       /* gray-500 */
 }
 
 @layer utilities {

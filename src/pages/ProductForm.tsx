@@ -8,6 +8,9 @@ import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils'
 import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Tag } from '@/components/ui/tag';
 import { toast } from 'sonner';
 import {
   ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X, Calculator
@@ -831,7 +834,7 @@ export default function ProductForm() {
             Produtos
           </button>
           <span className="text-gray-300 text-sm">/</span>
-          <h1 className="text-sm font-black text-gray-800">
+          <h1 className="text-sm font-semibold text-gray-800">
             {isEdit ? 'Editar Produto' : 'Novo Produto'}
           </h1>
         </div>
@@ -846,14 +849,12 @@ export default function ProductForm() {
         )}
 
         {/* ── Toggle Ativar / Desativar produto ── */}
-        <div className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-colors ${
-          isActive
-            ? 'bg-emerald-50 border-emerald-200'
-            : 'bg-red-50 border-red-200'
+        <div className={`flex items-center justify-between px-4 py-3 rounded-sm border border-gray-200 border-l-2 transition-colors ${
+          isActive ? 'border-l-emerald-500' : 'border-l-red-500'
         }`}>
           <div>
-            <p className={`text-sm font-bold ${isActive ? 'text-emerald-700' : 'text-red-700'}`}>
-              {isActive ? '✅ Produto Ativo' : '🚫 Produto Desativado'}
+            <p className={`text-sm font-semibold ${isActive ? 'text-emerald-700' : 'text-red-700'}`}>
+              {isActive ? 'Produto Ativo' : 'Produto Desativado'}
             </p>
             <p className="text-xs text-gray-500 mt-0.5">
               {isActive
@@ -864,7 +865,7 @@ export default function ProductForm() {
           <button
             type="button"
             onClick={() => setIsActive(v => !v)}
-            className={`h-9 px-4 rounded-xl text-xs font-black border-2 transition-all whitespace-nowrap ${
+            className={`h-9 px-4 rounded-sm text-xs font-medium border transition-all whitespace-nowrap ${
               isActive
                 ? 'bg-white text-red-600 border-red-300 hover:bg-red-50'
                 : 'bg-white text-emerald-600 border-emerald-300 hover:bg-emerald-50'
@@ -886,9 +887,9 @@ export default function ProductForm() {
                 key={sid}
                 type="button"
                 onClick={() => scrollTo(sid)}
-                className={`flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                className={`flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
                   activeStep === sid
-                    ? 'bg-gray-900 text-white border-gray-900 shadow-sm'
+                    ? 'bg-gray-900 text-white border-gray-900'
                     : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300 hover:text-gray-700'
                 }`}
               >
@@ -900,23 +901,18 @@ export default function ProductForm() {
         </div>
 
         {/* Card Principal — duas colunas no desktop: Dados + Estoque | Preços */}
-        <div ref={secRefs.dados} className="scroll-mt-16 bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6">
+        <div ref={secRefs.dados} className="scroll-mt-16 bg-white rounded-sm border border-gray-200 p-5 sm:p-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-10 gap-y-5">
           <div className="space-y-5">
 
           {/* ── Cabeçalho da seção Dados ── */}
-          <div className="flex items-center gap-2 -mb-1">
-            <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-              <Info className="w-4 h-4 text-blue-600" />
-            </div>
-            <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Dados do Produto</p>
-          </div>
+          <SectionHeader label="Dados do Produto" icon={<Info />} className="-mb-1" />
 
           {/* ── Imagem + Nome ── */}
           <div className="flex gap-4 items-start">
             <div className="flex-shrink-0">
               <div
-                className="w-16 h-16 rounded-xl bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden cursor-pointer hover:border-blue-300 transition-colors"
+                className="w-16 h-16 rounded-sm bg-gray-50 border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden cursor-pointer hover:border-blue-300 transition-colors"
                 onClick={() => imageInputRef.current?.click()}
                 title="Clique para enviar imagem"
               >
@@ -929,7 +925,7 @@ export default function ProductForm() {
               {isUploadingImage && <p className="text-[10px] text-blue-500 text-center mt-1">Enviando...</p>}
             </div>
             <div className="flex-1">
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Nome do Produto *</label>
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">Nome do Produto *</label>
               <Input
                 ref={nameRef}
                 value={name}
@@ -971,7 +967,7 @@ export default function ProductForm() {
 
           {/* ── Descrição ── */}
           <div>
-            <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+            <label className="block text-sm font-medium text-gray-600 mb-1.5">
               Descrição <span className="font-normal text-gray-400">(opcional, aparece no catálogo)</span>
             </label>
             <textarea
@@ -986,7 +982,7 @@ export default function ProductForm() {
           {/* ── Categoria + Unidade ── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Categoria</label>
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">Categoria</label>
               <select
                 value={category}
                 onChange={e => setCategory(e.target.value)}
@@ -997,17 +993,17 @@ export default function ProductForm() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">Unidade de Medida</label>
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">Unidade de Medida</label>
               <div className="flex flex-wrap gap-1.5">
                 {(['UN', 'KG', 'G', 'L', 'ML'] as const).map(u => (
                   <button
                     key={u}
                     type="button"
                     onClick={() => handleBaseUnitChange(u)}
-                    className={`px-4 py-2 rounded-lg border-2 text-sm font-black transition-all ${
+                    className={`px-4 py-2 rounded-sm border text-sm font-semibold transition-all ${
                       baseUnit === u
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-gray-200 bg-white text-gray-600 hover:border-blue-300 hover:bg-blue-50'
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-gray-300 bg-white text-gray-600 hover:border-blue-300 hover:bg-blue-50'
                     }`}
                   >
                     {u}
@@ -1016,7 +1012,7 @@ export default function ProductForm() {
                 {!(['UN', 'KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
                   <button
                     type="button"
-                    className="px-4 py-2 rounded-lg border-2 border-blue-500 bg-blue-600 text-white text-sm font-black"
+                    className="px-4 py-2 rounded-sm border border-blue-600 bg-blue-600 text-white text-sm font-semibold"
                     title={`Unidade atual: ${baseUnit}`}
                   >
                     {baseUnit}
@@ -1029,7 +1025,7 @@ export default function ProductForm() {
           {/* ── Código de Barras + Código ── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">
                 Código de Barras <span className="font-normal text-gray-400">(opcional)</span>
               </label>
               <Input
@@ -1040,7 +1036,7 @@ export default function ProductForm() {
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">
                 Código <span className="font-normal text-gray-400">(automático)</span>
               </label>
               <Input
@@ -1052,16 +1048,11 @@ export default function ProductForm() {
           </div>
 
           {/* ── Estoque (coluna esquerda) ── */}
-          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-gray-100 pt-4">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
-                <Package className="w-4 h-4 text-amber-600" />
-              </div>
-              <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Estoque</p>
-            </div>
+          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-gray-200 pt-4">
+            <SectionHeader label="Estoque" icon={<Package />} className="mb-4" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
                 </label>
                 <Input
@@ -1096,7 +1087,7 @@ export default function ProductForm() {
                 )}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   Estoque Mínimo <span className="text-gray-400 font-normal">({baseUnit})</span>
                 </label>
                 <Input
@@ -1112,19 +1103,14 @@ export default function ProductForm() {
           </div>
 
           {/* ── Coluna direita: Preços ── */}
-          <div className="lg:border-l lg:border-gray-100 lg:pl-10">
-          <div ref={secRefs.precos} className="scroll-mt-16 border-t lg:border-t-0 border-gray-100 pt-4 lg:pt-0">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
-                <DollarSign className="w-4 h-4 text-emerald-600" />
-              </div>
-              <p className="text-sm font-black text-gray-700 uppercase tracking-wider">Preços</p>
-            </div>
+          <div className="lg:border-l lg:border-gray-200 lg:pl-10">
+          <div ref={secRefs.precos} className="scroll-mt-16 border-t lg:border-t-0 border-gray-200 pt-4 lg:pt-0">
+            <SectionHeader label="Preços" icon={<DollarSign />} className="mb-4" />
 
             {/* ── Custo + Venda ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Preço de Custo *</label>
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">Preço de Custo *</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                   <Input
@@ -1137,9 +1123,9 @@ export default function ProductForm() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   Preço de Venda *
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                  <Tag className="ml-1.5 align-middle">por UN</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1162,9 +1148,9 @@ export default function ProductForm() {
               const simLucro = buyPrice > 0 && simPrice > 0 ? simPrice - buyPrice : null;
               const simMargem = simLucro !== null && simPrice > 0 ? (simLucro / simPrice) * 100 : null;
               return (
-                <div className="flex items-center gap-3 flex-wrap mb-3 px-3.5 py-3 rounded-xl border border-gray-200 bg-gray-50">
+                <div className="flex items-center gap-3 flex-wrap mb-3 px-3.5 py-3 rounded-sm border border-gray-200 bg-white">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1.5 flex items-center gap-1.5">
+                    <label className="block text-xs font-medium text-gray-500 mb-1.5 flex items-center gap-1.5">
                       <Calculator className="w-3.5 h-3.5 text-gray-400" />
                       Simular Preço de Venda
                     </label>
@@ -1184,20 +1170,20 @@ export default function ProductForm() {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-5 min-w-0">
                       <div className="text-center">
                         <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Lucro</p>
-                        <p className={`text-sm font-black mt-1 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                        <p className={`text-sm font-semibold mt-1 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
                           {simLucro >= 0 ? '+' : ''}{formatCurrency(simLucro)}
                         </p>
                       </div>
                       <div className="text-center">
                         <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Margem</p>
-                        <p className={`text-sm font-black mt-1 ${simMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
+                        <p className={`text-sm font-semibold mt-1 ${simMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
                           {simMargem.toFixed(1)}%
                         </p>
                       </div>
                       {boxQtyNum > 1 && simPrice > 0 && (
                         <div className="text-center">
                           <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">{boxQtyNum} un</p>
-                          <p className="text-sm font-black mt-1 text-blue-600">
+                          <p className="text-sm font-semibold mt-1 text-blue-600">
                             {formatCurrency(simPrice * boxQtyNum)}
                           </p>
                           {buyPrice > 0 && (() => {
@@ -1229,17 +1215,15 @@ export default function ProductForm() {
                 <button
                   type="button"
                   onClick={() => setAdvancedOpen(v => !v)}
-                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors text-left mb-3"
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-sm border border-gray-200 bg-white hover:bg-gray-50 transition-colors text-left mb-3"
                 >
-                  <span className="flex items-center gap-1.5 text-sm font-bold text-gray-700">
+                  <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
                     {advancedOpen ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />}
                     Preços Avançados
                     <span className="text-xs font-normal text-gray-400 hidden sm:inline">(Atacado, Atacarejo, Caixa/Fardo, Repreço, Promoção, iFood)</span>
                   </span>
                   {!advancedOpen && advancedTags.length > 0 && (
-                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full whitespace-nowrap">
-                      {advancedTags.join(' · ')}
-                    </span>
+                    <Tag tone="info">{advancedTags.join(' · ')}</Tag>
                   )}
                 </button>
               );
@@ -1250,10 +1234,10 @@ export default function ProductForm() {
             {/* ── Atacado ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1.5 align-middle" />
                   Preço Atacado
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                  <Tag className="ml-1.5 align-middle">por UN</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1263,7 +1247,7 @@ export default function ProductForm() {
                 {boxTotalHint(parseCurrency(wholesalePriceInput))}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacado</label>
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">Qtd Mínima Atacado</label>
                 <Input value={wholesaleMinQtyInput} onChange={e => setWholesaleMinQtyInput(e.target.value)} type="number" placeholder="0" className="h-11 rounded-xl font-mono text-base border-gray-200" />
               </div>
             </div>
@@ -1271,10 +1255,10 @@ export default function ProductForm() {
             {/* ── Atacarejo ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-orange-400 mr-1.5 align-middle" />
                   Preço Atacarejo
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                  <Tag className="ml-1.5 align-middle">por UN</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1284,14 +1268,14 @@ export default function ProductForm() {
                 {boxTotalHint(parseCurrency(atacarejoPriceInput))}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">Qtd Mínima Atacarejo</label>
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">Qtd Mínima Atacarejo</label>
                 <Input value={atacarejoMinQtyInput} onChange={e => setAtacarejoMinQtyInput(e.target.value)} type="number" placeholder="0" className="h-11 rounded-xl font-mono text-base border-gray-200" />
               </div>
             </div>
 
             {/* ── Qtd por Caixa/Fardo ── */}
             <div className="mb-4">
-              <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">
                 <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                 Qtd por Caixa / Fardo <span className="font-normal text-gray-400">(unidades por embalagem)</span>
               </label>
@@ -1313,10 +1297,10 @@ export default function ProductForm() {
             {/* ── Caixa/Fardo + Atacado Caixa ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                   Preço Caixa / Fardo
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle whitespace-nowrap">total</span>
+                  <Tag tone="info" className="ml-1.5 align-middle">total</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1336,10 +1320,10 @@ export default function ProductForm() {
                 })()}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
                   Atacado Caixa
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-blue-100 text-blue-700 align-middle whitespace-nowrap">total</span>
+                  <Tag tone="info" className="ml-1.5 align-middle">total</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1363,10 +1347,10 @@ export default function ProductForm() {
             {/* ── Repreço + Promoção ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-gray-400 mr-1.5 align-middle" />
                   Repreço
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                  <Tag className="ml-1.5 align-middle">por UN</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1385,10 +1369,10 @@ export default function ProductForm() {
                 {boxTotalHint(parseCurrency(repricePriceInput))}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5 align-middle" />
                   Promoção
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                  <Tag className="ml-1.5 align-middle">por UN</Tag>
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -1398,10 +1382,10 @@ export default function ProductForm() {
                   <button
                     type="button"
                     onClick={() => setPromoActive(v => !v)}
-                    className={`h-11 px-3 rounded-xl text-xs font-black border-2 transition-all whitespace-nowrap ${
+                    className={`h-11 px-3 rounded-sm text-xs font-semibold border transition-all whitespace-nowrap ${
                       promoActive
                         ? 'bg-emerald-500 text-white border-emerald-500'
-                        : 'bg-white text-gray-400 border-gray-200 hover:border-emerald-300 hover:text-emerald-600'
+                        : 'bg-white text-gray-400 border-gray-300 hover:border-emerald-300 hover:text-emerald-600'
                     }`}
                   >
                     {promoActive ? 'ATIVA' : 'ATIVAR'}
@@ -1422,10 +1406,10 @@ export default function ProductForm() {
                   <button
                     type="button"
                     onClick={() => setSuperPromo(v => !v)}
-                    className={`mt-2 flex items-center gap-2 h-8 px-3 rounded-xl text-xs font-black border-2 transition-all ${
+                    className={`mt-2 flex items-center gap-2 h-8 px-3 rounded-sm text-xs font-semibold border transition-all ${
                       superPromo
                         ? 'bg-orange-500 text-white border-orange-500'
-                        : 'bg-white text-gray-400 border-gray-200 hover:border-orange-300 hover:text-orange-500'
+                        : 'bg-white text-gray-400 border-gray-300 hover:border-orange-300 hover:text-orange-500'
                     }`}
                   >
                     ⚡ {superPromo ? 'OFERTA ATIVA' : 'Marcar como Oferta'}
@@ -1435,25 +1419,25 @@ export default function ProductForm() {
             </div>
 
             {/* ── iFood ── */}
-            <div className="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-4">
+            <div className="mt-4 rounded-sm border border-gray-200 border-l-2 border-l-red-400 p-4">
               <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-                <label className="text-sm font-semibold text-gray-700 flex items-center">
-                  <span className="w-5 h-5 rounded-md bg-red-600 text-white text-[8px] font-black flex items-center justify-center mr-2">iF</span>
+                <label className="text-sm font-medium text-gray-700 flex items-center">
+                  <span className="w-5 h-5 rounded-sm bg-red-600 text-white text-[8px] font-semibold flex items-center justify-center mr-2">iF</span>
                   Preço iFood
-                  <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-green-100 text-green-700 align-middle">por UN</span>
+                  <Tag className="ml-1.5 align-middle">por UN</Tag>
                 </label>
-                <div className="flex rounded-lg border border-red-200 overflow-hidden">
+                <div className="flex rounded-sm border border-gray-300 overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setIfoodUseDelivery(false)}
-                    className={`px-2.5 py-1.5 text-[10px] font-black transition-all ${!ifoodUseDelivery ? 'bg-red-600 text-white' : 'bg-white text-gray-500 hover:bg-red-50'}`}
+                    className={`px-2.5 py-1.5 text-[10px] font-semibold transition-all ${!ifoodUseDelivery ? 'bg-red-600 text-white' : 'bg-white text-gray-500 hover:bg-red-50'}`}
                   >
                     ENTREGA PRÓPRIA · {ifoodBasicPct.toFixed(1).replace('.', ',')}%
                   </button>
                   <button
                     type="button"
                     onClick={() => setIfoodUseDelivery(true)}
-                    className={`px-2.5 py-1.5 text-[10px] font-black transition-all ${ifoodUseDelivery ? 'bg-red-600 text-white' : 'bg-white text-gray-500 hover:bg-red-50'}`}
+                    className={`px-2.5 py-1.5 text-[10px] font-semibold transition-all ${ifoodUseDelivery ? 'bg-red-600 text-white' : 'bg-white text-gray-500 hover:bg-red-50'}`}
                   >
                     ENTREGADOR IFOOD · {ifoodDeliveryPct.toFixed(1).replace('.', ',')}%
                   </button>
@@ -1463,7 +1447,7 @@ export default function ProductForm() {
                 <div>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                    <Input value={ifoodPriceInput} onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-red-200 bg-white" />
+                    <Input value={ifoodPriceInput} onChange={e => setIfoodPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-300 bg-white" />
                   </div>
                   {sellPrice > 0 && (() => {
                     // Sugestão: preço no iFood que devolve líquido igual ao preço de varejo
@@ -1491,7 +1475,7 @@ export default function ProductForm() {
                         Taxas iFood ({ifoodActivePct.toFixed(1).replace('.', ',')}%): <span className="text-red-500 font-bold">−{formatCurrency(atual.taxas)}</span>
                       </p>
                       <p className="text-gray-600 font-semibold">
-                        Você recebe: <span className="font-black text-gray-800">{formatCurrency(atual.liquido)}</span>
+                        Você recebe: <span className="font-semibold text-gray-800">{formatCurrency(atual.liquido)}</span>
                       </p>
                       {buyPrice > 0 && (
                         <p className={`font-bold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>

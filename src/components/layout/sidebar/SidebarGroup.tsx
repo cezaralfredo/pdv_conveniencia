@@ -29,7 +29,7 @@ export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle, b
             onClick={onToggle}
             className="w-full flex items-center justify-between px-3 mb-1 group/hdr"
           >
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/45 group-hover/hdr:text-white/65 transition-colors select-none">
+            <span className="text-[9px] font-medium uppercase tracking-[0.12em] text-white/45 group-hover/hdr:text-white/65 transition-colors select-none">
               {group.label}
             </span>
             <ChevronDown

@@ -66,10 +66,10 @@ export const Sidebar = memo(function Sidebar({
               )}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-white leading-tight tracking-tight truncate">
+              <p className="text-sm font-semibold text-white leading-tight truncate">
                 {companySettings?.name || 'MR Bebidas'}
               </p>
-              <p className="text-[9px] font-bold text-mr-yellow/70 uppercase tracking-[0.15em] truncate">
+              <p className="text-[9px] font-medium text-mr-yellow/70 uppercase tracking-[0.1em] truncate">
                 {companySettings?.subtitle || 'Distribuidora'}
               </p>
             </div>

@@ -199,11 +199,7 @@ export default function Layout() {
           <button
             onClick={toggleCatalog}
             disabled={isTogglingCatalog}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all shrink-0 ${
-              companySettings?.catalogOnline !== false
-                ? 'border-green-400/40 bg-green-500/20 text-green-200'
-                : 'border-red-300/40 bg-red-500/30 text-red-200'
-            } disabled:opacity-60`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-medium border border-white/20 text-white transition-all shrink-0 disabled:opacity-60`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-400' : 'bg-red-400'}`} />
             {companySettings?.catalogOnline !== false ? 'Online' : 'Offline'}
@@ -219,12 +215,12 @@ export default function Layout() {
             onClick={() => setIsMobileMenuOpen(false)}
           />
           <div
-            className="relative bg-white rounded-t-[2.5rem] shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
+            className="relative bg-white rounded-t-lg shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
             onClick={e => e.stopPropagation()}
           >
               <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mt-4 mb-2 shrink-0" />
               <div className="p-6 border-b border-gray-100 flex items-center justify-between shrink-0">
-                <h2 className="text-xl font-black text-gray-900">Menu Principal</h2>
+                <h2 className="text-lg font-semibold text-gray-900">Menu Principal</h2>
                 <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 bg-gray-100 rounded-full text-gray-500">
                   <X size={20} />
                 </button>
@@ -240,10 +236,10 @@ export default function Layout() {
                   );
                   const itemContent = (
                     <>
-                      <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center', isActive ? 'bg-mr-red text-white' : 'bg-white text-gray-400 shadow-sm')}>
+                      <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center border', isActive ? 'bg-mr-red text-white border-mr-red' : 'bg-white text-gray-400 border-gray-200')}>
                         <Icon size={22} />
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-center leading-tight">{item.label}</span>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-center leading-tight">{item.label}</span>
                     </>
                   );
                   if (item.external) {
@@ -275,7 +271,7 @@ export default function Layout() {
               <div className="p-6 bg-gray-50 border-t border-gray-100">
                 <button
                   onClick={handleLogout}
-                  className="flex items-center justify-center gap-3 px-4 py-4 w-full rounded-2xl bg-white border border-gray-200 text-red-600 font-bold shadow-sm active:scale-95 transition-transform"
+                  className="flex items-center justify-center gap-3 px-4 py-4 w-full rounded-sm bg-white border border-gray-300 text-red-600 font-medium active:scale-95 transition-transform"
                 >
                   <LogOut size={20} />
                   <span>Sair do Sistema</span>
@@ -304,11 +300,7 @@ export default function Layout() {
               <button
                 onClick={toggleCatalog}
                 disabled={isTogglingCatalog}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border-2 transition-all ${
-                  companySettings?.catalogOnline !== false
-                    ? 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100'
-                    : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100'
-                } disabled:opacity-60 disabled:cursor-not-allowed`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-sm text-sm font-medium border border-gray-300 text-gray-600 hover:bg-gray-50 transition-all disabled:opacity-60 disabled:cursor-not-allowed`}
               >
                 <span className={`w-2 h-2 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-500' : 'bg-red-500'}`} />
                 {companySettings?.catalogOnline !== false ? 'Loja Online' : 'Loja Offline'}
@@ -317,17 +309,17 @@ export default function Layout() {
             <div className="relative">
               <button
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="flex items-center gap-3 p-1.5 rounded-2xl hover:bg-gray-50 transition-all border border-transparent hover:border-gray-100"
+                className="flex items-center gap-3 p-1.5 rounded-sm hover:bg-gray-50 transition-all border border-transparent hover:border-gray-200"
               >
                 <div className="text-right hidden sm:block">
-                  <p className="text-sm font-semibold text-gray-900 leading-tight">{currentUser?.name || 'Admin'}</p>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{userRoleName || 'Administrador'}</p>
+                  <p className="text-sm font-medium text-gray-900 leading-tight">{currentUser?.name || 'Admin'}</p>
+                  <p className="text-[10px] font-medium text-gray-400">{userRoleName || 'Administrador'}</p>
                 </div>
                 <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-mr-yellow flex items-center justify-center text-mr-red font-black shadow-sm border border-mr-yellow-dark/20">
+                  <div className="w-10 h-10 rounded-full bg-mr-yellow flex items-center justify-center text-mr-red font-semibold border border-mr-yellow-dark/20">
                     {currentUser?.name?.charAt(0).toUpperCase() || 'AD'}
                   </div>
-                  <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-white rounded-full shadow-sm border border-gray-100 flex items-center justify-center">
+                  <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-white rounded-full border border-gray-200 flex items-center justify-center">
                     <ChevronDown size={12} className={cn('text-gray-400 transition-transform duration-200', isUserMenuOpen && 'rotate-180')} />
                   </div>
                 </div>
@@ -336,10 +328,10 @@ export default function Layout() {
               {isUserMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setIsUserMenuOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 z-20 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-gray-50 mb-1 sm:hidden">
-                        <p className="text-sm font-bold text-gray-900">{currentUser?.name || 'Admin'}</p>
-                        <p className="text-[10px] font-bold text-gray-400 uppercase">{userRoleName || 'Administrador'}</p>
+                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-sm shadow-md border border-gray-200 py-2 z-20 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-gray-100 mb-1 sm:hidden">
+                        <p className="text-sm font-medium text-gray-900">{currentUser?.name || 'Admin'}</p>
+                        <p className="text-[10px] font-medium text-gray-400">{userRoleName || 'Administrador'}</p>
                       </div>
                       <button
                         onClick={() => { setIsUserMenuOpen(false); setIsChangePasswordOpen(true); }}
@@ -389,7 +381,7 @@ export default function Layout() {
                   <div className={cn('p-2 rounded-xl transition-all duration-200', isMobileMenuOpen ? 'bg-mr-red/5' : 'bg-transparent')}>
                     <Icon size={24} />
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-tighter">{item.name}</span>
+                  <span className="text-[10px] font-medium uppercase tracking-tighter">{item.name}</span>
                 </button>
               );
             }
@@ -400,7 +392,7 @@ export default function Layout() {
                   <div className={cn('w-16 h-16 rounded-full flex items-center justify-center shadow-xl transition-all active:scale-90', isActive ? 'bg-mr-yellow text-mr-red ring-4 ring-white' : 'bg-mr-red text-white ring-4 ring-white')}>
                     <Icon size={32} strokeWidth={2.5} />
                   </div>
-                  <span className={cn('text-[10px] font-black uppercase tracking-widest mt-2', isActive ? 'text-mr-red' : 'text-gray-500')}>{item.name}</span>
+                  <span className={cn('text-[10px] font-medium uppercase tracking-widest mt-2', isActive ? 'text-mr-red' : 'text-gray-500')}>{item.name}</span>
                 </Link>
               );
             }
@@ -423,7 +415,7 @@ export default function Layout() {
                     <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" aria-hidden />
                   )}
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-tighter">{item.name}</span>
+                <span className="text-[10px] font-medium uppercase tracking-tighter">{item.name}</span>
               </Link>
             );
           })}
