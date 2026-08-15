@@ -312,9 +312,16 @@ const ProductRowDesktop = React.memo(({
         <StockBadge product={product} productById={productById} />
       </div>
 
+      {/* CUSTO */}
+      <div className="hidden lg:block">
+        <span className="text-sm text-gray-600 font-semibold whitespace-nowrap">{formatCurrency(product.buyPrice)}</span>
+      </div>
+
       {/* PREÇO */}
       <div>
         <div className="flex flex-col">
+          {/* Em telas menores (sm–lg) não tem coluna Custo separada, então mostra aqui */}
+          <p className="lg:hidden text-xs text-gray-600 font-semibold">Custo: {formatCurrency(product.buyPrice)}</p>
           <span className="font-bold text-gray-900 text-sm whitespace-nowrap">
             {formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}
           </span>
@@ -323,8 +330,6 @@ const ProductRowDesktop = React.memo(({
               PROMO {formatCurrency(product.promoPrice)}
             </span>
           )}
-          {/* Em telas menores (sm–lg) não tem coluna Custo separada, então mostra aqui */}
-          <p className="lg:hidden text-xs text-gray-600 font-semibold mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
           <div className="flex gap-1 mt-0.5 flex-wrap">
             {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
             {product.atacarejoPrice > 0 && <span className="text-[8px] px-1 bg-cyan-50 text-cyan-700 rounded border border-cyan-100 font-bold uppercase">Atcj</span>}
@@ -336,11 +341,6 @@ const ProductRowDesktop = React.memo(({
             )}
           </div>
         </div>
-      </div>
-
-      {/* CUSTO */}
-      <div className="hidden lg:block">
-        <span className="text-sm text-gray-600 font-semibold whitespace-nowrap">{formatCurrency(product.buyPrice)}</span>
       </div>
 
       {/* AÇÕES */}
@@ -2926,11 +2926,11 @@ export default function Products() {
                   <div className="hidden lg:block">Categoria</div>
                   <div className="hidden lg:block">Embalagem</div>
                   <div className="hidden lg:block">Estoque</div>
+                  <div className="hidden lg:block">Custo</div>
                   <div>
-                    <span className="lg:hidden">Preço / Custo</span>
+                    <span className="lg:hidden">Custo / Preço</span>
                     <span className="hidden lg:inline">Preço</span>
                   </div>
-                  <div className="hidden lg:block">Custo</div>
                   <div className="text-right">Ações</div>
                 </div>
 
