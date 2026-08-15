@@ -3430,6 +3430,7 @@ export default function POS() {
                   className="h-9 text-sm"
                 />
               </div>
+              {/* Dados básicos: custo e estoque, não são preço de venda */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Custo</label>
@@ -3443,6 +3444,23 @@ export default function POS() {
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Estoque</label>
+                  <Input
+                    value={editFields.stock}
+                    onChange={e => setEditFields(f => ({ ...f, stock: e.target.value }))}
+                    onKeyDown={submitEditOnEnter}
+                    className="h-9 text-sm"
+                    placeholder="0"
+                  />
+                  {parseFloat(editFields.stock) < 0 && (
+                    <p className="text-[11px] mt-0.5 font-semibold text-red-500">Estoque não pode ser negativo</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Preço de venda principal + promoção */}
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-100">
+                <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Varejo</label>
                   <Input
                     value={editFields.sellPrice}
@@ -3454,6 +3472,22 @@ export default function POS() {
                   />
                   {quickEditHint(editFields.sellPrice, parseCurrency(editFields.buyPrice))}
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Promo</label>
+                  <Input
+                    value={editFields.promoPrice}
+                    onChange={e => setEditFields(f => ({ ...f, promoPrice: formatCurrencyInput(e.target.value) }))}
+                    onKeyDown={submitEditOnEnter}
+                    inputMode="numeric"
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                  {quickEditHint(editFields.promoPrice, parseCurrency(editFields.buyPrice))}
+                </div>
+              </div>
+
+              {/* Preços por quantidade/tier */}
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Preço Atacado</label>
                   <Input
@@ -3478,7 +3512,7 @@ export default function POS() {
                   />
                   {quickEditHint(editFields.atacarejoPrice, parseCurrency(editFields.buyPrice))}
                 </div>
-                <div>
+                <div className="col-span-2">
                   <label className="block text-xs font-medium text-gray-600 mb-1">
                     Preço Caixa/Fardo{editingProduct.boxQuantity && editingProduct.boxQuantity > 1 ? ` (${editingProduct.boxQuantity}un)` : ''}
                   </label>
@@ -3491,31 +3525,6 @@ export default function POS() {
                     placeholder="0,00"
                   />
                   {quickEditHint(editFields.boxPrice, parseCurrency(editFields.buyPrice) * Math.max(1, editingProduct.boxQuantity || 1))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Preço Promo</label>
-                  <Input
-                    value={editFields.promoPrice}
-                    onChange={e => setEditFields(f => ({ ...f, promoPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(editFields.promoPrice, parseCurrency(editFields.buyPrice))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Estoque</label>
-                  <Input
-                    value={editFields.stock}
-                    onChange={e => setEditFields(f => ({ ...f, stock: e.target.value }))}
-                    onKeyDown={submitEditOnEnter}
-                    className="h-9 text-sm"
-                    placeholder="0"
-                  />
-                  {parseFloat(editFields.stock) < 0 && (
-                    <p className="text-[11px] mt-0.5 font-semibold text-red-500">Estoque não pode ser negativo</p>
-                  )}
                 </div>
               </div>
               <div className="flex items-center gap-4 pt-1">
