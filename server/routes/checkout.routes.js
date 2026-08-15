@@ -301,11 +301,20 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // 6.5. Estorna o(s) sinal(is) recebido(s) antes da confirmação (passo 0.5)
         // — o valor deles já está embutido no total cheio da venda (passo 2),
         // então o lançamento avulso original ficaria duplicando o valor no
-        // caixa. Só roda numa venda NOVA (isNewSale), pra não reestornar de
-        // novo num retry/upsert da mesma venda já existente.
+        // Total Geral do caixa. Só roda numa venda NOVA (isNewSale), pra não
+        // reestornar de novo num retry/upsert da mesma venda já existente.
+        //
+        // Sem lançamento de reversão aqui de propósito: o dinheiro/pix do
+        // sinal foi mesmo recebido, então precisa continuar contando no
+        // detalhamento por forma de pagamento e na gaveta (o cálculo de
+        // byPM/dinheiro em Cashier.tsx e cashRegister.routes.js já inclui
+        // lançamentos estornados de propósito, só o Total Geral exclui). Um
+        // lançamento de saída "fantasma" aqui subtrairia esse valor de novo
+        // do Total Geral (dessa vez pra menos), reproduzindo o mesmo tipo de
+        // bug só que ao contrário. Só marcar voided=true já é suficiente:
+        // exclui do Total Geral e mantém o motivo registrado (auditoria).
         if (isNewSale && priorOrderPayments.length > 0) {
           for (const entry of priorOrderPayments) {
-            const reversalId = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
             await tx.cashFlow.update({
               where: { id: entry.id },
               data: {
@@ -315,26 +324,12 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
                 voidedReason: 'Pedido confirmado como venda — valor já contabilizado no total da venda',
               },
             });
-            await tx.cashFlow.create({
-              data: {
-                id: reversalId,
-                type: entry.type === 'in' ? 'out' : 'in',
-                amount: entry.amount,
-                description: `ESTORNO: ${entry.description} — pedido confirmado como venda`,
-                registerId: entry.registerId,
-                paymentMethod: entry.paymentMethod,
-                cashType: entry.cashType || 'other',
-                reversalOf: entry.id,
-                date: new Date(),
-              },
-            });
             await tx.$executeRawUnsafe(
               `INSERT INTO "CashFlowVoid" ("id","originalEntryId","voidedBy","reason","reversalEntryId")
-               VALUES ($1,$2,$3,$4,$5) ON CONFLICT ("originalEntryId") DO NOTHING`,
+               VALUES ($1,$2,$3,$4,NULL) ON CONFLICT ("originalEntryId") DO NOTHING`,
               `void_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
               entry.id, session?.username || null,
-              'Pedido confirmado como venda — valor já contabilizado no total da venda',
-              reversalId
+              'Pedido confirmado como venda — valor já contabilizado no total da venda'
             );
           }
         }

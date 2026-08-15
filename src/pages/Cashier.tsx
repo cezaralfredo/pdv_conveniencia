@@ -459,7 +459,11 @@ export default function Cashier() {
   const calculateFinancials = (salesList: any[], flowsList: any[]) => {
     let pix = 0; let cartao = 0; let debito = 0; let credito = 0; let parcelado = 0; let dinheiro = 0; let pagarDepois = 0; let cardFees = 0;
     
-    // Order Payments in Flows
+    // Order Payments in Flows — usa TODOS os lançamentos (inclusive
+    // estornados) pro detalhamento por forma de pagamento: o dinheiro/pix
+    // foi recebido de verdade e continua na gaveta, mesmo que o lançamento
+    // tenha sido estornado depois (pra não duplicar no total geral — ver
+    // orderPaymentsTotal abaixo, que exclui os estornados).
     const orderFlows = flowsList.filter(f => f.type === 'in' && (f as any).orderId);
     orderFlows.forEach(i => {
       const pm = (i as any).paymentMethod;
@@ -514,7 +518,12 @@ export default function Cashier() {
       }
     });
 
-    return { pix, cartao, debito, credito, parcelado, dinheiro, pagarDepois, cardFees, orderPaymentsTotal: orderFlows.reduce((a, b) => a + Number(b.amount || 0), 0) };
+    // orderPaymentsTotal exclui os estornados — esse valor entra no Total
+    // Geral do caixa (junto com salesIn), e a venda que confirmou o pedido já
+    // carrega esse valor no próprio total (ver checkout.routes.js); contar de
+    // novo aqui duplicaria.
+    const orderPaymentsTotal = orderFlows.filter(f => !(f as any).voided).reduce((a, b) => a + Number(b.amount || 0), 0);
+    return { pix, cartao, debito, credito, parcelado, dinheiro, pagarDepois, cardFees, orderPaymentsTotal };
   };
   // --- End Helper ---
 
