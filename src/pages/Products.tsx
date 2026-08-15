@@ -1429,7 +1429,11 @@ export default function Products() {
   const rowVirtualizer = useVirtualizer({
     count: filteredProducts.length,
     getScrollElement: () => document.getElementById('main-scroll-container'),
-    estimateSize: () => 80, // Estimativa de altura da linha
+    // ProductRowMobile (card com botões de ação embaixo) é bem mais alto que
+    // ProductRowDesktop (linha compacta) — estimativa fixa de 80px fazia as
+    // linhas se sobreporem no mobile. measureElement (abaixo) corrige a
+    // altura real após o primeiro render; isso aqui é só o chute inicial.
+    estimateSize: () => isMobile ? 150 : 80,
     overscan: 3,
   });
 
@@ -2927,6 +2931,7 @@ export default function Products() {
                       <div
                         key={virtualRow.key}
                         data-index={virtualRow.index}
+                        ref={rowVirtualizer.measureElement}
                         className="absolute top-0 left-0 w-full"
                         style={{ transform: `translateY(${virtualRow.start}px)` }}
                       >
