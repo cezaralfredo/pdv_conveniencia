@@ -80,8 +80,9 @@ const sameUnitsSnapshot = (prev: Unit[], next: Unit[]) => {
 
 const ProductAvatar = React.memo(({ product, size = 'md' }: { product: Product; size?: 'sm' | 'md' }) => {
   const dim = size === 'sm' ? 32 : 40;
-  if (product.imageUrl) {
-    return <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />;
+  const [imageFailed, setImageFailed] = useState(false);
+  if (product.imageUrl && !imageFailed) {
+    return <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" onError={() => setImageFailed(true)} />;
   }
   return (
     <div
