@@ -1288,7 +1288,7 @@ export default function ProductForm() {
                 placeholder="Ex: 12, 24, 6..."
                 type="number"
                 min="1"
-                className="h-11 rounded-xl font-mono text-base border-gray-200 max-w-xs"
+                className="h-11 rounded-xl font-mono text-base border-gray-200"
               />
               {parseInt(boxQuantityInput) > 1 && buyPrice > 0 && (
                 <p className="text-xs text-blue-500 mt-1">
