@@ -252,7 +252,7 @@ const ProductRowDesktop = React.memo(({
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
     <div
-      className="grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_90px_140px_110px_110px_80px] gap-3 items-center px-3 lg:px-5 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50"
+      className="grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_minmax(200px,1fr)_130px_90px_minmax(160px,1fr)_110px_110px_80px] gap-3 items-center px-3 lg:px-5 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50"
       onClick={() => onEditModal ? onEditModal(product) : onEdit(product)}
       style={style}
     >
@@ -2920,7 +2920,7 @@ export default function Products() {
               {activeTab === 'produtos' && (
                 <>
                 {/* Headers and List Container */}
-                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_3fr_1.5fr_90px_140px_110px_110px_80px] gap-3 px-3 lg:px-5 py-3 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
+                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_72px] lg:grid-cols-[70px_minmax(200px,1fr)_130px_90px_minmax(160px,1fr)_110px_110px_80px] gap-3 px-3 lg:px-5 py-3 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
                   <div>Cód</div>
                   <div>Produto</div>
                   <div className="hidden lg:block">Categoria</div>
