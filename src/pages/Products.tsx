@@ -138,7 +138,7 @@ const ProductRowMobile = React.memo(({
 }) => {
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
-    <div className="px-3 py-3 flex items-start gap-3 border-b border-gray-50" onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} style={style}>
+    <div className="px-3 py-3 flex items-start gap-3 border-b border-gray-200" onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} style={style}>
       <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
         <ProductAvatar product={product} size="md" />
       </div>
