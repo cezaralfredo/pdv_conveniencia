@@ -195,6 +195,7 @@ export default function ProductForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState('dados');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [stockDisplayInput, setStockDisplayInput] = useState('0');
 
   // �"��"� Base unit �"��"�
@@ -274,6 +275,7 @@ export default function ProductForm() {
 
     setIsSaving(false);
     setActiveStep('dados');
+    setAdvancedOpen(false);
     setStockDisplayInput('0');
     setBaseUnit('UN');
   }, [id, isEdit]);
@@ -371,6 +373,17 @@ export default function ProductForm() {
     const _baseLabelMap: Record<string, string> = { UN: 'Unidade', CX: 'CX', FD: 'FD', CTLA: 'Cartela', MRC: 'Marca', KG: 'KG', G: 'G', L: 'L', ML: 'ML' };
     const _baseLabel = _baseLabelMap[restoredUnit] || 'Unidade';
     setPackages(prev => prev.map(pkg => pkg.qty === 1 ? { ...pkg, label: _baseLabel } : pkg));
+    // Abre a seção de Preços Avançados sozinha se o produto já usa algum desses preços
+    setAdvancedOpen(!!(
+      (p.wholesalePrice && p.wholesalePrice > 0) ||
+      (p.atacarejoPrice && p.atacarejoPrice > 0) ||
+      (p.boxPrice && p.boxPrice > 0) ||
+      (p.wholesaleBoxPrice && p.wholesaleBoxPrice > 0) ||
+      (p.repricePrice && p.repricePrice > 0) ||
+      (p.ifoodPrice && p.ifoodPrice > 0) ||
+      (p.promoPrice && p.promoPrice > 0) ||
+      (p.boxQuantity && p.boxQuantity > 1)
+    ));
     setLoadError(null);
     setFormReady(true);
   }, [existingProduct]);
@@ -1193,6 +1206,37 @@ export default function ProductForm() {
               </div>
             </div>
 
+            {/* ── Toggle Preços Avançados ── */}
+            {(() => {
+              const advancedTags: string[] = [];
+              if (parseCurrency(wholesalePriceInput) > 0) advancedTags.push('Atacado');
+              if (parseCurrency(atacarejoPriceInput) > 0) advancedTags.push('Atacarejo');
+              if (parseCurrency(boxPriceInput) > 0 || parseCurrency(wholesaleBoxPriceInput) > 0) advancedTags.push('Caixa/Fardo');
+              if (parseCurrency(repricePriceInput) > 0) advancedTags.push('Repreço');
+              if (promoActive || parseCurrency(promoPriceInput) > 0) advancedTags.push('Promoção');
+              if (parseCurrency(ifoodPriceInput) > 0) advancedTags.push('iFood');
+              return (
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen(v => !v)}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors text-left mb-3"
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-bold text-gray-700">
+                    {advancedOpen ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />}
+                    Preços Avançados
+                    <span className="text-xs font-normal text-gray-400 hidden sm:inline">(Atacado, Atacarejo, Caixa/Fardo, Repreço, Promoção, iFood)</span>
+                  </span>
+                  {!advancedOpen && advancedTags.length > 0 && (
+                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full whitespace-nowrap">
+                      {advancedTags.join(' · ')}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
+
+            {advancedOpen && (
+            <>
             {/* ── Atacado ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
@@ -1453,49 +1497,12 @@ export default function ProductForm() {
                 })()}
               </div>
             </div>
+            </>
+            )}
           </div>
 
           </div>
           </div>
-
-          {/* ── Painel de Lucro por Canal ── */}
-          {buyPrice > 0 && (sellPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(atacarejoPriceInput) > 0) && (() => {
-            const mkCell = (label: string, price: number, custo: number, cor: string) => {
-              if (price <= 0) return null;
-              const l = price - custo;
-              const m = (l / price) * 100;
-              const pos = l >= 0;
-              return (
-                <div className="flex flex-col gap-0.5 min-w-[100px]">
-                  <p className={`text-[10px] font-black uppercase tracking-wider ${cor}`}>{label}</p>
-                  <p className={`text-base font-black font-mono ${pos ? 'text-gray-800' : 'text-red-600'}`}>
-                    {pos ? '+' : ''}{formatCurrency(l)}
-                  </p>
-                  <p className={`text-xs font-bold ${pos ? 'text-gray-500' : 'text-red-500'}`}>
-                    Margem {pos ? '+' : ''}{m.toFixed(1)}%
-                  </p>
-                </div>
-              );
-            };
-            const hasAny = sellPrice > 0 || parseCurrency(wholesalePriceInput) > 0 || parseCurrency(atacarejoPriceInput) > 0;
-            if (!hasAny) return null;
-            return (
-              <div className="mt-5 rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 flex flex-wrap gap-x-6 gap-y-3">
-                {mkCell('Varejo', sellPrice, buyPrice, 'text-emerald-600')}
-                {mkCell('Atacado', parseCurrency(wholesalePriceInput), buyPrice, 'text-amber-600')}
-                {mkCell('Atacarejo', parseCurrency(atacarejoPriceInput), buyPrice, 'text-orange-600')}
-                {parseCurrency(boxPriceInput) > 0 && mkCell(`Caixa (${parseInt(boxQuantityInput)||1}un)`, parseCurrency(boxPriceInput), buyPrice * (parseInt(boxQuantityInput)||1), 'text-blue-600')}
-                {parseCurrency(wholesaleBoxPriceInput) > 0 && mkCell(`Atac. Caixa`, parseCurrency(wholesaleBoxPriceInput), buyPrice * (parseInt(boxQuantityInput)||1), 'text-blue-600')}
-                {parseCurrency(repricePriceInput) > 0 && mkCell('Repreço', parseCurrency(repricePriceInput), buyPrice, 'text-gray-500')}
-                {ifoodPrice > 0 && mkCell(
-                  `iFood (${ifoodUseDelivery ? 'entregador' : 'própria'})`,
-                  ifoodPrice,
-                  buyPrice + ifoodCalc(ifoodPrice, ifoodActivePct).taxas,
-                  'text-red-500'
-                )}
-              </div>
-            );
-          })()}
 
         </div>
       </div>
