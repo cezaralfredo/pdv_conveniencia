@@ -379,7 +379,7 @@ export default function ProductForm() {
     // Abre a seção de Preços Avançados sozinha se o produto já usa algum desses preços
     setAdvancedOpen(!!(
       (p.wholesalePrice && p.wholesalePrice > 0) ||
-      (p.atacarejoPrice && p.atacarejoPrice > 0) ||
+      (getCompanySettings().atacarejoEnabled !== false && p.atacarejoPrice && p.atacarejoPrice > 0) ||
       (p.boxPrice && p.boxPrice > 0) ||
       (p.wholesaleBoxPrice && p.wholesaleBoxPrice > 0) ||
       (p.repricePrice && p.repricePrice > 0) ||
@@ -413,6 +413,7 @@ export default function ProductForm() {
 
   // ── Taxas iFood (globais em Configurações → Integrações) ──
   const ifoodCfg = getCompanySettings();
+  const atacarejoEnabled = getCompanySettings().atacarejoEnabled !== false;
   const ifoodPaymentPct   = ifoodCfg.ifoodPaymentFeePct ?? 3.2;
   const ifoodBasicPct     = (ifoodCfg.ifoodFeePct ?? 12) + ifoodPaymentPct;         // entrega própria
   const ifoodDeliveryPct  = (ifoodCfg.ifoodDeliveryFeePct ?? 23) + ifoodPaymentPct; // entregador do iFood
@@ -1206,7 +1207,7 @@ export default function ProductForm() {
             {(() => {
               const advancedTags: string[] = [];
               if (parseCurrency(wholesalePriceInput) > 0) advancedTags.push('Atacado');
-              if (parseCurrency(atacarejoPriceInput) > 0) advancedTags.push('Atacarejo');
+              if (atacarejoEnabled && parseCurrency(atacarejoPriceInput) > 0) advancedTags.push('Atacarejo');
               if (parseCurrency(boxPriceInput) > 0 || parseCurrency(wholesaleBoxPriceInput) > 0) advancedTags.push('Caixa/Fardo');
               if (parseCurrency(repricePriceInput) > 0) advancedTags.push('Repreço');
               if (promoActive || parseCurrency(promoPriceInput) > 0) advancedTags.push('Promoção');
@@ -1252,7 +1253,8 @@ export default function ProductForm() {
               </div>
             </div>
 
-            {/* ── Atacarejo ── */}
+            {/* ── Atacarejo (desativável em Configurações → Nomes dos Campos de Preço) ── */}
+            {atacarejoEnabled && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
                 <label className="block text-sm font-medium text-gray-600 mb-1.5">
@@ -1272,6 +1274,7 @@ export default function ProductForm() {
                 <Input value={atacarejoMinQtyInput} onChange={e => setAtacarejoMinQtyInput(e.target.value)} type="number" placeholder="0" className="h-11 rounded-xl font-mono text-base border-gray-200" />
               </div>
             </div>
+            )}
 
             {/* ── Qtd por Caixa/Fardo ── */}
             <div className="mb-4">

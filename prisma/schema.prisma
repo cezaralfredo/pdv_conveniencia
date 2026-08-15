@@ -333,6 +333,7 @@ model CompanySettings {
   retailPriceLabel String?
   wholesalePriceLabel String?
   atacarejoPriceLabel String?
+  atacarejoEnabled    Boolean? @default(true)
   repricePriceLabel String?
   debitoFeeType    String? @default("percent")
   debitoFeeValue   Float?  @default(0)

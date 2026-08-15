@@ -752,8 +752,21 @@ export default function Settings() {
                     <Input value={settings.wholesalePriceLabel || ''} onChange={e => handleInputChange('wholesalePriceLabel', e.target.value)} placeholder="Ex: Preço Unitário Atacado" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Campo de Atacarejo</label>
-                    <Input value={settings.atacarejoPriceLabel || ''} onChange={e => handleInputChange('atacarejoPriceLabel', e.target.value)} placeholder="Ex: Preço Atacarejo" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-sm font-semibold text-gray-700">Campo de Atacarejo</label>
+                      <button
+                        type="button"
+                        onClick={() => setSettings(s => ({ ...s, atacarejoEnabled: s.atacarejoEnabled === false ? true : false }))}
+                        className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${settings.atacarejoEnabled !== false ? 'bg-mr-red' : 'bg-gray-300'}`}
+                        title={settings.atacarejoEnabled !== false ? 'Usado no cadastro de produto — clique pra desativar' : 'Oculto no cadastro de produto — clique pra ativar'}
+                      >
+                        <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${settings.atacarejoEnabled !== false ? 'translate-x-4' : ''}`} />
+                      </button>
+                    </div>
+                    <Input value={settings.atacarejoPriceLabel || ''} onChange={e => handleInputChange('atacarejoPriceLabel', e.target.value)} placeholder="Ex: Preço Atacarejo" disabled={settings.atacarejoEnabled === false} className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400 disabled:opacity-50" />
+                    {settings.atacarejoEnabled === false && (
+                      <p className="text-xs text-gray-500">Desativado — não aparece mais no cadastro de produto.</p>
+                    )}
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <label className="text-sm font-semibold text-gray-700">Campo de Repreço</label>

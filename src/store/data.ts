@@ -286,6 +286,7 @@ export type CompanySettings = {
   retailPriceLabel?: string;
   wholesalePriceLabel?: string;
   atacarejoPriceLabel?: string;
+  atacarejoEnabled?: boolean; // false = esconde o campo Atacarejo no cadastro de produto
   repricePriceLabel?: string;
   debitoFeeType?: 'percent' | 'fixed';
   debitoFeeValue?: number;
@@ -393,6 +394,7 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   retailPriceLabel: 'Preço Unitário Varejo',
   wholesalePriceLabel: 'Preço Unitário Atacado',
   atacarejoPriceLabel: 'Preço Atacarejo',
+  atacarejoEnabled: true,
   repricePriceLabel: 'Repreço',
   debitoFeeType: 'percent',
   debitoFeeValue: 0,
