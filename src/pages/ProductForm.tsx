@@ -1026,8 +1026,8 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* ── Código de Barras + Simulador ── */}
-          <div className="flex items-end gap-4 flex-wrap">
+          {/* ── Código de Barras + Código ── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-gray-600 mb-1.5">
                 Código de Barras <span className="font-normal text-gray-400">(opcional)</span>
@@ -1036,69 +1036,19 @@ export default function ProductForm() {
                 value={barcode}
                 onChange={e => setBarcode(e.target.value)}
                 placeholder="7891091001237"
-                className="h-11 rounded-xl border-gray-200 font-mono text-sm w-48"
+                className="h-11 rounded-xl border-gray-200 font-mono text-sm"
               />
             </div>
-
-            {/* Simulador inline */}
-            {(() => {
-              const simPrice = parseCurrency(simPriceInput) || 0;
-              const simLucro = buyPrice > 0 && simPrice > 0 ? simPrice - buyPrice : null;
-              const simMargem = simLucro !== null && simPrice > 0 ? (simLucro / simPrice) * 100 : null;
-              return (
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-600 mb-1.5 flex items-center gap-1.5">
-                      <Calculator className="w-3.5 h-3.5 text-gray-400" />
-                      Simular Preço de Venda
-                    </label>
-                    <div className="relative w-40">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="0,00"
-                        value={simPriceInput}
-                        onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
-                        className="w-full h-11 pl-9 pr-3 rounded-xl border border-gray-200 bg-gray-50 text-sm font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:bg-white transition-all"
-                      />
-                    </div>
-                  </div>
-                  {simLucro !== null && simMargem !== null && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-0.5 pt-6 min-w-0">
-                      <div className="text-center">
-                        <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Lucro</p>
-                        <p className={`text-sm font-black mt-1 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
-                          {simLucro >= 0 ? '+' : ''}{formatCurrency(simLucro)}
-                        </p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Margem</p>
-                        <p className={`text-sm font-black mt-1 ${simMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
-                          {simMargem.toFixed(1)}%
-                        </p>
-                      </div>
-                      {boxQtyNum > 1 && simPrice > 0 && (
-                        <div className="text-center">
-                          <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">{boxQtyNum} un</p>
-                          <p className="text-sm font-black mt-1 text-blue-600">
-                            {formatCurrency(simPrice * boxQtyNum)}
-                          </p>
-                          {buyPrice > 0 && (() => {
-                            const lt = (simPrice - buyPrice) * boxQtyNum;
-                            return (
-                              <p className={`text-[10px] font-bold ${lt >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                                lucro {lt >= 0 ? '+' : ''}{formatCurrency(lt)}
-                              </p>
-                            );
-                          })()}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            <div>
+              <label className="block text-sm font-semibold text-gray-600 mb-1.5">
+                Código <span className="font-normal text-gray-400">(automático)</span>
+              </label>
+              <Input
+                value={code || 'Automático'}
+                disabled
+                className="h-11 rounded-xl border-gray-200 font-mono text-sm bg-gray-50 text-gray-400"
+              />
+            </div>
           </div>
 
           {/* ── Estoque (coluna esquerda) ── */}
@@ -1205,6 +1155,66 @@ export default function ProductForm() {
                 {boxTotalHint(sellPrice)}
               </div>
             </div>
+
+            {/* ── Simulador de Preço de Venda ── */}
+            {(() => {
+              const simPrice = parseCurrency(simPriceInput) || 0;
+              const simLucro = buyPrice > 0 && simPrice > 0 ? simPrice - buyPrice : null;
+              const simMargem = simLucro !== null && simPrice > 0 ? (simLucro / simPrice) * 100 : null;
+              return (
+                <div className="flex items-center gap-3 flex-wrap mb-3 px-3.5 py-3 rounded-xl border border-gray-200 bg-gray-50">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1.5 flex items-center gap-1.5">
+                      <Calculator className="w-3.5 h-3.5 text-gray-400" />
+                      Simular Preço de Venda
+                    </label>
+                    <div className="relative w-36">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0,00"
+                        value={simPriceInput}
+                        onChange={e => setSimPriceInput(formatCurrencyInput(e.target.value))}
+                        className="w-full h-10 pl-9 pr-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300 transition-all"
+                      />
+                    </div>
+                  </div>
+                  {simLucro !== null && simMargem !== null && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-5 min-w-0">
+                      <div className="text-center">
+                        <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Lucro</p>
+                        <p className={`text-sm font-black mt-1 ${simLucro >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                          {simLucro >= 0 ? '+' : ''}{formatCurrency(simLucro)}
+                        </p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">Margem</p>
+                        <p className={`text-sm font-black mt-1 ${simMargem >= 0 ? 'text-blue-600' : 'text-red-500'}`}>
+                          {simMargem.toFixed(1)}%
+                        </p>
+                      </div>
+                      {boxQtyNum > 1 && simPrice > 0 && (
+                        <div className="text-center">
+                          <p className="text-[10px] text-gray-400 uppercase font-bold leading-none">{boxQtyNum} un</p>
+                          <p className="text-sm font-black mt-1 text-blue-600">
+                            {formatCurrency(simPrice * boxQtyNum)}
+                          </p>
+                          {buyPrice > 0 && (() => {
+                            const lt = (simPrice - buyPrice) * boxQtyNum;
+                            return (
+                              <p className={`text-[10px] font-bold ${lt >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                                lucro {lt >= 0 ? '+' : ''}{formatCurrency(lt)}
+                              </p>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* ── Toggle Preços Avançados ── */}
             {(() => {
