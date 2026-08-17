@@ -3433,21 +3433,6 @@ export default function POS() {
                 />
               </div>
 
-              {/* Simulador rápido: testa um preço por unidade e mostra quanto ganharia, sem mexer nos campos reais nem multiplicar por Qtd */}
-              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                <label className="block text-xs font-medium text-gray-600 mb-1">Simular Preço (unidade) — quanto vou ganhar?</label>
-                <Input
-                  value={simUnitPrice}
-                  onChange={e => setSimUnitPrice(formatCurrencyInput(e.target.value))}
-                  inputMode="numeric"
-                  className="h-9 text-sm bg-white"
-                  placeholder="0,00"
-                />
-                {quickEditHint(simUnitPrice, parseCurrency(editFields.buyPrice)) ?? (
-                  <p className="text-[11px] mt-0.5 text-gray-400">Digite um preço pra ver o lucro e a margem</p>
-                )}
-              </div>
-
               {/* Dados básicos: custo e estoque, não são preço de venda */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -3530,7 +3515,7 @@ export default function POS() {
                   />
                   {quickEditHint(editFields.atacarejoPrice, parseCurrency(editFields.buyPrice))}
                 </div>
-                <div className="col-span-2">
+                <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">
                     Preço Caixa/Fardo{editingProduct.boxQuantity && editingProduct.boxQuantity > 1 ? ` (${editingProduct.boxQuantity}un)` : ''}
                   </label>
@@ -3543,6 +3528,19 @@ export default function POS() {
                     placeholder="0,00"
                   />
                   {quickEditHint(editFields.boxPrice, parseCurrency(editFields.buyPrice) * Math.max(1, editingProduct.boxQuantity || 1))}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Simular Preço (unidade)</label>
+                  <Input
+                    value={simUnitPrice}
+                    onChange={e => setSimUnitPrice(formatCurrencyInput(e.target.value))}
+                    inputMode="numeric"
+                    className="h-9 text-sm"
+                    placeholder="0,00"
+                  />
+                  {quickEditHint(simUnitPrice, parseCurrency(editFields.buyPrice)) ?? (
+                    <p className="text-[11px] mt-0.5 text-gray-400">Quanto vou ganhar?</p>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-4 pt-1">
