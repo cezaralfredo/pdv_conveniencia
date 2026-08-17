@@ -77,6 +77,7 @@ export default function POS() {
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [simQty, setSimQty] = useState('1');
   const [simCustomPrice, setSimCustomPrice] = useState('');
+  const [simUnitPrice, setSimUnitPrice] = useState('');
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
     items.map(item => ({
@@ -970,6 +971,7 @@ export default function POS() {
     }
     setEditingProduct(product);
     setSimCustomPrice('');
+    setSimUnitPrice('');
     // Qtd do simulador já abre na quantidade da caixa/fardo do produto —
     // mostra de cara quanto fica (e quanto lucra) a embalagem inteira
     setSimQty(String(product.boxQuantity && product.boxQuantity > 1 ? product.boxQuantity : 1));
@@ -3430,6 +3432,22 @@ export default function POS() {
                   className="h-9 text-sm"
                 />
               </div>
+
+              {/* Simulador rápido: testa um preço por unidade e mostra quanto ganharia, sem mexer nos campos reais nem multiplicar por Qtd */}
+              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Simular Preço (unidade) — quanto vou ganhar?</label>
+                <Input
+                  value={simUnitPrice}
+                  onChange={e => setSimUnitPrice(formatCurrencyInput(e.target.value))}
+                  inputMode="numeric"
+                  className="h-9 text-sm bg-white"
+                  placeholder="0,00"
+                />
+                {quickEditHint(simUnitPrice, parseCurrency(editFields.buyPrice)) ?? (
+                  <p className="text-[11px] mt-0.5 text-gray-400">Digite um preço pra ver o lucro e a margem</p>
+                )}
+              </div>
+
               {/* Dados básicos: custo e estoque, não são preço de venda */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
