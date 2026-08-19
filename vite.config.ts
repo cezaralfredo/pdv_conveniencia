@@ -36,7 +36,7 @@ export default defineConfig(({mode}) => {
             '**/index.es-*.js',
             '**/POS-*.js', '**/Products-*.js', '**/ProductForm-*.js',
             '**/Settings-*.js', '**/Cashier-*.js', '**/Sales-*.js',
-            '**/Reports-*.js', '**/Dashboard-*.js', '**/PromoFlyer-*.js',
+            '**/Reports-*.js', '**/Dashboard-*.js',
             '**/GoodsReceipt-*.js', '**/InternalConsumption-*.js',
             '**/StockLedger-*.js', '**/Stock-*.js', '**/Customers-*.js',
             '**/Orders-*.js', '**/CardFees-*.js', '**/ManagerAuthLogs-*.js',
@@ -92,7 +92,7 @@ export default defineConfig(({mode}) => {
     },
     build: {
       // vendor-pdf/vendor-charts só carregam nas rotas que os usam (Reports,
-      // PromoFlyer, CashFlowForecast — todas lazy via React.lazy em App.tsx),
+      // CashFlowForecast — todas lazy via React.lazy em App.tsx),
       // nunca no carregamento inicial. O aviso padrão de 500 kB é falso alarme
       // aqui; o limite existe só para não afogar builds futuros em ruído.
       chunkSizeWarningLimit: 700,

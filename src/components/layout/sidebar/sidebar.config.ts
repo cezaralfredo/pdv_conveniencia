@@ -5,7 +5,7 @@ import {
   Wallet, TrendingDown, TrendingUp, Activity, Coffee,
   FileText, BarChart2,
   CreditCard, Settings as SettingsIcon, Shield,
-  Globe, Store, Server, Megaphone,
+  Globe, Store, Server,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Permission } from '@/store/data';
@@ -95,7 +95,6 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Outros',
     collapsible: false,
     items: [
-      { id: 'flyer-promocoes', label: 'Flyer Promoções', path: '/flyer-promocoes', icon: Megaphone, permission: 'produtos' },
       { id: 'catalogo', label: 'Catálogo', path: '/catalogo', icon: Globe,  permission: 'dashboard',     external: true },
       { id: 'atacado',  label: 'Atacado',  path: '/atacado',  icon: Store,  permission: 'dashboard',     external: true },
       { id: 'sistema',  label: 'Sistema',  path: '/sistema',  icon: Server, permission: 'configuracoes', comingSoon: true },

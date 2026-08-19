@@ -29,7 +29,6 @@ Sistema de gestão completo para distribuidoras de bebidas. Controla vendas no b
 | `/autorizacoes` | Autorizações | Log imutável de ações autorizadas por gerente |
 | `/catalogo` | Catálogo Público | Vitrine de produtos para clientes (sem login) |
 | `/atacado` | Catálogo Atacado | Tabela de preços atacado com pedido via WhatsApp |
-| `/promo-flyer` | Flyer Promocional | Gerador de imagem de oferta para WhatsApp |
 
 ---
 
@@ -406,19 +405,6 @@ Tabela de preços para compradores no atacado — **não exige login**.
 - Adicionar ao carrinho com seleção de embalagem (unidade ou fardo)
 - Ajustar quantidade por item
 - Enviar pedido completo via WhatsApp (mensagem formatada com lista e total)
-
----
-
-### Flyer Promocional (`/promo-flyer`)
-
-Gerador de imagem de oferta para divulgação nas redes sociais e WhatsApp.
-
-**Funcionalidades:**
-- Selecionar um ou múltiplos produtos da lista do catálogo
-- Preview em tempo real do flyer com foto e preço de cada produto selecionado
-- Gerar imagem PNG do flyer
-- Download da imagem gerada
-- Compartilhar diretamente no WhatsApp com mensagem
 
 ---
 
