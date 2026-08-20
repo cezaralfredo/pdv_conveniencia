@@ -432,7 +432,6 @@ export default function Products() {
   const [atacarejoMinQtyInput, setAtacarejoMinQtyInput] = useState('');
   const [wholesaleMinQtyInput, setWholesaleMinQtyInput] = useState('');
   const [boxPriceInput, setBoxPriceInput] = useState('');
-  const [wholesaleBoxPriceInput, setWholesaleBoxPriceInput] = useState('');
   const [repricePriceInput, setRepricePriceInput] = useState('');
   const [kitPriceInput, setKitPriceInput] = useState('');
   const [ifoodPriceInput, setIfoodPriceInput] = useState('');
@@ -769,7 +768,6 @@ export default function Products() {
 
       if (bQty > 1) {
         setBoxPriceInput((suggestedRetail * bQty).toFixed(2).replace('.', ','));
-        setWholesaleBoxPriceInput((suggestedWholesale * bQty).toFixed(2).replace('.', ','));
       }
 
       setShowMarginCalc(false);
@@ -1047,8 +1045,8 @@ export default function Products() {
     setAtacarejoPriceInput(formatCurrency(product.atacarejoPrice || 0).replace('R$', '').trim());
     setAtacarejoMinQtyInput((product.atacarejoMinQty || 0) > 0 ? String(product.atacarejoMinQty) : '');
     setWholesaleMinQtyInput((product.wholesaleMinQty || 0) > 0 ? String(product.wholesaleMinQty) : '');
-    setBoxPriceInput(product.boxPrice != null && product.boxPrice > 0 ? product.boxPrice.toFixed(2).replace('.', ',') : '');
-    setWholesaleBoxPriceInput(product.wholesaleBoxPrice != null ? product.wholesaleBoxPrice.toFixed(2).replace('.', ',') : '');
+    const consolidatedBoxPrice = (product.boxPrice && product.boxPrice > 0) ? product.boxPrice : (product.wholesaleBoxPrice || 0);
+    setBoxPriceInput(consolidatedBoxPrice > 0 ? consolidatedBoxPrice.toFixed(2).replace('.', ',') : '');
     setRepricePriceInput(product.repricePrice != null && product.repricePrice > 0 ? product.repricePrice.toFixed(2).replace('.', ',') : '');
     setKitPriceInput(formatCurrency(product.kitPrice || 0).replace('R$', '').trim());
     setIfoodPriceInput(formatCurrency(product.ifoodPrice || 0).replace('R$', '').trim());
@@ -1078,7 +1076,6 @@ export default function Products() {
     setAtacarejoMinQtyInput('');
     setWholesaleMinQtyInput('');
     setBoxPriceInput('');
-    setWholesaleBoxPriceInput('');
     setRepricePriceInput('');
     setKitPriceInput('');
     setIfoodPriceInput('');
@@ -1134,7 +1131,7 @@ export default function Products() {
       atacarejoMinQty: parseInt(atacarejoMinQtyInput) || 0,
       wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
       boxPrice: parseCurrency(boxPriceInput) || 0,
-      wholesaleBoxPrice: parseCurrency(wholesaleBoxPriceInput) || 0,
+      wholesaleBoxPrice: 0,
       repricePrice: parseCurrency(repricePriceInput) || 0,
       boxType: currentProduct.boxType,
       kitPrice: parseCurrency(kitPriceInput),
@@ -1408,7 +1405,7 @@ export default function Products() {
       p.sellPrice,
       p.wholesalePrice || '',
       p.atacarejoPrice || '',
-      p.wholesaleBoxPrice || '',
+      p.boxPrice || '',
       p.boxQuantity || '',
       p.barcode || '',
       p.imageUrl || ''
@@ -2056,11 +2053,9 @@ export default function Products() {
                           onChange={e => {
                             const newQty = e.target.value === '' ? undefined : parseInt(e.target.value);
                             setCurrentProduct({...currentProduct, boxQuantity: newQty});
-                            const wPrice = parseCurrency(wholesalePriceInput);
                             const rPrice = parseCurrency(sellPriceInput);
-                            if (newQty && newQty > 1) {
-                              if (wPrice > 0) setWholesaleBoxPriceInput((wPrice * newQty).toFixed(2).replace('.', ','));
-                              if (rPrice > 0) setBoxPriceInput((rPrice * newQty).toFixed(2).replace('.', ','));
+                            if (newQty && newQty > 1 && rPrice > 0) {
+                              setBoxPriceInput((rPrice * newQty).toFixed(2).replace('.', ','));
                             }
                           }}
                           placeholder="Ex: 12"
@@ -2417,10 +2412,10 @@ export default function Products() {
                         </div>
                       </div>
 
-                      {/* Fardo/Caixa Varejo */}
+                      {/* Fardo/Caixa */}
                       <div className="flex items-start gap-3">
                         <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">
-                          {(currentProduct.boxType ?? 'fardo') === 'caixa' ? 'Caixa' : (currentProduct.boxType ?? 'fardo') === 'maço' ? 'Maço' : 'Fardo'} Varejo (R$)
+                          {(currentProduct.boxType ?? 'fardo') === 'caixa' ? 'Caixa' : (currentProduct.boxType ?? 'fardo') === 'maço' ? 'Maço' : 'Fardo'} (R$)
                           {(currentProduct.boxQuantity || 0) > 1 && <span className="ml-1 text-[10px] text-blue-600">({currentProduct.boxQuantity} un)</span>}
                         </span>
                         <div className="flex-1 space-y-1">
@@ -2444,18 +2439,7 @@ export default function Products() {
                               inputMode="numeric"
                               className="h-8 flex-1 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
                               value={wholesalePriceInput || ''}
-                              onChange={e => {
-                                const val = formatCurrencyInput(e.target.value);
-                                setWholesalePriceInput(val);
-                                if (currentProduct.boxQuantity && currentProduct.boxQuantity > 1) {
-                                  const unitPrice = parseCurrency(val);
-                                  if (unitPrice > 0) {
-                                    setWholesaleBoxPriceInput((unitPrice * currentProduct.boxQuantity).toFixed(2).replace('.', ','));
-                                  } else if (val === '') {
-                                    setWholesaleBoxPriceInput('');
-                                  }
-                                }
-                              }}
+                              onChange={e => setWholesalePriceInput(formatCurrencyInput(e.target.value))}
                               placeholder="0,00"
                             />
                             <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">a partir de</span>
@@ -2485,18 +2469,6 @@ export default function Products() {
                           <p className="text-[11px] text-gray-400">
                             Digite o valor por unidade da faixa escolhida. O sistema aplicará este valor automaticamente no PDV ao atingir a quantidade.
                           </p>
-                        </div>
-                      </div>
-
-                      {/* Fardo/Caixa Atacado */}
-                      <div className="flex items-start gap-3">
-                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">
-                          {(currentProduct.boxType ?? 'fardo') === 'caixa' ? 'Caixa' : (currentProduct.boxType ?? 'fardo') === 'maço' ? 'Maço' : 'Fardo'} Atacado (R$)
-                          {(currentProduct.boxQuantity || 0) > 1 && <span className="ml-1 text-[10px] text-orange-600">({currentProduct.boxQuantity} un)</span>}
-                        </span>
-                        <div className="flex-1 space-y-1">
-                          <Input type="text" inputMode="numeric" className="h-8 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={wholesaleBoxPriceInput || ''} onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
-                          {getMarginFeedback(wholesaleBoxPriceInput, parseCurrency(buyPriceInput) * (currentProduct.boxQuantity || 1))}
                         </div>
                       </div>
                     </div>

@@ -182,7 +182,6 @@ export default function ProductForm() {
   const [atacarejoPriceInput, setAtacarejoPriceInput] = useState('');
   const [atacarejoMinQtyInput, setAtacarejoMinQtyInput] = useState('');
   const [boxPriceInput, setBoxPriceInput] = useState('');
-  const [wholesaleBoxPriceInput, setWholesaleBoxPriceInput] = useState('');
   const [repricePriceInput, setRepricePriceInput] = useState('');
   const [pricePerKgInput, setPricePerKgInput] = useState('');
   const [packageWeightGramsInput, setPackageWeightGramsInput] = useState('');
@@ -264,7 +263,6 @@ export default function ProductForm() {
     setAtacarejoPriceInput('');
     setAtacarejoMinQtyInput('');
     setBoxPriceInput('');
-    setWholesaleBoxPriceInput('');
     setRepricePriceInput('');
     setPricePerKgInput('');
     setPackageWeightGramsInput('');
@@ -347,8 +345,8 @@ export default function ProductForm() {
     setWholesaleMinQtyInput(p.wholesaleMinQty ? String(p.wholesaleMinQty) : '');
     setAtacarejoPriceInput(p.atacarejoPrice ? p.atacarejoPrice.toFixed(2).replace('.', ',') : '');
     setAtacarejoMinQtyInput(p.atacarejoMinQty ? String(p.atacarejoMinQty) : '');
-    setBoxPriceInput(p.boxPrice ? p.boxPrice.toFixed(2).replace('.', ',') : '');
-    setWholesaleBoxPriceInput(p.wholesaleBoxPrice ? p.wholesaleBoxPrice.toFixed(2).replace('.', ',') : '');
+    const consolidatedBoxPrice = (p.boxPrice && p.boxPrice > 0) ? p.boxPrice : (p.wholesaleBoxPrice || 0);
+    setBoxPriceInput(consolidatedBoxPrice > 0 ? consolidatedBoxPrice.toFixed(2).replace('.', ',') : '');
     setRepricePriceInput(p.repricePrice ? p.repricePrice.toFixed(2).replace('.', ',') : '');
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
     // Restaura o modo de entrega a partir da comissão salva (mais próxima de qual plano)
@@ -538,14 +536,11 @@ export default function ProductForm() {
       wholesalePrice:   setWholesalePriceInput,
       wholesaleMinQty:  setWholesaleMinQtyInput,
       atacarejoPrice:   setAtacarejoPriceInput,
-      wholesaleBoxPrice: setWholesaleBoxPriceInput,
       repricePrice:     setRepricePriceInput,
     };
     Object.entries(entrySellPrices).forEach(([key, val]) => {
       if (val && priceSetterMap[key]) priceSetterMap[key](val as string);
     });
-
-    if (entryWholesaleVal > 0) setWholesaleBoxPriceInput(entryWholesaleVal.toFixed(2).replace('.', ','));
 
     setEntryQty('1');
     setEntryQtys({});
@@ -699,7 +694,7 @@ export default function ProductForm() {
       atacarejoPrice: parseCurrency(atacarejoPriceInput),
       atacarejoMinQty: parseInt(atacarejoMinQtyInput) || 0,
       boxPrice: parseCurrency(boxPriceInput) || 0,
-      wholesaleBoxPrice: parseCurrency(wholesaleBoxPriceInput) || 0,
+      wholesaleBoxPrice: 0,
       repricePrice: parseCurrency(repricePriceInput) || 0,
       boxType: primaryPkg ? (primaryPkg.label.toLowerCase().replace(/\s*\d+\s*$/g, '').trim() as any) : 'fardo',
       boxQuantity: parseInt(boxQuantityInput) || primaryPkg?.qty || 1,
@@ -1208,7 +1203,7 @@ export default function ProductForm() {
               const advancedTags: string[] = [];
               if (parseCurrency(wholesalePriceInput) > 0) advancedTags.push('Atacado');
               if (atacarejoEnabled && parseCurrency(atacarejoPriceInput) > 0) advancedTags.push('Atacarejo');
-              if (parseCurrency(boxPriceInput) > 0 || parseCurrency(wholesaleBoxPriceInput) > 0) advancedTags.push('Caixa/Fardo');
+              if (parseCurrency(boxPriceInput) > 0) advancedTags.push('Caixa/Fardo');
               if (parseCurrency(repricePriceInput) > 0) advancedTags.push('Repreço');
               if (promoActive || parseCurrency(promoPriceInput) > 0) advancedTags.push('Promoção');
               if (parseCurrency(ifoodPriceInput) > 0) advancedTags.push('iFood');
@@ -1297,54 +1292,29 @@ export default function ProductForm() {
               )}
             </div>
 
-            {/* ── Caixa/Fardo + Atacado Caixa ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1.5">
-                  <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
-                  Preço Caixa / Fardo
-                  <Tag tone="info" className="ml-1.5 align-middle">total</Tag>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                  <Input value={boxPriceInput} onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
-                </div>
-                {(() => {
-                  const bp = parseCurrency(boxPriceInput);
-                  const bqty = parseInt(boxQuantityInput) || 1;
-                  if (bp > 0 && buyPrice > 0 && bqty > 0) {
-                    const custo = buyPrice * bqty;
-                    const lucro = bp - custo;
-                    const margem = (lucro / bp) * 100;
-                    const pos = lucro >= 0;
-                    return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-blue-600' : 'text-red-500'}`}>{pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%</p>;
-                  }
-                  return null;
-                })()}
+            {/* ── Preço Caixa/Fardo ── */}
+            <div className="mb-3">
+              <label className="block text-sm font-medium text-gray-600 mb-1.5">
+                <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
+                Preço {boxLabelCalc}
+                <Tag tone="info" className="ml-1.5 align-middle">total</Tag>
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                <Input value={boxPriceInput} onChange={e => setBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1.5">
-                  <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
-                  Atacado Caixa
-                  <Tag tone="info" className="ml-1.5 align-middle">total</Tag>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                  <Input value={wholesaleBoxPriceInput} onChange={e => setWholesaleBoxPriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
-                </div>
-                {(() => {
-                  const wp = parseCurrency(wholesaleBoxPriceInput);
-                  const bqty = parseInt(boxQuantityInput) || 1;
-                  if (wp > 0 && buyPrice > 0 && bqty > 0) {
-                    const custo = buyPrice * bqty;
-                    const lucro = wp - custo;
-                    const margem = (lucro / wp) * 100;
-                    const pos = lucro >= 0;
-                    return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-blue-600' : 'text-red-500'}`}>{pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%</p>;
-                  }
-                  return null;
-                })()}
-              </div>
+              {(() => {
+                const bp = parseCurrency(boxPriceInput);
+                const bqty = parseInt(boxQuantityInput) || 1;
+                if (bp > 0 && buyPrice > 0 && bqty > 0) {
+                  const custo = buyPrice * bqty;
+                  const lucro = bp - custo;
+                  const margem = (lucro / bp) * 100;
+                  const pos = lucro >= 0;
+                  return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-blue-600' : 'text-red-500'}`}>{pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%</p>;
+                }
+                return null;
+              })()}
             </div>
 
             {/* ── Repreço + Promoção ── */}
