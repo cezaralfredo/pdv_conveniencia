@@ -63,7 +63,10 @@ export default function CatalogAtacado() {
             return;
           }
         }
-        const res = await fetch('/api/public/catalog');
+        // no-store: sem isso, o próprio navegador podia servir a resposta em
+        // cache (Cache-Control max-age=60) mesmo quando o socket manda
+        // recarregar na hora — derrotando a atualização em tempo real
+        const res = await fetch('/api/public/catalog', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           setProducts(data.products || []);
@@ -89,7 +92,7 @@ export default function CatalogAtacado() {
     window.addEventListener('focus', load);
 
     // Atualização em tempo real: preço alterado no admin reflete na hora,
-    // sem esperar o polling de 60s (servidor já invalida seu cache/Cloudflare
+    // sem esperar o polling de 60s (servidor já invalida seu cache em memória
     // antes de emitir esse evento — ver purgeCatalog() em products.routes.js)
     let socket: { on: (ev: string, cb: (p: any) => void) => void; disconnect: () => void } | null = null;
     import('socket.io-client').then(({ io }) => {

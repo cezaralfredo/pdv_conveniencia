@@ -93,9 +93,10 @@ export default function Catalog() {
             return;
           }
         }
-        // Sem cache-buster: o endpoint envia Cache-Control público — browser e
-        // Cloudflare reaproveitam a resposta (o purge do servidor invalida quando muda)
-        const res = await fetch('/api/public/catalog');
+        // no-store: sem isso, o próprio navegador podia servir a resposta em
+        // cache (Cache-Control max-age) mesmo quando o socket manda recarregar
+        // na hora — derrotando a atualização em tempo real
+        const res = await fetch('/api/public/catalog', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           setProducts(data.products || []);
