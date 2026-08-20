@@ -534,37 +534,37 @@ export default function CatalogAtacado() {
                           <span className="text-[11px] text-zinc-400 line-through">{formatCurrency(product.sellPrice)}</span>
                         </div>
 
-                        {/* Atacado — destaque */}
-                        <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                          <div>
-                            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Atacado / un</p>
-                            <p className="text-xl font-black text-amber-600">{formatCurrency(product.wholesalePrice!)}</p>
-                          </div>
-                          {minQty > 1 && (
-                            <div className="text-right">
-                              <p className="text-[10px] text-amber-500">Mín.</p>
-                              <p className="text-sm font-black text-amber-600">{minQty} UN</p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Box price */}
+                        {/* Box price — destaque */}
                         {hasBox && (
-                          <div className="flex items-center justify-between bg-zinc-50 rounded-xl px-3 py-2">
+                          <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                             <div>
-                              <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">
                                 {boxLabel}{boxQty > 1 ? ` c/ ${boxQty} UN` : ''}
-                                {!boxIsWholesale && <span className="ml-1 text-zinc-400 normal-case font-normal">(ref.)</span>}
+                                {!boxIsWholesale && <span className="ml-1 text-amber-500 normal-case font-normal">(ref.)</span>}
                               </p>
-                              <p className="text-base font-black text-zinc-700">{formatCurrency(boxDisplayPrice)}</p>
+                              <p className="text-xl font-black text-amber-600">{formatCurrency(boxDisplayPrice)}</p>
                             </div>
                             {boxQty > 1 && (
-                              <p className="text-[10px] text-zinc-400">
+                              <p className="text-[10px] text-amber-500">
                                 {formatCurrency(boxDisplayPrice / boxQty)}/un
                               </p>
                             )}
                           </div>
                         )}
+
+                        {/* Atacado / un — só ganha destaque quando não há preço de fardo pra puxar a atenção */}
+                        <div className={`flex items-center justify-between rounded-xl px-3 py-2 ${hasBox ? 'bg-zinc-50' : 'bg-amber-50 border border-amber-200'}`}>
+                          <div>
+                            <p className={`text-[10px] font-bold uppercase tracking-wider ${hasBox ? 'text-zinc-500' : 'text-amber-700'}`}>Atacado / un</p>
+                            <p className={`font-black ${hasBox ? 'text-base text-zinc-700' : 'text-xl text-amber-600'}`}>{formatCurrency(product.wholesalePrice!)}</p>
+                          </div>
+                          {minQty > 1 && (
+                            <div className="text-right">
+                              <p className={`text-[10px] ${hasBox ? 'text-zinc-400' : 'text-amber-500'}`}>Mín.</p>
+                              <p className={`text-sm font-black ${hasBox ? 'text-zinc-600' : 'text-amber-600'}`}>{minQty} UN</p>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       {/* Add button */}
