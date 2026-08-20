@@ -31,5 +31,14 @@ export function purgeCatalog() {
       `${appUrl}/api/public/company`,
       `${appUrl}/api/company/logo`,
     ]}),
-  }).catch(err => console.warn('[CF Purge]', err.message));
+  })
+    // fetch() só rejeita em erro de rede — uma resposta 401/403 do Cloudflare
+    // (token inválido/expirado) resolve normalmente e passava batido sem log
+    .then(async res => {
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        console.warn('[CF Purge] falhou:', res.status, body);
+      }
+    })
+    .catch(err => console.warn('[CF Purge]', err.message));
 }
