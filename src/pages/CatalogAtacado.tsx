@@ -43,7 +43,12 @@ export default function CatalogAtacado() {
   useEffect(() => startUpdateWatcher({ canReload: () => !cartBusyRef.current }), []);
 
   useEffect(() => {
+    let lastFetchAt = 0;
+
     const load = async () => {
+      const now = Date.now();
+      if (now - lastFetchAt < 1000) return; // debounce para evitar duplos disparos
+      lastFetchAt = now;
       try {
         // Primeira carga: usa os dados pré-buscados pelo script inline do index.html
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -67,9 +72,9 @@ export default function CatalogAtacado() {
       } catch {}
     };
     // Logo fora do payload do catálogo (~2 MB a menos); cache HTTP de 1h no browser
-    const loadLogo = async () => {
+    const loadLogo = async (fresh = false) => {
       try {
-        const res = await fetch(companyLogoUrl());
+        const res = await fetch(companyLogoUrl(fresh));
         if (res.ok) {
           const data = await res.json().catch(() => null);
           setLogoUrl(data?.logoUrl || null);
@@ -78,14 +83,43 @@ export default function CatalogAtacado() {
     };
     load();
     loadLogo();
-    // 60s: o endpoint tem Cache-Control de 60s — polling mais curto só repetiria a mesma resposta
+    // 60s: fallback caso o socket caia — o endpoint tem Cache-Control de 60s
     const dataInterval = setInterval(load, 60_000);
     const clockInterval = setInterval(() => setClockTick(t => t + 1), 60_000);
     window.addEventListener('focus', load);
+
+    // Atualização em tempo real: preço alterado no admin reflete na hora,
+    // sem esperar o polling de 60s (servidor já invalida seu cache/Cloudflare
+    // antes de emitir esse evento — ver purgeCatalog() em products.routes.js)
+    let socket: { on: (ev: string, cb: (p: any) => void) => void; disconnect: () => void } | null = null;
+    import('socket.io-client').then(({ io }) => {
+      socket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+      socket.on('data:changed', ({ model }: { model?: string }) => {
+        if (model === 'companySettings' || model === 'product' || model === 'products') {
+          lastFetchAt = 0;
+          load();
+          if (model === 'companySettings') loadLogo(true);
+        }
+      });
+      socket.on('data:push', ({ model, action, record }: { model?: string; action?: string; record?: any }) => {
+        if (model === 'product') {
+          if (action === 'update' && record?.id) {
+            setProducts(prev => prev.map(p => p.id === record.id ? { ...p, ...record } : p));
+          } else if (action === 'delete' && record?.id) {
+            setProducts(prev => prev.filter(p => p.id !== record.id));
+          } else {
+            lastFetchAt = 0;
+            load();
+          }
+        }
+      });
+    });
+
     return () => {
       clearInterval(dataInterval);
       clearInterval(clockInterval);
       window.removeEventListener('focus', load);
+      socket?.disconnect();
     };
   }, []);
 
