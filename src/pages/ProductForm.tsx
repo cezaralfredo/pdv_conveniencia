@@ -193,6 +193,7 @@ export default function ProductForm() {
   const [isActive,    setIsActive]    = useState(true);
   const [minStockInput, setMinStockInput] = useState('0');
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
+  const [boxTypeInput, setBoxTypeInput] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
 
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -263,6 +264,7 @@ export default function ProductForm() {
     setAtacarejoPriceInput('');
     setAtacarejoMinQtyInput('');
     setBoxPriceInput('');
+    setBoxTypeInput('fardo');
     setRepricePriceInput('');
     setPricePerKgInput('');
     setPackageWeightGramsInput('');
@@ -347,6 +349,7 @@ export default function ProductForm() {
     setAtacarejoMinQtyInput(p.atacarejoMinQty ? String(p.atacarejoMinQty) : '');
     const consolidatedBoxPrice = (p.boxPrice && p.boxPrice > 0) ? p.boxPrice : (p.wholesaleBoxPrice || 0);
     setBoxPriceInput(consolidatedBoxPrice > 0 ? consolidatedBoxPrice.toFixed(2).replace('.', ',') : '');
+    setBoxTypeInput(p.boxType === 'caixa' || p.boxType === 'maço' ? p.boxType : 'fardo');
     setRepricePriceInput(p.repricePrice ? p.repricePrice.toFixed(2).replace('.', ',') : '');
     setIfoodPriceInput(p.ifoodPrice ? p.ifoodPrice.toFixed(2).replace('.', ',') : '');
     // Restaura o modo de entrega a partir da comissão salva (mais próxima de qual plano)
@@ -473,20 +476,6 @@ export default function ProductForm() {
     ? Math.round(entryNewAvgCost * entryNewStockTotal * 100) / 100
     : 0;
 
-  // Lucro/margem na caixa
-  const boxPkgForCalc = (existingProduct?.boxType
-      ? packages.find(p => p.label.toLowerCase() === existingProduct.boxType!.toLowerCase() && p.qty > 1)
-      : null)
-    || packages.find(p => p.label === entryType && p.qty > 1)
-    || packages.find(p => p.qty > 1);
-  const boxQtyCalc = boxPkgForCalc?.qty || existingProduct?.boxQuantity || 1;
-  const boxLabelCalc = boxPkgForCalc?.label
-    || (existingProduct?.boxType
-        ? existingProduct.boxType.charAt(0).toUpperCase() + existingProduct.boxType.slice(1)
-        : 'Embalagem');
-  const boxCostTotal = Math.round(buyPrice * boxQtyCalc * 100) / 100;
-  const boxLucro = Math.round((boxPrice - boxCostTotal) * 100) / 100;
-  const boxMargem = boxPrice > 0 ? (boxLucro / boxPrice) * 100 : 0;
 
   // �"��"� Helpers �"��"�
   // Rounds stock to the appropriate precision for the base unit
@@ -696,7 +685,7 @@ export default function ProductForm() {
       boxPrice: parseCurrency(boxPriceInput) || 0,
       wholesaleBoxPrice: 0,
       repricePrice: parseCurrency(repricePriceInput) || 0,
-      boxType: primaryPkg ? (primaryPkg.label.toLowerCase().replace(/\s*\d+\s*$/g, '').trim() as any) : 'fardo',
+      boxType: boxTypeInput,
       boxQuantity: parseInt(boxQuantityInput) || primaryPkg?.qty || 1,
       packagesConfig: JSON.stringify(packages),
       ifoodPrice: parseCurrency(ifoodPriceInput),
@@ -1229,12 +1218,33 @@ export default function ProductForm() {
             <>
             {/* ── Atacado (agrupado: preço da caixa/fardo alimenta o preço por unidade) ── */}
             <div className="border border-gray-200 rounded-xl p-4 mb-3">
+              {/* ── Tipo de embalagem: marca Fardo/Caixa/Maço, usado no rótulo abaixo e salvo no produto ── */}
+              <div className="mb-3">
+                <label className="block text-sm font-medium text-gray-600 mb-1.5">Tipo de Embalagem</label>
+                <div className="flex gap-2">
+                  {(['fardo', 'caixa', 'maço'] as const).map(t => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setBoxTypeInput(t)}
+                      className={`px-4 py-1.5 rounded-lg text-sm font-medium capitalize border transition-colors ${
+                        boxTypeInput === t
+                          ? 'border-blue-400 bg-blue-50 text-blue-700'
+                          : 'border-gray-200 text-gray-500 hover:border-gray-300'
+                      }`}
+                    >
+                      {t === 'fardo' ? 'Fardo' : t === 'caixa' ? 'Caixa' : 'Maço'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* ── Preço Caixa/Fardo + Qtd por Caixa/Fardo ── */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-600 mb-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
-                    Preço {boxLabelCalc}
+                    Preço {boxTypeInput === 'caixa' ? 'Caixa' : boxTypeInput === 'maço' ? 'Maço' : 'Fardo'}
                     <Tag tone="info" className="ml-1.5 align-middle">total</Tag>
                   </label>
                   <div className="relative">
@@ -1271,7 +1281,7 @@ export default function ProductForm() {
                 <div>
                   <label className="block text-sm font-medium text-gray-600 mb-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1.5 align-middle" />
-                    Qtd por Caixa / Fardo <span className="font-normal text-gray-400">(unidades)</span>
+                    Qtd por {boxTypeInput === 'caixa' ? 'Caixa' : boxTypeInput === 'maço' ? 'Maço' : 'Fardo'} <span className="font-normal text-gray-400">(unidades)</span>
                   </label>
                   <Input
                     value={boxQuantityInput}
