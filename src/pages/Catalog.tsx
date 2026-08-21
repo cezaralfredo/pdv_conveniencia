@@ -615,8 +615,8 @@ export default function Catalog() {
                 {/* Logo */}
                 <div className="shrink-0">
                   {logoUrl ? (
-                    <div className="flex h-[72px] w-[72px] sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-[#fff7dc] shadow-sm ring-1 ring-black/[0.04] overflow-hidden">
-                      <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-16 w-16 sm:h-14 sm:w-14 object-contain rounded-xl" />
+                    <div className="flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-2xl bg-[#fff7dc] shadow-sm ring-1 ring-black/[0.04] overflow-hidden">
+                      <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-20 w-20 sm:h-24 sm:w-24 object-contain rounded-xl" />
                     </div>
                   ) : (
                     <div className="w-12 h-12 bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm">
@@ -654,7 +654,7 @@ export default function Catalog() {
               </div>
 
               {/* Linha 2: status + mais informações + endereço */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pb-2 pt-1">
                 {isOffline ? (
                   <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
                     Pedidos desativados
