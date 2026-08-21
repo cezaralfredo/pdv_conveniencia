@@ -626,7 +626,7 @@ export default function Catalog() {
                 </div>
 
                 {/* Nome + subtítulo */}
-                <div className="flex-1 min-w-0">
+                <div className="sm:flex-none min-w-0 flex-1">
                   <h1 className="font-bold text-[17px] sm:text-[20px] text-zinc-900 leading-tight tracking-tight">
                     {settings?.name || 'Catálogo'}
                   </h1>
@@ -634,6 +634,28 @@ export default function Catalog() {
                     <p className="text-[11px] text-zinc-400 font-semibold uppercase tracking-widest mt-0.5">
                       {settings.subtitle}
                     </p>
+                  )}
+                </div>
+
+                {/* Status + mais informações — só desktop, sobe pra linha do logo pra aproveitar o espaço vazio no meio */}
+                <div className="hidden sm:flex flex-1 flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2">
+                  {isOffline ? (
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                      Pedidos desativados
+                    </span>
+                  ) : storeStatus && (
+                    <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${storeStatus.open ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                      {storeStatus.text}
+                    </span>
+                  )}
+                  {(settings?.businessHours || settings?.acceptedPayments || settings?.businessDescription || settings?.address || settings?.phone) && (
+                    <button
+                      onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
+                      className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-700 flex items-center gap-1 transition-colors"
+                    >
+                      <Info className="w-3 h-3" />
+                      Mais informações
+                    </button>
                   )}
                 </div>
 
@@ -653,8 +675,8 @@ export default function Catalog() {
                 )}
               </div>
 
-              {/* Linha 2: status + mais informações + endereço */}
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pb-2 pt-1">
+              {/* Linha 2: status + mais informações + endereço — só mobile (desktop sobe pra linha do logo) */}
+              <div className="flex sm:hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 pb-2 pt-1">
                 {isOffline ? (
                   <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
                     Pedidos desativados
