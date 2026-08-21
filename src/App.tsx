@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState, Suspense } from 'react';
-import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 
 const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
 const Router = isElectron ? HashRouter : BrowserRouter;
@@ -109,6 +109,33 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
   return <>{children}</>;
 };
 
+// Raiz do site ("/"): visitante sem login vê o catálogo público direto,
+// sem passar pela tela de login. Qualquer outra rota interna continua
+// exigindo login normalmente (PrivateRoute inalterado).
+const RootGate = () => {
+  const location = useLocation();
+  const [authResolved, setAuthResolved] = useState(isAuthResolved());
+
+  useEffect(() => {
+    if (authResolved) return;
+    const onResolved = () => setAuthResolved(true);
+    window.addEventListener('authResolved', onResolved);
+    return () => window.removeEventListener('authResolved', onResolved);
+  }, [authResolved]);
+
+  if (!authResolved) return <PageLoader />;
+
+  if (!getCurrentUser() && location.pathname === '/') {
+    return <Suspense fallback={<PageLoader />}><Catalog /></Suspense>;
+  }
+
+  return (
+    <PrivateRoute>
+      <Layout />
+    </PrivateRoute>
+  );
+};
+
 export default function App() {
   useEffect(() => {
     let cancelled = false;
@@ -178,11 +205,7 @@ export default function App() {
         <Route path="/atacado" element={<Suspense fallback={<PageLoader />}><CatalogAtacado /></Suspense>} />
         <Route path="/produto-modal/:id" element={<PrivateRoute permission="produtos"><ErrorBoundary pageLevel><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></ErrorBoundary></PrivateRoute>} />
 
-        <Route path="/" element={
-          <PrivateRoute>
-            <Layout />
-          </PrivateRoute>
-        }>
+        <Route path="/" element={<RootGate />}>
           <Route index element={<PrivateRoute permission="dashboard">{wrap(<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>)}</PrivateRoute>} />
           <Route path="pdv" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><Products /></Suspense>)}</PrivateRoute>} />
