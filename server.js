@@ -191,7 +191,9 @@ const releasesDir = path.join(__dirname, 'releases');
 app.get('/api/app-version', (req, res) => {
   try {
     const info = JSON.parse(fs.readFileSync(path.join(releasesDir, 'android-version.json'), 'utf-8'));
-    res.json({ ...info, apkUrl: `${req.protocol}://${req.get('host')}/releases/geladaosul.apk` });
+    // Sempre https: atrás do Traefik req.protocol reporta 'http' (TLS termina
+    // antes do container), e o app nunca é servido em produção sem TLS.
+    res.json({ ...info, apkUrl: `https://${req.get('host')}/releases/geladaosul.apk` });
   } catch {
     res.status(404).json({ error: 'Versão do app não configurada' });
   }
