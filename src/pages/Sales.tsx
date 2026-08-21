@@ -1463,7 +1463,7 @@ export default function Sales() {
           } else if (pendingAuthAction.type === 'return') {
             openReturnModal(pendingAuthAction.sale);
           } else if (pendingAuthAction.type === 'pdv-trade') {
-            navigate('/pdv', { state: { tradeFromSale: pendingAuthAction.sale } });
+            navigate('/painel/pdv', { state: { tradeFromSale: pendingAuthAction.sale } });
           }
           setPendingAuthAction(null);
         }}

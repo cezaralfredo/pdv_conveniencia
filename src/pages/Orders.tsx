@@ -772,7 +772,7 @@ export default function Orders() {
                         variant="outline"
                         size="sm"
                         className="flex-1 lg:flex-none text-blue-600 h-10 px-4 rounded-lg"
-                        onClick={() => navigate('/pdv', { state: { editOrder: order } })}
+                        onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}
                       >
                         <Edit className="w-4 h-4 mr-2" />
                         Editar
@@ -816,7 +816,7 @@ export default function Orders() {
                         <Button
                           size="sm"
                           className="flex-1 lg:flex-none bg-green-600 hover:bg-green-700 text-white h-10 px-6 rounded-lg font-bold"
-                          onClick={() => navigate('/pdv', { state: { editOrder: order } })}
+                          onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}
                         >
                           <CheckCircle2 className="w-4 h-4 mr-2" />
                           {order.status === 'dispatched' ? 'Entregue' : 'Finalizar'}
@@ -1101,7 +1101,7 @@ export default function Orders() {
                       className="w-full h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
                       onClick={() => {
                         setViewingOrder(null);
-                        navigate('/pdv', { state: { editOrder: viewingOrder } });
+                        navigate('/painel/pdv', { state: { editOrder: viewingOrder } });
                       }}
                     >
                       <CheckCircle2 className="w-4 h-4 mr-2" />

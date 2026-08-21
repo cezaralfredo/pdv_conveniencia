@@ -182,7 +182,7 @@ export default function CashFlowForecast() {
                 {upcoming.map(row => (
                   <button
                     key={`${row.kind}-${row.id}`}
-                    onClick={() => navigate(row.kind === 'pay' ? '/contas-pagar' : '/contas-receber')}
+                    onClick={() => navigate(row.kind === 'pay' ? '/painel/contas-pagar' : '/painel/contas-receber')}
                     className="w-full flex items-center justify-between px-5 py-3 hover:bg-gray-50/70 transition-colors text-left"
                   >
                     <div className="flex items-center gap-3 min-w-0">

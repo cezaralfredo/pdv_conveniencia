@@ -31,10 +31,10 @@ export default function Stock() {
   }, [products]);
 
   const tabs = [
-    { label: 'PRODUTOS',   path: '/produtos' },
-    { label: 'CATEGORIAS', path: '/produtos?tab=categorias' },
-    { label: 'UNIDADES',   path: '/produtos?tab=unidades' },
-    { label: 'ESTOQUE',    path: '/estoque' },
+    { label: 'PRODUTOS',   path: '/painel/produtos' },
+    { label: 'CATEGORIAS', path: '/painel/produtos?tab=categorias' },
+    { label: 'UNIDADES',   path: '/painel/produtos?tab=unidades' },
+    { label: 'ESTOQUE',    path: '/painel/estoque' },
   ];
 
   return (
@@ -59,7 +59,7 @@ export default function Stock() {
                 key={t.label}
                 onClick={() => navigate(t.path)}
                 className={`px-4 py-2 rounded-xl text-xs font-black transition-all border ${
-                  t.path === '/estoque'
+                  t.path === '/painel/estoque'
                     ? 'bg-mr-red text-white border-mr-red shadow-sm'
                     : 'bg-white text-gray-600 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
                 }`}

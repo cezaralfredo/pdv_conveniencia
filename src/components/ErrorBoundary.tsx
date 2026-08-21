@@ -34,7 +34,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     this.setState({ hasError: false, errorMessage: '' });
   };
 
-  handleHome = () => { window.location.href = '/'; };
+  handleHome = () => { window.location.href = this.props.pageLevel ? '/painel' : '/'; };
   handleHardReload = () => { window.location.reload(); };
 
   render() {

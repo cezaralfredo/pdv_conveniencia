@@ -34,7 +34,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Principal',
     collapsible: false,
     items: [
-      { id: 'inicio', label: 'Início', path: '/', icon: LayoutDashboard, permission: 'dashboard' },
+      { id: 'inicio', label: 'Início', path: '/painel', icon: LayoutDashboard, permission: 'dashboard' },
     ],
   },
   {
@@ -42,10 +42,10 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Vendas',
     collapsible: false,
     items: [
-      { id: 'pdv',      label: 'PDV',      path: '/pdv',      icon: ShoppingCart, permission: 'pdv'     },
-      { id: 'pedidos',  label: 'Pedidos',  path: '/pedidos',  icon: ShoppingBag,  permission: 'pedidos' },
-      { id: 'vendas',   label: 'Vendas',   path: '/vendas',   icon: Receipt,      permission: 'vendas'  },
-      { id: 'clientes', label: 'Clientes', path: '/clientes', icon: Users,        permission: 'clientes'},
+      { id: 'pdv',      label: 'PDV',      path: '/painel/pdv',      icon: ShoppingCart, permission: 'pdv'     },
+      { id: 'pedidos',  label: 'Pedidos',  path: '/painel/pedidos',  icon: ShoppingBag,  permission: 'pedidos' },
+      { id: 'vendas',   label: 'Vendas',   path: '/painel/vendas',   icon: Receipt,      permission: 'vendas'  },
+      { id: 'clientes', label: 'Clientes', path: '/painel/clientes', icon: Users,        permission: 'clientes'},
     ],
   },
   {
@@ -53,10 +53,10 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Produtos',
     collapsible: false,
     items: [
-      { id: 'produtos',        label: 'Produtos',          path: '/produtos',        icon: Package,       permission: 'produtos' },
-      { id: 'recebimento',     label: 'Recebimento',       path: '/recebimento',     icon: Truck,         permission: 'produtos' },
-      { id: 'estoque',         label: 'Estoque',           path: '/estoque',         icon: Layers,        permission: 'produtos' },
-      { id: 'estoque-extrato', label: 'Extrato de Estoque', path: '/estoque/extrato', icon: ClipboardList, permission: 'produtos' },
+      { id: 'produtos',        label: 'Produtos',          path: '/painel/produtos',        icon: Package,       permission: 'produtos' },
+      { id: 'recebimento',     label: 'Recebimento',       path: '/painel/recebimento',     icon: Truck,         permission: 'produtos' },
+      { id: 'estoque',         label: 'Estoque',           path: '/painel/estoque',         icon: Layers,        permission: 'produtos' },
+      { id: 'estoque-extrato', label: 'Extrato de Estoque', path: '/painel/estoque/extrato', icon: ClipboardList, permission: 'produtos' },
     ],
   },
   {
@@ -64,11 +64,11 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Financeiro',
     collapsible: false,
     items: [
-      { id: 'caixa',          label: 'Caixa',            path: '/caixa',          icon: Wallet,       permission: 'caixa'   },
-      { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/contas-pagar',   icon: TrendingDown, permission: 'caixa'   },
-      { id: 'contas-receber', label: 'Contas a Receber', path: '/contas-receber', icon: TrendingUp,   permission: 'caixa'   },
-      { id: 'fluxo-caixa',    label: 'Fluxo de Caixa',  path: '/fluxo-caixa',    icon: Activity,     permission: 'caixa'   },
-      { id: 'consumo',        label: 'Consumo',          path: '/consumo',        icon: Coffee,       permission: 'consumo' },
+      { id: 'caixa',          label: 'Caixa',            path: '/painel/caixa',          icon: Wallet,       permission: 'caixa'   },
+      { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/painel/contas-pagar',   icon: TrendingDown, permission: 'caixa'   },
+      { id: 'contas-receber', label: 'Contas a Receber', path: '/painel/contas-receber', icon: TrendingUp,   permission: 'caixa'   },
+      { id: 'fluxo-caixa',    label: 'Fluxo de Caixa',  path: '/painel/fluxo-caixa',    icon: Activity,     permission: 'caixa'   },
+      { id: 'consumo',        label: 'Consumo',          path: '/painel/consumo',        icon: Coffee,       permission: 'consumo' },
     ],
   },
   {
@@ -76,8 +76,8 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Relatórios',
     collapsible: false,
     items: [
-      { id: 'relatorios', label: 'Relatórios', path: '/relatorios', icon: FileText,  permission: 'relatorios' },
-      { id: 'dashboards', label: 'Dashboards', path: '/dashboards', icon: BarChart2, permission: 'dashboard', comingSoon: true },
+      { id: 'relatorios', label: 'Relatórios', path: '/painel/relatorios', icon: FileText,  permission: 'relatorios' },
+      { id: 'dashboards', label: 'Dashboards', path: '/painel/dashboards', icon: BarChart2, permission: 'dashboard', comingSoon: true },
     ],
   },
   {
@@ -85,9 +85,9 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: 'Configurações',
     collapsible: false,
     items: [
-      { id: 'taxas-cartao',   label: 'Taxas de Cartão',       path: '/taxas-cartao',  icon: CreditCard,   permission: 'taxas_cartao'  },
-      { id: 'configuracoes',  label: 'Configurações',         path: '/configuracoes', icon: SettingsIcon, permission: 'configuracoes' },
-      { id: 'usuarios',       label: 'Usuários e Permissões', path: '/autorizacoes',  icon: Shield,       permission: 'configuracoes' },
+      { id: 'taxas-cartao',   label: 'Taxas de Cartão',       path: '/painel/taxas-cartao',  icon: CreditCard,   permission: 'taxas_cartao'  },
+      { id: 'configuracoes',  label: 'Configurações',         path: '/painel/configuracoes', icon: SettingsIcon, permission: 'configuracoes' },
+      { id: 'usuarios',       label: 'Usuários e Permissões', path: '/painel/autorizacoes',  icon: Shield,       permission: 'configuracoes' },
     ],
   },
   {
@@ -97,7 +97,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     items: [
       { id: 'catalogo', label: 'Catálogo', path: '/catalogo', icon: Globe,  permission: 'dashboard',     external: true },
       { id: 'atacado',  label: 'Atacado',  path: '/atacado',  icon: Store,  permission: 'dashboard',     external: true },
-      { id: 'sistema',  label: 'Sistema',  path: '/sistema',  icon: Server, permission: 'configuracoes', comingSoon: true },
+      { id: 'sistema',  label: 'Sistema',  path: '/painel/sistema',  icon: Server, permission: 'configuracoes', comingSoon: true },
     ],
   },
 ];

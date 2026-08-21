@@ -2227,7 +2227,7 @@ export default function POS() {
           )}
         </div>
         {!currentRegister && (
-          <Button variant="outline" size="sm" onClick={() => navigate('/caixa')}
+          <Button variant="outline" size="sm" onClick={() => navigate('/painel/caixa')}
             className="h-10 shrink-0 border-amber-500 text-amber-400 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent">
             <Lock className="w-4 h-4 mr-1.5" /> Abrir Caixa
           </Button>
@@ -2345,7 +2345,7 @@ export default function POS() {
             <div className="shrink-0 mx-3 mt-3 p-3 bg-amber-50 border border-amber-300 rounded-xl">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-black text-amber-800 uppercase tracking-wide">⟳ Modo Troca</span>
-                <button onClick={() => navigate('/vendas')} className="text-[10px] font-bold text-amber-600 hover:underline">Cancelar</button>
+                <button onClick={() => navigate('/painel/vendas')} className="text-[10px] font-bold text-amber-600 hover:underline">Cancelar</button>
               </div>
               <div className="flex gap-4 text-xs">
                 <span className="text-amber-600">Original: <strong className="text-amber-800">{formatCurrency(tradeOriginalTotal)}</strong></span>
@@ -3411,7 +3411,7 @@ export default function POS() {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => { const pid = editingProduct.id; setEditingProduct(null); navigate(`/produtos/editar/${pid}`); }}
+                  onClick={() => { const pid = editingProduct.id; setEditingProduct(null); navigate(`/painel/produtos/editar/${pid}`); }}
                   className="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 hover:bg-blue-100 transition-colors whitespace-nowrap"
                 >
                   Edição completa

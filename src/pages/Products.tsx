@@ -892,7 +892,7 @@ export default function Products() {
 
   const changeTab = (tab: 'produtos' | 'categorias' | 'unidades' | 'embalagens') => {
     setActiveTab(tab);
-    navigate(`/produtos${tab === 'produtos' ? '' : `?tab=${tab}`}`, { replace: true });
+    navigate(`/painel/produtos${tab === 'produtos' ? '' : `?tab=${tab}`}`, { replace: true });
   };
 
   const deferredSearch = useDeferredValue(search);
@@ -1422,11 +1422,11 @@ export default function Products() {
     document.body.removeChild(link);
   };
 
-  const handleEditRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
+  const handleEditRef = useCallback((p: Product) => navigate(`/painel/produtos/editar/${p.id}`), [navigate]);
   // Edição unificada com o cadastro: mesma página cheia (/produtos/editar/:id).
   // O modal iframe foi aposentado — criava inconsistência visual e bugs de
   // sincronização (categorias vazias por corrida de eventos no iframe).
-  const handleEditModalRef = useCallback((p: Product) => navigate(`/produtos/editar/${p.id}`), [navigate]);
+  const handleEditModalRef = useCallback((p: Product) => navigate(`/painel/produtos/editar/${p.id}`), [navigate]);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
 
@@ -1475,7 +1475,7 @@ export default function Products() {
                   return;
                 }
               }
-              navigate('/produtos/novo');
+              navigate('/painel/produtos/novo');
             }}
             className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-10 px-3 sm:px-6"
           >
@@ -2834,7 +2834,7 @@ export default function Products() {
                     >{t.label}</button>
                   ))}
                   <button
-                    onClick={() => navigate('/estoque')}
+                    onClick={() => navigate('/painel/estoque')}
                     className="flex-shrink-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
                   >ESTOQUE</button>
                 </div>
@@ -3299,7 +3299,7 @@ export default function Products() {
               <div className="flex-1 min-h-0 px-4 pb-4 overflow-x-hidden">
                 <iframe
                   key={iframeEditId}
-                  src={`/produto-modal/${iframeEditId}`}
+                  src={`/painel/produto-modal/${iframeEditId}`}
                   className="w-full h-full border-0 rounded-xl"
                   title="Editar produto"
                 />

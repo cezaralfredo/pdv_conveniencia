@@ -160,10 +160,10 @@ export default function Layout() {
   [allNavItems, location.pathname, companySettings?.name]);
 
   const filteredBottomNavItems = useMemo(() => [
-    { name: 'Início',   path: '/',        icon: LayoutDashboard, permission: 'dashboard' as Permission },
-    { name: 'Pedidos',  path: '/pedidos', icon: ShoppingBag,     permission: 'pedidos'  as Permission },
-    { name: 'PDV',      path: '/pdv',     icon: ShoppingCart,    permission: 'pdv'      as Permission, isFab: true },
-    { name: 'Caixa',    path: '/caixa',   icon: Wallet,          permission: 'caixa'    as Permission },
+    { name: 'Início',   path: '/painel',        icon: LayoutDashboard, permission: 'dashboard' as Permission },
+    { name: 'Pedidos',  path: '/painel/pedidos', icon: ShoppingBag,     permission: 'pedidos'  as Permission },
+    { name: 'PDV',      path: '/painel/pdv',     icon: ShoppingCart,    permission: 'pdv'      as Permission, isFab: true },
+    { name: 'Caixa',    path: '/painel/caixa',   icon: Wallet,          permission: 'caixa'    as Permission },
     { name: 'Menu',     path: 'menu',     icon: MoreHorizontal,  permission: 'dashboard' as Permission, isMenu: true },
   ].filter(item => hasPermission(item.permission)), [currentUser]);
 
@@ -411,7 +411,7 @@ export default function Layout() {
               >
                 <div className={cn('relative p-2 rounded-xl transition-all duration-200', isActive ? 'bg-mr-red/5' : 'bg-transparent')}>
                   <Icon size={24} strokeWidth={isActive ? 2.5 : 2} />
-                  {item.path === '/pedidos' && awaitingConfirmationCount > 0 && (
+                  {item.path === '/painel/pedidos' && awaitingConfirmationCount > 0 && (
                     <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" aria-hidden />
                   )}
                 </div>

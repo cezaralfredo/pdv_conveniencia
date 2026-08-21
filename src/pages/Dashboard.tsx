@@ -328,7 +328,7 @@ export default function Dashboard() {
             <p className="text-sm opacity-90">Abra o caixa para registrar vendas e ver as métricas financeiras de hoje.</p>
           </div>
           <button
-            onClick={() => navigate('/caixa')}
+            onClick={() => navigate('/painel/caixa')}
             className="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors shadow-sm"
           >
             <Unlock className="w-4 h-4" />
@@ -353,7 +353,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
 
-            <Card onClick={() => hasPermission('produtos') && navigate('/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
+            <Card onClick={() => hasPermission('produtos') && navigate('/painel/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
               <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
                 <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
@@ -459,7 +459,7 @@ export default function Dashboard() {
       ) : (
         <div className="w-full animate-in fade-in duration-500">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 md:gap-6 mb-6">
-            <Card onClick={() => hasPermission('vendas') && navigate('/vendas')} className="relative border border-green-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-gradient-to-br from-white to-green-50/50 backdrop-blur-sm cursor-pointer overflow-hidden">
+            <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="relative border border-green-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-gradient-to-br from-white to-green-50/50 backdrop-blur-sm cursor-pointer overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-50 flex items-center justify-center shadow-inner shrink-0">
@@ -491,7 +491,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card onClick={() => hasPermission('pedidos') && navigate('/pedidos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+        <Card onClick={() => hasPermission('pedidos') && navigate('/painel/pedidos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Pedidos (Caixa)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 flex items-center justify-center shadow-inner shrink-0">
@@ -507,7 +507,7 @@ export default function Dashboard() {
         </Card>
 
         {canSeeProfit ? (
-          <Card onClick={() => hasPermission('relatorios') && navigate('/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+          <Card onClick={() => hasPermission('relatorios') && navigate('/painel/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
             <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
               <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro (Caixa)</CardTitle>
               <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
@@ -540,7 +540,7 @@ export default function Dashboard() {
           </Card>
         )}
 
-        <Card onClick={() => hasPermission('vendas') && navigate('/vendas')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+        <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Ticket Médio</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-pink-50 flex items-center justify-center shadow-inner shrink-0">
@@ -557,7 +557,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
         
-        <Card onClick={() => hasPermission('caixa') && navigate('/caixa')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+        <Card onClick={() => hasPermission('caixa') && navigate('/painel/caixa')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Caixa (Aberto)</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
@@ -575,7 +575,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card onClick={() => hasPermission('relatorios') && navigate('/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+        <Card onClick={() => hasPermission('relatorios') && navigate('/painel/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Melhor Produto</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 flex items-center justify-center shadow-inner shrink-0">
@@ -593,7 +593,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card onClick={() => hasPermission('produtos') && navigate('/produtos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
+        <Card onClick={() => hasPermission('produtos') && navigate('/painel/produtos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Produtos</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-yellow-50 flex items-center justify-center shadow-inner shrink-0">
@@ -608,7 +608,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card onClick={() => hasPermission('produtos') && navigate('/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
+        <Card onClick={() => hasPermission('produtos') && navigate('/painel/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
             <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">

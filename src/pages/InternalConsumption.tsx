@@ -307,7 +307,7 @@ export default function InternalConsumptionPage() {
     setConsumptions(updatedConsumptions);
 
     // Navigate to PDV
-    navigate('/pdv', { state: { importCart: consumption.items } });
+    navigate('/painel/pdv', { state: { importCart: consumption.items } });
   };
 
   if (view === 'history') {

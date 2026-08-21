@@ -103,7 +103,7 @@ export default function ProductForm() {
     if (window !== window.parent) {
       window.parent.postMessage({ type: 'productForm:done' }, '*');
     } else {
-      navigate('/produtos');
+      navigate('/painel/produtos');
     }
   };
 

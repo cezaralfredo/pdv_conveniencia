@@ -59,7 +59,7 @@ export default function Login() {
 
       // Salva sessão em memória (sem localStorage)
       setSession(data.sessionId, data.user);
-      navigate('/');
+      navigate('/painel');
     } catch (error) {
       toast.error('Erro ao fazer login. Tente novamente.');
     }

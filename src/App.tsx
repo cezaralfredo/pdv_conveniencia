@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState, Suspense } from 'react';
-import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
 const Router = isElectron ? HashRouter : BrowserRouter;
@@ -100,8 +100,8 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
 
   if (permission && !hasPermission(permission)) {
     if (permission === 'dashboard') {
-      if (hasPermission('pdv')) return <Navigate to="/pdv" />;
-      if (hasPermission('pedidos')) return <Navigate to="/pedidos" />;
+      if (hasPermission('pdv')) return <Navigate to="/painel/pdv" />;
+      if (hasPermission('pedidos')) return <Navigate to="/painel/pedidos" />;
     }
     return <Navigate to="/login" />;
   }
@@ -109,11 +109,9 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
   return <>{children}</>;
 };
 
-// Raiz do site ("/"): visitante sem login vê o catálogo público direto,
-// sem passar pela tela de login. Qualquer outra rota interna continua
-// exigindo login normalmente (PrivateRoute inalterado).
+// Raiz do site ("/"): visitante sem login vê o catálogo público direto;
+// quem já está logado é mandado pro painel interno em "/painel".
 const RootGate = () => {
-  const location = useLocation();
   const [authResolved, setAuthResolved] = useState(isAuthResolved());
 
   useEffect(() => {
@@ -125,15 +123,11 @@ const RootGate = () => {
 
   if (!authResolved) return <PageLoader />;
 
-  if (!getCurrentUser() && location.pathname === '/') {
-    return <Suspense fallback={<PageLoader />}><Catalog /></Suspense>;
+  if (getCurrentUser()) {
+    return <Navigate to="/painel" replace />;
   }
 
-  return (
-    <PrivateRoute>
-      <Layout />
-    </PrivateRoute>
-  );
+  return <Suspense fallback={<PageLoader />}><Catalog /></Suspense>;
 };
 
 export default function App() {
@@ -203,9 +197,11 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
         <Route path="/atacado" element={<Suspense fallback={<PageLoader />}><CatalogAtacado /></Suspense>} />
-        <Route path="/produto-modal/:id" element={<PrivateRoute permission="produtos"><ErrorBoundary pageLevel><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></ErrorBoundary></PrivateRoute>} />
+        <Route path="/painel/produto-modal/:id" element={<PrivateRoute permission="produtos"><ErrorBoundary pageLevel><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></ErrorBoundary></PrivateRoute>} />
 
-        <Route path="/" element={<RootGate />}>
+        <Route path="/" element={<RootGate />} />
+
+        <Route path="/painel" element={<PrivateRoute><Layout /></PrivateRoute>}>
           <Route index element={<PrivateRoute permission="dashboard">{wrap(<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>)}</PrivateRoute>} />
           <Route path="pdv" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><Products /></Suspense>)}</PrivateRoute>} />
