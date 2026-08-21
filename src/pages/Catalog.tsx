@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { getProducts, Product, getCompanySettings, CompanySettings, getOrders, saveOrders, Order, SaleItem, computeCardFee } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -657,6 +658,39 @@ export default function Catalog() {
                   </div>
                 </div>
 
+                {/* Categorias — só desktop, aproveita o espaço vazio entre o nome e o WhatsApp */}
+                <div className="hidden sm:flex flex-1 justify-center">
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger asChild>
+                      <button className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-[13px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:border-zinc-300 transition-colors shadow-sm">
+                        {selectedCategory === 'Todos' ? 'Categorias' : selectedCategory}
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content
+                        align="center"
+                        sideOffset={8}
+                        className="z-50 min-w-[200px] max-h-[60vh] overflow-y-auto rounded-2xl bg-white shadow-xl ring-1 ring-black/5 p-1.5"
+                      >
+                        {categories.map(category => (
+                          <DropdownMenu.Item
+                            key={category}
+                            onSelect={() => setSelectedCategory(category)}
+                            className={`px-3 py-2 rounded-xl text-[13px] font-medium cursor-pointer outline-none transition-colors ${
+                              category === 'Ofertas'
+                                ? selectedCategory === 'Ofertas' ? 'bg-red-500 text-white' : 'text-red-500 hover:bg-red-50'
+                                : selectedCategory === category ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-50'
+                            }`}
+                          >
+                            {category}
+                          </DropdownMenu.Item>
+                        ))}
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                </div>
+
                 {/* Botão WhatsApp compacto — apenas desktop; no mobile vira botão de largura total abaixo */}
                 {settings?.phone && (
                   <a
@@ -712,11 +746,10 @@ export default function Catalog() {
             </div>
           </div>
 
-          {/* Categories — dentro do header sticky */}
-          <div className="w-full border-t border-zinc-100">
+          {/* Categories — mobile: dentro do header sticky (desktop já sobe pro dropdown ao lado do logo) */}
+          <div className="w-full border-t border-zinc-100 sm:hidden">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
-              {/* Mobile: chips rápidos (Todos/Ofertas) + dropdown com as categorias */}
-              <div className="flex sm:hidden items-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={() => setSelectedCategory('Todos')}
                   className={`whitespace-nowrap px-4 py-2 rounded-full text-[13px] font-medium transition-all duration-200 shrink-0 ${
@@ -764,26 +797,6 @@ export default function Catalog() {
                     );
                   })()}
                 </div>
-              </div>
-              {/* Desktop: chips com scroll horizontal */}
-              <div className="hidden sm:flex overflow-x-auto hide-scrollbar gap-2">
-                {categories.map(category => (
-                  <button
-                    key={category}
-                    onClick={() => setSelectedCategory(category)}
-                    className={`whitespace-nowrap px-4 py-2 rounded-full text-[13px] font-medium transition-all duration-200 shrink-0 ${
-                      category === 'Ofertas'
-                        ? selectedCategory === 'Ofertas'
-                          ? 'bg-red-500 text-white shadow-md shadow-red-200'
-                          : 'bg-red-50 text-red-500 border border-red-200 hover:bg-red-100'
-                        : selectedCategory === category
-                          ? 'bg-zinc-900 text-white shadow-sm'
-                          : 'bg-white text-zinc-500 hover:text-zinc-700 hover:bg-zinc-50 border border-zinc-100'
-                    }`}
-                  >
-                    {category}
-                  </button>
-                ))}
               </div>
             </div>
           </div>
