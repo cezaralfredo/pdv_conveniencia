@@ -14,6 +14,7 @@ import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved, initializeIframeMode } from '@/store/data';
 import { startUpdateWatcher, applyUpdateAndReload } from '@/lib/appUpdate';
+import { startNativeUpdateWatcher, downloadAndInstallUpdate } from '@/lib/appUpdateNative';
 
 // React.lazy com auto-recuperação: se o chunk da tela sumiu do servidor
 // (deploy novo no meio da sessão), recarrega a página uma única vez para
@@ -165,6 +166,25 @@ export default function App() {
           action: { label: 'Atualizar', onClick: () => { void applyUpdateAndReload(); } },
         });
       },
+    });
+  }, []);
+
+  useEffect(() => {
+    // App Android: verifica se a casca nativa (URL fixa, permissões, etc.) tem
+    // versão mais nova e oferece baixar+instalar — no-op fora do app nativo.
+    return startNativeUpdateWatcher((apkUrl) => {
+      toast.info('Nova versão do app disponível', {
+        description: 'Baixe e instale para continuar recebendo atualizações automaticamente.',
+        duration: Infinity,
+        action: {
+          label: 'Baixar e instalar',
+          onClick: () => {
+            void downloadAndInstallUpdate(apkUrl).catch((err) => {
+              toast.error(err?.message || 'Não foi possível iniciar o download');
+            });
+          },
+        },
+      });
     });
   }, []);
 

@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   appName: 'Geladão Sul',
   webDir: 'dist',
   server: {
-    url: 'https://geladaosul.rsetbrasil.com.br',
+    url: 'https://geladaosul.com.br/painel',
     cleartext: false,
   },
 };

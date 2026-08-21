@@ -12,8 +12,7 @@ let currentApiBase  = '';
 
 // ─── lojas disponíveis ────────────────────────────────────────────────────────
 const STORES = [
-  { id: 'geladaosul', name: 'Geladão Sul', url: 'https://geladaosul.rsetbrasil.com.br', icon: '🍦' },
-  { id: 'mrbebidas',  name: 'MR Bebidas',  url: 'https://mrbebidas.rsetbrasil.com.br',  icon: '🍺' },
+  { id: 'geladaosul', name: 'Geladão Sul', url: 'https://geladaosul.com.br/painel', icon: '🍦' },
 ];
 
 // ─── persistência da impressora escolhida ────────────────────────────────────

@@ -183,6 +183,21 @@ try {
 } catch { /* dist ausente (ambiente de dev) — mantém 'dev' */ }
 app.get('/api/version', (req, res) => res.json({ v: buildVersion }));
 
+// ---------- VERSÃO DO APP ANDROID (auto-update do APK, src/lib/appUpdateNative.ts) ----------
+// releases/android-version.json é editado manualmente a cada novo APK gerado
+// (raro — só quando algo nativo muda, não o site em si). releases/geladaosul.apk
+// fica versionado no git (sem volume persistente na VPS, precisa ir junto do deploy).
+const releasesDir = path.join(__dirname, 'releases');
+app.get('/api/app-version', (req, res) => {
+  try {
+    const info = JSON.parse(fs.readFileSync(path.join(releasesDir, 'android-version.json'), 'utf-8'));
+    res.json({ ...info, apkUrl: `${req.protocol}://${req.get('host')}/releases/geladaosul.apk` });
+  } catch {
+    res.status(404).json({ error: 'Versão do app não configurada' });
+  }
+});
+app.use('/releases', express.static(releasesDir));
+
 // ---------- UPLOAD DE IMAGENS ----------
 app.use('/uploads', express.static(uploadsDir));
 
