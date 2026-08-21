@@ -21,8 +21,8 @@ run('npx prisma generate');
 run('npx vite build --mode electron');
 run('npx cap sync android');
 
-const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-run(`${gradlew} assembleRelease`, androidDir);
+const gradlew = process.platform === 'win32' ? join(androidDir, 'gradlew.bat') : join(androidDir, 'gradlew');
+run(`"${gradlew}" assembleRelease`, androidDir);
 
 const apkSrc = join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const apkDest = join(root, 'releases', 'geladaosul.apk');
