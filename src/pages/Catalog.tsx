@@ -625,9 +625,9 @@ export default function Catalog() {
                   )}
                 </div>
 
-                {/* Nome + subtítulo */}
-                <div className="sm:flex-none min-w-0 flex-1">
-                  <h1 className="font-bold text-[17px] sm:text-[20px] text-zinc-900 leading-tight tracking-tight">
+                {/* Nome + subtítulo + status */}
+                <div className="min-w-0 flex-1">
+                  <h1 className="font-bold text-2xl sm:text-3xl text-zinc-900 leading-tight tracking-tight">
                     {settings?.name || 'Catálogo'}
                   </h1>
                   {settings?.subtitle && (
@@ -635,28 +635,26 @@ export default function Catalog() {
                       {settings.subtitle}
                     </p>
                   )}
-                </div>
-
-                {/* Status + mais informações — só desktop, sobe pra linha do logo pra aproveitar o espaço vazio no meio */}
-                <div className="hidden sm:flex flex-1 flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2">
-                  {isOffline ? (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
-                      Pedidos desativados
-                    </span>
-                  ) : storeStatus && (
-                    <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${storeStatus.open ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
-                      {storeStatus.text}
-                    </span>
-                  )}
-                  {(settings?.businessHours || settings?.acceptedPayments || settings?.businessDescription || settings?.address || settings?.phone) && (
-                    <button
-                      onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
-                      className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-700 flex items-center gap-1 transition-colors"
-                    >
-                      <Info className="w-3 h-3" />
-                      Mais informações
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
+                    {isOffline ? (
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                        Pedidos desativados
+                      </span>
+                    ) : storeStatus && (
+                      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${storeStatus.open ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                        {storeStatus.text}
+                      </span>
+                    )}
+                    {(settings?.businessHours || settings?.acceptedPayments || settings?.businessDescription || settings?.address || settings?.phone) && (
+                      <button
+                        onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
+                        className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-700 flex items-center gap-1 transition-colors"
+                      >
+                        <Info className="w-3 h-3" />
+                        Mais informações
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Botão WhatsApp compacto — apenas desktop; no mobile vira botão de largura total abaixo */}
@@ -672,28 +670,6 @@ export default function Catalog() {
                     </svg>
                     <span className="font-semibold text-[14px]">{settings.phone}</span>
                   </a>
-                )}
-              </div>
-
-              {/* Linha 2: status + mais informações + endereço — só mobile (desktop sobe pra linha do logo) */}
-              <div className="flex sm:hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 pb-2 pt-1">
-                {isOffline ? (
-                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
-                    Pedidos desativados
-                  </span>
-                ) : storeStatus && (
-                  <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${storeStatus.open ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
-                    {storeStatus.text}
-                  </span>
-                )}
-                {(settings?.businessHours || settings?.acceptedPayments || settings?.businessDescription || settings?.address || settings?.phone) && (
-                  <button
-                    onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
-                    className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-700 flex items-center gap-1 transition-colors"
-                  >
-                    <Info className="w-3 h-3" />
-                    Mais informações
-                  </button>
                 )}
               </div>
 
