@@ -658,8 +658,27 @@ export default function Catalog() {
                   </div>
                 </div>
 
-                {/* Categorias — só desktop, aproveita o espaço vazio entre o nome e o WhatsApp */}
-                <div className="hidden sm:flex flex-1 justify-center">
+                {/* Busca + Categorias — só desktop, aproveita o espaço vazio entre o nome e o WhatsApp */}
+                <div className="hidden sm:flex flex-1 items-center justify-center gap-2">
+                  <div className={`relative w-full max-w-xs transition-all duration-200 ${isSearchFocused ? 'scale-[1.01]' : ''}`}>
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-zinc-300" />
+                    <input
+                      placeholder="Buscar..."
+                      className="w-full h-10 pl-9 pr-8 bg-zinc-50 border-0 rounded-full text-sm text-zinc-900 placeholder:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:bg-white transition-all duration-200"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      onFocus={() => setIsSearchFocused(true)}
+                      onBlur={() => setIsSearchFocused(false)}
+                    />
+                    {search && (
+                      <button
+                        onClick={() => setSearch('')}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 rounded-full hover:bg-zinc-200 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5 text-zinc-400" />
+                      </button>
+                    )}
+                  </div>
                   <DropdownMenu.Root>
                     <DropdownMenu.Trigger asChild>
                       <button className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-[13px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:border-zinc-300 transition-colors shadow-sm">
@@ -709,8 +728,8 @@ export default function Catalog() {
 
             </div>
 
-            {/* Telefone (mobile) + busca na mesma linha */}
-            <div className="pb-3 flex items-center gap-2">
+            {/* Telefone (mobile) + busca na mesma linha — desktop já tem a busca lá em cima, ao lado de Categorias */}
+            <div className="sm:hidden pb-3 flex items-center gap-2">
               {settings?.phone && (
                 <a
                   href={`https://wa.me/55${settings.phone.replace(/\D/g, '')}`}
