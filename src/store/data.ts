@@ -357,7 +357,8 @@ export type Permission =
   | 'vendas'
   | 'configuracoes'
   | 'editar_produto'
-  | 'taxas_cartao';
+  | 'taxas_cartao'
+  | 'pedido_compra';
 
 export type Role = {
   id: string;
