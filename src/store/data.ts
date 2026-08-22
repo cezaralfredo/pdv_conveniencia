@@ -250,6 +250,19 @@ export type Receivable = {
   createdAt?: string;
 };
 
+export type PurchaseOrderItem = {
+  id?: string;
+  productId?: string;
+  productName: string;
+  quantity: number;
+};
+export type PurchaseOrder = {
+  id: string;
+  date: string;
+  items: PurchaseOrderItem[];
+  createdBy?: string;
+};
+
 export type CashRegister = {
   id: string;
   openedAt: string;
@@ -514,6 +527,7 @@ interface AppState {
   returns: ProductReturn[];
   payables: Payable[];
   receivables: Receivable[];
+  purchaseOrders: PurchaseOrder[];
 }
 
 // --- SESSÃO EM MEMÓRIA ---
@@ -679,6 +693,7 @@ let state: AppState = {
   managerAuthLogs: [],
   payables: [],
   receivables: [],
+  purchaseOrders: [],
 };
 
 // --- API SYNC HELPERS ---
@@ -775,6 +790,7 @@ let _salesLoaded = false;
 let _salesWindowDays = 0; // 0 = não carregado, 30 = parcial, 90 = completo
 let _returnsLoaded = false;
 let _ordersLoaded = false;
+let _purchaseOrdersLoaded = false;
 let _cashflowLoaded = false;
 let _payablesLoaded = false;
 let _receivablesLoaded = false;
@@ -819,6 +835,10 @@ const refreshSingleModel = async (model: string) => {
   }
   if (model === 'presale') {
     if (_ordersLoaded) void ensureOrdersLoaded(true); else _ordersLoaded = false;
+    return;
+  }
+  if (model === 'purchaseOrder') {
+    if (_purchaseOrdersLoaded) void ensurePurchaseOrdersLoaded(true); else _purchaseOrdersLoaded = false;
     return;
   }
   if (model === 'cashFlow' || model === 'internalConsumption') {
@@ -1234,6 +1254,20 @@ export const ensureOrdersLoaded = async (force = false) => {
     }
   } catch {
     _ordersLoaded = false;
+  }
+};
+
+export const ensurePurchaseOrdersLoaded = async (force = false) => {
+  if (_purchaseOrdersLoaded && !force) return;
+  _purchaseOrdersLoaded = true;
+  try {
+    const res = await apiFetch('/api/purchaseOrder', { timeoutMs: 15000 });
+    if (res.ok) {
+      state.purchaseOrders = await res.json();
+      window.dispatchEvent(new Event('purchaseOrdersUpdated'));
+    }
+  } catch {
+    _purchaseOrdersLoaded = false;
   }
 };
 
@@ -1980,6 +2014,16 @@ export const saveOrderFast = (order: Order): Promise<boolean> => {
     : [...state.orders, order];
   window.dispatchEvent(new Event('ordersUpdated'));
   return upsertOne('presale', order);
+};
+
+export const getPurchaseOrders = (): PurchaseOrder[] => state.purchaseOrders;
+export const savePurchaseOrderFast = (order: PurchaseOrder): Promise<boolean> => {
+  const exists = state.purchaseOrders.some(o => o.id === order.id);
+  state.purchaseOrders = exists
+    ? state.purchaseOrders.map(o => o.id === order.id ? order : o)
+    : [...state.purchaseOrders, order];
+  window.dispatchEvent(new Event('purchaseOrdersUpdated'));
+  return upsertOne('purchaseOrder', order);
 };
 
 export const getUsers = (): User[] => state.users;

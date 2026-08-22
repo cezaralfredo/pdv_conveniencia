@@ -27,7 +27,7 @@ models.forEach(modelName => {
         modelName === 'cashFlow' || modelName === 'cashRegister' || modelName === 'internalConsumption';
       const perfStartedAt = performance.now();
       const include = {};
-      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
+      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption' || modelName === 'purchaseOrder') {
         include.items = true;
       }
       if (modelName === 'cashRegister') {
@@ -79,7 +79,7 @@ models.forEach(modelName => {
       }
 
       // Ordenação por data decrescente para modelos históricos
-      const DATE_ORDERED_MODELS = new Set(['cashFlow', 'sale', 'cashRegister', 'internalConsumption', 'productReturn']);
+      const DATE_ORDERED_MODELS = new Set(['cashFlow', 'sale', 'cashRegister', 'internalConsumption', 'productReturn', 'purchaseOrder']);
       const orderBy = DATE_ORDERED_MODELS.has(modelName)
         ? { [modelName === 'cashRegister' ? 'openedAt' : 'date']: 'desc' }
         : undefined;
@@ -96,7 +96,7 @@ models.forEach(modelName => {
 
       // Mapeamento extra para compatibilidade com o frontend
       let formattedData = data;
-      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption') {
+      if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption' || modelName === 'purchaseOrder') {
         formattedData = data.map(formatRecordWithItems);
       }
 
@@ -146,7 +146,7 @@ models.forEach(modelName => {
     try {
       // presale é append-only igual a sale: pedidos só são removidos por cancelamento explícito (PUT status=cancelled),
       // nunca pelo sync. Isso evita apagar pedidos quando o estado do frontend está incompleto.
-      const historyModels = ['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'purchaseRecord', 'presale'];
+      const historyModels = ['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'purchaseRecord', 'presale', 'purchaseOrder'];
       const items = Array.isArray(req.body) ? req.body : [req.body];
       const itemIds = items.filter(item => item && item.id).map(item => item.id.toString());
 
@@ -314,6 +314,9 @@ models.forEach(modelName => {
           delete cleanItem.status; delete cleanItem.receivedAt; delete cleanItem.cashFlowId;
           if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
         }
+        else if (modelName === 'purchaseOrder') {
+          if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
+        }
         // --- FIM SANITIZAÇÃO ---
 
         // Upsert do modelo principal
@@ -327,11 +330,13 @@ models.forEach(modelName => {
         if (subItems && Array.isArray(subItems)) {
           const subModel = modelName === 'sale' ? 'saleItem' :
                            modelName === 'presale' ? 'presaleItem' :
-                           modelName === 'internalConsumption' ? 'consumptionItem' : null;
+                           modelName === 'internalConsumption' ? 'consumptionItem' :
+                           modelName === 'purchaseOrder' ? 'purchaseOrderItem' : null;
 
           if (subModel) {
             const parentField = modelName === 'sale' ? 'saleId' :
                                modelName === 'presale' ? 'presaleId' :
+                               modelName === 'purchaseOrder' ? 'purchaseOrderId' :
                                'internalConsumptionId';
 
             // Delete existing sub-items that are not in the current sync
@@ -350,6 +355,22 @@ models.forEach(modelName => {
 
             for (const subItem of subItems) {
               const subId = subItem.id ? subItem.id.toString() : `${id}_${subItem.productId}_${Math.random().toString(36).substring(2, 7)}`;
+
+              // PurchaseOrderItem não tem preço/peso/embalagem — só produto + quantidade
+              if (subModel === 'purchaseOrderItem') {
+                const simpleData = {
+                  productId: subItem.productId,
+                  productName: subItem.name || subItem.productName || '',
+                  quantity: safeParseFloat(subItem.quantity),
+                  [parentField]: id
+                };
+                await prisma[subModel].upsert({
+                  where: { id: subId },
+                  update: simpleData,
+                  create: { id: subId, ...simpleData }
+                });
+                continue;
+              }
 
               const priceValue = safeParseFloat(subItem.price || subItem.unitPrice);
               const quantityValue = safeParseFloat(subItem.quantity);
@@ -548,6 +569,9 @@ models.forEach(modelName => {
         // Estado de recebimento é gerenciado só pelo endpoint /receive
         delete cleanItem.status; delete cleanItem.receivedAt; delete cleanItem.cashFlowId;
       }
+      else if (modelName === 'purchaseOrder') {
+        if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
+      }
 
       await prisma[modelName].upsert({
         where: { id },
@@ -555,12 +579,28 @@ models.forEach(modelName => {
         create: { id, ...cleanItem },
       });
 
-      // Handle sub-items for sale/presale (wrapped in transaction to prevent partial deletes)
-      if (subItems && Array.isArray(subItems) && (modelName === 'sale' || modelName === 'presale')) {
-        const subModel = modelName === 'sale' ? 'saleItem' : 'presaleItem';
-        const parentField = modelName === 'sale' ? 'saleId' : 'presaleId';
+      // Handle sub-items for sale/presale/purchaseOrder (wrapped in transaction to prevent partial deletes)
+      if (subItems && Array.isArray(subItems) && (modelName === 'sale' || modelName === 'presale' || modelName === 'purchaseOrder')) {
+        const subModel = modelName === 'sale' ? 'saleItem' : modelName === 'presale' ? 'presaleItem' : 'purchaseOrderItem';
+        const parentField = modelName === 'sale' ? 'saleId' : modelName === 'presale' ? 'presaleId' : 'purchaseOrderId';
         const subItemOps = subItems.map(si => {
           const subId = si.id ? si.id.toString() : `${id}_${si.productId}_${Math.random().toString(36).slice(2,7)}`;
+
+          // PurchaseOrderItem não tem preço/peso/embalagem — só produto + quantidade
+          if (subModel === 'purchaseOrderItem') {
+            const simpleData = {
+              productId: si.productId,
+              productName: si.name || si.productName || '',
+              quantity: safeParseFloat(si.quantity),
+              [parentField]: id,
+            };
+            return prisma[subModel].upsert({
+              where: { id: subId },
+              update: simpleData,
+              create: { id: subId, ...simpleData },
+            });
+          }
+
           const unitPrice = safeParseFloat(si.price || si.unitPrice);
           const qty = safeParseFloat(si.quantity);
           const subData = {

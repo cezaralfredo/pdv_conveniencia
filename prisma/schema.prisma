@@ -23,49 +23,50 @@ model Unit {
 }
 
 model Product {
-  id             String   @id @default(uuid())
-  code           Int?     @unique
-  name           String
-  description    String?
-  buyPrice       Float    @default(0)
-  sellPrice      Float    @default(0)
-  isWeighted     Boolean  @default(false)
-  pricePerKg     Float?   @default(0)
-  packageWeightGrams Float? @default(0)
-  wholesalePrice    Float?   @default(0)
-  atacarejoPrice    Float?   @default(0)
-  atacarejoMinQty   Int?     @default(0)
-  wholesaleMinQty   Int?     @default(0)
-  boxPrice          Float?   @default(0)
-  wholesaleBoxPrice Float?   @default(0)
-  boxQuantity       Int?     @default(1)
-  boxType        String?  @default("fardo")
-  packagesConfig String?
-  repricePrice   Float?   @default(0)
-  kitPrice       Float?   @default(0)
-  isKit          Boolean  @default(false)
-  stock          Float    @default(0)
-  minStock       Float?   @default(0)
-  barcode        String?
-  imageUrl       String?
-  ifoodPrice     Float?   @default(0)
-  ifoodCommission Float?  @default(0)
-  promoPrice     Float?   @default(0)
-  promoActive    Boolean  @default(false)
-  superPromo     Boolean  @default(false)
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  code               Int?     @unique
+  name               String
+  description        String?
+  buyPrice           Float    @default(0)
+  sellPrice          Float    @default(0)
+  isWeighted         Boolean  @default(false)
+  pricePerKg         Float?   @default(0)
+  packageWeightGrams Float?   @default(0)
+  wholesalePrice     Float?   @default(0)
+  atacarejoPrice     Float?   @default(0)
+  atacarejoMinQty    Int?     @default(0)
+  wholesaleMinQty    Int?     @default(0)
+  boxPrice           Float?   @default(0)
+  wholesaleBoxPrice  Float?   @default(0)
+  boxQuantity        Int?     @default(1)
+  boxType            String?  @default("fardo")
+  packagesConfig     String?
+  repricePrice       Float?   @default(0)
+  kitPrice           Float?   @default(0)
+  isKit              Boolean  @default(false)
+  stock              Float    @default(0)
+  minStock           Float?   @default(0)
+  barcode            String?
+  imageUrl           String?
+  ifoodPrice         Float?   @default(0)
+  ifoodCommission    Float?   @default(0)
+  promoPrice         Float?   @default(0)
+  promoActive        Boolean  @default(false)
+  superPromo         Boolean  @default(false)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   categoryId String?
   category   Category? @relation(fields: [categoryId], references: [id])
   unitId     String?
   unit       Unit?     @relation(fields: [unitId], references: [id])
 
-  presaleItems    PresaleItem[]
-  saleItems       SaleItem[]
-  consumptions    ConsumptionItem[]
-  purchaseHistory PurchaseRecord[]
+  presaleItems       PresaleItem[]
+  saleItems          SaleItem[]
+  consumptions       ConsumptionItem[]
+  purchaseHistory    PurchaseRecord[]
+  purchaseOrderItems PurchaseOrderItem[]
 
   @@index([categoryId])
   @@index([barcode])
@@ -98,8 +99,8 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  sales    Sale[]
-  presales Presale[]
+  sales       Sale[]
+  presales    Presale[]
   receivables Receivable[]
 
   @@index([phone])
@@ -124,8 +125,8 @@ model Presale {
   splitAmount2    Float?
   usedCredit      Float?
   changeAsCredit  Boolean? @default(false)
-  source          String?  // E.g., 'pos', 'ze', 'ifood'
-  externalId      String?  // E.g., Order ID from Zé or iFood
+  source          String? // E.g., 'pos', 'ze', 'ifood'
+  externalId      String? // E.g., Order ID from Zé or iFood
   createdBy       String?
   operatorId      String?
   registerId      String?
@@ -135,7 +136,7 @@ model Presale {
   updatedAt       DateTime @updatedAt
 
   customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id])
+  customer   Customer?     @relation(fields: [customerId], references: [id])
   items      PresaleItem[]
 
   @@index([operatorId])
@@ -146,56 +147,80 @@ model Presale {
 }
 
 model PresaleItem {
-  id          String   @id @default(uuid())
-  presaleId   String
-  presale     Presale  @relation(fields: [presaleId], references: [id], onDelete: Cascade)
-  productId   String?
-  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-  productName String
-  quantity    Float
-  unit        String?
-  unitPrice   Float
-  total       Float
-  imageUrl    String?
-  code        Int?
-  isCold      Boolean  @default(false)
-  isWholesale Boolean  @default(false)
-  isBox       Boolean  @default(false)
-  isWeighted  Boolean  @default(false)
-  weightGrams Float?   @default(0)
-  weightIncrementGrams Float? @default(0)
-  packageCount Float?  @default(0)
-  packageWeightGrams Float? @default(0)
+  id                   String   @id @default(uuid())
+  presaleId            String
+  presale              Presale  @relation(fields: [presaleId], references: [id], onDelete: Cascade)
+  productId            String?
+  product              Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName          String
+  quantity             Float
+  unit                 String?
+  unitPrice            Float
+  total                Float
+  imageUrl             String?
+  code                 Int?
+  isCold               Boolean  @default(false)
+  isWholesale          Boolean  @default(false)
+  isBox                Boolean  @default(false)
+  isWeighted           Boolean  @default(false)
+  weightGrams          Float?   @default(0)
+  weightIncrementGrams Float?   @default(0)
+  packageCount         Float?   @default(0)
+  packageWeightGrams   Float?   @default(0)
 
   @@index([presaleId])
   @@index([productId])
 }
 
+model PurchaseOrder {
+  id        String              @id @default(uuid())
+  date      DateTime            @default(now())
+  createdBy String?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  items     PurchaseOrderItem[]
+
+  @@index([date])
+}
+
+model PurchaseOrderItem {
+  id              String        @id @default(uuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String?
+  product         Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName     String
+  quantity        Float
+
+  @@index([purchaseOrderId])
+  @@index([productId])
+}
+
 model Sale {
-  id            String   @id @default(uuid())
-  date          DateTime @default(now())
-  status        String   @default("completed")
-  total         Float    @default(0)
-  subtotal      Float?   @default(0)
-  deliveryFee   Float?   @default(0)
-  discount      Float?   @default(0)
-  cardFee       Float?   @default(0)
-  usedCredit    Float?   @default(0)
+  id             String   @id @default(uuid())
+  date           DateTime @default(now())
+  status         String   @default("completed")
+  total          Float    @default(0)
+  subtotal       Float?   @default(0)
+  deliveryFee    Float?   @default(0)
+  discount       Float?   @default(0)
+  cardFee        Float?   @default(0)
+  usedCredit     Float?   @default(0)
   amountReceived Float?
-  splitAmount1  Float?   // Valor pago na 1ª forma (pagamento dividido)
-  splitAmount2  Float?   // Valor pago na 2ª forma (pagamento dividido)
-  source        String?  // E.g., 'pos', 'ze', 'ifood'
-  externalId    String?  // E.g., Order ID from Zé or iFood
-  paymentMethod String?
-  customerName  String?
-  createdBy     String?
-  operatorId    String?
-  registerId    String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  splitAmount1   Float? // Valor pago na 1ª forma (pagamento dividido)
+  splitAmount2   Float? // Valor pago na 2ª forma (pagamento dividido)
+  source         String? // E.g., 'pos', 'ze', 'ifood'
+  externalId     String? // E.g., Order ID from Zé or iFood
+  paymentMethod  String?
+  customerName   String?
+  createdBy      String?
+  operatorId     String?
+  registerId     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id])
+  customer   Customer?  @relation(fields: [customerId], references: [id])
   items      SaleItem[]
 
   @@index([operatorId])
@@ -206,72 +231,72 @@ model Sale {
 }
 
 model SaleItem {
-  id          String   @id @default(uuid())
-  saleId      String
-  sale        Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  productId   String?
-  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-  productName String
-  quantity    Float
-  unit        String?
-  unitPrice   Float
-  total       Float
-  imageUrl    String?
-  code        Int?
-  isCold      Boolean  @default(false)
-  isWholesale Boolean  @default(false)
-  isBox       Boolean  @default(false)
-  isAtacarejo Boolean  @default(false)
-  isWeighted  Boolean  @default(false)
-  weightGrams Float?   @default(0)
-  weightIncrementGrams Float? @default(0)
-  packageCount Float?  @default(0)
-  packageWeightGrams Float? @default(0)
-  buyPriceAtSale Float?
+  id                   String   @id @default(uuid())
+  saleId               String
+  sale                 Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId            String?
+  product              Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName          String
+  quantity             Float
+  unit                 String?
+  unitPrice            Float
+  total                Float
+  imageUrl             String?
+  code                 Int?
+  isCold               Boolean  @default(false)
+  isWholesale          Boolean  @default(false)
+  isBox                Boolean  @default(false)
+  isAtacarejo          Boolean  @default(false)
+  isWeighted           Boolean  @default(false)
+  weightGrams          Float?   @default(0)
+  weightIncrementGrams Float?   @default(0)
+  packageCount         Float?   @default(0)
+  packageWeightGrams   Float?   @default(0)
+  buyPriceAtSale       Float?
 
   @@index([saleId])
   @@index([productId])
 }
 
 model CashRegister {
-  id             String    @id @default(uuid())
-  openedAt       DateTime  @default(now())
-  closedAt       DateTime?
-  openingBalance Float
-  closingBalance Float?
-  status         String    @default("open") // open, closed
-  totalInCash    Float?
-  totalPix       Float?
-  totalCard      Float?
-  totalVarejo    Float?
-  totalAtacado   Float?
-  totalFardo     Float?
-  profitVarejo   Float?
-  profitAtacado  Float?
-  profitFardo    Float?
-  totalIn        Float?
-  totalOut       Float?
-  totalDebito    Float?
-  totalCredito   Float?
-  totalParcelado Float?
-  totalCardFees  Float?
-  operatorId     String?
-  operatorName   String?
+  id              String     @id @default(uuid())
+  openedAt        DateTime   @default(now())
+  closedAt        DateTime?
+  openingBalance  Float
+  closingBalance  Float?
+  status          String     @default("open") // open, closed
+  totalInCash     Float?
+  totalPix        Float?
+  totalCard       Float?
+  totalVarejo     Float?
+  totalAtacado    Float?
+  totalFardo      Float?
+  profitVarejo    Float?
+  profitAtacado   Float?
+  profitFardo     Float?
+  totalIn         Float?
+  totalOut        Float?
+  totalDebito     Float?
+  totalCredito    Float?
+  totalParcelado  Float?
+  totalCardFees   Float?
+  operatorId      String?
+  operatorName    String?
   // Snapshot JSON do fechamento (totais por pagamento, diferença informada x esperada)
   closingSnapshot Json?
   // Diferença informada pelo operador (gaveta física vs calculado)
   countedCash     Float?
   cashDifference  Float?
-  flows          CashFlow[]
+  flows           CashFlow[]
 
   @@index([operatorId])
   @@index([status, operatorId])
 }
 
 model CashFlow {
-  id            String   @id @default(uuid())
-  date          DateTime @default(now())
-  type          String   @default("in") // in, out
+  id            String        @id @default(uuid())
+  date          DateTime      @default(now())
+  type          String        @default("in") // in, out
   amount        Float
   description   String
   registerId    String?
@@ -280,13 +305,13 @@ model CashFlow {
   orderId       String?
   // cashType: identifica o tipo físico do dinheiro para conciliação
   // cash | pix | debit | credit | installment | credit_usage | other
-  cashType      String?  @default("other")
+  cashType      String?       @default("other")
   // Imutabilidade: nunca deletar, apenas anular
-  voided        Boolean  @default(false)
+  voided        Boolean       @default(false)
   voidedAt      DateTime?
   voidedBy      String?
   voidedReason  String?
-  reversalOf    String?  // ID do lançamento original que este estorna
+  reversalOf    String? // ID do lançamento original que este estorna
   register      CashRegister? @relation(fields: [registerId], references: [id])
 
   @@index([operatorId])
@@ -295,11 +320,11 @@ model CashFlow {
 }
 
 model InternalConsumption {
-  id            String   @id @default(uuid())
-  date          DateTime @default(now())
+  id            String            @id @default(uuid())
+  date          DateTime          @default(now())
   reason        String
-  totalCost     Float    @default(0)
-  totalPrice    Float?   @default(0)
+  totalCost     Float             @default(0)
+  totalPrice    Float?            @default(0)
   paymentMethod String?
   registerId    String?
   items         ConsumptionItem[]
@@ -319,58 +344,58 @@ model ConsumptionItem {
 }
 
 model CompanySettings {
-  id       String  @id @default("company")
-  name     String
-  subtitle String?
-  cnpj     String?
-  phone    String?
-  address  String?
-  logoUrl  String?
-  managerPassword String?
-  retailSectionLabel String?
+  id                    String   @id @default("company")
+  name                  String
+  subtitle              String?
+  cnpj                  String?
+  phone                 String?
+  address               String?
+  logoUrl               String?
+  managerPassword       String?
+  retailSectionLabel    String?
   wholesaleSectionLabel String?
-  costPriceLabel String?
-  retailPriceLabel String?
-  wholesalePriceLabel String?
-  atacarejoPriceLabel String?
-  atacarejoEnabled    Boolean? @default(true)
-  repricePriceLabel String?
-  debitoFeeType    String? @default("percent")
-  debitoFeeValue   Float?  @default(0)
-  creditoFeeType   String? @default("percent")
-  creditoFeeValue  Float?  @default(0)
-  parceladoFeeType    String? @default("percent")
-  parceladoFeeValue   Float?  @default(0)
-  businessDescription String?
-  businessHours       String?
-  acceptedPayments    String?
-  autoPrint           Boolean @default(false)
-  printMode           String  @default("browser")
-  showBluetoothPrint  Boolean @default(false)
-  showUsbPrint        Boolean @default(false)
-  deliveryEnabled     Boolean @default(false)
-  deliveryTiers       String?
-  storeLatitude       Float?
-  storeLongitude      Float?
-  priceFieldsConfig    String?
-  packagesGlobalConfig String?
-  catalogOnline        Boolean @default(true)
-  ifoodFeePct          Float?  @default(12)
-  ifoodDeliveryFeePct  Float?  @default(23)
-  ifoodPaymentFeePct   Float?  @default(3.2)
+  costPriceLabel        String?
+  retailPriceLabel      String?
+  wholesalePriceLabel   String?
+  atacarejoPriceLabel   String?
+  atacarejoEnabled      Boolean? @default(true)
+  repricePriceLabel     String?
+  debitoFeeType         String?  @default("percent")
+  debitoFeeValue        Float?   @default(0)
+  creditoFeeType        String?  @default("percent")
+  creditoFeeValue       Float?   @default(0)
+  parceladoFeeType      String?  @default("percent")
+  parceladoFeeValue     Float?   @default(0)
+  businessDescription   String?
+  businessHours         String?
+  acceptedPayments      String?
+  autoPrint             Boolean  @default(false)
+  printMode             String   @default("browser")
+  showBluetoothPrint    Boolean  @default(false)
+  showUsbPrint          Boolean  @default(false)
+  deliveryEnabled       Boolean  @default(false)
+  deliveryTiers         String?
+  storeLatitude         Float?
+  storeLongitude        Float?
+  priceFieldsConfig     String?
+  packagesGlobalConfig  String?
+  catalogOnline         Boolean  @default(true)
+  ifoodFeePct           Float?   @default(12)
+  ifoodDeliveryFeePct   Float?   @default(23)
+  ifoodPaymentFeePct    Float?   @default(3.2)
 }
 
 model User {
-  id        String         @id @default(uuid())
+  id        String        @id @default(uuid())
   name      String
-  username  String         @unique
+  username  String        @unique
   password  String
-  active    Boolean        @default(true)
+  active    Boolean       @default(true)
   roleId    String
-  role      Role           @relation(fields: [roleId], references: [id])
+  role      Role          @relation(fields: [roleId], references: [id])
   settings  UserSettings?
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 }
 
 model Role {
@@ -381,67 +406,67 @@ model Role {
 }
 
 model ManagerAuthLog {
-  id            String   @id @default(uuid())
-  createdAt     DateTime @default(now())
-  action        String
-  details       String?
-  location      String?
-  status        String   @default("approved")
-  requesterId   String?
-  requesterName String
-  authorizerId  String?
+  id             String   @id @default(uuid())
+  createdAt      DateTime @default(now())
+  action         String
+  details        String?
+  location       String?
+  status         String   @default("approved")
+  requesterId    String?
+  requesterName  String
+  authorizerId   String?
   authorizerName String
-  method        String   @default("unknown")
+  method         String   @default("unknown")
 }
 
 model UserSettings {
-  id                    String   @id @default(uuid())
-  userId                String   @unique
-  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sidebarCollapsed      Boolean  @default(false)
-  sidebarExpandedMenus  String[] // Array de paths de menus expandidos
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sidebarCollapsed     Boolean  @default(false)
+  sidebarExpandedMenus String[] // Array de paths de menus expandidos
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 }
 
 model ProductReturn {
-  id              String         @id @default(uuid())
-  date            DateTime       @default(now())
-  originalSaleId  String
-  customerId      String?
-  customerName    String?
-  returnedTotal   Float
-  exchangeTotal   Float          @default(0)
-  balance         Float
-  resolution      String
-  refundMethod    String?
-  notes           String?
-  registerId      String?
-  returnItems     ReturnItem[]
-  exchangeItems   ExchangeItem[]
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id             String         @id @default(uuid())
+  date           DateTime       @default(now())
+  originalSaleId String
+  customerId     String?
+  customerName   String?
+  returnedTotal  Float
+  exchangeTotal  Float          @default(0)
+  balance        Float
+  resolution     String
+  refundMethod   String?
+  notes          String?
+  registerId     String?
+  returnItems    ReturnItem[]
+  exchangeItems  ExchangeItem[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 }
 
 model ReturnItem {
-  id              String        @id @default(uuid())
-  returnId        String
-  productReturn   ProductReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
-  productId       String
-  name            String
-  quantity        Float
-  price           Float
-  reason          String?
+  id            String        @id @default(uuid())
+  returnId      String
+  productReturn ProductReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  productId     String
+  name          String
+  quantity      Float
+  price         Float
+  reason        String?
 }
 
 model ExchangeItem {
-  id              String        @id @default(uuid())
-  returnId        String
-  productReturn   ProductReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
-  productId       String
-  name            String
-  quantity        Float
-  price           Float
+  id            String        @id @default(uuid())
+  returnId      String
+  productReturn ProductReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  productId     String
+  name          String
+  quantity      Float
+  price         Float
 }
 
 // Histórico de movimentações de estoque — append-only
@@ -453,7 +478,7 @@ model StockMovement {
   operatorId    String?
   operatorName  String?
   registerId    String?
-  type          String   // sale | purchase_entry | manual_adjustment | loss | consumption | return | transfer | cancel_sale | cancel_purchase
+  type          String // sale | purchase_entry | manual_adjustment | loss | consumption | return | transfer | cancel_sale | cancel_purchase
   quantity      Float
   previousStock Float
   newStock      Float
@@ -472,21 +497,21 @@ model StockMovement {
 
 // Tabela imutável de auditoria — nunca deletar, apenas inserir
 model AuditLog {
-  id          String   @id @default(uuid())
-  createdAt   DateTime @default(now())
-  userId      String?
-  username    String?
-  action      String   // SALE_CREATED, SALE_EDITED, SALE_VOIDED, CASHFLOW_CREATED, CASHFLOW_VOIDED,
-                       // REGISTER_OPENED, REGISTER_CLOSED, LOGIN, LOGOUT, LOGIN_FAILED,
-                       // STOCK_CHANGED, DISCOUNT_APPLIED, PRICE_CHANGED, PRODUCT_EDITED,
-                       // UNAUTHORIZED_ACCESS, MANAGER_AUTH_APPROVED, MANAGER_AUTH_DENIED
-  entityType  String?  // sale, cashFlow, cashRegister, product, user
-  entityId    String?
-  oldValue    Json?
-  newValue    Json?
-  meta        Json?    // dados extras: método de pagamento, terminal, motivo etc.
-  ip          String?
-  sessionId   String?
+  id         String   @id @default(uuid())
+  createdAt  DateTime @default(now())
+  userId     String?
+  username   String?
+  action     String // SALE_CREATED, SALE_EDITED, SALE_VOIDED, CASHFLOW_CREATED, CASHFLOW_VOIDED,
+  // REGISTER_OPENED, REGISTER_CLOSED, LOGIN, LOGOUT, LOGIN_FAILED,
+  // STOCK_CHANGED, DISCOUNT_APPLIED, PRICE_CHANGED, PRODUCT_EDITED,
+  // UNAUTHORIZED_ACCESS, MANAGER_AUTH_APPROVED, MANAGER_AUTH_DENIED
+  entityType String? // sale, cashFlow, cashRegister, product, user
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  meta       Json? // dados extras: método de pagamento, terminal, motivo etc.
+  ip         String?
+  sessionId  String?
 }
 
 // Sessões persistentes — substituem o Map em memória
@@ -515,7 +540,7 @@ model CashFlowVoid {
   voidedBy        String?
   voidedByName    String?
   reason          String
-  reversalEntryId String?  // ID do lançamento inverso criado
+  reversalEntryId String? // ID do lançamento inverso criado
 }
 
 // ─── Contas a Pagar ────────────────────────────────────────────────────────
@@ -523,13 +548,13 @@ model Payable {
   id          String    @id @default(uuid())
   description String
   supplier    String?
-  category    String?   // aluguel | fornecedor | energia | agua | internet | salario | imposto | outro
+  category    String? // aluguel | fornecedor | energia | agua | internet | salario | imposto | outro
   amount      Float
   dueDate     DateTime
   status      String    @default("pending") // pending | paid | cancelled
   paidAt      DateTime?
   paidAmount  Float?
-  cashFlowId  String?   // vincula ao lançamento de saída gerado ao pagar
+  cashFlowId  String? // vincula ao lançamento de saída gerado ao pagar
   notes       String?
   createdBy   String?
   createdAt   DateTime  @default(now())
@@ -545,13 +570,13 @@ model Receivable {
   description    String
   customerId     String?
   customerName   String?
-  category       String?   // venda_prazo | emprestimo | servico | outro
+  category       String? // venda_prazo | emprestimo | servico | outro
   amount         Float
   dueDate        DateTime
   status         String    @default("pending") // pending | received | cancelled
   receivedAt     DateTime?
   receivedAmount Float?
-  cashFlowId     String?   // vincula ao lançamento de entrada gerado ao receber
+  cashFlowId     String? // vincula ao lançamento de entrada gerado ao receber
   notes          String?
   createdBy      String?
   createdAt      DateTime  @default(now())

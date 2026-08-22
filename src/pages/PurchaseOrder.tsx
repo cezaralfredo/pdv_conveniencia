@@ -1,20 +1,20 @@
-import React, { useState, useMemo, useDeferredValue } from 'react';
+import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { getProducts, getCompanySettings, CompanySettings, Product } from '@/store/data';
+import {
+  getProducts, getCompanySettings, CompanySettings, Product,
+  getPurchaseOrders, ensurePurchaseOrdersLoaded, savePurchaseOrderFast,
+  PurchaseOrder as PurchaseOrderRecord, PurchaseOrderItem,
+} from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Search, X, Trash2, Download } from 'lucide-react';
+import { Search, X, Trash2, Download, History } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { toPng } from 'html-to-image';
 import { getElectronAPI } from '@/lib/electronBridge';
 import { toast } from 'sonner';
-
-interface OrderItem {
-  productId: string;
-  name: string;
-  quantity: number;
-}
+import { generateId } from '@/lib/utils';
 
 function base64ToBlob(base64: string, mime: string): Blob {
   const byteChars = atob(base64);
@@ -29,8 +29,7 @@ function SolidDivider({ spacing = 4 }: { spacing?: number }) {
 
 // Conteúdo capturado como imagem — mesmo padrão do comprovante de pedido
 // (Orders.tsx): div isolada, sem depender do layout visível na tela.
-function PurchaseOrderReceiptBody({ items, companySettings }: { items: OrderItem[]; companySettings: CompanySettings | null }) {
-  const now = new Date();
+function PurchaseOrderReceiptBody({ items, date, companySettings }: { items: PurchaseOrderItem[]; date: Date; companySettings: CompanySettings | null }) {
   return (
     <>
       <div className="text-center mb-2 pb-1">
@@ -41,7 +40,7 @@ function PurchaseOrderReceiptBody({ items, companySettings }: { items: OrderItem
       <div className="text-center text-[12px] font-bold uppercase pb-1">
         <p>Pedido de Compra</p>
         <p className="normal-case font-semibold">
-          {now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+          {date.toLocaleDateString('pt-BR')} {date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
         </p>
       </div>
       <SolidDivider spacing={3} />
@@ -52,10 +51,10 @@ function PurchaseOrderReceiptBody({ items, companySettings }: { items: OrderItem
         </div>
         {items.map((item, idx) => (
           <div
-            key={item.productId}
+            key={item.productId || item.id || idx}
             style={{ display: 'grid', gridTemplateColumns: '1fr 70px', padding: '3px 0', backgroundColor: idx % 2 === 1 ? '#f5f5f5' : 'transparent' }}
           >
-            <div style={{ textAlign: 'left', wordBreak: 'break-word' }}>{item.name}</div>
+            <div style={{ textAlign: 'left', wordBreak: 'break-word' }}>{item.productName}</div>
             <div style={{ textAlign: 'right' }}>{item.quantity}</div>
           </div>
         ))}
@@ -69,8 +68,22 @@ function PurchaseOrderReceiptBody({ items, companySettings }: { items: OrderItem
 export default function PurchaseOrder() {
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [items, setItems] = useState<OrderItem[]>([]);
+  const [items, setItems] = useState<PurchaseOrderItem[]>([]);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingHistoryId, setDownloadingHistoryId] = useState<string | null>(null);
+
+  // Fonte dos dados capturados na imagem — desacoplada da lista visível, pra
+  // não "piscar" a lista sendo montada quando o usuário baixa de novo um
+  // pedido antigo do histórico.
+  const [capture, setCapture] = useState<{ items: PurchaseOrderItem[]; date: Date } | null>(null);
+
+  const [history, setHistory] = useState<PurchaseOrderRecord[]>(getPurchaseOrders());
+  useEffect(() => { void ensurePurchaseOrdersLoaded(); }, []);
+  useDataSync(['purchaseOrdersUpdated'], () => setHistory(getPurchaseOrders()));
+  const sortedHistory = useMemo(
+    () => [...history].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    [history]
+  );
 
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
@@ -86,7 +99,7 @@ export default function PurchaseOrder() {
   }, [deferredSearch]);
 
   const addProduct = (p: Product) => {
-    setItems(prev => (prev.some(i => i.productId === p.id) ? prev : [...prev, { productId: p.id, name: p.name, quantity: 1 }]));
+    setItems(prev => (prev.some(i => i.productId === p.id) ? prev : [...prev, { productId: p.id, productName: p.name, quantity: 1 }]));
     setSearch('');
   };
 
@@ -98,12 +111,10 @@ export default function PurchaseOrder() {
     setItems(prev => prev.filter(i => i.productId !== productId));
   };
 
-  const handleDownload = async () => {
-    if (items.length === 0) {
-      toast.error('Adicione pelo menos um produto.');
-      return;
-    }
-    setDownloading(true);
+  // Renderiza `source` na div escondida, captura como PNG e baixa. Usado tanto
+  // pro pedido em montagem quanto pra rebaixar um pedido antigo do histórico.
+  const captureAndDownload = async (source: { items: PurchaseOrderItem[]; date: Date }, fileName: string): Promise<boolean> => {
+    setCapture(source);
     // Espera o layout assentar e a fonte carregar antes de capturar — mesmo
     // cuidado do comprovante de pedido (Orders.tsx), evita imagem "rasurada".
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -112,7 +123,7 @@ export default function PurchaseOrder() {
 
     try {
       const el = document.getElementById('printable-purchase-order');
-      if (!el) return;
+      if (!el) return false;
 
       let blob: Blob | null = null;
 
@@ -145,23 +156,46 @@ export default function PurchaseOrder() {
 
       if (!blob) {
         toast.error('Erro ao gerar a imagem.');
-        return;
+        return false;
       }
 
-      const fileName = `pedido-compra-${new Date().toISOString().slice(0, 10)}.png`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success('Pedido baixado como imagem.');
+      return true;
     } catch (err) {
       console.error('Erro ao gerar imagem do pedido de compra:', err);
       toast.error('Erro ao gerar a imagem.');
+      return false;
     } finally {
-      setDownloading(false);
+      setCapture(null);
     }
+  };
+
+  const handleDownload = async () => {
+    if (items.length === 0) {
+      toast.error('Adicione pelo menos um produto.');
+      return;
+    }
+    setDownloading(true);
+    const now = new Date();
+    const ok = await captureAndDownload({ items, date: now }, `pedido-compra-${now.toISOString().slice(0, 10)}.png`);
+    if (ok) {
+      await savePurchaseOrderFast({ id: generateId(), date: now.toISOString(), items });
+      toast.success('Pedido baixado e salvo no histórico.');
+      setItems([]);
+    }
+    setDownloading(false);
+  };
+
+  const handleRedownload = async (order: PurchaseOrderRecord) => {
+    setDownloadingHistoryId(order.id);
+    const date = new Date(order.date);
+    await captureAndDownload({ items: order.items, date }, `pedido-compra-${order.date.slice(0, 10)}.png`);
+    setDownloadingHistoryId(null);
   };
 
   return (
@@ -221,15 +255,15 @@ export default function PurchaseOrder() {
             <div className="divide-y divide-gray-100">
               {items.map(item => (
                 <div key={item.productId} className="flex items-center gap-3 py-2.5">
-                  <span className="flex-1 text-sm font-medium text-gray-800">{item.name}</span>
+                  <span className="flex-1 text-sm font-medium text-gray-800">{item.productName}</span>
                   <Input
                     type="number"
                     min={1}
                     value={item.quantity}
-                    onChange={(e) => updateQuantity(item.productId, Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) => updateQuantity(item.productId!, Math.max(1, Number(e.target.value) || 1))}
                     className="w-20 text-center"
                   />
-                  <button onClick={() => removeItem(item.productId)} className="text-gray-400 hover:text-red-500">
+                  <button onClick={() => removeItem(item.productId!)} className="text-gray-400 hover:text-red-500">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -239,10 +273,49 @@ export default function PurchaseOrder() {
         </CardContent>
       </Card>
 
-      {items.length > 0 && createPortal(
+      <Card className="border-0 shadow-sm rounded-2xl bg-white border border-gray-100">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <History className="w-4 h-4" />
+            Histórico
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {sortedHistory.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-8">Nenhum pedido de compra salvo ainda.</p>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {sortedHistory.map(order => (
+                <div key={order.id} className="flex items-center gap-3 py-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800">
+                      {new Date(order.date).toLocaleDateString('pt-BR')} às {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {order.items.length} {order.items.length === 1 ? 'item' : 'itens'}
+                      {order.createdBy ? ` · ${order.createdBy}` : ''}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleRedownload(order)}
+                    disabled={downloadingHistoryId === order.id}
+                  >
+                    <Download className="w-4 h-4 mr-1.5" />
+                    Baixar PNG
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {capture && createPortal(
         <div style={{ position: 'fixed', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' }}>
           <div id="printable-purchase-order" style={{ width: '320px', background: '#ffffff' }} className="p-3 text-black text-[12px] leading-[1.3]">
-            <PurchaseOrderReceiptBody items={items} companySettings={getCompanySettings()} />
+            <PurchaseOrderReceiptBody items={capture.items} date={capture.date} companySettings={getCompanySettings()} />
           </div>
         </div>,
         document.body

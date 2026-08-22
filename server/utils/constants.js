@@ -40,7 +40,7 @@ export const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow']);
 export const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'presale', 'payable', 'receivable']);
 
 // CRUD genérico — ordem importa para o forEach de rotas
-export const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings', 'integrations', 'managerAuthLog', 'productReturn', 'userSettings', 'payable', 'receivable'];
+export const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings', 'integrations', 'managerAuthLog', 'productReturn', 'userSettings', 'payable', 'receivable', 'purchaseOrder'];
 
 // ─── SELECT EXPLÍCITO DE CUSTOMER ────────────────────────────────────────────
 // createdAt/updatedAt ausentes do tipo TS Customer e nunca lidos pelo frontend
