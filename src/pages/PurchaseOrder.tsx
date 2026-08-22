@@ -9,7 +9,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Search, X, Trash2, Download, History } from 'lucide-react';
+import { Search, X, Trash2, Download, History, Save } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { toPng } from 'html-to-image';
 import { getElectronAPI } from '@/lib/electronBridge';
@@ -70,7 +70,12 @@ export default function PurchaseOrder() {
   const deferredSearch = useDeferredValue(search);
   const [items, setItems] = useState<PurchaseOrderItem[]>([]);
   const [downloading, setDownloading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [downloadingHistoryId, setDownloadingHistoryId] = useState<string | null>(null);
+  // Id do pedido em montagem — gerado na primeira vez que Salvar ou Baixar PNG
+  // é usado, reaproveitado em salvamentos seguintes pra atualizar o mesmo
+  // registro em vez de duplicar. Reseta ao baixar (pedido considerado concluído).
+  const [currentOrderId, setCurrentOrderId] = useState<string | null>(null);
 
   // Fonte dos dados capturados na imagem — desacoplada da lista visível, pra
   // não "piscar" a lista sendo montada quando o usuário baixa de novo um
@@ -175,6 +180,20 @@ export default function PurchaseOrder() {
     }
   };
 
+  const handleSave = async () => {
+    if (items.length === 0) {
+      toast.error('Adicione pelo menos um produto.');
+      return;
+    }
+    setSaving(true);
+    const id = currentOrderId || generateId();
+    setCurrentOrderId(id);
+    const ok = await savePurchaseOrderFast({ id, date: new Date().toISOString(), items });
+    if (ok) toast.success('Pedido salvo no histórico.');
+    else toast.error('Erro ao salvar o pedido.');
+    setSaving(false);
+  };
+
   const handleDownload = async () => {
     if (items.length === 0) {
       toast.error('Adicione pelo menos um produto.');
@@ -184,9 +203,11 @@ export default function PurchaseOrder() {
     const now = new Date();
     const ok = await captureAndDownload({ items, date: now }, `pedido-compra-${now.toISOString().slice(0, 10)}.png`);
     if (ok) {
-      await savePurchaseOrderFast({ id: generateId(), date: now.toISOString(), items });
+      const id = currentOrderId || generateId();
+      await savePurchaseOrderFast({ id, date: now.toISOString(), items });
       toast.success('Pedido baixado e salvo no histórico.');
       setItems([]);
+      setCurrentOrderId(null);
     }
     setDownloading(false);
   };
@@ -242,10 +263,16 @@ export default function PurchaseOrder() {
         <CardHeader>
           <CardTitle className="text-base flex items-center justify-between">
             <span>Itens do pedido ({items.length})</span>
-            <Button onClick={handleDownload} disabled={downloading || items.length === 0} size="sm">
-              <Download className="w-4 h-4 mr-1.5" />
-              Baixar PNG
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={handleSave} disabled={saving || items.length === 0} size="sm">
+                <Save className="w-4 h-4 mr-1.5" />
+                Salvar
+              </Button>
+              <Button onClick={handleDownload} disabled={downloading || items.length === 0} size="sm">
+                <Download className="w-4 h-4 mr-1.5" />
+                Baixar PNG
+              </Button>
+            </div>
           </CardTitle>
         </CardHeader>
         <CardContent>
