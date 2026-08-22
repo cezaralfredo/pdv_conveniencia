@@ -2,14 +2,14 @@ import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   getProducts, getCompanySettings, CompanySettings, Product,
-  getPurchaseOrders, ensurePurchaseOrdersLoaded, savePurchaseOrderFast,
+  getPurchaseOrders, ensurePurchaseOrdersLoaded, savePurchaseOrderFast, deletePurchaseOrder,
   PurchaseOrder as PurchaseOrderRecord, PurchaseOrderItem,
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Search, X, Trash2, Download, History, Save } from 'lucide-react';
+import { Search, X, Trash2, Download, History, Save, Pencil } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { toPng } from 'html-to-image';
 import { getElectronAPI } from '@/lib/electronBridge';
@@ -219,6 +219,29 @@ export default function PurchaseOrder() {
     setDownloadingHistoryId(null);
   };
 
+  // Carrega um pedido salvo de volta pro editor — Salvar/Baixar PNG atualizam
+  // o mesmo registro (via currentOrderId) em vez de criar um novo.
+  const handleEdit = (order: PurchaseOrderRecord) => {
+    setItems(order.items);
+    setCurrentOrderId(order.id);
+    toast.info('Editando pedido — ajuste os itens acima e clique em Salvar ou Baixar PNG.');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDelete = async (order: PurchaseOrderRecord) => {
+    if (!window.confirm('Tem certeza que deseja excluir este pedido de compra?')) return;
+    const ok = await deletePurchaseOrder(order.id);
+    if (ok) {
+      toast.success('Pedido excluído.');
+      if (currentOrderId === order.id) {
+        setItems([]);
+        setCurrentOrderId(null);
+      }
+    } else {
+      toast.error('Erro ao excluir o pedido.');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
@@ -323,15 +346,23 @@ export default function PurchaseOrder() {
                       {order.createdBy ? ` · ${order.createdBy}` : ''}
                     </p>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleRedownload(order)}
-                    disabled={downloadingHistoryId === order.id}
-                  >
-                    <Download className="w-4 h-4 mr-1.5" />
-                    Baixar PNG
-                  </Button>
+                  <div className="flex gap-2 shrink-0">
+                    <Button variant="outline" size="sm" onClick={() => handleEdit(order)}>
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRedownload(order)}
+                      disabled={downloadingHistoryId === order.id}
+                    >
+                      <Download className="w-4 h-4 mr-1.5" />
+                      Baixar PNG
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleDelete(order)} className="text-red-500 hover:text-red-600">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

@@ -2025,6 +2025,11 @@ export const savePurchaseOrderFast = (order: PurchaseOrder): Promise<boolean> =>
   window.dispatchEvent(new Event('purchaseOrdersUpdated'));
   return upsertOne('purchaseOrder', order);
 };
+export const deletePurchaseOrder = async (id: string): Promise<boolean> => {
+  state.purchaseOrders = state.purchaseOrders.filter(o => o.id !== id);
+  window.dispatchEvent(new Event('purchaseOrdersUpdated'));
+  return deleteFromPrisma('purchaseOrder', id);
+};
 
 export const getUsers = (): User[] => state.users;
 export const saveUsers = (users: User[]) => {

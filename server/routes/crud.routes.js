@@ -725,6 +725,9 @@ models.forEach(modelName => {
       if (modelName === 'sale') {
         await prisma.saleItem.deleteMany({ where: { saleId: req.params.id } });
       }
+      if (modelName === 'purchaseOrder') {
+        await prisma.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: req.params.id } });
+      }
       try {
         await prisma[modelName].delete({ where: { id: req.params.id } });
       } catch (e) {
