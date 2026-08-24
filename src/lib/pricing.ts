@@ -377,6 +377,101 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
 }
 
 // ---------------------------------------------------------------------------
+// suggestBetterTier / applyTierSuggestion
+// ---------------------------------------------------------------------------
+//
+// Congelamento de preço no carrinho (Sprint 1 da auditoria do PDV):
+// applyUnitPriceRules (acima) deixou de ser chamada automaticamente pelo PDV
+// depois que um item entra no carrinho — mudar quantidade ou adicionar outra
+// linha do mesmo produto nunca mais reprecifica sozinho. Em troca, quando a
+// soma da quantidade no carrinho já bateria uma camada melhor, o PDV mostra
+// uma sugestão (somente leitura) e só troca o preço se o operador confirmar
+// explicitamente, via applyTierSuggestion.
+
+const TIER_LABELS: Partial<Record<PriceMode, string>> = {
+  unit: 'Varejo',
+  wholesale: 'Atacado',
+  atacarejo: 'Atacarejo',
+  promo: 'Promoção',
+};
+
+export type TierSuggestion = {
+  productId: string;
+  totalQty: number;
+  currentMode: PriceMode;
+  currentLabel: string;
+  currentPrice: number;
+  suggestedMode: PriceMode;
+  suggestedLabel: string;
+  suggestedPrice: number;
+  /** Economia total (R$) se a sugestão for aplicada nas linhas afetadas. */
+  savings: number;
+};
+
+/**
+ * Só CALCULA — nunca altera o carrinho. Verifica se a soma da quantidade de
+ * um produto já qualificaria uma camada de preço melhor que a aplicada hoje
+ * em alguma linha (ex.: várias adições de varejo que juntas bateram
+ * wholesaleMinQty). Ignora caixa/fardo/kit/pesável (mesmas exclusões de
+ * applyUnitPriceRules) e retorna null quando não há nada mais barato a
+ * sugerir.
+ */
+export function suggestBetterTier<T extends CartItemForPricing>(
+  cart: T[],
+  product: ProductPricingData,
+): TierSuggestion | null {
+  const relevant = cart.filter(it =>
+    it.productId === product.id && !it.isBox && !it.isKit && !it.isWeighted
+  );
+  if (relevant.length === 0) return null;
+
+  const totalQty = relevant.reduce((sum, it) => sum + n(it.quantity), 0);
+  const suggested = resolveUnitPriceTier(product, totalQty);
+
+  // Só sugere linhas que hoje custam mais caro que a camada sugerida
+  const worseLines = relevant.filter(it => n(it.price) > suggested.price + 0.001);
+  if (worseLines.length === 0) return null;
+
+  const reference = worseLines.reduce((max, it) => (n(it.price) > n(max.price) ? it : max), worseLines[0]);
+  const currentMode: PriceMode = reference.isWholesale ? 'wholesale' : reference.isAtacarejo ? 'atacarejo' : 'unit';
+  const savings = worseLines.reduce((sum, it) => sum + (n(it.price) - suggested.price) * n(it.quantity), 0);
+
+  return {
+    productId: product.id,
+    totalQty,
+    currentMode,
+    currentLabel: TIER_LABELS[currentMode] || currentMode,
+    currentPrice: n(reference.price),
+    suggestedMode: suggested.mode,
+    suggestedLabel: TIER_LABELS[suggested.mode] || suggested.mode,
+    suggestedPrice: suggested.price,
+    savings: Math.round(savings * 100) / 100,
+  };
+}
+
+/**
+ * Aplica uma sugestão de `suggestBetterTier` — ação explícita do operador
+ * (nunca chamada automaticamente). Só altera as linhas do PRODUTO indicado
+ * que estão hoje mais caras que o preço sugerido; linhas de outros produtos
+ * e linhas já no preço certo não são tocadas.
+ */
+export function applyTierSuggestion<T extends CartItemForPricing>(
+  cart: T[],
+  suggestion: TierSuggestion,
+): T[] {
+  return cart.map(it => {
+    if (it.productId !== suggestion.productId) return it;
+    if (n(it.price) <= suggestion.suggestedPrice + 0.001) return it;
+    return {
+      ...it,
+      price: suggestion.suggestedPrice,
+      isWholesale: suggestion.suggestedMode === 'wholesale',
+      isAtacarejo: suggestion.suggestedMode === 'atacarejo',
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // calcSimulatorPrice
 // ---------------------------------------------------------------------------
 

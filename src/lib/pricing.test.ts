@@ -5,6 +5,8 @@ import {
   getDefaultPrice,
   calculatePrice,
   applyUnitPriceRules,
+  suggestBetterTier,
+  applyTierSuggestion,
   calcWeightedAvgCost,
   calcSimulatorPrice,
   type ProductPricingData,
@@ -580,4 +582,83 @@ test('simulador — priceForInput de preço inteiro inclui centavos "00"', () =>
   const r = calcSimulatorPrice(5, 40, 'markup');
   assert.ok(r !== null);
   assert.equal(r.priceForInput, '7,00');
+});
+
+// ---------------------------------------------------------------------------
+// suggestBetterTier / applyTierSuggestion — congelamento de preço (Sprint 1)
+// ---------------------------------------------------------------------------
+// Cenário: refri (sellPrice 8, wholesalePrice 6,5 a partir de 6 un).
+
+test('item entra varejo: sem sugestão enquanto não atinge o mínimo de atacado', () => {
+  const cart = [makeItem({ productId: refri.id, price: 8.0, quantity: 3, name: 'Refri' })];
+  const suggestion = suggestBetterTier(cart, refri);
+  assert.equal(suggestion, null);
+});
+
+test('quantidade aumenta até o mínimo de atacado: sistema sugere, mas não altera o preço sozinho', () => {
+  // Mesma linha, quantidade já em 6 (simula updateQuantity sem reprecificação automática)
+  const cart = [makeItem({ productId: refri.id, price: 8.0, quantity: 6, name: 'Refri' })];
+
+  const suggestion = suggestBetterTier(cart, refri);
+  assert.ok(suggestion, 'deve sugerir atacado ao atingir o mínimo');
+  assert.equal(suggestion!.suggestedMode, 'wholesale');
+  assert.equal(suggestion!.suggestedLabel, 'Atacado');
+  assert.equal(suggestion!.currentLabel, 'Varejo');
+  assert.equal(suggestion!.suggestedPrice, 6.5);
+  assert.equal(suggestion!.savings, 9.0); // (8 - 6.5) * 6
+
+  // Preço da linha continua intacto — suggestBetterTier só leu, não alterou
+  assert.equal(cart[0].price, 8.0);
+  assert.equal(cart[0].isWholesale, false);
+});
+
+test('operador não aceita a sugestão: preço permanece o mesmo', () => {
+  const cart = [makeItem({ productId: refri.id, price: 8.0, quantity: 6, name: 'Refri' })];
+  const suggestion = suggestBetterTier(cart, refri);
+  assert.ok(suggestion);
+
+  // "Manter preço atual" = simplesmente não chamar applyTierSuggestion
+  assert.equal(cart[0].price, 8.0);
+  assert.equal(cart[0].isWholesale, false);
+});
+
+test('operador aceita a sugestão: preço muda somente após a confirmação explícita, e só na linha do produto sugerido', () => {
+  const outroItem = makeItem({ productId: 'outro-produto', price: 3.0, quantity: 2, name: 'Outro' });
+  const cart = [
+    makeItem({ productId: refri.id, price: 8.0, quantity: 6, name: 'Refri' }),
+    outroItem,
+  ];
+  const suggestion = suggestBetterTier(cart, refri);
+  assert.ok(suggestion);
+
+  // Antes de aplicar, nada mudou (mesma referência de array intacta)
+  assert.equal(cart[0].price, 8.0);
+
+  const newCart = applyTierSuggestion(cart, suggestion!);
+
+  // Só depois da confirmação explícita o preço muda
+  assert.equal(newCart[0].price, 6.5);
+  assert.equal(newCart[0].isWholesale, true);
+
+  // Linha de outro produto não é tocada
+  assert.deepEqual(newCart[1], outroItem);
+
+  // Array original passado pra suggestBetterTier/applyTierSuggestion não é mutado
+  assert.equal(cart[0].price, 8.0);
+  assert.equal(cart[0].isWholesale, false);
+});
+
+test('applyTierSuggestion não reprecifica uma linha já no preço sugerido ou melhor', () => {
+  const jaAtacado = makeItem({ productId: refri.id, price: 6.5, quantity: 1, name: 'Refri (já atacado)', isWholesale: true });
+  const varejo = makeItem({ productId: refri.id, price: 8.0, quantity: 6, name: 'Refri' });
+  const cart = [jaAtacado, varejo];
+
+  const suggestion = suggestBetterTier(cart, refri);
+  assert.ok(suggestion);
+
+  const newCart = applyTierSuggestion(cart, suggestion!);
+  // A linha que já estava no preço de atacado não muda (nem precisa)
+  assert.deepEqual(newCart[0], jaAtacado);
+  // Só a linha mais cara é corrigida
+  assert.equal(newCart[1].price, 6.5);
 });

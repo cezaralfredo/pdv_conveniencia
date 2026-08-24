@@ -12,7 +12,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId } from '@/lib/utils';
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
-import { calculatePrice, applyUnitPriceRules, getDefaultPrice } from '@/lib/pricing';
+import { calculatePrice, getDefaultPrice, suggestBetterTier, applyTierSuggestion, TierSuggestion } from '@/lib/pricing';
 import { toast } from 'sonner';
 
 export default function POS() {
@@ -678,6 +678,61 @@ export default function POS() {
     [customers, selectedCustomer]
   );
 
+  // Sugestão de camada melhor (ex.: várias adições de varejo que juntas já
+  // bateriam atacado) — só leitura, nunca troca o preço sozinha. O operador
+  // decide clicando em "Aplicar"; ver suggestBetterTier em pricing.ts.
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<Set<string>>(new Set());
+  const tierSuggestions = useMemo(() => {
+    const seenProducts = new Set<string>();
+    const result: TierSuggestion[] = [];
+    for (const item of cart) {
+      if (seenProducts.has(item.productId)) continue;
+      seenProducts.add(item.productId);
+      const product = products.find(p => p.id === item.productId);
+      if (!product) continue;
+      const suggestion = suggestBetterTier(cart, product);
+      if (!suggestion) continue;
+      const key = `${suggestion.productId}:${suggestion.suggestedPrice}`;
+      if (dismissedSuggestions.has(key)) continue;
+      result.push(suggestion);
+    }
+    return result;
+  }, [cart, products, dismissedSuggestions]);
+
+  const applySuggestion = (s: TierSuggestion) => {
+    setCart(prev => applyTierSuggestion(prev, s));
+  };
+  const dismissSuggestion = (s: TierSuggestion) => {
+    setDismissedSuggestions(prev => new Set(prev).add(`${s.productId}:${s.suggestedPrice}`));
+  };
+
+  const renderTierSuggestions = () => (
+    <>
+      {tierSuggestions.map(s => (
+        <div key={`${s.productId}:${s.suggestedPrice}`} className="mx-4 mb-3 p-3 rounded-xl border border-amber-200 bg-amber-50 text-sm">
+          <p className="text-amber-800">
+            Este produto atingiu condição <strong>{s.suggestedLabel}</strong>.
+            {' '}Aplicar preço {s.suggestedLabel} e economizar <strong>{formatCurrency(s.savings)}</strong>?
+          </p>
+          <div className="flex gap-2 mt-2">
+            <button
+              onClick={() => applySuggestion(s)}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+            >
+              Aplicar
+            </button>
+            <button
+              onClick={() => dismissSuggestion(s)}
+              className="px-3 py-1.5 rounded-lg border border-amber-300 text-amber-700 text-xs font-bold hover:bg-amber-100"
+            >
+              Manter preço atual
+            </button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+
   const handleSelectRegisteredCustomer = (customer: Customer) => {
     setSelectedCustomer(customer.id);
     setCustomerName(customer.name);
@@ -923,9 +978,12 @@ export default function POS() {
       }];
     }
 
-    nextCart = applyUnitPriceRules(nextCart, selectedProductForAdd);
+    // Preço/camada ficam congelados na linha a partir daqui — nada recalcula
+    // sozinho depois (ver suggestBetterTier/applyTierSuggestion em pricing.ts
+    // pra correção explícita quando a soma do carrinho passa a qualificar
+    // uma camada melhor).
     setCart(nextCart);
-    
+
     setSelectedProductForAdd(null);
     setSearch('');
     setTimeout(() => {
@@ -1112,14 +1170,12 @@ export default function POS() {
       return item;
     });
 
-    nextCart = applyUnitPriceRules(nextCart, product);
+    // Preço/camada congelados — mudar quantidade nunca reavalia sozinho.
     setCart(nextCart);
   };
 
   const removeFromCart = (productId: string, price: number) => {
-    const product = products.find(p => p.id === productId);
-    let nextCart = cart.filter(item => !(item.productId === productId && item.price === price));
-    if (product) nextCart = applyUnitPriceRules(nextCart, product);
+    const nextCart = cart.filter(item => !(item.productId === productId && item.price === price));
     setCart(nextCart);
   };
 
@@ -1964,6 +2020,7 @@ export default function POS() {
           )}
         </AnimatePresence>
       </div>
+      {renderTierSuggestions()}
       <div className="border-t bg-white shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] z-10">
         {/* Total row — always visible, click to expand */}
         <button
@@ -2443,6 +2500,7 @@ export default function POS() {
               )}
             </AnimatePresence>
           </div>
+          {renderTierSuggestions()}
 
           {/* ── SEÇÃO DE PAGAMENTO — sempre visível ── */}
           <div className="shrink-0 border-t border-gray-200 bg-gray-50">
