@@ -89,15 +89,16 @@ model PurchaseRecord {
 }
 
 model Customer {
-  id        String   @id @default(uuid())
-  name      String
-  phone     String?
-  address   String?
-  purchases Int      @default(0)
-  credit    Float    @default(0)
-  avatarUrl String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(uuid())
+  name        String
+  phone       String?
+  address     String?
+  purchases   Int      @default(0)
+  credit      Float    @default(0)
+  avatarUrl   String?
+  isWholesale Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   sales       Sale[]
   presales    Presale[]

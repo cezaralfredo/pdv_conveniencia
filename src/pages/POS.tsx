@@ -671,6 +671,13 @@ export default function POS() {
     ).slice(0, 10);
   }, [customers, customerName, selectedCustomer]);
 
+  // Cliente com acordo de atacado: novos itens já entram na camada Atacado
+  // (ver src/lib/pricing.ts `preferWholesale`), sem depender de qty mínima.
+  const isWholesaleCustomer = useMemo(
+    () => !!customers.find(c => c.id === selectedCustomer)?.isWholesale,
+    [customers, selectedCustomer]
+  );
+
   const handleSelectRegisteredCustomer = (customer: Customer) => {
     setSelectedCustomer(customer.id);
     setCustomerName(customer.name);
@@ -772,6 +779,10 @@ export default function POS() {
       setAddPrice(Number(getProductUnitPrice(product)).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
       setPriceMode('weight');
       setWeightInputMode(product.packageWeightGrams && product.packageWeightGrams > 0 ? 'grams' : 'grams');
+    } else if (isWholesaleCustomer && product.wholesalePrice && product.wholesalePrice > 0) {
+      // Cliente com acordo de atacado — já entra em Atacado, sem depender de qty mínima
+      setAddPrice(Number(product.wholesalePrice).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      setPriceMode('wholesale');
     } else {
       // Default to promo price if active
       if (product.promoActive && product.promoPrice && product.promoPrice > 0) {
@@ -2041,7 +2052,12 @@ export default function POS() {
                         {customer.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-bold text-sm text-gray-800 group-hover:text-mr-red truncate">{customer.name}</div>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-sm text-gray-800 group-hover:text-mr-red truncate">{customer.name}</span>
+                          {customer.isWholesale && (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-700">ATACADO</span>
+                          )}
+                        </div>
                         {customer.phone && <div className="text-xs text-gray-500">{customer.phone}</div>}
                       </div>
                     </button>
@@ -2473,7 +2489,12 @@ export default function POS() {
                                   {c.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="font-bold text-gray-800 truncate text-xs">{c.name}</p>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <p className="font-bold text-gray-800 truncate text-xs">{c.name}</p>
+                                    {c.isWholesale && (
+                                      <span className="shrink-0 px-1 py-0.5 rounded text-[8px] font-black bg-amber-100 text-amber-700">ATACADO</span>
+                                    )}
+                                  </div>
                                   {c.phone && <p className="text-gray-400 text-[10px]">{c.phone}</p>}
                                 </div>
                               </button>
@@ -2796,7 +2817,7 @@ export default function POS() {
                           setAddQuantity(val);
                           const qty = parseFloat(val);
                           if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
-                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty });
+                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
                             setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
                             setPriceMode(nextTier.mode);
                           }

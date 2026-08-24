@@ -97,6 +97,7 @@ export type Customer = {
   purchases?: number;
   credit?: number;
   avatarUrl?: string;
+  isWholesale?: boolean;
 };
 
 export type SaleItem = {

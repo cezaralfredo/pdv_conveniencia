@@ -78,6 +78,13 @@ export type PricingInput = {
   mode?: PriceMode;
   /** Canal de venda — iFood usa ifoodPrice se configurado. */
   channel?: SalesChannel;
+  /**
+   * Cliente com acordo de atacado selecionado — quando true e o produto tem
+   * wholesalePrice configurado, o tier automático (sem `mode` explícito)
+   * entra em atacado direto, ignorando wholesaleMinQty (mesma regra do
+   * atacado manual). Não afeta `mode` explícito nem produtos sem wholesalePrice.
+   */
+  preferWholesale?: boolean;
 };
 
 /** Resultado do cálculo de preço. */
@@ -118,12 +125,18 @@ const n = (v: unknown): number => Number(v || 0);
 export function resolveUnitPriceTier(
   product: ProductPricingData,
   quantity: number,
+  preferWholesale = false,
 ): { mode: PriceMode; price: number; isWholesale: boolean; isAtacarejo: boolean } {
   const sellPrice      = n(product.sellPrice);
   const wholesalePrice = n(product.wholesalePrice);
   const wholesaleMinQty = n(product.wholesaleMinQty);
   const atacarejoPrice  = n(product.atacarejoPrice);
   const atacarejoMinQty = n(product.atacarejoMinQty);
+
+  // Cliente com acordo de atacado: entra direto no tier, igual ao atacado manual
+  if (preferWholesale && wholesalePrice > 0) {
+    return { mode: 'wholesale', price: wholesalePrice, isWholesale: true, isAtacarejo: false };
+  }
 
   // Atacado automático: tem qty mínima configurada e quantidade atingiu o limiar
   if (wholesaleMinQty > 0 && wholesalePrice > 0 && quantity >= wholesaleMinQty) {
@@ -208,7 +221,7 @@ export function getDefaultPrice(
  *   undefined      → resolve por qty
  */
 export function calculatePrice(input: PricingInput): PricingResult {
-  const { product, quantity, mode, channel } = input;
+  const { product, quantity, mode, channel, preferWholesale } = input;
 
   // Canal iFood usa preço dedicado (sem auto-tier por qty)
   if (channel === 'ifood' && product.ifoodPrice && product.ifoodPrice > 0) {
@@ -254,7 +267,7 @@ export function calculatePrice(input: PricingInput): PricingResult {
   }
 
   // 'unit' ou sem modo: usa auto-tier baseado em quantidade
-  const tier = resolveUnitPriceTier(product, quantity);
+  const tier = resolveUnitPriceTier(product, quantity, preferWholesale);
   return { price: tier.price, mode: tier.mode, isWholesale: tier.isWholesale, isAtacarejo: tier.isAtacarejo };
 }
 

@@ -168,6 +168,24 @@ export default function Customers() {
                       )}
                     </div>
                   </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-gray-700">Tipo de Cliente</label>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentCustomer({ ...currentCustomer, isWholesale: !currentCustomer.isWholesale })}
+                      className={`w-full h-12 px-4 rounded-xl border flex items-center justify-between transition-colors ${
+                        currentCustomer.isWholesale
+                          ? 'border-amber-400 bg-amber-50 text-amber-700'
+                          : 'border-gray-200 bg-gray-50 text-gray-500 hover:border-gray-300'
+                      }`}
+                    >
+                      <span className="text-sm font-semibold">Cliente Atacado</span>
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${currentCustomer.isWholesale ? 'bg-amber-200 text-amber-800' : 'bg-gray-200 text-gray-500'}`}>
+                        {currentCustomer.isWholesale ? 'Sim' : 'Não'}
+                      </span>
+                    </button>
+                    <p className="text-[10px] text-gray-400">Itens adicionados no PDV pra esse cliente já entram no preço de Atacado.</p>
+                  </div>
                   <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
                     <Button type="button" variant="outline" className="h-12 px-6 rounded-xl border-gray-200 text-gray-600 hover:bg-gray-50" onClick={() => setIsEditing(false)}>Cancelar</Button>
                     <Button type="submit" className="h-12 px-8 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white shadow-md shadow-gray-900/20">Salvar Cliente</Button>
@@ -229,7 +247,12 @@ export default function Customers() {
                           }
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-gray-900 truncate leading-tight">{customer.name}</p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="font-semibold text-gray-900 truncate leading-tight">{customer.name}</p>
+                            {customer.isWholesale && (
+                              <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-700">ATACADO</span>
+                            )}
+                          </div>
                           <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
                             <Phone className="w-3 h-3 shrink-0" />{customer.phone}
                           </p>
