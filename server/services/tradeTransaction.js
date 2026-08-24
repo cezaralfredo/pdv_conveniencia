@@ -1,0 +1,142 @@
+import crypto from 'crypto';
+import { createStockMovement } from './stock.js';
+import { paymentToCashType } from '../utils/formatting.js';
+import { safeParseFloat } from '../utils/parsing.js';
+
+// Corpo da transação de troca (Sprint 1 da auditoria do PDV) — chamado de
+// dentro de `prisma.$transaction(tx => runTradeTransaction(tx, ...))` em
+// server/routes/checkout.routes.js. Fica num módulo próprio, sem depender
+// de middleware/auth.js (que puxa o cliente Prisma singleton e o
+// setInterval de limpeza de sessão), pra poder ser testado isoladamente
+// com um `tx` simulado, rápido e sem precisar de banco real — ver
+// checkout.trade.test.js.
+//
+// Recebe o mesmo `tx` que o Prisma passa pro callback de $transaction; se
+// qualquer chamada em `tx` lançar erro, a exceção sobe e o Prisma desfaz
+// tudo automaticamente — nada aqui precisa (nem deve) engolir erro num
+// try/catch silencioso.
+export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session }) {
+  const id = sale.id.toString();
+
+  const existingSale = await tx.sale.findUnique({ where: { id }, select: { id: true } });
+  if (!existingSale) throw new Error('Venda original não encontrada — não é possível concluir a troca.');
+
+  // 1. Ajuste de estoque por delta assinado (positivo = devolve ao
+  // estoque, negativo = retira) — mesmo padrão de stock-adjust,
+  // dentro da mesma transação da venda em vez de uma chamada à parte.
+  for (const { productId, delta } of stockChanges) {
+    const product = await tx.product.findUnique({
+      where: { id: productId },
+      select: { id: true, name: true, stock: true },
+    });
+    if (!product) continue; // produto excluído — segue sem ajustar este item
+
+    const previousStock = product.stock;
+    const rows = await tx.$queryRawUnsafe(
+      `UPDATE "Product" SET stock = GREATEST(0, stock + $1) WHERE id = $2 RETURNING stock`,
+      delta, productId
+    );
+    const newStock = rows[0]?.stock ?? previousStock;
+    const actualDelta = Math.round((newStock - previousStock) * 1000) / 1000;
+
+    if (actualDelta !== 0) {
+      await createStockMovement(tx, {
+        productId,
+        productName:  product.name,
+        operatorId:   session?.userId   || null,
+        operatorName: session?.username || null,
+        registerId:   sale.registerId   || null,
+        type:        'trade',
+        quantity:    actualDelta,
+        previousStock, newStock,
+        reason:      null,
+        referenceId: id,
+      });
+    }
+  }
+
+  // 2. Upsert da venda atualizada (mesmo id da venda original)
+  const { items: saleItems = [], ...saleData } = sale;
+  const cleanSale = {
+    total:         safeParseFloat(saleData.total),
+    subtotal:      safeParseFloat(saleData.subtotal),
+    deliveryFee:   safeParseFloat(saleData.deliveryFee),
+    discount:      safeParseFloat(saleData.discount),
+    cardFee:       safeParseFloat(saleData.cardFee),
+    usedCredit:    safeParseFloat(saleData.usedCredit),
+    amountReceived: saleData.amountReceived != null ? safeParseFloat(saleData.amountReceived) : null,
+    splitAmount1:  saleData.splitAmount1  != null ? safeParseFloat(saleData.splitAmount1)  : null,
+    splitAmount2:  saleData.splitAmount2  != null ? safeParseFloat(saleData.splitAmount2)  : null,
+    paymentMethod: saleData.paymentMethod || null,
+    customerName:  saleData.customerName || null,
+    customerId:    saleData.customerId || null,
+    status:        'completed',
+    registerId:    saleData.registerId || null,
+    source:        'trade',
+  };
+
+  await tx.sale.update({ where: { id }, data: cleanSale });
+
+  // 3. Substitui itens da venda (delete + insert na mesma transação)
+  const buyPriceMap = new Map();
+  if (saleItems.length > 0) {
+    const productIds = [...new Set(saleItems.map(si => si.productId).filter(Boolean))];
+    const productsForCost = await tx.product.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, buyPrice: true },
+    });
+    for (const p of productsForCost) buyPriceMap.set(p.id, p.buyPrice);
+  }
+  await tx.saleItem.deleteMany({ where: { saleId: id } });
+  if (saleItems.length > 0) {
+    await tx.saleItem.createMany({
+      data: saleItems.map(si => {
+        const subId = `${id}_${si.productId || 'item'}_${crypto.randomBytes(6).toString('hex')}`;
+        const unitPrice = safeParseFloat(si.price || si.unitPrice);
+        const qty       = safeParseFloat(si.quantity);
+        return {
+          id: subId, saleId: id,
+          productId:    si.productId || null,
+          productName:  si.name || si.productName || '',
+          quantity:     qty, unitPrice,
+          total:        Math.round(unitPrice * qty * 100) / 100,
+          code:         si.code ? parseInt(si.code) : null,
+          imageUrl:     si.imageUrl || null,
+          isWholesale:  !!si.isWholesale,
+          isBox:        !!si.isBox,
+          isAtacarejo:  !!si.isAtacarejo,
+          isCold:       !!si.isCold,
+          isWeighted:   !!si.isWeighted,
+          weightGrams:              safeParseFloat(si.weightGrams),
+          weightIncrementGrams:     safeParseFloat(si.weightIncrementGrams),
+          packageCount:             safeParseFloat(si.packageCount),
+          packageWeightGrams:       safeParseFloat(si.packageWeightGrams),
+          unit:         si.unit || null,
+          buyPriceAtSale: si.productId ? (buyPriceMap.get(si.productId) ?? null) : null,
+        };
+      })
+    });
+  }
+
+  // 4. Lançamento de caixa (diferença de preço da troca), mesma transação
+  for (const entry of cashFlowEntries) {
+    if (!entry.id) continue;
+    await tx.cashFlow.upsert({
+      where: { id: entry.id.toString() },
+      update: {},
+      create: {
+        id:            entry.id.toString(),
+        type:          entry.type || 'in',
+        amount:        safeParseFloat(entry.amount),
+        description:   entry.description || '',
+        registerId:    entry.registerId || sale.registerId || null,
+        operatorId:    session?.userId || null,
+        paymentMethod: entry.paymentMethod || null,
+        cashType:      paymentToCashType(entry.paymentMethod),
+        date:          entry.date ? new Date(entry.date) : new Date(),
+      }
+    });
+  }
+
+  return { id, total: cleanSale.total };
+}

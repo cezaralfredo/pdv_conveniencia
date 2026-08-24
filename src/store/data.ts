@@ -1768,6 +1768,59 @@ export const submitCheckout = async (
   }
 };
 
+export interface TradeStockChange {
+  productId: string;
+  /** Positivo = devolve ao estoque; negativo = retira. */
+  delta: number;
+}
+
+// Troca: estoque + venda atualizada + lançamento de caixa numa única chamada
+// atômica (POST /api/checkout/trade) — substitui as antigas 4 chamadas
+// separadas (ajuste de estoque, PUT da venda sem await, cashflow sem await)
+// que podiam deixar o estoque mudado com a venda não salva se a rede
+// falhasse no meio. Se qualquer parte falhar no servidor, nada é persistido.
+export const submitTradeCheckout = async (
+  sale: Sale,
+  stockChanges: TradeStockChange[],
+  cashFlowEntries: CashFlow[] = []
+): Promise<{ ok: boolean; error?: string; total?: number }> => {
+  try {
+    const res = await apiFetch('/api/checkout/trade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sale, stockChanges, cashFlowEntries }),
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro desconhecido ao concluir a troca' };
+    }
+
+    const body = await res.json();
+
+    const saleFinal = { ...sale, total: body.total ?? sale.total };
+    state.sales = state.sales.map((s: any) => s.id === sale.id ? saleFinal : s);
+    window.dispatchEvent(new Event('salesUpdated'));
+
+    for (const { productId, delta } of stockChanges) {
+      state.products = state.products.map((p: any) =>
+        p.id === productId ? { ...p, stock: Math.max(0, p.stock + delta) } : p
+      );
+    }
+    window.dispatchEvent(new Event('productsUpdated'));
+
+    if (cashFlowEntries.length > 0) {
+      state.cashflow = [...cashFlowEntries, ...state.cashflow];
+      window.dispatchEvent(new Event('cashflowUpdated'));
+    }
+
+    return { ok: true, total: body.total };
+  } catch (err) {
+    console.error('submitTradeCheckout:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
 // Tipos de movimentação aceitos pelo ajuste atômico (StockMovement.type).
 export type StockAdjustType =
   | 'cancel_sale' | 'cancel_order' | 'cancel_purchase' | 'return' | 'trade'

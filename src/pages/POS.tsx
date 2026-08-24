@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -1251,24 +1251,14 @@ export default function POS() {
       .filter(([, delta]) => delta > 0)
       .map(([productId, delta]) => ({ productId, delta }));
 
-    // === MODO TROCA: atualiza a venda original no lugar ===
+    // === MODO TROCA: atualiza a venda original no lugar (atômico) ===
     if (tradeFromSaleId) {
-      // Ajuste atômico de estoque por delta — nunca escreve um valor absoluto
-      // calculado a partir do cache local (que podia estar desatualizado por
-      // vendas concorrentes em outros terminais). `stockChanges` aqui usa a
-      // convenção "positivo = decrementar"; o endpoint usa "positivo = somar
-      // ao estoque", daí o sinal invertido abaixo.
-      const tradeStockChanges = Object.entries(stockChanges)
+      // `stockChanges` aqui usa a convenção "positivo = decrementar" (mesma
+      // do checkout normal); o endpoint de troca usa "positivo = somar ao
+      // estoque" (mesma convenção de stock-adjust), daí o sinal invertido.
+      const tradeStockChanges: TradeStockChange[] = Object.entries(stockChanges)
         .filter(([, delta]) => delta !== 0)
-        .map(([productId, delta]) => ({ productId, delta: -delta, type: 'trade' as const, referenceId: tradeFromSaleId }));
-      if (tradeStockChanges.length > 0) {
-        const stockResult = await adjustProductStock(tradeStockChanges, getCurrentRegister()?.id);
-        if (!stockResult.ok) {
-          showAlert(stockResult.error || 'Erro ao ajustar estoque da troca.');
-          return;
-        }
-        setProducts(getProducts());
-      }
+        .map(([productId, delta]) => ({ productId, delta: -delta }));
 
       const originalSale = sales.find(s => s.id === tradeFromSaleId);
       const originalTotal = tradeOriginalTotal;
@@ -1283,9 +1273,33 @@ export default function POS() {
         status: 'completed', source: 'trade',
         customerId: selectedCustomer || (originalSale as any)?.customerId,
         customerName: customerName.trim() || (originalSale as any)?.customerName,
-        ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
       };
-      saveSale(updatedSale as Sale);
+
+      const activeRegisterTrade = getCurrentRegister();
+      const diff = roundCurrency(total - originalTotal);
+      const tradeCashFlowEntries: CashFlow[] = [];
+      if (activeRegisterTrade) {
+        if (diff > 0.01) {
+          tradeCashFlowEntries.push({ id: generateId(), type: 'in', amount: diff, description: `Troca - ${effectivePaymentMethod} (complemento)`, date: new Date().toISOString(), registerId: activeRegisterTrade.id });
+        } else if (diff < -0.01) {
+          tradeCashFlowEntries.push({ id: generateId(), type: 'out', amount: Math.abs(diff), description: `Troca - devolução ao cliente`, date: new Date().toISOString(), registerId: activeRegisterTrade.id });
+        }
+      }
+
+      // Estoque + venda + lançamento de caixa numa transação só — se qualquer
+      // parte falhar no servidor, nada é persistido (ver /api/checkout/trade).
+      setIsCheckoutProcessing(true);
+      let tradeResult: Awaited<ReturnType<typeof submitTradeCheckout>>;
+      try {
+        tradeResult = await submitTradeCheckout(updatedSale as Sale, tradeStockChanges, tradeCashFlowEntries);
+      } finally {
+        setIsCheckoutProcessing(false);
+      }
+      if (!tradeResult.ok) {
+        showAlert(tradeResult.error || 'Erro ao concluir a troca.');
+        return;
+      }
+      setProducts(getProducts());
 
       if (selectedCustomer) {
         const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
@@ -1294,7 +1308,10 @@ export default function POS() {
         const previousUsedCredit = (originalSale as any)?.usedCredit || 0;
         // Ajuste atômico por delta — restaura o crédito usado na venda
         // original, consome o novo usedCredit e soma o troco convertido em
-        // crédito, tudo num único delta aplicado sobre o saldo real do banco.
+        // crédito. Continua como chamada separada (mesmo padrão já aceito
+        // pela venda normal — troco-em-crédito nunca fez parte da transação
+        // principal ali também), já que uma falha aqui não deixa estoque e
+        // venda inconsistentes entre si, só o troco não vira crédito.
         const creditDelta = roundCurrency(previousUsedCredit - usedCredit + creditToAdd);
         if (creditDelta !== 0) {
           const creditResult = await adjustCustomerCredit(selectedCustomer, creditDelta);
@@ -1303,17 +1320,6 @@ export default function POS() {
           }
         }
         setCustomers(getCustomers());
-      }
-
-      const activeRegisterTrade = getCurrentRegister();
-      if (activeRegisterTrade) {
-        const cashFlow = getCashFlow();
-        const diff = roundCurrency(total - originalTotal);
-        if (diff > 0.01) {
-          saveCashFlow([{ id: generateId(), type: 'in', amount: diff, description: `Troca - ${effectivePaymentMethod} (complemento)`, date: new Date().toISOString(), registerId: activeRegisterTrade.id }, ...cashFlow]);
-        } else if (diff < -0.01) {
-          saveCashFlow([{ id: generateId(), type: 'out', amount: Math.abs(diff), description: `Troca - devolução ao cliente`, date: new Date().toISOString(), registerId: activeRegisterTrade.id }, ...cashFlow]);
-        }
       }
 
       setIsCompleted(true);

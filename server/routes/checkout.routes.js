@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { auditLog } from '../services/audit.js';
+import { runTradeTransaction } from '../services/tradeTransaction.js';
 import { zodError, paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 
@@ -18,6 +19,29 @@ const CashFlowEntrySchema = z.object({
   amount: z.number().positive(),
   description: z.string(),
 }).passthrough();
+
+// Delta assinado — positivo devolve ao estoque, negativo retira (mesma
+// convenção de StockAdjustChange/stock-adjust), diferente do delta
+// sempre-positivo de StockChangeSchema usado pelo checkout normal.
+const TradeStockChangeSchema = z.object({
+  productId: z.string().min(1, 'productId obrigatório'),
+  delta: z.number().refine(v => v !== 0, 'delta não pode ser zero'),
+});
+
+const TradeCheckoutSchema = z.object({
+  sale: z.object({
+    id: z.string().min(1, 'ID da venda obrigatório'),
+    total: z.number().min(0),
+    items: z.array(z.object({
+      productId: z.string().optional().nullable(),
+      quantity: z.number().min(0),
+      price: z.union([z.number().min(0), z.undefined()]).optional(),
+      unitPrice: z.union([z.number().min(0), z.undefined()]).optional(),
+    }).passthrough()).optional().default([]),
+  }).passthrough(),
+  stockChanges: z.array(TradeStockChangeSchema).default([]),
+  cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
+});
 
 const CheckoutSchema = z.object({
   sale: z.object({
@@ -380,6 +404,95 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         error.message?.includes('violates check constraint');
       const clientMessage = isStockConstraint
         ? 'Estoque insuficiente para finalizar a venda.'
+        : error.message;
+
+      res.status(400).json({ error: clientMessage });
+    }
+  });
+
+  // ============================================================
+  // ENDPOINT ATÔMICO: TROCA (atualiza a venda original + estoque + caixa)
+  // Antes, o fluxo de troca fazia isso em chamadas separadas no cliente
+  // (ajuste de estoque, depois PUT da venda sem await/checagem, depois
+  // cashflow) — se a rede falhasse entre uma chamada e outra, o estoque
+  // já tinha mudado mas a venda podia não ser salva, sem erro nenhum na
+  // tela. Aqui tudo entra na mesma transação Serializable: se qualquer
+  // etapa falhar, nada é persistido (nem estoque, nem venda, nem caixa).
+  // O ajuste de crédito do cliente (troco→crédito, restaurar usedCredit)
+  // continua como uma chamada separada — mesmo padrão já aceito pela
+  // venda normal (ver comentário no branch normal do checkout), que
+  // também trata esse ajuste como um delta atômico à parte.
+  // ============================================================
+  app.post('/api/checkout/trade', requireAuth, async (req, res) => {
+    const parsed = TradeCheckoutSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
+    }
+    const { sale, stockChanges, cashFlowEntries } = parsed.data;
+    const session = req.sessionData;
+    const id = sale.id.toString();
+
+    // Valida posse do caixa ANTES da transação (mesmo padrão do checkout normal)
+    if (sale.registerId) {
+      try {
+        const scope = await getAccessScope(req);
+        if (!scope.canViewAll) {
+          const reg = await prisma.cashRegister.findUnique({
+            where: { id: sale.registerId.toString() },
+            select: { operatorId: true },
+          });
+          if (reg && reg.operatorId && reg.operatorId !== scope.userId) {
+            return res.status(403).json({ error: 'Caixa não pertence ao operador atual.' });
+          }
+        }
+      } catch (e) {
+        console.warn('[CHECKOUT/TRADE] Falha ao validar caixa:', e.message);
+      }
+    }
+
+    try {
+      const result = await prisma.$transaction(
+        (tx) => runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session }),
+        { isolationLevel: 'Serializable', timeout: 15000 }
+      );
+
+      auditLog({
+        userId: session?.userId, username: session?.username,
+        action: 'TRADE_COMPLETED', entityType: 'sale', entityId: result.id,
+        newValue: { total: result.total, items: sale.items?.length, stockChanges: stockChanges.length },
+        ip: req.ip
+      });
+
+      io.emit('data:changed', { model: 'sale' });
+      if (cashFlowEntries.length > 0) io.emit('data:changed', { model: 'cashFlow' });
+
+      const sharedCache = getSyncCache('fast_shared');
+      if (sharedCache) {
+        if (!sharedCache._productIdx) {
+          sharedCache._productIdx = new Map(sharedCache.products.map(p => [p.id, p]));
+        }
+        for (const { productId, delta } of stockChanges) {
+          const p = sharedCache._productIdx.get(productId);
+          if (p) p.stock = Math.max(0, Math.round((p.stock + delta) * 1000) / 1000);
+        }
+      }
+      io.emit('data:changed', { model: 'productStock' });
+
+      res.json({ success: true, saleId: result.id, total: result.total });
+    } catch (error) {
+      console.error('[CHECKOUT/TRADE]', error.message);
+      auditLog({
+        userId: session?.userId, username: session?.username,
+        action: 'TRADE_FAILED', entityType: 'sale', entityId: id,
+        meta: { error: error.message }, ip: req.ip
+      });
+
+      const isStockConstraint =
+        error.message?.includes('Product_stock_non_negative') ||
+        error.message?.includes('stock_non_negative') ||
+        error.message?.includes('violates check constraint');
+      const clientMessage = isStockConstraint
+        ? 'Estoque insuficiente para concluir a troca.'
         : error.message;
 
       res.status(400).json({ error: clientMessage });
