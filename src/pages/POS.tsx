@@ -925,13 +925,16 @@ export default function POS() {
   useEffect(() => {
     const el = productScrollRef.current;
     if (!el) return;
-    // Sprint Visual: reduzido de 132 pra 116 — cabe mais colunas sem
-    // encostar no limite confortável de toque (o card continua clicável
-    // por inteiro, não só o texto).
-    const MIN_CARD_WIDTH = 116;
+    // Sprint Visual 4: 116px deixava a grade densa demais em telas largas
+    // (chegava a 11 colunas, nome do produto quebrando em 3+ linhas) — subiu
+    // pra 150px (espaço real pra nome em 2 linhas + preço + estoque) e ganhou
+    // um teto de colunas, senão qualquer monitor muito largo recria o mesmo
+    // problema de novo, só que num número maior.
+    const MIN_CARD_WIDTH = 150;
+    const MAX_COLUMNS = 6;
     const GAP = 8; // gap-2
     const compute = (width: number) => {
-      const cols = Math.max(2, Math.floor((width + GAP) / (MIN_CARD_WIDTH + GAP)));
+      const cols = Math.min(MAX_COLUMNS, Math.max(2, Math.floor((width + GAP) / (MIN_CARD_WIDTH + GAP))));
       setGridColumns(prev => (prev === cols ? prev : cols));
     };
     compute(el.clientWidth);
@@ -2186,7 +2189,12 @@ export default function POS() {
             >
               <ShoppingCart className="h-16 w-16 mb-4 opacity-20" />
               <p className="text-lg">Carrinho vazio</p>
-              <p className="text-sm">Adicione produtos para vender</p>
+              <p className="text-sm mb-5">Adicione produtos para vender</p>
+              <div className="space-y-2 text-xs text-gray-400">
+                <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar produto</p>
+                <p className="flex items-center gap-2">Clique no produto para adicionar</p>
+                <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar venda</p>
+              </div>
             </motion.div>
           ) : (
             cart.map(item => (
@@ -2254,7 +2262,7 @@ export default function POS() {
         </AnimatePresence>
       </div>
       {renderTierSuggestions()}
-      <div className="border-t bg-white z-10">
+      <div className="border-t border-gray-100 bg-white z-10">
         {/* Total row — always visible, click to expand */}
         <button
           className="w-full flex justify-between items-center px-4 py-3 hover:bg-gray-50 transition-colors"
@@ -2268,7 +2276,7 @@ export default function POS() {
             {Math.abs(cartItemsSubtotal - total) > 0.01 && (
               <p className="text-xs text-gray-400 font-medium leading-none mb-0.5">Subtotal {formatCurrency(cartItemsSubtotal)}</p>
             )}
-            <span className="text-2xl font-bold text-gray-900 tabular-nums">{formatCurrency(total)}</span>
+            <span className="text-3xl font-bold text-gray-900 tabular-nums">{formatCurrency(total)}</span>
           </div>
         </button>
 
@@ -2561,10 +2569,10 @@ export default function POS() {
         {/* PAINEL ESQUERDO: Grade de produtos */}
         <div className="flex w-full md:flex-1 md:min-w-0 flex-col bg-white md:border-r border-gray-200">
           {/* Filtro de categorias */}
-          <div className="shrink-0 flex gap-1.5 px-3 py-2.5 overflow-x-auto border-b border-gray-200" style={{ scrollbarWidth: 'none' }}>
+          <div className="shrink-0 flex gap-1.5 px-3 py-1.5 overflow-x-auto border-b border-gray-200" style={{ scrollbarWidth: 'none' }}>
             {categories.map(cat => (
               <button key={cat} onClick={() => setSelectedCategory(cat)}
-                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   selectedCategory === cat ? 'bg-mr-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800'
                 }`}>
                 {cat}
@@ -2702,7 +2710,11 @@ export default function POS() {
                   className="flex flex-col items-center justify-center h-full py-16 text-gray-300">
                   <ShoppingCart className="w-16 h-16 mb-4 opacity-20" />
                   <p className="text-gray-400 font-semibold">Carrinho vazio</p>
-                  <p className="text-sm text-gray-300 mt-1">Clique num produto para adicionar</p>
+                  <p className="text-sm text-gray-300 mt-1 mb-5">Clique num produto para adicionar</p>
+                  <div className="space-y-2 text-xs text-gray-300">
+                    <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar produto</p>
+                    <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar venda</p>
+                  </div>
                 </motion.div>
               ) : (
                 cart.map((item, idx) => (
@@ -2883,7 +2895,7 @@ export default function POS() {
                   {Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 && (
                     <p className="text-xs text-gray-400 font-medium leading-none mb-0.5">Subtotal {formatCurrency(cartItemsSubtotal)}</p>
                   )}
-                  <span className="text-2xl font-bold text-gray-900 tabular-nums leading-none">
+                  <span className="text-3xl font-bold text-gray-900 tabular-nums leading-none">
                     {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
                   </span>
                 </div>
