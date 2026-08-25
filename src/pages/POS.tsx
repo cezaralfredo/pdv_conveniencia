@@ -988,13 +988,19 @@ export default function POS() {
     // container media 0x0 no momento em que o virtualizer avalia o pedido.
     // Setar scrollTop direto + disparar 'scroll' (é assim que o adaptador
     // padrão do virtualizer recebe mudanças de offset) resolve.
+    // eslint-disable-next-line no-console
+    console.log('[DEBUG-SCROLL] restore effect fired, savedGridScrollRef=', savedGridScrollRef.current, 'el.scrollTop before=', el.scrollTop);
     el.scrollTop = savedGridScrollRef.current;
     el.dispatchEvent(new Event('scroll'));
+    // eslint-disable-next-line no-console
+    console.log('[DEBUG-SCROLL] el.scrollTop after set=', el.scrollTop);
   }, [selectedProductForAdd]);
 
   const handleSelectProduct = (product: Product) => {
     if (getEffectiveStock(product) <= 0) return;
     if (productScrollRef.current) savedGridScrollRef.current = productScrollRef.current.scrollTop;
+    // eslint-disable-next-line no-console
+    console.log('[DEBUG-SCROLL] handleSelectProduct saving scrollTop=', savedGridScrollRef.current, 'productScrollRef.current=', !!productScrollRef.current);
     setSelectedProductForAdd(product);
     setAddQuantity('');
     setAddWeightGrams('');
