@@ -981,7 +981,15 @@ export default function POS() {
   // virtualizer não relê sozinho sem um evento de scroll real).
   useEffect(() => {
     if (selectedProductForAdd) return;
-    productVirtualizer.scrollToOffset(savedGridScrollRef.current, { align: 'start' });
+    const el = productScrollRef.current;
+    if (!el) return;
+    // scrollToOffset() do virtualizer não fez efeito aqui (testado ao vivo:
+    // scrollTop ficava em 0 e nunca mudava) — provavelmente porque o
+    // container media 0x0 no momento em que o virtualizer avalia o pedido.
+    // Setar scrollTop direto + disparar 'scroll' (é assim que o adaptador
+    // padrão do virtualizer recebe mudanças de offset) resolve.
+    el.scrollTop = savedGridScrollRef.current;
+    el.dispatchEvent(new Event('scroll'));
   }, [selectedProductForAdd]);
 
   const handleSelectProduct = (product: Product) => {
