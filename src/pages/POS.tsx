@@ -981,26 +981,25 @@ export default function POS() {
   // virtualizer não relê sozinho sem um evento de scroll real).
   useEffect(() => {
     if (selectedProductForAdd) return;
-    const el = productScrollRef.current;
-    if (!el) return;
-    // scrollToOffset() do virtualizer não fez efeito aqui (testado ao vivo:
-    // scrollTop ficava em 0 e nunca mudava) — provavelmente porque o
-    // container media 0x0 no momento em que o virtualizer avalia o pedido.
-    // Setar scrollTop direto + disparar 'scroll' (é assim que o adaptador
-    // padrão do virtualizer recebe mudanças de offset) resolve.
-    // eslint-disable-next-line no-console
-    console.log('[DEBUG-SCROLL] restore effect fired, savedGridScrollRef=', savedGridScrollRef.current, 'el.scrollTop before=', el.scrollTop);
-    el.scrollTop = savedGridScrollRef.current;
-    el.dispatchEvent(new Event('scroll'));
-    // eslint-disable-next-line no-console
-    console.log('[DEBUG-SCROLL] el.scrollTop after set=', el.scrollTop);
+    // Duplo rAF: espera o layout assentar (o ResizeObserver do grid e o do
+    // virtualizer ainda reagem por 1-2 frames à volta de display:none pra
+    // dimensão real) antes de reposicionar — senão o valor aplicado é
+    // sobrescrito pela re-medição de linhas que acontece logo em seguida.
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        const el = productScrollRef.current;
+        if (!el) return;
+        el.scrollTop = savedGridScrollRef.current;
+        el.dispatchEvent(new Event('scroll'));
+      });
+    });
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
   }, [selectedProductForAdd]);
 
   const handleSelectProduct = (product: Product) => {
     if (getEffectiveStock(product) <= 0) return;
     if (productScrollRef.current) savedGridScrollRef.current = productScrollRef.current.scrollTop;
-    // eslint-disable-next-line no-console
-    console.log('[DEBUG-SCROLL] handleSelectProduct saving scrollTop=', savedGridScrollRef.current, 'productScrollRef.current=', !!productScrollRef.current);
     setSelectedProductForAdd(product);
     setAddQuantity('');
     setAddWeightGrams('');
