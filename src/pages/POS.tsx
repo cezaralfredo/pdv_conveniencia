@@ -2670,7 +2670,7 @@ export default function POS() {
       </div>
 
       {/* ── ÁREA PRINCIPAL: duas colunas ── */}
-      <div className="flex flex-col md:grid md:grid-cols-[1fr_1.1fr] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
+      <div className="flex flex-col lg:grid lg:grid-cols-[1fr_1.1fr] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
 
         {/* COLUNA ESQUERDA: Grade de produtos / Produto Ativo */}
         <div className="flex w-full min-h-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
@@ -3139,7 +3139,7 @@ export default function POS() {
         </div>
 
         {/* COLUNA DIREITA: Lista da Venda */}
-        <div className="hidden md:flex md:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+        <div className="hidden lg:flex lg:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
 
           {/* Cabeçalho do painel */}
           <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-gray-200">
@@ -3360,7 +3360,7 @@ export default function POS() {
           uma faixa própria abaixo das duas colunas. Estilo interno
           (cards de pagamento, cores dos botões) ainda não mudou — isso é
           a Fase 4 (Refinar pagamentos e CTA). */}
-      <div className="hidden md:grid md:grid-cols-[1.2fr_1fr_320px] gap-4 px-6 py-4 border-t border-gray-200 shrink-0">
+      <div className="hidden lg:grid lg:grid-cols-[1.2fr_1fr_320px] gap-4 px-6 py-4 border-t border-gray-200 shrink-0">
         {/* Resumo */}
         <div>
           {orderPreviouslyPaid > 0 && (
@@ -3438,7 +3438,7 @@ export default function POS() {
       {/* Sprint Visual 5: barra de atalhos — só exibe teclas que já
           funcionam hoje (F2/F7/F8/F9/Ctrl+D), nenhum handler novo. Só
           desktop: atalhos de teclado físico não fazem sentido em touch. */}
-      <div className="hidden md:flex items-center gap-4 px-6 h-12 bg-gray-900 text-[11px] text-gray-400 shrink-0">
+      <div className="hidden lg:flex items-center gap-4 px-6 h-12 bg-gray-900 text-[11px] text-gray-400 shrink-0">
         <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar</span>
         <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F7</kbd> Salvar Pedido</span>
         <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar Venda</span>
@@ -3447,7 +3447,7 @@ export default function POS() {
       </div>
 
       {/* Mobile: botão flutuante do carrinho */}
-      <div className="md:hidden fixed bottom-20 left-0 right-0 px-4 z-40">
+      <div className="lg:hidden fixed bottom-20 left-0 right-0 px-4 z-40">
         <button onClick={() => setIsMobileCartOpen(true)}
           className="w-full bg-mr-red text-white rounded-2xl p-4 shadow-xl flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -3465,10 +3465,10 @@ export default function POS() {
         {isMobileCartOpen && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="md:hidden fixed inset-0 bg-black/60 z-50" onClick={() => setIsMobileCartOpen(false)} />
+              className="lg:hidden fixed inset-0 bg-black/60 z-50" onClick={() => setIsMobileCartOpen(false)} />
             <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="md:hidden fixed bottom-0 left-0 right-0 h-[85vh] bg-mr-bg rounded-t-3xl z-50 flex flex-col overflow-hidden shadow-2xl">
+              className="lg:hidden fixed bottom-0 left-0 right-0 h-[85vh] bg-mr-bg rounded-t-3xl z-50 flex flex-col overflow-hidden shadow-2xl">
               <div className="bg-white p-4 flex items-center justify-between border-b shrink-0 rounded-t-3xl">
                 <div className="flex items-center gap-2">
                   <ShoppingCart className="w-5 h-5 text-mr-red" />
