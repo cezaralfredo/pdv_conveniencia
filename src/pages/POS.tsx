@@ -938,6 +938,12 @@ export default function POS() {
     const MAX_COLUMNS = 6;
     const GAP = 8; // gap-2
     const compute = (width: number) => {
+      // Sprint Visual — Produto Ativo: quando o grid fica `hidden` (painel
+      // aberto), o ResizeObserver reporta width 0 — ignorar essa medida
+      // evita recalcular gridColumns pra 2 (mínimo) e depois de volta ao
+      // valor real, o que resetava o scrollTop do virtualizer ao fechar
+      // o painel (linhas/colunas mudando duas vezes seguidas).
+      if (width <= 0) return;
       const cols = Math.min(MAX_COLUMNS, Math.max(2, Math.floor((width + GAP) / (MIN_CARD_WIDTH + GAP))));
       setGridColumns(prev => (prev === cols ? prev : cols));
     };
