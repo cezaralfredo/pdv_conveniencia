@@ -9,6 +9,9 @@ import {
   applyTierSuggestion,
   calcWeightedAvgCost,
   calcSimulatorPrice,
+  officialPriceForMode,
+  priceDeviatesFromOfficial,
+  discountExceedsThreshold,
   type ProductPricingData,
   type CartItemForPricing,
 } from './pricing';
@@ -661,4 +664,45 @@ test('applyTierSuggestion não reprecifica uma linha já no preço sugerido ou m
   assert.deepEqual(newCart[0], jaAtacado);
   // Só a linha mais cara é corrigida
   assert.equal(newCart[1].price, 6.5);
+});
+
+// ---------------------------------------------------------------------------
+// Correção 3 (Sprint 1 da auditoria do PDV) — controle de desconto e preço
+// manual. Espelham server/services/priceAuth.js; usadas no PDV só pra
+// checagem de UX (abrir o modal de autorização antes de tentar o
+// checkout) — a validação que vale de verdade é a do servidor.
+// ---------------------------------------------------------------------------
+
+test('officialPriceForMode retorna o preço oficial de cada camada', () => {
+  assert.equal(officialPriceForMode(refri, 'unit'), 8.0);
+  assert.equal(officialPriceForMode(refri, 'wholesale'), 6.5);
+  assert.equal(officialPriceForMode(caixaCerveja, 'box'), caixaCerveja.boxPrice! / caixaCerveja.boxQuantity!);
+});
+
+test('preço manual: preço igual ao oficial não é desvio', () => {
+  assert.equal(priceDeviatesFromOfficial(8.0, officialPriceForMode(refri, 'unit')), false);
+});
+
+test('preço manual: diferença pequena por arredondamento não é desvio', () => {
+  assert.equal(priceDeviatesFromOfficial(8.004, officialPriceForMode(refri, 'unit')), false);
+});
+
+test('preço manual: preço menor ou maior que o oficial exige autorização', () => {
+  assert.equal(priceDeviatesFromOfficial(6.0, officialPriceForMode(refri, 'unit')), true);
+  assert.equal(priceDeviatesFromOfficial(10.0, officialPriceForMode(refri, 'unit')), true);
+});
+
+test('desconto: sem limite configurado, trava desligada por padrão', () => {
+  assert.equal(discountExceedsThreshold(50, 100, null), false);
+  assert.equal(discountExceedsThreshold(50, 100, {}), false);
+});
+
+test('desconto normal (abaixo do limite) não exige autorização', () => {
+  const settings = { discountAuthThresholdType: 'percent' as const, discountAuthThresholdValue: 10 };
+  assert.equal(discountExceedsThreshold(5, 200, settings), false);
+});
+
+test('desconto acima do limite (percentual ou fixo) exige autorização', () => {
+  assert.equal(discountExceedsThreshold(30, 200, { discountAuthThresholdType: 'percent', discountAuthThresholdValue: 10 }), true);
+  assert.equal(discountExceedsThreshold(25, 1000, { discountAuthThresholdType: 'fixed', discountAuthThresholdValue: 20 }), true);
 });

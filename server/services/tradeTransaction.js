@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { createStockMovement } from './stock.js';
+import { assertOverridesAuthorized } from './priceAuth.js';
 import { paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 
@@ -15,11 +16,39 @@ import { safeParseFloat } from '../utils/parsing.js';
 // qualquer chamada em `tx` lançar erro, a exceção sobe e o Prisma desfaz
 // tudo automaticamente — nada aqui precisa (nem deve) engolir erro num
 // try/catch silencioso.
-export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session }) {
+export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session, consumeToken }) {
   const id = sale.id.toString();
 
   const existingSale = await tx.sale.findUnique({ where: { id }, select: { id: true } });
   if (!existingSale) throw new Error('Venda original não encontrada — não é possível concluir a troca.');
+
+  // 0.5. Sprint 1 da auditoria do PDV — Correção 3: mesma checagem de
+  // autorização do checkout normal (ver checkout.routes.js) — desconto
+  // acima do limite ou item com preço fora da camada oficial também exige
+  // token real numa troca, não só numa venda nova.
+  const saleItemsForAuth = sale.items || [];
+  const settingsForAuth = await tx.companySettings.findUnique({
+    where: { id: 'company' },
+    select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+  });
+  const overrideProductIds = saleItemsForAuth.filter(si => si.priceOverride?.mode).map(si => si.productId).filter(Boolean);
+  const overrideProducts = overrideProductIds.length > 0
+    ? await tx.product.findMany({
+        where: { id: { in: overrideProductIds } },
+        select: {
+          id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
+          promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
+          pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
+        },
+      })
+    : [];
+  const appliedOverrides = assertOverridesAuthorized({
+    sale: { ...sale, id, discount: safeParseFloat(sale.discount) },
+    saleItems: saleItemsForAuth,
+    productsById: new Map(overrideProducts.map(p => [p.id, p])),
+    settings: settingsForAuth,
+    consumeToken,
+  });
 
   // 1. Ajuste de estoque por delta assinado (positivo = devolve ao
   // estoque, negativo = retira) — mesmo padrão de stock-adjust,
@@ -138,5 +167,5 @@ export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntr
     });
   }
 
-  return { id, total: cleanSale.total };
+  return { id, total: cleanSale.total, appliedOverrides };
 }

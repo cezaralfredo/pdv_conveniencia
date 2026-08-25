@@ -39,6 +39,7 @@ import { registerSettingsRoutes } from './server/routes/settings.routes.js';
 
 // ─── Grupo 9 — rotas de autenticação ─────────────────────────────────────────
 import { registerAuthRoutes } from './server/routes/auth.routes.js';
+import { registerManagerAuthRoutes } from './server/routes/managerAuth.routes.js';
 
 // ─── Grupo 10 — rotas de produtos ────────────────────────────────────────────
 import { registerProductRoutes } from './server/routes/products.routes.js';
@@ -148,6 +149,7 @@ registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache });
 registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache });
 
 registerAuthRoutes(app, { prisma, auditLog });
+registerManagerAuthRoutes(app, { prisma });
 
 registerStockRoutes(app, { prisma, io, getSyncCache });
 

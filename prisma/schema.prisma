@@ -345,45 +345,49 @@ model ConsumptionItem {
 }
 
 model CompanySettings {
-  id                    String   @id @default("company")
-  name                  String
-  subtitle              String?
-  cnpj                  String?
-  phone                 String?
-  address               String?
-  logoUrl               String?
-  managerPassword       String?
-  retailSectionLabel    String?
-  wholesaleSectionLabel String?
-  costPriceLabel        String?
-  retailPriceLabel      String?
-  wholesalePriceLabel   String?
-  atacarejoPriceLabel   String?
-  atacarejoEnabled      Boolean? @default(true)
-  repricePriceLabel     String?
-  debitoFeeType         String?  @default("percent")
-  debitoFeeValue        Float?   @default(0)
-  creditoFeeType        String?  @default("percent")
-  creditoFeeValue       Float?   @default(0)
-  parceladoFeeType      String?  @default("percent")
-  parceladoFeeValue     Float?   @default(0)
-  businessDescription   String?
-  businessHours         String?
-  acceptedPayments      String?
-  autoPrint             Boolean  @default(false)
-  printMode             String   @default("browser")
-  showBluetoothPrint    Boolean  @default(false)
-  showUsbPrint          Boolean  @default(false)
-  deliveryEnabled       Boolean  @default(false)
-  deliveryTiers         String?
-  storeLatitude         Float?
-  storeLongitude        Float?
-  priceFieldsConfig     String?
-  packagesGlobalConfig  String?
-  catalogOnline         Boolean  @default(true)
-  ifoodFeePct           Float?   @default(12)
-  ifoodDeliveryFeePct   Float?   @default(23)
-  ifoodPaymentFeePct    Float?   @default(3.2)
+  id                         String   @id @default("company")
+  name                       String
+  subtitle                   String?
+  cnpj                       String?
+  phone                      String?
+  address                    String?
+  logoUrl                    String?
+  managerPassword            String?
+  // Sprint 1 da auditoria do PDV — limite de desconto sem autorização de
+  // gerente. Sem valor configurado (null/0), a trava fica desligada.
+  discountAuthThresholdType  String?  @default("percent")
+  discountAuthThresholdValue Float?
+  retailSectionLabel         String?
+  wholesaleSectionLabel      String?
+  costPriceLabel             String?
+  retailPriceLabel           String?
+  wholesalePriceLabel        String?
+  atacarejoPriceLabel        String?
+  atacarejoEnabled           Boolean? @default(true)
+  repricePriceLabel          String?
+  debitoFeeType              String?  @default("percent")
+  debitoFeeValue             Float?   @default(0)
+  creditoFeeType             String?  @default("percent")
+  creditoFeeValue            Float?   @default(0)
+  parceladoFeeType           String?  @default("percent")
+  parceladoFeeValue          Float?   @default(0)
+  businessDescription        String?
+  businessHours              String?
+  acceptedPayments           String?
+  autoPrint                  Boolean  @default(false)
+  printMode                  String   @default("browser")
+  showBluetoothPrint         Boolean  @default(false)
+  showUsbPrint               Boolean  @default(false)
+  deliveryEnabled            Boolean  @default(false)
+  deliveryTiers              String?
+  storeLatitude              Float?
+  storeLongitude             Float?
+  priceFieldsConfig          String?
+  packagesGlobalConfig       String?
+  catalogOnline              Boolean  @default(true)
+  ifoodFeePct                Float?   @default(12)
+  ifoodDeliveryFeePct        Float?   @default(23)
+  ifoodPaymentFeePct         Float?   @default(3.2)
 }
 
 model User {

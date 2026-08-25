@@ -3,36 +3,49 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ShieldAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createManagerAuthLog, ManagerAuthValidationResult, runWithAuthorizedSession, validateManagerAuthorization } from '@/store/data';
+import { createManagerAuthLog, ManagerAuthValidationResult, requestOverrideAuthorization, runWithAuthorizedSession, validateManagerAuthorization } from '@/store/data';
+
+export type AdminAuthSuccessResult = ManagerAuthValidationResult & { token?: string };
 
 interface AdminAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (result: ManagerAuthValidationResult) => void | Promise<void>;
+  onSuccess: (result: AdminAuthSuccessResult) => void | Promise<void>;
   title?: string;
   message?: string;
   actionLabel?: string;
   actionDetails?: string;
   actionLocation?: string;
+  /**
+   * Sprint 1 da auditoria do PDV — Correção 3. Quando definido, a senha é
+   * verificada NO SERVIDOR (POST /api/manager-auth/verify) em vez do fluxo
+   * legado client-only, o modal pede um motivo, e o sucesso devolve um
+   * token de uso único que o checkout exige — ver requestOverrideAuthorization.
+   * Deixe undefined para preservar o comportamento existente (ex.: F9/Cancelar Venda).
+   */
+  authType?: 'discount' | 'manualPrice';
 }
 
-export function AdminAuthModal({ 
-  isOpen, 
-  onClose, 
+export function AdminAuthModal({
+  isOpen,
+  onClose,
   onSuccess,
   title = "Acesso Restrito",
   message = "Esta ação exige autorização de um administrador ou gerente.",
   actionLabel = "Autorizacao Gerencial",
   actionDetails = "",
-  actionLocation = "Sistema"
+  actionLocation = "Sistema",
+  authType
 }: AdminAuthModalProps) {
   const [password, setPassword] = useState('');
+  const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
   // Reset state when opening
   useEffect(() => {
     if (isOpen) {
       setPassword('');
+      setReason('');
       setError('');
     }
   }, [isOpen]);
@@ -42,6 +55,25 @@ export function AdminAuthModal({
 
     if (!password.trim()) {
       setError('Por favor, insira a senha');
+      return;
+    }
+
+    if (authType) {
+      if (!reason.trim()) {
+        setError('Informe o motivo desta autorização.');
+        return;
+      }
+      // ManagerAuthLog é gravado pelo próprio servidor nesse fluxo (aprovado
+      // ou negado) — não duplicar aqui, ver managerAuth.routes.js.
+      const result = await requestOverrideAuthorization(password, authType, reason.trim(), actionLabel, actionDetails || message);
+      if (result.ok) {
+        setError('');
+        await onSuccess({ ok: true, authorizerName: result.authorizerName, method: 'unknown', token: result.token });
+      } else {
+        setError(result.error || 'Senha incorreta ou usuário não autorizado');
+        setPassword('');
+        document.getElementById('admin-password-input')?.focus();
+      }
       return;
     }
 
@@ -133,7 +165,21 @@ export function AdminAuthModal({
                     </p>
                   )}
                 </div>
-                
+
+                {authType && (
+                  <div>
+                    <Input
+                      id="admin-auth-reason-input"
+                      type="text"
+                      placeholder="Motivo (obrigatório)"
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      onKeyDown={handleKeyDown}
+                      className="h-11 text-sm"
+                    />
+                  </div>
+                )}
+
                 <div className="flex gap-3 pt-2">
                   <Button 
                     type="button"

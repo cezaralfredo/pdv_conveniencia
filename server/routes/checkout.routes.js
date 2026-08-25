@@ -4,6 +4,8 @@ import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { auditLog } from '../services/audit.js';
 import { runTradeTransaction } from '../services/tradeTransaction.js';
+import { assertOverridesAuthorized } from '../services/priceAuth.js';
+import { consumeOverrideToken } from '../services/overrideAuth.js';
 import { zodError, paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 
@@ -221,6 +223,41 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
+        // 2.6. Sprint 1 da auditoria do PDV — Correção 3: desconto acima do
+        // limite configurado ou item com preço fora da camada oficial exige
+        // um token de autorização REAL (emitido só depois de validar a
+        // senha de gerente contra o banco, ver managerAuth.routes.js). Sem
+        // token válido, lança erro aqui e a transação inteira é desfeita —
+        // a autorização nunca é aceita só porque o cliente afirma tê-la.
+        const settingsForAuth = await tx.companySettings.findUnique({
+          where: { id: 'company' },
+          select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+        });
+        const overrideProductIds = saleItems.filter(si => si.priceOverride?.mode).map(si => si.productId).filter(Boolean);
+        const overrideProducts = overrideProductIds.length > 0
+          ? await tx.product.findMany({
+              where: { id: { in: overrideProductIds } },
+              select: {
+                id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
+                promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
+                pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
+              },
+            })
+          : [];
+        const productsById = new Map(overrideProducts.map(p => [p.id, p]));
+        const appliedOverrides = assertOverridesAuthorized({
+          // cleanSale filtra pra só os campos conhecidos da tabela — não
+          // carrega discountOverrideToken, então precisa vir do `sale`
+          // original (passthrough), senão um desconto autorizado de verdade
+          // seria rejeitado por "faltar" o token que na real só foi
+          // descartado aqui.
+          sale: { ...cleanSale, id, discountOverrideToken: sale.discountOverrideToken },
+          saleItems,
+          productsById,
+          settings: settingsForAuth,
+          consumeToken: consumeOverrideToken,
+        });
+
         // 2.5. Consome crédito do cliente atomicamente — valida saldo real do
         // banco (não o que o frontend acha que tem) e decrementa na mesma
         // transação. Só roda na CRIAÇÃO da venda (nunca em upsert de venda já
@@ -358,7 +395,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
-        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0 };
+        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0, appliedOverrides };
       }, { isolationLevel: 'Serializable', timeout: 15000 });
 
       auditLog({
@@ -367,6 +404,22 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         newValue: { total: result.total, items: sale.items?.length, stockChanges: stockChanges.length, creditConsumed: result.creditConsumed },
         ip: req.ip
       });
+
+      // Sprint 1 da auditoria do PDV — Correção 3: log da AÇÃO REALMENTE
+      // APLICADA (só chega aqui se a venda foi persistida com sucesso — uma
+      // autorização aprovada que depois a venda falhar/for cancelada não
+      // gera este registro, só o ManagerAuthLog da tentativa em si).
+      for (const ov of result.appliedOverrides) {
+        auditLog({
+          userId: ov.requesterId, username: ov.requesterUsername,
+          action: ov.type === 'discount' ? 'DISCOUNT_APPLIED' : 'MANUAL_PRICE_OVERRIDE',
+          entityType: ov.type === 'discount' ? 'sale' : 'product',
+          entityId: ov.entityId,
+          oldValue: ov.oldValue, newValue: ov.newValue,
+          meta: { reason: ov.reason, authorizerId: ov.authorizerId, authorizerName: ov.authorizerName, method: ov.method, saleId: result.id },
+          ip: req.ip,
+        });
+      }
 
       io.emit('data:changed', { model: 'sale' });
       io.emit('data:changed', { model: 'cashFlow' });
@@ -452,7 +505,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
 
     try {
       const result = await prisma.$transaction(
-        (tx) => runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session }),
+        (tx) => runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session, consumeToken: consumeOverrideToken }),
         { isolationLevel: 'Serializable', timeout: 15000 }
       );
 
@@ -462,6 +515,18 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         newValue: { total: result.total, items: sale.items?.length, stockChanges: stockChanges.length },
         ip: req.ip
       });
+
+      for (const ov of result.appliedOverrides) {
+        auditLog({
+          userId: ov.requesterId, username: ov.requesterUsername,
+          action: ov.type === 'discount' ? 'DISCOUNT_APPLIED' : 'MANUAL_PRICE_OVERRIDE',
+          entityType: ov.type === 'discount' ? 'sale' : 'product',
+          entityId: ov.entityId,
+          oldValue: ov.oldValue, newValue: ov.newValue,
+          meta: { reason: ov.reason, authorizerId: ov.authorizerId, authorizerName: ov.authorizerName, method: ov.method, saleId: result.id },
+          ip: req.ip,
+        });
+      }
 
       io.emit('data:changed', { model: 'sale' });
       if (cashFlowEntries.length > 0) io.emit('data:changed', { model: 'cashFlow' });

@@ -3,6 +3,8 @@ import { auditLog } from '../services/audit.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem } from '../utils/formatting.js';
 import { reportCashierPerfDebug } from '../utils/debug.js';
+import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
+import { consumeOverrideToken } from '../services/overrideAuth.js';
 import {
   models,
   ISOLATED_MODELS,
@@ -446,6 +448,11 @@ models.forEach(modelName => {
     try {
       const id = req.params.id;
       const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
+      // Sprint 1 — Correção 3: sobreposições (desconto/preço manual) aplicadas
+      // com sucesso nesta edição de venda — só viram AuditLog depois que o
+      // upsert/sub-itens forem persistidos com sucesso (ver bloco de auditoria
+      // mais abaixo).
+      let saleEditOverrides = [];
 
       // Common cleanup
       delete cleanItem._count;
@@ -543,6 +550,61 @@ models.forEach(modelName => {
             console.warn(`[AUDITORIA] Venda ${id}: total frontend=${cleanItem.total} recalculado=${recalcTotal} — corrigindo`);
             cleanItem.total = recalcTotal;
           }
+        }
+
+        // Sprint 1 da auditoria do PDV — Correção 3 (extensão): mesma
+        // checagem do checkout, agora também na edição de venda — mas só
+        // quando o desconto ou o preço de um item está de fato MUDANDO
+        // nesta edição (ver resolveSaleEditAuthorization em priceAuth.js).
+        // Reenviar o mesmo desconto/preço já persistido (ex.: editar só a
+        // forma de pagamento) nunca pede autorização de novo.
+        const hasSubItemsPayload = subItems && Array.isArray(subItems) && subItems.length > 0;
+        const existingSaleForAuth = await prisma.sale.findUnique({ where: { id }, select: { discount: true } });
+
+        const rawItemsForAuth = hasSubItemsPayload
+          ? subItems
+          : await prisma.saleItem.findMany({
+              where: { saleId: id },
+              select: { productId: true, unitPrice: true, quantity: true, productName: true, isWholesale: true, isAtacarejo: true, isBox: true, isKit: true, isWeighted: true },
+            });
+        // Preço anterior de cada item por id — só existe (e só importa) quando
+        // o payload realmente trouxe itens pra substituir os atuais.
+        const existingItemsById = hasSubItemsPayload
+          ? new Map((await prisma.saleItem.findMany({ where: { saleId: id }, select: { id: true, unitPrice: true } })).map(it => [it.id, it.unitPrice]))
+          : new Map();
+
+        const saleAuthProductIds = [...new Set(rawItemsForAuth.map(si => si.productId).filter(Boolean))];
+        const saleAuthProducts = saleAuthProductIds.length > 0
+          ? await prisma.product.findMany({
+              where: { id: { in: saleAuthProductIds } },
+              select: {
+                id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
+                promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
+                pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
+              },
+            })
+          : [];
+        const saleAuthProductsById = new Map(saleAuthProducts.map(p => [p.id, p]));
+        const saleAuthSettings = await prisma.companySettings.findUnique({
+          where: { id: 'company' },
+          select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+        });
+
+        try {
+          saleEditOverrides = resolveSaleEditAuthorization({
+            id,
+            cleanDiscount: cleanItem.discount,
+            discountOverrideToken: req.body.discountOverrideToken,
+            hasSubItemsPayload,
+            rawItems: rawItemsForAuth,
+            existingDiscount: existingSaleForAuth ? existingSaleForAuth.discount : null,
+            existingItemsById,
+            productsById: saleAuthProductsById,
+            settings: saleAuthSettings,
+            consumeToken: consumeOverrideToken,
+          });
+        } catch (authError) {
+          return res.status(403).json({ error: authError.message });
         }
       }
       else if (modelName === 'products') {
@@ -666,6 +728,25 @@ models.forEach(modelName => {
           newValue: { total: cleanItem.total, items: subItems?.length },
           ip: req.ip
         });
+      }
+
+      // Sprint 1 da auditoria do PDV — Correção 3 (extensão): log da AÇÃO
+      // REALMENTE APLICADA na edição de venda — só chega aqui depois que o
+      // upsert/sub-itens foram persistidos com sucesso. Uma tentativa sem
+      // token válido já foi barrada mais acima (res.status(403)) e nunca
+      // chega neste ponto.
+      if (modelName === 'sale') {
+        for (const ov of saleEditOverrides) {
+          auditLog({
+            userId: ov.requesterId, username: ov.requesterUsername,
+            action: ov.type === 'discount' ? 'DISCOUNT_APPLIED' : 'MANUAL_PRICE_OVERRIDE',
+            entityType: ov.type === 'discount' ? 'sale' : 'product',
+            entityId: ov.entityId,
+            oldValue: ov.oldValue, newValue: ov.newValue,
+            meta: { reason: ov.reason, authorizerId: ov.authorizerId, authorizerName: ov.authorizerName, method: ov.method, saleId: id, viaSaleEdit: true },
+            ip: req.ip,
+          });
+        }
       }
 
       if (SIMPLE_PUSH_MODELS.has(modelName)) {

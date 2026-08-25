@@ -120,6 +120,12 @@ export type SaleItem = {
   isBox?: boolean;
   isKit?: boolean;
   buyPriceAtSale?: number;
+  // Sprint 1 da auditoria do PDV — Correção 3: marca que o preço desta linha
+  // destoa do preço oficial da camada (`priceOverride.mode`) e carrega o
+  // token de autorização de gerente consumido no checkout. Sem essas duas
+  // coisas juntas, o servidor rejeita a venda — ver server/services/priceAuth.js.
+  priceOverride?: { mode: string };
+  overrideAuthToken?: string;
 };
 
 export type Sale = {
@@ -142,6 +148,11 @@ export type Sale = {
   registerId?: string;
   operatorId?: string;
   createdBy?: string;
+  // Sprint 1 da auditoria do PDV — Correção 3: token de autorização de
+  // gerente, consumido pelo servidor quando o desconto ultrapassa o limite
+  // configurado (ver server/services/priceAuth.js). Sem ele, acima do
+  // limite, o checkout é rejeitado.
+  discountOverrideToken?: string;
 };
 
 export type OrderPayment = {
@@ -294,6 +305,8 @@ export type CompanySettings = {
   address: string;
   logoUrl?: string;
   managerPassword?: string;
+  discountAuthThresholdType?: 'percent' | 'fixed';
+  discountAuthThresholdValue?: number;
   retailSectionLabel?: string;
   wholesaleSectionLabel?: string;
   costPriceLabel?: string;
@@ -2207,6 +2220,42 @@ export const validateManagerAuthorization = async (password: string): Promise<Ma
     method: 'unknown',
     error: 'Senha incorreta ou usuario nao autorizado.'
   };
+};
+
+export type OverrideAuthResult = {
+  ok: boolean;
+  token?: string;
+  authorizerName: string;
+  error?: string;
+};
+
+// Sprint 1 da auditoria do PDV — Correção 3: pede autorização de gerente
+// verificada NO SERVIDOR (nunca só no cliente) para desconto acima do
+// limite ou preço manual fora da camada. O servidor confere a senha contra
+// o banco, grava o ManagerAuthLog ele mesmo (aprovado ou negado) e — só se
+// aprovado — devolve um token de uso único que o checkout exige e consome.
+// Ver server/routes/managerAuth.routes.js.
+export const requestOverrideAuthorization = async (
+  password: string,
+  type: 'discount' | 'manualPrice',
+  reason: string,
+  actionLabel?: string,
+  actionDetails?: string,
+): Promise<OverrideAuthResult> => {
+  try {
+    const res = await apiFetch('/api/manager-auth/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password, type, reason, actionLabel, actionDetails }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.ok) {
+      return { ok: false, authorizerName: 'Não autorizado', error: body?.error || 'Senha incorreta ou usuário não autorizado.' };
+    }
+    return { ok: true, token: body.token, authorizerName: body.authorizerName || 'Gerente' };
+  } catch {
+    return { ok: false, authorizerName: 'Não autorizado', error: 'Erro de conexão ao validar autorização.' };
+  }
 };
 
 export const createManagerAuthLog = (log: Omit<ManagerAuthLog, 'id' | 'createdAt' | 'requesterId' | 'requesterName'>) => {

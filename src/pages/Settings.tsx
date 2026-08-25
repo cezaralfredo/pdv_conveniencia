@@ -720,6 +720,56 @@ export default function Settings() {
                 </div>
               </div>
 
+              {/* Limite de desconto sem autorização — Sprint 1 da auditoria do PDV */}
+              <div className="border border-amber-200 bg-amber-50/50 rounded-2xl p-4 sm:p-6">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5 text-amber-700" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-amber-900">Limite de Desconto sem Autorização</h3>
+                    <p className="text-xs text-amber-700">Desconto (ou preço manual fora da camada) acima deste limite exige a Senha Gerencial no PDV. Deixe em branco/zero para desativar.</p>
+                  </div>
+                </div>
+                <div className="flex gap-2 max-w-xs mb-3">
+                  {(['percent', 'fixed'] as const).map(t => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, discountAuthThresholdType: t })); }}
+                      className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${(settings.discountAuthThresholdType ?? 'percent') === t ? 'border-amber-500 bg-amber-100 text-amber-800' : 'border-gray-200 text-gray-500'}`}
+                    >
+                      {t === 'percent' ? '% Porcentagem' : 'R$ Valor Fixo'}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative max-w-xs">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">
+                    {(settings.discountAuthThresholdType ?? 'percent') === 'percent' ? '%' : 'R$'}
+                  </span>
+                  {(settings.discountAuthThresholdType ?? 'percent') === 'fixed' ? (
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      value={(settings.discountAuthThresholdValue ?? 0) > 0 ? (settings.discountAuthThresholdValue ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
+                      onChange={e => { const f = formatCurrencyInput(e.target.value); setIsDirty(true); setSettings(s => ({ ...s, discountAuthThresholdValue: parseCurrency(f) })); }}
+                      className="h-12 pl-9 rounded-xl bg-white border-amber-200 focus:ring-amber-400 focus:border-amber-400"
+                      placeholder="0,00"
+                    />
+                  ) : (
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      value={settings.discountAuthThresholdValue ?? ''}
+                      onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, discountAuthThresholdValue: parseFloat(e.target.value) || 0 })); }}
+                      className="h-12 pl-9 rounded-xl bg-white border-amber-200 focus:ring-amber-400 focus:border-amber-400"
+                      placeholder="0"
+                    />
+                  )}
+                </div>
+              </div>
+
               <div className="border border-blue-200 bg-blue-50/40 rounded-2xl p-4 sm:p-6">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center shrink-0">

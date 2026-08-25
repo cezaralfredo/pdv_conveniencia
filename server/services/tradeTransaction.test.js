@@ -46,6 +46,13 @@ function makeFakeTx({ failAt, stockOnHand = 10 } = {}) {
         return [];
       },
     },
+    companySettings: {
+      findUnique: async () => {
+        calls.push('companySettings.findUnique');
+        maybeFail('companySettings.findUnique');
+        return null; // sem limite configurado — trava de desconto desligada por padrão
+      },
+    },
     saleItem: {
       deleteMany: async () => {
         calls.push('saleItem.deleteMany');
@@ -127,6 +134,65 @@ test('falha ao salvar a venda: erro sobe e itens/caixa nunca são gravados', asy
   assert.ok(tx.calls.includes('$queryRawUnsafe'), 'estoque roda antes da venda na sequência');
   assert.ok(!tx.calls.includes('saleItem.createMany'), 'itens não devem ser gravados');
   assert.ok(!tx.calls.includes('cashFlow.upsert'), 'caixa não deve ser lançado');
+});
+
+// ---------------------------------------------------------------------------
+// Correção 3 (Sprint 1) — a troca passa pela MESMA checagem de autorização
+// do checkout normal (ver server/services/priceAuth.js): desconto acima do
+// limite configurado também exige token real numa troca, não só numa venda
+// nova.
+// ---------------------------------------------------------------------------
+
+function makeTxWithThreshold(opts) {
+  const tx = makeFakeTx(opts);
+  tx.companySettings.findUnique = async () => ({ discountAuthThresholdType: 'percent', discountAuthThresholdValue: 10 });
+  return tx;
+}
+
+const argsComDescontoAlto = {
+  ...baseArgs,
+  sale: { ...baseArgs.sale, discount: 30 }, // 30 em subtotal de 50 = 60% — bem acima dos 10%
+};
+
+test('troca com desconto acima do limite e sem token: rejeitada antes de tocar em estoque', async () => {
+  const tx = makeTxWithThreshold();
+
+  await assert.rejects(
+    () => runTradeTransaction(tx, { ...argsComDescontoAlto, consumeToken: () => null }),
+    /exige autorização de gerente/
+  );
+
+  assert.ok(!tx.calls.includes('$queryRawUnsafe'), 'não deve mexer em estoque sem autorização válida');
+  assert.ok(!tx.calls.includes('sale.update'), 'não deve atualizar a venda sem autorização válida');
+});
+
+test('troca com desconto acima do limite e token forjado pelo cliente: rejeitada', async () => {
+  const tx = makeTxWithThreshold();
+
+  await assert.rejects(
+    () => runTradeTransaction(tx, { ...argsComDescontoAlto, consumeToken: () => null }), // consumeToken real nunca reconheceria um token inventado
+    /exige autorização de gerente/
+  );
+
+  assert.ok(!tx.calls.includes('cashFlow.upsert'), 'não deve lançar caixa sem autorização válida');
+});
+
+test('troca com desconto acima do limite e token de gerente válido: aplica e retorna o override', async () => {
+  const tx = makeTxWithThreshold();
+  const consumeToken = (token, expectedType) => {
+    if (token !== 'tok-ok' || expectedType !== 'discount') return null;
+    return { type: 'discount', authorizerName: 'Gerente Ana', method: 'user_password' };
+  };
+
+  const result = await runTradeTransaction(tx, {
+    ...argsComDescontoAlto,
+    sale: { ...argsComDescontoAlto.sale, discountOverrideToken: 'tok-ok' },
+    consumeToken,
+  });
+
+  assert.equal(result.appliedOverrides.length, 1);
+  assert.equal(result.appliedOverrides[0].type, 'discount');
+  assert.ok(tx.calls.includes('sale.update'), 'a troca deve prosseguir normalmente após autorização válida');
 });
 
 test('venda original inexistente: aborta antes de tocar em estoque ou caixa', async () => {

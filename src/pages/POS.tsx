@@ -12,7 +12,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId } from '@/lib/utils';
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
-import { calculatePrice, getDefaultPrice, suggestBetterTier, applyTierSuggestion, TierSuggestion } from '@/lib/pricing';
+import { calculatePrice, getDefaultPrice, suggestBetterTier, applyTierSuggestion, TierSuggestion, officialPriceForMode, priceDeviatesFromOfficial, discountExceedsThreshold } from '@/lib/pricing';
 import { toast } from 'sonner';
 
 export default function POS() {
@@ -61,6 +61,15 @@ export default function POS() {
   const [tradeOriginalTotal, setTradeOriginalTotal] = useState<number>(0);
   const [alertMessage, setAlertMessage] = useState('');
   const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'cancel'} | null>(null);
+  // Sprint 1 da auditoria do PDV — Correção 3: gate de autorização de
+  // gerente para desconto acima do limite / preço manual fora da camada.
+  // `onApproved` recebe o token de uso único emitido pelo servidor e
+  // retoma exatamente a ação que estava pendente.
+  const [pendingOverrideAuth, setPendingOverrideAuth] = useState<{
+    type: 'discount' | 'manualPrice';
+    details: string;
+    onApproved: (token: string) => void;
+  } | null>(null);
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isSaveOrderPayOpen, setIsSaveOrderPayOpen] = useState(false); // forma de pagamento ao salvar pedido
@@ -867,8 +876,18 @@ export default function POS() {
   }, [selectedProductForAdd, weightInputMode]);
 
 
-  const confirmAddToCart = () => {
+  // Sprint 1 da auditoria do PDV — Correção 3: executa a adição ao carrinho
+  // de fato. Recebe `overrideAuthToken` só quando confirmAddToCart detectou
+  // que o preço digitado destoa do preço oficial da camada e o operador já
+  // passou pela autorização de gerente — nesse caso a linha carrega
+  // `priceOverride`/`overrideAuthToken`, que o servidor exige e consome no
+  // checkout (ver server/services/priceAuth.js). Preço dentro do esperado
+  // não carrega marcação nenhuma.
+  const performAddToCart = (overrideAuthToken?: string) => {
     if (!selectedProductForAdd) return;
+    const overrideFields = overrideAuthToken
+      ? { priceOverride: { mode: priceMode }, overrideAuthToken }
+      : {};
 
     if (selectedProductForAdd.isWeighted) {
       try {
@@ -895,6 +914,7 @@ export default function POS() {
           packageWeightGrams: weightSale.packageWeightGrams,
           imageUrl: selectedProductForAdd.imageUrl,
           unit: selectedProductForAdd.unit || 'KG',
+          ...overrideFields,
         };
 
         setCart(prev => [...prev, weightedItem]);
@@ -909,7 +929,7 @@ export default function POS() {
         return;
       }
     }
-    
+
     let qty = parseFloat(addQuantity) || 1;
     let price = parseCurrency(addPrice) || selectedProductForAdd.sellPrice;
 
@@ -946,7 +966,7 @@ export default function POS() {
       return;
     }
 
-    const existing = cart.find(item => item.productId === selectedProductForAdd.id && item.price === price);
+    const existing = !overrideAuthToken && cart.find(item => item.productId === selectedProductForAdd.id && item.price === price);
     let nextCart: SaleItem[];
     if (existing) {
       nextCart = cart.map(item =>
@@ -975,6 +995,7 @@ export default function POS() {
         isAtacarejo: priceMode === 'atacarejo',
         isBox: priceMode === 'box' || priceMode === 'wholesaleBox',
         isKit: !!selectedProductForAdd.isKit,
+        ...overrideFields,
       }];
     }
 
@@ -989,6 +1010,40 @@ export default function POS() {
     setTimeout(() => {
       document.getElementById('pos-search-input')?.focus();
     }, 100);
+  };
+
+  // Sprint 1 da auditoria do PDV — Correção 3: antes de adicionar ao
+  // carrinho, compara o preço que será usado com o preço oficial da camada
+  // selecionada. Se destoar (pra mais ou pra menos, fora de uma diferença
+  // de arredondamento), abre o modal de autorização de gerente em vez de
+  // adicionar direto — só chama performAddToCart depois de aprovado, com o
+  // token retornado pelo servidor.
+  const confirmAddToCart = () => {
+    if (!selectedProductForAdd) return;
+
+    let enteredPrice: number;
+    let modeForCheck = priceMode;
+    if (selectedProductForAdd.isWeighted) {
+      enteredPrice = parseCurrency(addPrice) || getProductUnitPrice(selectedProductForAdd);
+      modeForCheck = 'weight';
+    } else {
+      enteredPrice = parseCurrency(addPrice) || selectedProductForAdd.sellPrice;
+      if ((priceMode === 'box' || priceMode === 'wholesaleBox') && selectedProductForAdd.boxQuantity) {
+        enteredPrice = enteredPrice / selectedProductForAdd.boxQuantity;
+      }
+    }
+
+    const official = officialPriceForMode(selectedProductForAdd, modeForCheck);
+    if (priceDeviatesFromOfficial(enteredPrice, official)) {
+      setPendingOverrideAuth({
+        type: 'manualPrice',
+        details: `Produto: ${selectedProductForAdd.name}. Preço informado: ${formatCurrency(enteredPrice)} — preço oficial: ${formatCurrency(official || 0)}.`,
+        onApproved: (token) => performAddToCart(token),
+      });
+      return;
+    }
+
+    performAddToCart();
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1231,7 +1286,7 @@ export default function POS() {
     return { error: null, splitCashChange, activeEntries, effectivePaymentMethod };
   };
 
-  const handleCheckout = async () => {
+  const handleCheckout = async (discountOverrideToken?: string) => {
     if (cart.length === 0 || isCheckoutProcessing) return;
 
     if (!currentRegister && paymentMethod !== 'Pagar Depois') {
@@ -1245,6 +1300,24 @@ export default function POS() {
       return;
     }
     const { splitCashChange, effectivePaymentMethod: computedEffectiveMethod } = breakdown;
+
+    // Sprint 1 da auditoria do PDV — Correção 3: desconto acima do limite
+    // configurado exige autorização de gerente. Essa checagem aqui é só
+    // UX (abre o modal antes de tentar); quem realmente barra é o servidor
+    // (ver assertOverridesAuthorized em priceAuth.js), que nunca aceita a
+    // palavra do cliente de que já foi autorizado.
+    if (!discountOverrideToken) {
+      const discountValue = parseCurrency(discount) || 0;
+      const cartSubtotal = cart.reduce((sum, item) => sum + getItemLineTotal(item), 0);
+      if (discountExceedsThreshold(discountValue, cartSubtotal, companySettings)) {
+        setPendingOverrideAuth({
+          type: 'discount',
+          details: `Desconto de ${formatCurrency(discountValue)} em uma venda de ${formatCurrency(cartSubtotal)}.`,
+          onApproved: (token) => handleCheckout(token),
+        });
+        return;
+      }
+    }
 
     // Update stock
     const currentProducts = getProducts();
@@ -1324,6 +1397,7 @@ export default function POS() {
         paymentMethod: effectivePaymentMethod,
         deliveryFee: parseCurrency(deliveryFee) || 0,
         discount: parseCurrency(discount) || 0,
+        discountOverrideToken,
         cardFee: cardFee > 0 ? cardFee : undefined,
         usedCredit: usedCredit > 0 ? usedCredit : undefined,
         status: 'completed', source: 'trade',
@@ -1394,6 +1468,7 @@ export default function POS() {
       paymentMethod: effectivePaymentMethod,
       deliveryFee: parseCurrency(deliveryFee) || 0,
       discount: parseCurrency(discount) || 0,
+      discountOverrideToken,
       cardFee: cardFee > 0 ? cardFee : undefined,
       usedCredit: usedCredit > 0 ? usedCredit : undefined,
       registerId: activeRegister?.id,
@@ -3462,6 +3537,24 @@ export default function POS() {
           message="Para cancelar esta venda, digite a senha do Gerente/Admin."
           actionLabel="Cancelar Venda no PDV"
           actionDetails={`Cancelamento da venda atual com ${cart.length} item(ns).`}
+          actionLocation="PDV"
+        />
+      </React.Suspense>
+
+      <React.Suspense fallback={null}>
+        <AdminAuthModal
+          isOpen={pendingOverrideAuth !== null}
+          authType={pendingOverrideAuth?.type}
+          onClose={() => setPendingOverrideAuth(null)}
+          onSuccess={(result) => {
+            const action = pendingOverrideAuth;
+            setPendingOverrideAuth(null);
+            if (result.token && action) action.onApproved(result.token);
+          }}
+          title={pendingOverrideAuth?.type === 'discount' ? 'Autorizar Desconto' : 'Autorizar Preço Manual'}
+          message={pendingOverrideAuth?.details || 'Esta ação exige autorização de um administrador ou gerente.'}
+          actionLabel={pendingOverrideAuth?.type === 'discount' ? 'Desconto acima do limite' : 'Preço manual fora da camada'}
+          actionDetails={pendingOverrideAuth?.details}
           actionLocation="PDV"
         />
       </React.Suspense>
