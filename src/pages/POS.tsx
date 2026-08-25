@@ -817,26 +817,30 @@ export default function POS() {
       <div className="px-4 pb-2">
         {label}
         <div className="grid grid-cols-4 gap-1.5">
-          {QUICK_PAY_KEYS.map(key => (
-            <button
-              key={key}
-              type="button"
-              disabled={disabled}
-              onClick={() => {
-                setIsFiado(false);
-                fillPaymentMethod(key);
-                setPendingQuickPay(key);
-                setPendingQuickPayAt(Date.now());
-              }}
-              className={`h-11 rounded-lg text-[11px] font-bold border transition-colors ${
-                disabled
-                  ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
-                  : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
-              }`}
-            >
-              {key === 'Crédito Parcelado' ? 'Parcelado' : key}
-            </button>
-          ))}
+          {QUICK_PAY_KEYS.map(key => {
+            const Icon = key === 'Pix' ? QrCode : key === 'Crédito Parcelado' ? Wallet : CreditCard;
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  setIsFiado(false);
+                  fillPaymentMethod(key);
+                  setPendingQuickPay(key);
+                  setPendingQuickPayAt(Date.now());
+                }}
+                className={`h-12 rounded-lg text-[10px] font-bold border transition-colors flex flex-col items-center justify-center gap-0.5 ${
+                  disabled
+                    ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
+                    : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {key === 'Crédito Parcelado' ? 'Parcelado' : key}
+              </button>
+            );
+          })}
         </div>
       </div>
     );
@@ -2263,20 +2267,29 @@ export default function POS() {
       </div>
       {renderTierSuggestions()}
       <div className="border-t border-gray-100 bg-white z-10">
-        {/* Total row — always visible, click to expand */}
+        {/* Resumo da venda — mesmo botão/toggle de sempre, só o conteúdo
+            interno virou blocos (Sprint Visual 5). Regra de exibição do
+            Subtotal é a mesma de antes (só aparece quando difere do total). */}
         <button
-          className="w-full flex justify-between items-center px-4 py-3 hover:bg-gray-50 transition-colors"
+          className="w-full flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 transition-colors"
           onClick={() => setIsCheckoutOpen(v => !v)}
         >
-          <div className="flex items-center gap-2">
-            {isCheckoutOpen ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronUp className="w-4 h-4 text-gray-400" />}
-            <span className="text-gray-500 font-medium">Total ({totalItems} itens)</span>
-          </div>
-          <div className="text-right">
+          {isCheckoutOpen ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" />}
+          <div className={`grid gap-1.5 flex-1 min-w-0 ${Math.abs(cartItemsSubtotal - total) > 0.01 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            <div className="rounded-lg border border-gray-200 px-2 py-1 min-w-0">
+              <p className="text-[8px] font-semibold text-gray-400 uppercase tracking-wide leading-none mb-0.5">Itens</p>
+              <p className="text-sm font-bold text-gray-900 tabular-nums leading-none truncate">{totalItems}</p>
+            </div>
             {Math.abs(cartItemsSubtotal - total) > 0.01 && (
-              <p className="text-xs text-gray-400 font-medium leading-none mb-0.5">Subtotal {formatCurrency(cartItemsSubtotal)}</p>
+              <div className="rounded-lg border border-gray-200 px-2 py-1 min-w-0">
+                <p className="text-[8px] font-semibold text-gray-400 uppercase tracking-wide leading-none mb-0.5">Subtotal</p>
+                <p className="text-sm font-bold text-gray-900 tabular-nums leading-none truncate">{formatCurrency(cartItemsSubtotal)}</p>
+              </div>
             )}
-            <span className="text-3xl font-bold text-gray-900 tabular-nums">{formatCurrency(total)}</span>
+            <div className="rounded-lg border-2 border-mr-yellow bg-amber-50 px-2 py-1 min-w-0">
+              <p className="text-[8px] font-semibold text-amber-700 uppercase tracking-wide leading-none mb-0.5">Total</p>
+              <p className="text-base font-bold text-gray-900 tabular-nums leading-none truncate">{formatCurrency(total)}</p>
+            </div>
           </div>
         </button>
 
@@ -2636,7 +2649,7 @@ export default function POS() {
                                 : outOfStock
                                   ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
                                   : index === selectedIndex && search.trim().length > 0
-                                    ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-1 ring-mr-yellow'
+                                    ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-2 ring-mr-yellow z-10'
                                     : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer'
                             }`}
                           >
@@ -2884,20 +2897,32 @@ export default function POS() {
                   </span>
                 </div>
               )}
-              <div className="flex justify-between items-center mb-2.5">
-                <span className="text-sm text-gray-500">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
-                <div className="text-right">
-                  {orderPreviouslyPaid > 0 && (
-                    <div className="text-[11px] text-amber-600 font-bold uppercase tracking-wide leading-none mb-0.5">
-                      Restante a cobrar
+              <div className="mb-2.5">
+                {orderPreviouslyPaid > 0 && (
+                  <div className="text-[11px] text-amber-600 font-bold uppercase tracking-wide leading-none mb-1.5">
+                    Restante a cobrar
+                  </div>
+                )}
+                {/* Sprint Visual 5: mesmos 3 valores de sempre (itens/subtotal/
+                    total), só reorganizados em blocos — regra de quando
+                    mostrar Subtotal é a mesma de antes, não mudou. */}
+                <div className={`grid gap-2 ${Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  <div className="rounded-lg border border-gray-200 px-3 py-1.5 min-w-0">
+                    <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide leading-none mb-1">Itens</p>
+                    <p className="text-lg font-bold text-gray-900 tabular-nums leading-none truncate">{totalItems}</p>
+                  </div>
+                  {Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 && (
+                    <div className="rounded-lg border border-gray-200 px-3 py-1.5 min-w-0">
+                      <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide leading-none mb-1">Subtotal</p>
+                      <p className="text-lg font-bold text-gray-900 tabular-nums leading-none truncate">{formatCurrency(cartItemsSubtotal)}</p>
                     </div>
                   )}
-                  {Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 && (
-                    <p className="text-xs text-gray-400 font-medium leading-none mb-0.5">Subtotal {formatCurrency(cartItemsSubtotal)}</p>
-                  )}
-                  <span className="text-3xl font-bold text-gray-900 tabular-nums leading-none">
-                    {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
-                  </span>
+                  <div className="rounded-lg border-2 border-mr-yellow bg-amber-50 px-3 py-1.5 min-w-0">
+                    <p className="text-[9px] font-semibold text-amber-700 uppercase tracking-wide leading-none mb-1">Total</p>
+                    <p className="text-2xl font-bold text-gray-900 tabular-nums leading-none truncate">
+                      {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
+                    </p>
+                  </div>
                 </div>
               </div>
               {renderQuickPayButtons()}
@@ -2931,6 +2956,17 @@ export default function POS() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Sprint Visual 5: barra de atalhos — só exibe teclas que já
+          funcionam hoje (F2/F7/F8/F9/Ctrl+D), nenhum handler novo. Só
+          desktop: atalhos de teclado físico não fazem sentido em touch. */}
+      <div className="hidden md:flex items-center gap-4 px-4 py-1.5 border-t border-gray-100 bg-gray-50 text-[11px] text-gray-400 shrink-0">
+        <span className="flex items-center gap-1"><kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar</span>
+        <span className="flex items-center gap-1"><kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F7</kbd> Salvar Pedido</span>
+        <span className="flex items-center gap-1"><kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar Venda</span>
+        <span className="flex items-center gap-1"><kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F9</kbd> Cancelar Venda</span>
+        <span className="flex items-center gap-1"><kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold">Ctrl+D</kbd> Desconto</span>
       </div>
 
       {/* Mobile: botão flutuante do carrinho */}
