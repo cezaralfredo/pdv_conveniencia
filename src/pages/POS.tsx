@@ -2594,7 +2594,12 @@ export default function POS() {
           </div>
 
           {/* Grade de produtos */}
-          <div className="flex-1 overflow-y-auto p-2 bg-gray-50" ref={productScrollRef}>
+          {/* Sprint Visual — Produto Ativo: o grid fica sempre montado (nunca
+              desmontado), só escondido via `hidden` quando um produto
+              complexo está em edição — preserva scroll/estado nativamente
+              (o navegador mantém scrollTop de um elemento display:none) sem
+              usar position:absolute e sem afetar a virtualização. */}
+          <div className={`flex-1 overflow-y-auto p-2 bg-gray-50 ${selectedProductForAdd ? 'hidden' : ''}`} ref={productScrollRef}>
             {filteredProducts.length === 0 ? (
               !productsLoaded ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -2682,6 +2687,334 @@ export default function POS() {
               </div>
             )}
           </div>
+
+          {/* Sprint Visual — Produto Ativo: painel inline (sem backdrop, sem
+              position:absolute) que ocupa o mesmo espaço do grid quando um
+              produto complexo está em edição. Todo o conteúdo/lógica é o
+              mesmo do antigo modal "Adicionar Produto", só reestilizado. */}
+          {selectedProductForAdd && (
+            <div className="flex-1 overflow-y-auto p-4 bg-white">
+              <div className="w-full max-w-md mx-auto">
+                <div className="flex justify-between items-start mb-4">
+                  <h3 className="text-xl font-bold text-gray-900">Produto Ativo</h3>
+                  <button
+                    onClick={() => {
+                      setSelectedProductForAdd(null);
+                      setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
+                    }}
+                    className="text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-6 h-6" />
+                  </button>
+                </div>
+
+                <div className="mb-6 p-4 bg-gray-50 rounded-xl border border-gray-100">
+                  <div className="flex items-center gap-3 mb-2">
+                    {selectedProductForAdd.imageUrl ? (
+                      <img src={selectedProductForAdd.imageUrl} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
+                        <span className="text-xs font-bold text-gray-400">
+                          {selectedProductForAdd.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                        </span>
+                      </div>
+                    )}
+                    <p className="font-bold text-gray-900 text-lg">{selectedProductForAdd.name}</p>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-500">Estoque atual:</span>
+                    <span className="font-medium text-gray-900">{formatStockDisplay(selectedProductForAdd.stock, selectedProductForAdd.boxQuantity, selectedProductForAdd.isWeighted, selectedProductForAdd.boxType)}</span>
+                  </div>
+                  {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
+                    <div className="mt-2 flex items-center gap-2 bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg border border-amber-200">
+                      <TrendingUp className="w-4 h-4" />
+                      <span className="text-xs font-black uppercase tracking-wider">Promoção Ativa - {formatCurrency(selectedProductForAdd.promoPrice)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  {selectedProductForAdd.isWeighted ? (
+                    <>
+                      <div className="space-y-2">
+                        <label className="text-sm font-semibold text-gray-700">Modo de Entrada</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className={weightInputMode === 'grams' ? 'border-mr-red text-mr-red bg-mr-red/5' : ''}
+                            onClick={() => setWeightInputMode('grams')}
+                          >
+                            Digitar Gramas
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!selectedProductForAdd.packageWeightGrams || selectedProductForAdd.packageWeightGrams <= 0}
+                            className={weightInputMode === 'package' ? 'border-mr-red text-mr-red bg-mr-red/5' : ''}
+                            onClick={() => setWeightInputMode('package')}
+                          >
+                            Pacotes
+                          </Button>
+                        </div>
+                      </div>
+                      {weightInputMode === 'grams' ? (
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-1">Peso em Gramas (g)</label>
+                          <Input
+                            id="add-weight-grams-input"
+                            type="number"
+                            min="1"
+                            step="1"
+                            max={Math.floor(Number(selectedProductForAdd.stock || 0) * 1000)}
+                            value={addWeightGrams || ''}
+                            onChange={(e) => setAddWeightGrams(e.target.value)}
+                            className="h-14 text-lg font-bold"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                document.getElementById('add-price-input')?.focus();
+                              }
+                            }}
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-1">
+                            Quantidade de Pacotes de {formatWeightLabel(selectedProductForAdd.packageWeightGrams)}
+                          </label>
+                          <Input
+                            id="add-package-count-input"
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={addPackageCount || ''}
+                            onChange={(e) => setAddPackageCount(e.target.value)}
+                            className="h-14 text-lg font-bold"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                document.getElementById('add-price-input')?.focus();
+                              }
+                            }}
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-1">Preço por Kg (R$)</label>
+                        <Input
+                          id="add-price-input"
+                          type="text"
+                          inputMode="numeric"
+                          value={addPrice || ''}
+                          onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))}
+                          className="h-14 text-lg font-bold"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              confirmAddToCart();
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Peso calculado</span>
+                          <span className="font-bold text-gray-900">
+                            {weightInputMode === 'grams'
+                              ? formatWeightLabel(Number(addWeightGrams || 0))
+                              : formatWeightLabel((Number(addPackageCount || 0) * Number(selectedProductForAdd.packageWeightGrams || 0)))}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-sm mt-2">
+                          <span className="text-gray-500">Valor total</span>
+                          <span className="font-black text-mr-red">
+                            {(() => {
+                              try {
+                                const preview = resolveWeightedSale({
+                                  mode: weightInputMode,
+                                  gramsInput: addWeightGrams,
+                                  packageCountInput: addPackageCount,
+                                  packageWeightGrams: selectedProductForAdd.packageWeightGrams,
+                                  pricePerKg: parseCurrency(addPrice),
+                                  availableStockKg: Number(selectedProductForAdd.stock || 0),
+                                });
+                                return formatCurrency(preview.totalPrice);
+                              } catch {
+                                return formatCurrency(0);
+                              }
+                            })()}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-1">
+                          {priceMode === 'box' || priceMode === 'wholesaleBox'
+                            ? `Quantidade de ${selectedProductForAdd.boxType === 'caixa' ? 'Caixas' : 'Fardos'}`
+                            : 'Quantidade'}
+                        </label>
+                        <Input
+                          id="add-quantity-input"
+                          type="number"
+                          min={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
+                          step={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
+                          max={priceMode === 'box' || priceMode === 'wholesaleBox' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
+                          value={addQuantity || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAddQuantity(val);
+                            const qty = parseFloat(val);
+                            if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
+                              const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
+                              setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+                              setPriceMode(nextTier.mode);
+                            }
+                          }}
+                          className="h-14 text-lg font-bold"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const modeToId: Record<string, string> = {
+                                promo: 'price-btn-promo',
+                                unit: 'price-btn-varejo',
+                                wholesale: 'price-btn-atacado',
+                                atacarejo: 'price-btn-atacarejo',
+                                box: 'price-btn-caixa',
+                                wholesaleBox: 'price-btn-wholesale-box',
+                                reprice: 'price-btn-reprice',
+                                kit: 'price-btn-kit',
+                              };
+                              const btnId = modeToId[priceMode] || 'price-btn-varejo';
+                              (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
+                            }
+                          }}
+                        />
+                        {(() => {
+                          const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
+                          const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
+                          const hints: string[] = [];
+                          if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
+                            hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
+                          }
+                          if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
+                            hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
+                          }
+                          if (hints.length === 0) return null;
+                          return <p className="mt-2 text-xs text-gray-500">{hints.join(' | ')}</p>;
+                        })()}
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-sm font-semibold text-gray-700">Tabela de Preço</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          {(() => {
+                            const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.currentTarget.click();
+                                setTimeout(() => confirmAddToCart(), 0);
+                              } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                                e.preventDefault();
+                                const allBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[id^="price-btn-"]'));
+                                const idx = allBtns.indexOf(e.currentTarget);
+                                const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
+                                  ? allBtns[(idx + 1) % allBtns.length]
+                                  : allBtns[(idx - 1 + allBtns.length) % allBtns.length];
+                                next?.focus();
+                              }
+                            };
+                            return (<>
+                          {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
+                            <Button id="price-btn-promo" variant="outline" className={`h-auto py-4 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none col-span-2 ${priceMode === 'promo' ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/20' : 'border-amber-200 bg-amber-50/20 hover:border-amber-500 hover:bg-amber-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.promoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('promo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-amber-600 flex items-center gap-1"><TrendingUp className="w-3 h-3" /> Preço Promocional</span>
+                              <span className="font-black text-xl text-amber-700">{formatCurrency(selectedProductForAdd.promoPrice)}</span>
+                            </Button>
+                          )}
+                          <Button id="price-btn-varejo" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-mr-red focus:outline-none ${priceMode === 'unit' ? 'border-mr-red bg-mr-red/5 ring-2 ring-mr-red/20' : 'border-gray-100 hover:border-mr-red/50 hover:bg-mr-red/5'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.sellPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('unit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                            <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.retail}</span>
+                            <span className="font-bold text-mr-red">{formatCurrency(selectedProductForAdd.sellPrice)}</span>
+                          </Button>
+                          {selectedProductForAdd.repricePrice > 0 && (
+                            <Button id="price-btn-reprice" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-pink-500 focus:outline-none ${priceMode === 'reprice' ? 'border-pink-500 bg-pink-50 ring-2 ring-pink-500/20' : 'border-gray-100 hover:border-pink-500/50 hover:bg-pink-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.repricePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('reprice'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.reprice}</span>
+                              <span className="font-bold text-pink-600">{formatCurrency(selectedProductForAdd.repricePrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.wholesalePrice > 0 && (
+                            <Button id="price-btn-atacado" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-blue-600 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-600/20' : 'border-gray-100 hover:border-blue-600/50 hover:bg-blue-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesalePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesale'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.wholesale}</span>
+                              <span className="font-bold text-blue-600">{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.atacarejoPrice > 0 && (
+                            <Button id="price-btn-atacarejo" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-cyan-600 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-600 bg-cyan-50 ring-2 ring-cyan-600/20' : 'border-gray-100 hover:border-cyan-600/50 hover:bg-cyan-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.atacarejoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('atacarejo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.atacarejo}</span>
+                              <span className="font-bold text-cyan-700">{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.boxPrice > 0 && (
+                            <Button id="price-btn-caixa" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-green-600 focus:outline-none ${priceMode === 'box' ? 'border-green-600 bg-green-50 ring-2 ring-green-600/20' : 'border-gray-100 hover:border-green-600/50 hover:bg-green-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.boxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('box'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-gray-500">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
+                              <span className="font-bold text-green-600">{formatCurrency(selectedProductForAdd.boxPrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.wholesaleBoxPrice > 0 && (
+                            <Button id="price-btn-wholesale-box" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-orange-600 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-600 bg-orange-50 ring-2 ring-orange-600/20' : 'border-gray-100 hover:border-orange-600/50 hover:bg-orange-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesaleBoxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesaleBox'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-gray-500">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
+                              <span className="font-bold text-orange-600">{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.kitPrice > 0 && (
+                            <Button id="price-btn-kit" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-purple-600 focus:outline-none ${priceMode === 'kit' ? 'border-purple-600 bg-purple-50 ring-2 ring-purple-600/20' : 'border-gray-100 hover:border-purple-600/50 hover:bg-purple-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.kitPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('kit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                              <span className="text-[10px] uppercase font-bold text-gray-500">Kit / Combo</span>
+                              <span className="font-bold text-purple-600">{formatCurrency(selectedProductForAdd.kitPrice)}</span>
+                            </Button>
+                          )}
+                            </>);
+                          })()}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-1">
+                          {priceMode === 'box'
+                            ? `Preço ${selectedProductForAdd?.boxType === 'caixa' ? 'Caixa' : 'Fardo'} ${priceLabels.retail} (R$)`
+                            : priceMode === 'wholesaleBox'
+                              ? `Preço ${selectedProductForAdd?.boxType === 'caixa' ? 'Caixa' : 'Fardo'} ${priceLabels.wholesale} (R$)`
+                              : priceMode === 'reprice'
+                                ? `${priceLabels.reprice} (R$)`
+                                : priceMode === 'atacarejo'
+                                  ? `${priceLabels.atacarejo} (R$)`
+                                  : `${priceLabels.retail} (R$)`}
+                        </label>
+                        <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="h-14 text-lg font-bold" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex gap-3 mt-8">
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-14 text-lg font-medium rounded-xl"
+                    onClick={() => {
+                      setSelectedProductForAdd(null);
+                      setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
+                    }}
+                  >
+                    Limpar Item
+                  </Button>
+                  <Button
+                    className="flex-1 h-14 text-lg font-bold rounded-xl bg-mr-red hover:bg-mr-red-dark text-white"
+                    onClick={confirmAddToCart}
+                  >
+                    Confirmar
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* PAINEL DIREITO: Carrinho + Pagamento */}
@@ -3005,337 +3338,6 @@ export default function POS() {
         )}
       </AnimatePresence>
 
-      {/* Add Product Modal */}
-      <AnimatePresence>
-        {selectedProductForAdd && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setSelectedProductForAdd(null);
-                setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
-              }
-            }}
-          >
-            <motion.div 
-              initial={{ scale: 0.95, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 20 }}
-              className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl"
-            >
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="text-xl font-bold text-gray-900">Adicionar Produto</h3>
-                <button 
-                  onClick={() => {
-                    setSelectedProductForAdd(null);
-                    setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
-                  }} 
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-              
-              <div className="mb-6 p-4 bg-gray-50 rounded-xl border border-gray-100">
-                <p className="font-bold text-gray-900 text-lg mb-1">{selectedProductForAdd.name}</p>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Estoque atual:</span>
-                  <span className="font-medium text-gray-900">{formatStockDisplay(selectedProductForAdd.stock, selectedProductForAdd.boxQuantity, selectedProductForAdd.isWeighted, selectedProductForAdd.boxType)}</span>
-                </div>
-                {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
-                  <div className="mt-2 flex items-center gap-2 bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg border border-amber-200">
-                    <TrendingUp className="w-4 h-4" />
-                    <span className="text-xs font-black uppercase tracking-wider">Promoção Ativa - {formatCurrency(selectedProductForAdd.promoPrice)}</span>
-                  </div>
-                )}
-              </div>
-              
-              <div className="space-y-4">
-                {selectedProductForAdd.isWeighted ? (
-                  <>
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700">Modo de Entrada</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className={weightInputMode === 'grams' ? 'border-mr-red text-mr-red bg-mr-red/5' : ''}
-                          onClick={() => setWeightInputMode('grams')}
-                        >
-                          Digitar Gramas
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={!selectedProductForAdd.packageWeightGrams || selectedProductForAdd.packageWeightGrams <= 0}
-                          className={weightInputMode === 'package' ? 'border-mr-red text-mr-red bg-mr-red/5' : ''}
-                          onClick={() => setWeightInputMode('package')}
-                        >
-                          Pacotes
-                        </Button>
-                      </div>
-                    </div>
-                    {weightInputMode === 'grams' ? (
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-1">Peso em Gramas (g)</label>
-                        <Input
-                          id="add-weight-grams-input"
-                          type="number"
-                          min="1"
-                          step="1"
-                          max={Math.floor(Number(selectedProductForAdd.stock || 0) * 1000)}
-                          value={addWeightGrams || ''}
-                          onChange={(e) => setAddWeightGrams(e.target.value)}
-                          className="h-14 text-lg font-bold"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              document.getElementById('add-price-input')?.focus();
-                            }
-                          }}
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-1">
-                          Quantidade de Pacotes de {formatWeightLabel(selectedProductForAdd.packageWeightGrams)}
-                        </label>
-                        <Input
-                          id="add-package-count-input"
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={addPackageCount || ''}
-                          onChange={(e) => setAddPackageCount(e.target.value)}
-                          className="h-14 text-lg font-bold"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              document.getElementById('add-price-input')?.focus();
-                            }
-                          }}
-                        />
-                      </div>
-                    )}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">Preço por Kg (R$)</label>
-                      <Input
-                        id="add-price-input"
-                        type="text"
-                        inputMode="numeric"
-                        value={addPrice || ''}
-                        onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))}
-                        className="h-14 text-lg font-bold"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            confirmAddToCart();
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-gray-500">Peso calculado</span>
-                        <span className="font-bold text-gray-900">
-                          {weightInputMode === 'grams'
-                            ? formatWeightLabel(Number(addWeightGrams || 0))
-                            : formatWeightLabel((Number(addPackageCount || 0) * Number(selectedProductForAdd.packageWeightGrams || 0)))}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-sm mt-2">
-                        <span className="text-gray-500">Valor total</span>
-                        <span className="font-black text-mr-red">
-                          {(() => {
-                            try {
-                              const preview = resolveWeightedSale({
-                                mode: weightInputMode,
-                                gramsInput: addWeightGrams,
-                                packageCountInput: addPackageCount,
-                                packageWeightGrams: selectedProductForAdd.packageWeightGrams,
-                                pricePerKg: parseCurrency(addPrice),
-                                availableStockKg: Number(selectedProductForAdd.stock || 0),
-                              });
-                              return formatCurrency(preview.totalPrice);
-                            } catch {
-                              return formatCurrency(0);
-                            }
-                          })()}
-                        </span>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        {priceMode === 'box' || priceMode === 'wholesaleBox'
-                          ? `Quantidade de ${selectedProductForAdd.boxType === 'caixa' ? 'Caixas' : 'Fardos'}`
-                          : 'Quantidade'}
-                      </label>
-                      <Input
-                        id="add-quantity-input"
-                        type="number"
-                        min={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
-                        step={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
-                        max={priceMode === 'box' || priceMode === 'wholesaleBox' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
-                        value={addQuantity || ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setAddQuantity(val);
-                          const qty = parseFloat(val);
-                          if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
-                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
-                            setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-                            setPriceMode(nextTier.mode);
-                          }
-                        }}
-                        className="h-14 text-lg font-bold"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const modeToId: Record<string, string> = {
-                              promo: 'price-btn-promo',
-                              unit: 'price-btn-varejo',
-                              wholesale: 'price-btn-atacado',
-                              atacarejo: 'price-btn-atacarejo',
-                              box: 'price-btn-caixa',
-                              wholesaleBox: 'price-btn-wholesale-box',
-                              reprice: 'price-btn-reprice',
-                              kit: 'price-btn-kit',
-                            };
-                            const btnId = modeToId[priceMode] || 'price-btn-varejo';
-                            (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
-                          }
-                        }}
-                      />
-                      {(() => {
-                        const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
-                        const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
-                        const hints: string[] = [];
-                        if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
-                          hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
-                        }
-                        if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
-                          hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
-                        }
-                        if (hints.length === 0) return null;
-                        return <p className="mt-2 text-xs text-gray-500">{hints.join(' | ')}</p>;
-                      })()}
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700">Tabela de Preço</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {(() => {
-                          const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              e.currentTarget.click();
-                              setTimeout(() => confirmAddToCart(), 0);
-                            } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              const allBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[id^="price-btn-"]'));
-                              const idx = allBtns.indexOf(e.currentTarget);
-                              const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
-                                ? allBtns[(idx + 1) % allBtns.length]
-                                : allBtns[(idx - 1 + allBtns.length) % allBtns.length];
-                              next?.focus();
-                            }
-                          };
-                          return (<>
-                        {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
-                          <Button id="price-btn-promo" variant="outline" className={`h-auto py-4 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none col-span-2 ${priceMode === 'promo' ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/20' : 'border-amber-200 bg-amber-50/20 hover:border-amber-500 hover:bg-amber-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.promoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('promo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-amber-600 flex items-center gap-1"><TrendingUp className="w-3 h-3" /> Preço Promocional</span>
-                            <span className="font-black text-xl text-amber-700">{formatCurrency(selectedProductForAdd.promoPrice)}</span>
-                          </Button>
-                        )}
-                        <Button id="price-btn-varejo" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-mr-red focus:outline-none ${priceMode === 'unit' ? 'border-mr-red bg-mr-red/5 ring-2 ring-mr-red/20' : 'border-gray-100 hover:border-mr-red/50 hover:bg-mr-red/5'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.sellPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('unit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.retail}</span>
-                          <span className="font-bold text-mr-red">{formatCurrency(selectedProductForAdd.sellPrice)}</span>
-                        </Button>
-                        {selectedProductForAdd.repricePrice > 0 && (
-                          <Button id="price-btn-reprice" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-pink-500 focus:outline-none ${priceMode === 'reprice' ? 'border-pink-500 bg-pink-50 ring-2 ring-pink-500/20' : 'border-gray-100 hover:border-pink-500/50 hover:bg-pink-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.repricePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('reprice'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.reprice}</span>
-                            <span className="font-bold text-pink-600">{formatCurrency(selectedProductForAdd.repricePrice)}</span>
-                          </Button>
-                        )}
-                        {selectedProductForAdd.wholesalePrice > 0 && (
-                          <Button id="price-btn-atacado" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-blue-600 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-600/20' : 'border-gray-100 hover:border-blue-600/50 hover:bg-blue-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesalePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesale'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.wholesale}</span>
-                            <span className="font-bold text-blue-600">{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
-                          </Button>
-                        )}
-                        {selectedProductForAdd.atacarejoPrice > 0 && (
-                          <Button id="price-btn-atacarejo" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-cyan-600 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-600 bg-cyan-50 ring-2 ring-cyan-600/20' : 'border-gray-100 hover:border-cyan-600/50 hover:bg-cyan-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.atacarejoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('atacarejo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-gray-500">{priceLabels.atacarejo}</span>
-                            <span className="font-bold text-cyan-700">{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
-                          </Button>
-                        )}
-                        {selectedProductForAdd.boxPrice > 0 && (
-                          <Button id="price-btn-caixa" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-green-600 focus:outline-none ${priceMode === 'box' ? 'border-green-600 bg-green-50 ring-2 ring-green-600/20' : 'border-gray-100 hover:border-green-600/50 hover:bg-green-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.boxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('box'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-gray-500">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
-                            <span className="font-bold text-green-600">{formatCurrency(selectedProductForAdd.boxPrice)}</span>
-                          </Button>
-                        )}
-                        {selectedProductForAdd.wholesaleBoxPrice > 0 && (
-                          <Button id="price-btn-wholesale-box" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-orange-600 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-600 bg-orange-50 ring-2 ring-orange-600/20' : 'border-gray-100 hover:border-orange-600/50 hover:bg-orange-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesaleBoxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesaleBox'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-gray-500">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
-                            <span className="font-bold text-orange-600">{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
-                          </Button>
-                        )}
-                        {selectedProductForAdd.kitPrice > 0 && (
-                          <Button id="price-btn-kit" variant="outline" className={`h-auto py-3 flex flex-col items-center gap-1 rounded-xl border-2 transition-all focus:ring-2 focus:ring-purple-600 focus:outline-none ${priceMode === 'kit' ? 'border-purple-600 bg-purple-50 ring-2 ring-purple-600/20' : 'border-gray-100 hover:border-purple-600/50 hover:bg-purple-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.kitPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('kit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
-                            <span className="text-[10px] uppercase font-bold text-gray-500">Kit / Combo</span>
-                            <span className="font-bold text-purple-600">{formatCurrency(selectedProductForAdd.kitPrice)}</span>
-                          </Button>
-                        )}
-                          </>);
-                        })()}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        {priceMode === 'box'
-                          ? `Preço ${selectedProductForAdd?.boxType === 'caixa' ? 'Caixa' : 'Fardo'} ${priceLabels.retail} (R$)`
-                          : priceMode === 'wholesaleBox'
-                            ? `Preço ${selectedProductForAdd?.boxType === 'caixa' ? 'Caixa' : 'Fardo'} ${priceLabels.wholesale} (R$)`
-                            : priceMode === 'reprice'
-                              ? `${priceLabels.reprice} (R$)`
-                              : priceMode === 'atacarejo'
-                                ? `${priceLabels.atacarejo} (R$)`
-                                : `${priceLabels.retail} (R$)`}
-                      </label>
-                      <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="h-14 text-lg font-bold" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
-                    </div>
-                  </>
-                )}
-              </div>
-              
-              <div className="flex gap-3 mt-8">
-                <Button 
-                  variant="outline" 
-                  className="flex-1 h-14 text-lg font-medium rounded-xl" 
-                  onClick={() => {
-                    setSelectedProductForAdd(null);
-                    setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
-                  }}
-                >
-                  Cancelar
-                </Button>
-                <Button 
-                  className="flex-1 h-14 text-lg font-bold rounded-xl bg-mr-red hover:bg-mr-red-dark text-white"
-                  onClick={confirmAddToCart}
-                >
-                  Confirmar
-                </Button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
       {/* Alert Modal */}
       <AnimatePresence>
         {alertMessage && (
