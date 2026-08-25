@@ -86,6 +86,11 @@ export default function POS() {
   const [pendingQuickPayAt, setPendingQuickPayAt] = useState(0);
   const hasRetriedProductsBootstrap = useRef(false);
   const productScrollRef = useRef<HTMLDivElement>(null);
+  // Sprint Visual — Produto Ativo: scrollTop do grid salvo antes de esconder
+  // (ler scrollTop de um elemento já `hidden` sempre retorna 0). O virtualizer
+  // some de estado sozinho durante o hidden (viewport mede 0), então ao
+  // reabrir é preciso reposicioná-lo explicitamente (ver useEffect abaixo).
+  const savedGridScrollRef = useRef(0);
   // Sprint 2 (UX/UI) — Fase 1: colunas do grid de produtos, recalculadas
   // pela largura real do container (ver useEffect com ResizeObserver mais
   // abaixo) em vez de fixas em 2. Feedback visual de "produto simples
@@ -969,8 +974,19 @@ export default function POS() {
     overscan: 3,
   });
 
+  // Sprint Visual — Produto Ativo: ao fechar o painel (grid volta a ficar
+  // visível), o virtualizer perdeu a noção de scrollOffset enquanto o
+  // container media 0x0 (hidden) — reposiciona explicitamente pro valor
+  // salvo antes de abrir, em vez de depender do scrollTop nativo (que o
+  // virtualizer não relê sozinho sem um evento de scroll real).
+  useEffect(() => {
+    if (selectedProductForAdd) return;
+    productVirtualizer.scrollToOffset(savedGridScrollRef.current, { align: 'start' });
+  }, [selectedProductForAdd]);
+
   const handleSelectProduct = (product: Product) => {
     if (getEffectiveStock(product) <= 0) return;
+    if (productScrollRef.current) savedGridScrollRef.current = productScrollRef.current.scrollTop;
     setSelectedProductForAdd(product);
     setAddQuantity('');
     setAddWeightGrams('');
