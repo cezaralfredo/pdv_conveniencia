@@ -153,6 +153,49 @@ export const companyLogoUrl = (fresh = false): string => {
   return build ? `/api/company/logo?b=${build}` : '/api/company/logo';
 };
 
+// Sprint 2 (UX/UI do PDV) — Fase 1: critério de "produto simples", usado no
+// PDV pra decidir se um clique no card soma direto no carrinho ou abre o
+// modal de quantidade/preço/camada. "Simples" = não há nenhuma decisão real
+// pra tomar: preço único, sem peso, sem camada alternativa configurada.
+// Promoção ativa NÃO conta como camada — só troca qual é o preço único
+// aplicável (mesma regra que getDefaultPrice já usa em pricing.ts), não
+// cria uma escolha nova pro operador. Medido em produção (2026-08-25):
+// 79 de 164 produtos ativos (48%) se qualificam por este critério.
+export type SimpleProductCheck = {
+  isWeighted?: boolean;
+  isKit?: boolean;
+  sellPrice?: number;
+  wholesalePrice?: number;
+  atacarejoPrice?: number;
+  boxPrice?: number;
+  boxQuantity?: number;
+  repricePrice?: number;
+  kitPrice?: number;
+};
+
+// Sprint 2 (UX/UI do PDV) — Fase 2: guarda contra clique duplo/acidental no
+// atalho de pagamento rápido. O 1º clique preenche o valor e mostra "Confirmar
+// X — R$Y"; o 2º clique de verdade finaliza a venda — mas um duplo-clique do
+// mouse na mesma posição dispara dois eventos de clique bem próximos no
+// tempo, e sem essa guarda isso equivaleria a "preencher + confirmar" sem o
+// operador ter realmente decidido duas vezes.
+export function shouldConfirmQuickPay(pendingAt: number, now: number, minDelayMs = 400): boolean {
+  return now - pendingAt >= minDelayMs;
+}
+
+export function isSimpleProduct(product: SimpleProductCheck): boolean {
+  return (
+    !product.isWeighted &&
+    !product.isKit &&
+    !((product.wholesalePrice || 0) > 0) &&
+    !((product.atacarejoPrice || 0) > 0) &&
+    !((product.boxPrice || 0) > 0 && (product.boxQuantity || 0) > 1) &&
+    !((product.repricePrice || 0) > 0) &&
+    !((product.kitPrice || 0) > 0) &&
+    (product.sellPrice || 0) > 0
+  );
+}
+
 export const formatCpfCnpj = (value: string) => {
   if (!value) return '';
   const digits = value.replace(/\D/g, '');
