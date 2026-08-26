@@ -2821,7 +2821,7 @@ export default function POS() {
                     return <>{peso}</>;
                   })()}
                 </div>
-                <div className="flex items-center gap-3 ml-auto">
+                <div className="flex items-center gap-3">
                   <div className="text-sm"><span className="text-gray-500">Subtotal: </span><span className="font-bold text-mr-red">{formatCurrency(activeItemSubtotal)}</span></div>
                   <Button
                     variant="outline"
@@ -2933,7 +2933,7 @@ export default function POS() {
                     if (hints.length === 0) return null;
                     return <p className="text-xs text-gray-500 pb-2">{hints.join(' | ')}</p>;
                   })()}
-                  <div className="flex items-center gap-3 ml-auto">
+                  <div className="flex items-center gap-3">
                     <div className="text-sm"><span className="text-gray-500">Subtotal: </span><span className="font-bold text-mr-red">{formatCurrency(activeItemSubtotal)}</span></div>
                     <Button
                       variant="outline"
