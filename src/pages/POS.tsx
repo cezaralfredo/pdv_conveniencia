@@ -2252,9 +2252,9 @@ export default function POS() {
           {cart.length === 0 ? (
             <motion.div 
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="h-full flex flex-col items-center justify-center text-gray-400"
+              className="min-h-full flex flex-col items-center justify-center text-gray-400"
             >
-              <ShoppingCart className="h-16 w-16 mb-4 opacity-20" />
+              <ShoppingCart className="h-16 w-16 mb-4 opacity-20 shrink-0" />
               <p className="text-lg">Carrinho vazio</p>
               <p className="text-sm mb-5">Adicione produtos para vender</p>
               <div className="space-y-2 text-xs text-gray-400">
@@ -3092,11 +3092,17 @@ export default function POS() {
             <AnimatePresence>
               {cart.length === 0 ? (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className="flex flex-col items-center justify-center h-full py-16 text-gray-300">
-                  <ShoppingCart className="w-16 h-16 mb-4 opacity-20" />
-                  <p className="text-gray-400 font-semibold">Carrinho vazio</p>
-                  <p className="text-sm text-gray-300 mt-1 mb-5">Clique num produto para adicionar</p>
-                  <div className="space-y-2 text-xs text-gray-300">
+                  className="flex flex-col items-center justify-center min-h-full py-4 text-gray-300">
+                  {/* Estado vazio compacto — a versão antiga (py-16, ícone
+                      64px) não cabia em telas de altura reduzida com o
+                      produto ativo aberto (compact bar ocupa espaço extra
+                      no topo); centralizado num container mais curto que o
+                      conteúdo, ficava com ícone/dicas cortados do topo/
+                      base sem scroll acessível. */}
+                  <ShoppingCart className="w-8 h-8 mb-2 opacity-20 shrink-0" />
+                  <p className="text-gray-400 font-semibold text-sm">Carrinho vazio</p>
+                  <p className="text-xs text-gray-300 mt-0.5 mb-2">Clique num produto para adicionar</p>
+                  <div className="space-y-1 text-xs text-gray-300">
                     <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar produto</p>
                     <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar venda</p>
                   </div>
