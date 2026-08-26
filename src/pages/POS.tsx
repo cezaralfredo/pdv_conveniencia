@@ -3092,20 +3092,15 @@ export default function POS() {
             <AnimatePresence>
               {cart.length === 0 ? (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className="flex flex-col items-center justify-center min-h-full py-4 text-gray-300">
-                  {/* Estado vazio compacto — a versão antiga (py-16, ícone
-                      64px) não cabia em telas de altura reduzida com o
-                      produto ativo aberto (compact bar ocupa espaço extra
-                      no topo); centralizado num container mais curto que o
-                      conteúdo, ficava com ícone/dicas cortados do topo/
-                      base sem scroll acessível. */}
-                  <ShoppingCart className="w-8 h-8 mb-2 opacity-20 shrink-0" />
-                  <p className="text-gray-400 font-semibold text-sm">Carrinho vazio</p>
-                  <p className="text-xs text-gray-300 mt-0.5 mb-2">Clique num produto para adicionar</p>
-                  <div className="space-y-1 text-xs text-gray-300">
-                    <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar produto</p>
-                    <p className="flex items-center gap-2"><kbd className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar venda</p>
-                  </div>
+                  className="flex items-center justify-center gap-2 min-h-full py-2 text-gray-300">
+                  {/* Estado vazio numa linha só — a versão anterior (ícone
+                      grande + 2 linhas de texto + dicas F2/F8, que já
+                      aparecem na barra de atalhos no rodapé da tela) não
+                      cabia em telas de altura reduzida com a faixa
+                      compacta de preço/quantidade aberta (o espaço
+                      disponível pode cair a ~40px nesse cenário). */}
+                  <ShoppingCart className="w-4 h-4 opacity-30 shrink-0" />
+                  <p className="text-sm text-gray-400">Carrinho vazio — clique num produto para adicionar</p>
                 </motion.div>
               ) : (
                 cart.map((item, idx) => (
