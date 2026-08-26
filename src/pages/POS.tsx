@@ -3355,8 +3355,11 @@ export default function POS() {
         <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">Ctrl+D</kbd> Desconto</span>
       </div>
 
-      {/* Mobile: botão flutuante do carrinho */}
-      <div className="xl:hidden fixed bottom-20 left-0 right-0 px-4 z-40">
+      {/* Mobile: botão flutuante do carrinho — md:left-64 evita ficar por
+          cima da sidebar (visível a partir de md/768px, `hidden md:flex`
+          em Sidebar.tsx), já que esse botão continua "mobile" até xl
+          (1280px) — faixa 768-1279px tinha os dois se sobrepondo. */}
+      <div className="xl:hidden fixed bottom-20 left-0 md:left-64 right-0 px-4 z-40">
         <button onClick={() => setIsMobileCartOpen(true)}
           className="w-full bg-mr-red text-white rounded-2xl p-4 shadow-xl flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -3377,7 +3380,7 @@ export default function POS() {
               className="xl:hidden fixed inset-0 bg-black/60 z-50" onClick={() => setIsMobileCartOpen(false)} />
             <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="xl:hidden fixed bottom-0 left-0 right-0 h-[85vh] bg-mr-bg rounded-t-3xl z-50 flex flex-col overflow-hidden shadow-2xl">
+              className="xl:hidden fixed bottom-0 left-0 md:left-64 right-0 h-[85vh] bg-mr-bg rounded-t-3xl z-50 flex flex-col overflow-hidden shadow-2xl">
               <div className="bg-white p-4 flex items-center justify-between border-b shrink-0 rounded-t-3xl">
                 <div className="flex items-center gap-2">
                   <ShoppingCart className="w-5 h-5 text-mr-red" />
