@@ -2838,7 +2838,7 @@ export default function POS() {
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-end gap-2">
                   {(() => {
                     const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
                       if (e.key === 'Enter') {
@@ -2904,8 +2904,6 @@ export default function POS() {
                       )}
                     </>);
                   })()}
-                </div>
-                <div className="flex flex-wrap items-end gap-3 mt-3 pt-3 border-t border-gray-100">
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">
                       {priceMode === 'box'
@@ -2920,6 +2918,8 @@ export default function POS() {
                     </label>
                     <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="h-10 w-32" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
                   </div>
+                </div>
+                <div className="flex flex-wrap items-end gap-3 mt-3 pt-3 border-t border-gray-100">
                   {(() => {
                     const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
                     const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
