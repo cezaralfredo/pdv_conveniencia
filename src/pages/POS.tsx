@@ -2918,8 +2918,6 @@ export default function POS() {
                     </label>
                     <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="h-10 w-32" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
                   </div>
-                </div>
-                <div className="flex flex-wrap items-end gap-3 mt-3 pt-3 border-t border-gray-100">
                   {(() => {
                     const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
                     const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
