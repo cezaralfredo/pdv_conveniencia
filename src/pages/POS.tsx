@@ -26,7 +26,6 @@ export default function POS() {
   const [productsLoaded, setProductsLoaded] = useState(() => getProducts().length > 0);
   const [currentRegister, setCurrentRegister] = useState<CashRegister | null>(null);
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [cart, setCart] = useState<SaleItem[]>([]);
   type PaymentKey = 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado';
   interface PaymentEntry { method: PaymentKey; amount: string; }
@@ -862,8 +861,6 @@ export default function POS() {
 
   // Removido o bloqueio total do PDV para permitir "Salvar Pedido" mesmo com caixa fechado
 
-  const categories = useMemo(() => ['Todos', ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))], [products]);
-
   const priceLabels = useMemo(() => ({
     retail: companySettings?.retailPriceLabel || 'Varejo',
     wholesale: companySettings?.wholesalePriceLabel || 'Atacado',
@@ -912,19 +909,17 @@ export default function POS() {
     const q = deferredSearch.trim().toLowerCase();
     return products
       .filter(p => {
-        const matchesSearch = !q ||
+        return !q ||
           (p.name || '').toLowerCase().includes(q) ||
           p.barcode?.includes(deferredSearch) ||
           p.code?.toString() === deferredSearch;
-        const matchesCategory = selectedCategory === 'Todos' || p.category === selectedCategory;
-        return matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
         if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
         return a.name.localeCompare(b.name);
       })
       .slice(0, 80);
-  }, [deferredSearch, products, selectedCategory]);
+  }, [deferredSearch, products]);
 
   // Sprint 2 (UX/UI) — Fase 1: número de colunas do grid segue a largura
   // real do container (medida via ResizeObserver), em vez de fixo em 2 —
@@ -960,17 +955,23 @@ export default function POS() {
     return () => observer.disconnect();
   }, []);
 
+  // Sem categorias, buscar produto mostra os resultados numa lista vertical
+  // (1 produto por linha, com preço/estoque visíveis) em vez da grade de
+  // cards — a grade continua sendo usada pra navegar sem buscar nada.
+  const isSearching = search.trim().length > 0;
+  const effectiveColumns = isSearching ? 1 : gridColumns;
+
   const productRows = useMemo(() => {
     const rows: Product[][] = [];
-    for (let i = 0; i < filteredProducts.length; i += gridColumns)
-      rows.push(filteredProducts.slice(i, i + gridColumns));
+    for (let i = 0; i < filteredProducts.length; i += effectiveColumns)
+      rows.push(filteredProducts.slice(i, i + effectiveColumns));
     return rows;
-  }, [filteredProducts, gridColumns]);
+  }, [filteredProducts, effectiveColumns]);
 
   const productVirtualizer = useVirtualizer({
     count: productRows.length,
     getScrollElement: () => productScrollRef.current,
-    estimateSize: () => 148,
+    estimateSize: () => (isSearching ? 72 : 148),
     overscan: 3,
   });
 
@@ -2657,18 +2658,6 @@ export default function POS() {
         )}
       </div>
 
-      {/* ── CATEGORIAS ── */}
-      <div className="shrink-0 flex gap-2 px-6 pb-4 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-        {categories.map(cat => (
-          <button key={cat} onClick={() => setSelectedCategory(cat)}
-            className={`shrink-0 px-5 py-2 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap ${
-              selectedCategory === cat ? 'bg-yellow-400 border-yellow-400 text-black' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-            }`}>
-            {cat}
-          </button>
-        ))}
-      </div>
-
       {/* ── ÁREA PRINCIPAL: duas colunas ── */}
       <div className="flex flex-col xl:grid xl:grid-cols-[1fr_1.1fr] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
 
@@ -2710,16 +2699,65 @@ export default function POS() {
                         width: '100%',
                         transform: `translateY(${virtualRow.start}px)`,
                         display: 'grid',
-                        gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
+                        gridTemplateColumns: `repeat(${effectiveColumns}, minmax(0, 1fr))`,
                         gap: '0.5rem',
                       }}
                       className="pb-2"
                     >
                       {rowProducts.map((product, relIdx) => {
-                        const index = virtualRow.index * gridColumns + relIdx;
+                        const index = virtualRow.index * effectiveColumns + relIdx;
                         const outOfStock = getEffectiveStock(product) <= 0;
                         const inactive = product.isActive === false;
                         const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
+                        const isSelected = index === selectedIndex && search.trim().length > 0;
+                        const stateClasses = flashedProductId === product.id
+                          ? 'bg-green-50 border-green-400 ring-1 ring-green-400'
+                          : inactive
+                          ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
+                          : outOfStock
+                            ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
+                            : isSelected
+                              ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-2 ring-mr-yellow z-10'
+                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 cursor-pointer';
+
+                        // Buscando produto: lista vertical (1 por linha,
+                        // imagem pequena + nome + preço + estoque lado a
+                        // lado) — sem categorias pra navegar, a busca vira
+                        // o jeito principal de achar produto. Sem busca:
+                        // continua a grade de cards de sempre.
+                        if (isSearching) {
+                          return (
+                            <button
+                              key={product.id}
+                              id={`search-item-${index}`}
+                              onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
+                              onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
+                              disabled={outOfStock || inactive}
+                              className={`relative flex items-center gap-3 p-2.5 rounded-xl border text-left transition-all select-none ${stateClasses}`}
+                            >
+                              {product.imageUrl ? (
+                                <img src={product.imageUrl} alt="" className="w-10 h-10 rounded object-cover shrink-0" loading="lazy" />
+                              ) : (
+                                <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center shrink-0">
+                                  <span className="text-[10px] font-bold text-gray-400">
+                                    {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold text-gray-800 truncate">{product.name}</p>
+                                <p className={`text-xs mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
+                                  {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
+                                </p>
+                              </div>
+                              <p className="text-mr-red font-bold text-sm tabular-nums shrink-0">{formatCurrency(displayPrice)}</p>
+                              {!inactive && product.promoActive && product.promoPrice > 0 && (
+                                <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
+                              )}
+                            </button>
+                          );
+                        }
+
                         return (
                           <button
                             key={product.id}
@@ -2727,17 +2765,7 @@ export default function POS() {
                             onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
                             onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
                             disabled={outOfStock || inactive}
-                            className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all select-none ${
-                              flashedProductId === product.id
-                                ? 'bg-green-50 border-green-400 ring-1 ring-green-400'
-                                : inactive
-                                ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
-                                : outOfStock
-                                  ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
-                                  : index === selectedIndex && search.trim().length > 0
-                                    ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-2 ring-mr-yellow z-10'
-                                    : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 active:scale-95 cursor-pointer'
-                            }`}
+                            className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all select-none ${stateClasses} active:scale-95`}
                           >
                             {product.imageUrl ? (
                               <img src={product.imageUrl} alt="" className="w-7 h-7 rounded object-cover mb-1.5" loading="lazy" />
