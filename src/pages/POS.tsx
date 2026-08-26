@@ -637,6 +637,7 @@ export default function POS() {
     if (e.key === 'Escape') {
       if (selectedProductForAdd) {
         setSelectedProductForAdd(null);
+        setSearch('');
         setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
       } else if (search) {
         setSearch('');
@@ -905,21 +906,31 @@ export default function POS() {
     setTimeout(() => setAlertMessage(''), ms);
   };
 
+  // Resultados da busca — usados só pelo dropdown embaixo da busca e pela
+  // navegação por teclado (Enter/setas). A grade de produtos, abaixo, não
+  // depende disso — ela sempre mostra o catálogo inteiro, sem categorias.
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
+    if (!q) return [];
     return products
-      .filter(p => {
-        return !q ||
-          (p.name || '').toLowerCase().includes(q) ||
-          p.barcode?.includes(deferredSearch) ||
-          p.code?.toString() === deferredSearch;
-      })
+      .filter(p =>
+        (p.name || '').toLowerCase().includes(q) ||
+        p.barcode?.includes(deferredSearch) ||
+        p.code?.toString() === deferredSearch
+      )
       .sort((a, b) => {
         if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
         return a.name.localeCompare(b.name);
       })
       .slice(0, 80);
   }, [deferredSearch, products]);
+
+  const browseProducts = useMemo(() => {
+    return [...products].sort((a, b) => {
+      if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
+      return a.name.localeCompare(b.name);
+    });
+  }, [products]);
 
   // Sprint 2 (UX/UI) — Fase 1: número de colunas do grid segue a largura
   // real do container (medida via ResizeObserver), em vez de fixo em 2 —
@@ -955,23 +966,17 @@ export default function POS() {
     return () => observer.disconnect();
   }, []);
 
-  // Sem categorias, buscar produto mostra os resultados numa lista vertical
-  // (1 produto por linha, com preço/estoque visíveis) em vez da grade de
-  // cards — a grade continua sendo usada pra navegar sem buscar nada.
-  const isSearching = search.trim().length > 0;
-  const effectiveColumns = isSearching ? 1 : gridColumns;
-
   const productRows = useMemo(() => {
     const rows: Product[][] = [];
-    for (let i = 0; i < filteredProducts.length; i += effectiveColumns)
-      rows.push(filteredProducts.slice(i, i + effectiveColumns));
+    for (let i = 0; i < browseProducts.length; i += gridColumns)
+      rows.push(browseProducts.slice(i, i + gridColumns));
     return rows;
-  }, [filteredProducts, effectiveColumns]);
+  }, [browseProducts, gridColumns]);
 
   const productVirtualizer = useVirtualizer({
     count: productRows.length,
     getScrollElement: () => productScrollRef.current,
-    estimateSize: () => (isSearching ? 72 : 148),
+    estimateSize: () => 148,
     overscan: 3,
   });
 
@@ -1267,6 +1272,15 @@ export default function POS() {
     }
   })();
 
+  // Dropdown de busca — produto simples soma direto e fecha (busca limpa);
+  // produto complexo abre o Produto Ativo e mantém o nome na busca (mesmo
+  // padrão visual da referência), sem duplicar a lógica de addToCart.
+  const handleSearchResultClick = (product: Product) => {
+    const wasSimple = isSimpleProduct(product);
+    addToCart(product);
+    setSearch(wasSimple ? '' : product.name);
+  };
+
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -1286,8 +1300,7 @@ export default function POS() {
       e.preventDefault();
       const selectedProduct = filteredProducts[selectedIndex];
       if (selectedProduct && selectedProduct.stock > 0) {
-        addToCart(selectedProduct);
-        setSearch('');
+        handleSearchResultClick(selectedProduct);
       }
     } else if (e.key === 'Escape') {
       setSearch('');
@@ -2649,7 +2662,113 @@ export default function POS() {
           ) : (
             <kbd className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gray-400 border border-gray-200 rounded px-1.5 py-0.5 pointer-events-none">F2</kbd>
           )}
+
+          {/* Dropdown de resultados — some assim que um produto é escolhido
+              (selectedProductForAdd truthy) ou a busca fica vazia. A grade
+              abaixo continua sempre visível/navegável por baixo. */}
+          {search.trim().length > 0 && !selectedProductForAdd && (
+            <div className="absolute z-40 left-0 right-0 top-full mt-1.5 bg-white border border-gray-200 rounded-xl shadow-2xl max-h-[420px] overflow-y-auto">
+              {filteredProducts.length === 0 ? (
+                <div className="p-4 text-center text-sm text-gray-400">Nenhum produto encontrado</div>
+              ) : (
+                filteredProducts.map((product, index) => {
+                  const outOfStock = getEffectiveStock(product) <= 0;
+                  const inactive = product.isActive === false;
+                  const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
+                  return (
+                    <button
+                      key={product.id}
+                      id={`search-item-${index}`}
+                      onClick={() => { if (!outOfStock && !inactive) handleSearchResultClick(product); }}
+                      disabled={outOfStock || inactive}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 border-b border-gray-50 last:border-0 text-left transition-colors ${
+                        inactive ? 'opacity-60 cursor-not-allowed'
+                        : outOfStock ? 'opacity-40 cursor-not-allowed'
+                        : index === selectedIndex ? 'bg-yellow-50' : 'hover:bg-gray-50 cursor-pointer'
+                      }`}
+                    >
+                      {product.imageUrl ? (
+                        <img src={product.imageUrl} alt="" className="w-9 h-9 rounded object-cover shrink-0" loading="lazy" />
+                      ) : (
+                        <div className="w-9 h-9 rounded bg-gray-100 flex items-center justify-center shrink-0">
+                          <span className="text-[9px] font-bold text-gray-400">
+                            {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                          </span>
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-gray-800 truncate">{product.name}</p>
+                        <p className={`text-xs mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
+                          {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
+                        </p>
+                      </div>
+                      <p className="text-mr-red font-bold text-sm tabular-nums shrink-0">{formatCurrency(displayPrice)}</p>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Quant. compacta ao lado da busca — mesmo addQuantity/setAddQuantity
+            do Produto Ativo (só produto não-pesável; pesável mantém seu
+            próprio controle de peso/pacote dentro do painel). */}
+        {selectedProductForAdd && !selectedProductForAdd.isWeighted && (
+          <div className="shrink-0 flex items-center gap-1 border border-gray-200 rounded-xl px-2 h-14 bg-white">
+            <span className="text-xs font-semibold text-gray-500 mr-1 whitespace-nowrap">Quant:</span>
+            <button
+              type="button"
+              onClick={() => adjustAddQuantity(-1)}
+              className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg border border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <Input
+              id="add-quantity-input"
+              type="number"
+              min={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
+              step={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
+              max={priceMode === 'box' || priceMode === 'wholesaleBox' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
+              value={addQuantity || ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                setAddQuantity(val);
+                const qty = parseFloat(val);
+                if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
+                  const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
+                  setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+                  setPriceMode(nextTier.mode);
+                }
+              }}
+              className="h-9 w-16 text-center px-1"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const modeToId: Record<string, string> = {
+                    promo: 'price-btn-promo',
+                    unit: 'price-btn-varejo',
+                    wholesale: 'price-btn-atacado',
+                    atacarejo: 'price-btn-atacarejo',
+                    box: 'price-btn-caixa',
+                    wholesaleBox: 'price-btn-wholesale-box',
+                    reprice: 'price-btn-reprice',
+                    kit: 'price-btn-kit',
+                  };
+                  const btnId = modeToId[priceMode] || 'price-btn-varejo';
+                  (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => adjustAddQuantity(1)}
+              className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg border border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         {!currentRegister && (
           <Button variant="outline" size="sm" onClick={() => navigate('/painel/caixa')}
             className="h-14 shrink-0 border-amber-500 text-amber-400 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent rounded-xl">
@@ -2670,7 +2789,7 @@ export default function POS() {
               (o navegador mantém scrollTop de um elemento display:none) sem
               usar position:absolute e sem afetar a virtualização. */}
           <div className={`flex-1 overflow-y-auto p-2 bg-gray-50 ${selectedProductForAdd ? 'hidden' : ''}`} ref={productScrollRef}>
-            {filteredProducts.length === 0 ? (
+            {browseProducts.length === 0 ? (
               !productsLoaded ? (
                 <div className="grid grid-cols-2 gap-2">
                   {Array.from({ length: 8 }).map((_, i) => (
@@ -2699,69 +2818,26 @@ export default function POS() {
                         width: '100%',
                         transform: `translateY(${virtualRow.start}px)`,
                         display: 'grid',
-                        gridTemplateColumns: `repeat(${effectiveColumns}, minmax(0, 1fr))`,
+                        gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
                         gap: '0.5rem',
                       }}
                       className="pb-2"
                     >
-                      {rowProducts.map((product, relIdx) => {
-                        const index = virtualRow.index * effectiveColumns + relIdx;
+                      {rowProducts.map((product) => {
                         const outOfStock = getEffectiveStock(product) <= 0;
                         const inactive = product.isActive === false;
                         const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
-                        const isSelected = index === selectedIndex && search.trim().length > 0;
                         const stateClasses = flashedProductId === product.id
                           ? 'bg-green-50 border-green-400 ring-1 ring-green-400'
                           : inactive
                           ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
                           : outOfStock
                             ? 'bg-gray-100/70 border-gray-200 opacity-40 cursor-not-allowed'
-                            : isSelected
-                              ? 'bg-yellow-50 border-mr-yellow cursor-pointer ring-2 ring-mr-yellow z-10'
-                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 cursor-pointer';
-
-                        // Buscando produto: lista vertical (1 por linha,
-                        // imagem pequena + nome + preço + estoque lado a
-                        // lado) — sem categorias pra navegar, a busca vira
-                        // o jeito principal de achar produto. Sem busca:
-                        // continua a grade de cards de sempre.
-                        if (isSearching) {
-                          return (
-                            <button
-                              key={product.id}
-                              id={`search-item-${index}`}
-                              onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
-                              onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
-                              disabled={outOfStock || inactive}
-                              className={`relative flex items-center gap-3 p-2.5 rounded-xl border text-left transition-all select-none ${stateClasses}`}
-                            >
-                              {product.imageUrl ? (
-                                <img src={product.imageUrl} alt="" className="w-10 h-10 rounded object-cover shrink-0" loading="lazy" />
-                              ) : (
-                                <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center shrink-0">
-                                  <span className="text-[10px] font-bold text-gray-400">
-                                    {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
-                                  </span>
-                                </div>
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-gray-800 truncate">{product.name}</p>
-                                <p className={`text-xs mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
-                                  {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
-                                </p>
-                              </div>
-                              <p className="text-mr-red font-bold text-sm tabular-nums shrink-0">{formatCurrency(displayPrice)}</p>
-                              {!inactive && product.promoActive && product.promoPrice > 0 && (
-                                <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
-                              )}
-                            </button>
-                          );
-                        }
+                            : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300 cursor-pointer';
 
                         return (
                           <button
                             key={product.id}
-                            id={`search-item-${index}`}
                             onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
                             onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
                             disabled={outOfStock || inactive}
@@ -2814,6 +2890,7 @@ export default function POS() {
                   <button
                     onClick={() => {
                       setSelectedProductForAdd(null);
+                      setSearch('');
                       setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
                     }}
                     className="text-gray-400 hover:text-gray-600"
@@ -2852,83 +2929,23 @@ export default function POS() {
                         </div>
                       )}
 
-                      {!selectedProductForAdd.isWeighted && (
-                        <div className="mt-4">
-                          <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
-                            {priceMode === 'box' || priceMode === 'wholesaleBox'
-                              ? `Quantidade de ${selectedProductForAdd.boxType === 'caixa' ? 'Caixas' : 'Fardos'}`
-                              : 'Quantidade'}
-                          </label>
-                          {/* Mesmo estado (addQuantity) e mesmo recálculo de
-                              camada (calculatePrice) de sempre — só a
-                              posição no JSX mudou (subiu pra perto do nome). */}
-                          <div className="flex flex-wrap items-center gap-3 xl:gap-2 2xl:gap-3">
-                            <button
-                              type="button"
-                              onClick={() => adjustAddQuantity(-1)}
-                              className="w-16 h-16 xl:w-12 xl:h-12 2xl:w-16 2xl:h-16 shrink-0 flex items-center justify-center rounded-xl border-2 border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors text-2xl"
-                            >
-                              <Minus className="w-6 h-6 xl:w-5 xl:h-5 2xl:w-6 2xl:h-6" />
-                            </button>
-                            <Input
-                              id="add-quantity-input"
-                              type="number"
-                              min={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
-                              step={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
-                              max={priceMode === 'box' || priceMode === 'wholesaleBox' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
-                              value={addQuantity || ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setAddQuantity(val);
-                                const qty = parseFloat(val);
-                                if (!isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
-                                  const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
-                                  setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-                                  setPriceMode(nextTier.mode);
-                                }
-                              }}
-                              className="h-16 w-24 text-4xl font-bold text-center px-1 shrink-0 xl:h-12 xl:w-20 xl:text-3xl 2xl:h-16 2xl:w-24 2xl:text-4xl"
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  const modeToId: Record<string, string> = {
-                                    promo: 'price-btn-promo',
-                                    unit: 'price-btn-varejo',
-                                    wholesale: 'price-btn-atacado',
-                                    atacarejo: 'price-btn-atacarejo',
-                                    box: 'price-btn-caixa',
-                                    wholesaleBox: 'price-btn-wholesale-box',
-                                    reprice: 'price-btn-reprice',
-                                    kit: 'price-btn-kit',
-                                  };
-                                  const btnId = modeToId[priceMode] || 'price-btn-varejo';
-                                  (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
-                                }
-                              }}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => adjustAddQuantity(1)}
-                              className="w-16 h-16 xl:w-12 xl:h-12 2xl:w-16 2xl:h-16 shrink-0 flex items-center justify-center rounded-xl border-2 border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors text-2xl"
-                            >
-                              <Plus className="w-6 h-6 xl:w-5 xl:h-5 2xl:w-6 2xl:h-6" />
-                            </button>
-                          </div>
-                          {(() => {
-                            const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
-                            const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
-                            const hints: string[] = [];
-                            if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
-                              hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
-                            }
-                            if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
-                              hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
-                            }
-                            if (hints.length === 0) return null;
-                            return <p className="mt-2 text-xs text-gray-500">{hints.join(' | ')}</p>;
-                          })()}
-                        </div>
-                      )}
+                      {/* A quantidade (+/-) saiu daqui e foi pro campo "Quant:"
+                          ao lado da busca (mesmo addQuantity/adjustAddQuantity,
+                          só mudou de lugar no JSX). Aqui fica só o aviso de
+                          quantidade mínima pra atacado/atacarejo. */}
+                      {!selectedProductForAdd.isWeighted && (() => {
+                        const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
+                        const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
+                        const hints: string[] = [];
+                        if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
+                          hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
+                        }
+                        if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
+                          hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
+                        }
+                        if (hints.length === 0) return null;
+                        return <p className="mt-2 text-xs text-gray-500">{hints.join(' | ')}</p>;
+                      })()}
                     </div>
                   </div>
 
@@ -3158,6 +3175,7 @@ export default function POS() {
                     className="flex-1 h-12 text-sm font-medium rounded-xl"
                     onClick={() => {
                       setSelectedProductForAdd(null);
+                      setSearch('');
                       setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
                     }}
                   >
