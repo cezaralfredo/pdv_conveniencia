@@ -2774,8 +2774,8 @@ export default function POS() {
               produto complexo está em edição. Todo o conteúdo/lógica é o
               mesmo do antigo modal "Adicionar Produto", só reestilizado. */}
           {selectedProductForAdd && (
-            <div className="flex-1 overflow-y-auto bg-white">
-              <div className="w-full max-w-lg mx-auto border border-gray-200 rounded-xl overflow-hidden my-4">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden bg-white">
+              <div className="w-full max-w-lg 2xl:max-w-2xl mx-auto border border-gray-200 rounded-xl overflow-hidden my-4">
                 {/* Redesign visual — cabeçalho igual ao padrão da referência
                     (ícone + label maiúsculo + borda inferior de destaque) */}
                 <div className="flex items-center justify-between px-4 py-2.5 bg-amber-50 border-b-2 border-mr-yellow">
@@ -2801,11 +2801,11 @@ export default function POS() {
                       pesável mantém o próprio controle de peso/pacote
                       abaixo, sem "+/-" — não existe unidade discreta pra
                       incrementar num produto vendido por peso). */}
-                  <div className="grid grid-cols-[220px_1fr] gap-5 mb-5">
+                  <div className="grid grid-cols-[220px_1fr] xl:grid-cols-[140px_1fr] 2xl:grid-cols-[220px_1fr] gap-5 xl:gap-4 2xl:gap-5 mb-5">
                     {selectedProductForAdd.imageUrl ? (
-                      <img src={selectedProductForAdd.imageUrl} alt="" className="w-[220px] h-[220px] rounded-lg object-contain border border-gray-200 bg-white" />
+                      <img src={selectedProductForAdd.imageUrl} alt="" className="w-[220px] h-[220px] xl:w-[140px] xl:h-[140px] 2xl:w-[220px] 2xl:h-[220px] rounded-lg object-contain border border-gray-200 bg-white" />
                     ) : (
-                      <div className="w-[220px] h-[220px] rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200">
+                      <div className="w-[220px] h-[220px] xl:w-[140px] xl:h-[140px] 2xl:w-[220px] 2xl:h-[220px] rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200">
                         <span className="text-3xl font-bold text-gray-400">
                           {selectedProductForAdd.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                         </span>
@@ -2834,13 +2834,13 @@ export default function POS() {
                           {/* Mesmo estado (addQuantity) e mesmo recálculo de
                               camada (calculatePrice) de sempre — só a
                               posição no JSX mudou (subiu pra perto do nome). */}
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-3 xl:gap-2 2xl:gap-3">
                             <button
                               type="button"
                               onClick={() => adjustAddQuantity(-1)}
-                              className="w-16 h-16 shrink-0 flex items-center justify-center rounded-xl border-2 border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors text-2xl"
+                              className="w-16 h-16 xl:w-12 xl:h-12 2xl:w-16 2xl:h-16 shrink-0 flex items-center justify-center rounded-xl border-2 border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors text-2xl"
                             >
-                              <Minus className="w-6 h-6" />
+                              <Minus className="w-6 h-6 xl:w-5 xl:h-5 2xl:w-6 2xl:h-6" />
                             </button>
                             <Input
                               id="add-quantity-input"
@@ -2859,7 +2859,7 @@ export default function POS() {
                                   setPriceMode(nextTier.mode);
                                 }
                               }}
-                              className="h-16 w-24 text-4xl font-bold text-center px-1"
+                              className="h-16 w-24 text-4xl font-bold text-center px-1 shrink-0 xl:h-12 xl:w-20 xl:text-3xl 2xl:h-16 2xl:w-24 2xl:text-4xl"
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                   e.preventDefault();
@@ -2881,9 +2881,9 @@ export default function POS() {
                             <button
                               type="button"
                               onClick={() => adjustAddQuantity(1)}
-                              className="w-16 h-16 shrink-0 flex items-center justify-center rounded-xl border-2 border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors text-2xl"
+                              className="w-16 h-16 xl:w-12 xl:h-12 2xl:w-16 2xl:h-16 shrink-0 flex items-center justify-center rounded-xl border-2 border-mr-yellow text-amber-700 hover:bg-amber-50 transition-colors text-2xl"
                             >
-                              <Plus className="w-6 h-6" />
+                              <Plus className="w-6 h-6 xl:w-5 xl:h-5 2xl:w-6 2xl:h-6" />
                             </button>
                           </div>
                           {(() => {
