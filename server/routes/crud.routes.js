@@ -166,6 +166,12 @@ models.forEach(modelName => {
         if (!item.id && modelName !== 'companySettings') continue;
         let id = item.id ? item.id.toString() : 'company';
 
+        // Sprint 1 da auditoria do PDV — Correção 3 (extensão pro sync em
+        // lote): sobreposições (desconto/preço manual) aplicadas com sucesso
+        // nesta venda — só viram AuditLog depois que o upsert/sub-itens
+        // desta iteração forem persistidos com sucesso.
+        let saleSyncOverrides = [];
+
         // Separa itens aninhados (SaleItem, PresaleItem, etc.)
         const { items: subItems, flows, ...cleanItem } = item;
 
@@ -299,6 +305,62 @@ models.forEach(modelName => {
           cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
           if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
           else delete cleanItem.amountReceived;
+          // Não é coluna do modelo Sale — só usado abaixo para a autorização.
+          delete cleanItem.discountOverrideToken;
+
+          // Sprint 1 da auditoria do PDV — Correção 3 (extensão pro sync em
+          // lote): esta rota genérica grava discount/preço de item numa venda
+          // sem passar pela mesma checagem que já existe em PUT /api/sale/:id.
+          // Hoje o frontend nunca chama este endpoint com dados reais (só
+          // com array vazio, no logout), mas é uma rota autenticada e
+          // alcançável diretamente — sem isso, dava pra contornar a
+          // autorização de gerente só chamando este endpoint em vez do PUT.
+          const hasSubItemsPayload = !!(subItems && Array.isArray(subItems) && subItems.length > 0);
+          const existingSaleForSyncAuth = await prisma.sale.findUnique({ where: { id }, select: { discount: true } });
+
+          const rawItemsForSyncAuth = hasSubItemsPayload
+            ? subItems
+            : await prisma.saleItem.findMany({
+                where: { saleId: id },
+                select: { productId: true, unitPrice: true, quantity: true, productName: true, isWholesale: true, isAtacarejo: true, isBox: true, isKit: true, isWeighted: true },
+              });
+          const existingSyncItemsById = hasSubItemsPayload
+            ? new Map((await prisma.saleItem.findMany({ where: { saleId: id }, select: { id: true, unitPrice: true } })).map(it => [it.id, it.unitPrice]))
+            : new Map();
+
+          const syncAuthProductIds = [...new Set(rawItemsForSyncAuth.map(si => si.productId).filter(Boolean))];
+          const syncAuthProducts = syncAuthProductIds.length > 0
+            ? await prisma.product.findMany({
+                where: { id: { in: syncAuthProductIds } },
+                select: {
+                  id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
+                  promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
+                  pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
+                },
+              })
+            : [];
+          const syncAuthProductsById = new Map(syncAuthProducts.map(p => [p.id, p]));
+          const syncAuthSettings = await prisma.companySettings.findUnique({
+            where: { id: 'company' },
+            select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+          });
+
+          try {
+            saleSyncOverrides = resolveSaleEditAuthorization({
+              id,
+              cleanDiscount: cleanItem.discount,
+              discountOverrideToken: item.discountOverrideToken,
+              hasSubItemsPayload,
+              rawItems: rawItemsForSyncAuth,
+              existingDiscount: existingSaleForSyncAuth ? existingSaleForSyncAuth.discount : null,
+              existingItemsById: existingSyncItemsById,
+              productsById: syncAuthProductsById,
+              settings: syncAuthSettings,
+              consumeToken: consumeOverrideToken,
+            });
+          } catch (authError) {
+            return res.status(403).json({ error: authError.message });
+          }
         }
         else if (modelName === 'payable') {
           cleanItem.amount = safeParseFloat(cleanItem.amount);
@@ -425,6 +487,25 @@ models.forEach(modelName => {
             }
           }
         }
+
+        // Sprint 1 da auditoria do PDV — Correção 3 (extensão pro sync em
+        // lote): log da AÇÃO REALMENTE APLICADA nesta venda — só chega aqui
+        // depois que o upsert/sub-itens desta iteração foram persistidos com
+        // sucesso. Uma tentativa sem token válido já foi barrada mais acima
+        // (res.status(403)) e nunca chega neste ponto.
+        if (modelName === 'sale') {
+          for (const ov of saleSyncOverrides) {
+            auditLog({
+              userId: ov.requesterId, username: ov.requesterUsername,
+              action: ov.type === 'discount' ? 'DISCOUNT_APPLIED' : 'MANUAL_PRICE_OVERRIDE',
+              entityType: ov.type === 'discount' ? 'sale' : 'product',
+              entityId: ov.entityId,
+              oldValue: ov.oldValue, newValue: ov.newValue,
+              meta: { reason: ov.reason, authorizerId: ov.authorizerId, authorizerName: ov.authorizerName, method: ov.method, saleId: id, viaSaleSync: true },
+              ip: req.ip,
+            });
+          }
+        }
       }
       io.emit('data:changed', { model: modelName });
       res.json({ success: true });
@@ -535,6 +616,8 @@ models.forEach(modelName => {
         cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
         if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
         else delete cleanItem.amountReceived;
+        // Não é coluna do modelo Sale — só usado abaixo para a autorização.
+        delete cleanItem.discountOverrideToken;
 
         // Recalcula total server-side quando itens estão presentes (impede manipulação de preço)
         if (subItems && Array.isArray(subItems) && subItems.length > 0) {
