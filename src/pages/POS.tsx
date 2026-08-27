@@ -2612,20 +2612,14 @@ export default function POS() {
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-white">
 
-      {/* Redesign visual — header local (não mexe em Layout.tsx/breadcrumb) */}
-      <div className="shrink-0 px-6 py-4 border-b border-gray-200">
-        <h1 className="text-xl font-bold text-gray-900">PDV</h1>
-        <p className="text-sm text-gray-500">Realize vendas de forma rápida e prática</p>
-      </div>
-
       {/* ── BARRA SUPERIOR: BUSCA ── */}
-      <div className="shrink-0 flex gap-2 items-center px-6 py-3">
+      <div className="shrink-0 flex gap-2 items-center px-6 py-2">
         <div className="flex-1 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10 pointer-events-none" />
           <Input
             id="pos-search-input"
             placeholder="Buscar produto por nome ou código..."
-            className="pl-12 pr-14 h-14 text-base bg-white border-gray-200 text-gray-900 placeholder:text-gray-400 focus:border-mr-yellow focus:ring-0 rounded-xl"
+            className="pl-12 pr-14 h-12 text-base bg-white border-gray-200 text-gray-900 placeholder:text-gray-400 focus:border-mr-yellow focus:ring-0 rounded-xl"
             value={search || ''}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleSearchKeyDown}
@@ -2691,7 +2685,7 @@ export default function POS() {
             do Produto Ativo (só produto não-pesável; pesável mantém seu
             próprio controle de peso/pacote dentro do painel). */}
         {selectedProductForAdd && !selectedProductForAdd.isWeighted && (
-          <div className="shrink-0 flex items-center gap-1 border border-gray-200 rounded-xl px-2 h-14 bg-white">
+          <div className="shrink-0 flex items-center gap-1 border border-gray-200 rounded-xl px-2 h-12 bg-white">
             <span className="text-xs font-semibold text-gray-500 mr-1 whitespace-nowrap">Quant:</span>
             <button
               type="button"
@@ -2747,7 +2741,7 @@ export default function POS() {
         )}
         {!currentRegister && (
           <Button variant="outline" size="sm" onClick={() => navigate('/painel/caixa')}
-            className="h-14 shrink-0 border-amber-500 text-amber-400 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent rounded-xl">
+            className="h-12 shrink-0 border-amber-500 text-amber-400 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent rounded-xl">
             <Lock className="w-4 h-4 mr-1.5" /> Abrir Caixa
           </Button>
         )}
@@ -2760,8 +2754,8 @@ export default function POS() {
           Mesmos estados/handlers de sempre (addQuantity, addPrice,
           priceMode, confirmAddToCart) — só mudou a composição visual. */}
       {selectedProductForAdd && (
-        <div className="shrink-0 px-6 pb-3">
-          <div className="border border-gray-200 rounded-xl bg-white p-3">
+        <div className="shrink-0 px-6 pb-2">
+          <div className="border border-gray-200 rounded-xl bg-white p-2">
             {selectedProductForAdd.isWeighted ? (
               <div className="flex flex-wrap items-end gap-3">
                 <div>
@@ -2838,7 +2832,7 @@ export default function POS() {
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-end gap-1.5">
                   {(() => {
                     const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
                       if (e.key === 'Enter') {
@@ -2857,55 +2851,55 @@ export default function POS() {
                     };
                     return (<>
                       {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
-                        <Button id="price-btn-promo" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none ${priceMode === 'promo' ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/20' : 'border-amber-200 bg-amber-50/20 hover:border-amber-500 hover:bg-amber-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.promoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('promo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-promo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none ${priceMode === 'promo' ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/20' : 'border-amber-200 bg-amber-50/20 hover:border-amber-500 hover:bg-amber-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.promoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('promo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-amber-600 flex items-center gap-1"><TrendingUp className="w-3 h-3" /> Promocional</span>
                           <span className="font-black text-sm text-amber-700">{formatCurrency(selectedProductForAdd.promoPrice)}</span>
                         </Button>
                       )}
-                      <Button id="price-btn-varejo" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-mr-red focus:outline-none ${priceMode === 'unit' ? 'border-mr-red bg-mr-red/5 ring-2 ring-mr-red/20' : 'border-gray-100 hover:border-mr-red/50 hover:bg-mr-red/5'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.sellPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('unit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                      <Button id="price-btn-varejo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-mr-red focus:outline-none ${priceMode === 'unit' ? 'border-mr-red bg-mr-red/5 ring-2 ring-mr-red/20' : 'border-gray-100 hover:border-mr-red/50 hover:bg-mr-red/5'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.sellPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('unit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                         <span className="text-[9px] uppercase font-bold text-gray-500">{priceLabels.retail}</span>
                         <span className="font-bold text-sm text-mr-red">{formatCurrency(selectedProductForAdd.sellPrice)}</span>
                       </Button>
                       {selectedProductForAdd.repricePrice > 0 && (
-                        <Button id="price-btn-reprice" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-pink-500 focus:outline-none ${priceMode === 'reprice' ? 'border-pink-500 bg-pink-50 ring-2 ring-pink-500/20' : 'border-gray-100 hover:border-pink-500/50 hover:bg-pink-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.repricePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('reprice'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-reprice" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-pink-500 focus:outline-none ${priceMode === 'reprice' ? 'border-pink-500 bg-pink-50 ring-2 ring-pink-500/20' : 'border-gray-100 hover:border-pink-500/50 hover:bg-pink-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.repricePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('reprice'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-gray-500">{priceLabels.reprice}</span>
                           <span className="font-bold text-sm text-pink-600">{formatCurrency(selectedProductForAdd.repricePrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.wholesalePrice > 0 && (
-                        <Button id="price-btn-atacado" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-blue-600 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-600/20' : 'border-gray-100 hover:border-blue-600/50 hover:bg-blue-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesalePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesale'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-atacado" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-blue-600 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-600/20' : 'border-gray-100 hover:border-blue-600/50 hover:bg-blue-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesalePrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesale'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-gray-500">{priceLabels.wholesale}</span>
                           <span className="font-bold text-sm text-blue-600">{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.atacarejoPrice > 0 && (
-                        <Button id="price-btn-atacarejo" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-cyan-600 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-600 bg-cyan-50 ring-2 ring-cyan-600/20' : 'border-gray-100 hover:border-cyan-600/50 hover:bg-cyan-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.atacarejoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('atacarejo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-atacarejo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-cyan-600 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-600 bg-cyan-50 ring-2 ring-cyan-600/20' : 'border-gray-100 hover:border-cyan-600/50 hover:bg-cyan-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.atacarejoPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('atacarejo'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-gray-500">{priceLabels.atacarejo}</span>
                           <span className="font-bold text-sm text-cyan-700">{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.boxPrice > 0 && (
-                        <Button id="price-btn-caixa" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-green-600 focus:outline-none ${priceMode === 'box' ? 'border-green-600 bg-green-50 ring-2 ring-green-600/20' : 'border-gray-100 hover:border-green-600/50 hover:bg-green-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.boxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('box'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-caixa" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-green-600 focus:outline-none ${priceMode === 'box' ? 'border-green-600 bg-green-50 ring-2 ring-green-600/20' : 'border-gray-100 hover:border-green-600/50 hover:bg-green-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.boxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('box'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-gray-500">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
                           <span className="font-bold text-sm text-green-600">{formatCurrency(selectedProductForAdd.boxPrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.wholesaleBoxPrice > 0 && (
-                        <Button id="price-btn-wholesale-box" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-orange-600 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-600 bg-orange-50 ring-2 ring-orange-600/20' : 'border-gray-100 hover:border-orange-600/50 hover:bg-orange-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesaleBoxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesaleBox'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-wholesale-box" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-orange-600 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-600 bg-orange-50 ring-2 ring-orange-600/20' : 'border-gray-100 hover:border-orange-600/50 hover:bg-orange-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.wholesaleBoxPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('wholesaleBox'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-gray-500">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
                           <span className="font-bold text-sm text-orange-600">{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.kitPrice > 0 && (
-                        <Button id="price-btn-kit" variant="outline" className={`h-auto py-2 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-purple-600 focus:outline-none ${priceMode === 'kit' ? 'border-purple-600 bg-purple-50 ring-2 ring-purple-600/20' : 'border-gray-100 hover:border-purple-600/50 hover:bg-purple-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.kitPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('kit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
+                        <Button id="price-btn-kit" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-purple-600 focus:outline-none ${priceMode === 'kit' ? 'border-purple-600 bg-purple-50 ring-2 ring-purple-600/20' : 'border-gray-100 hover:border-purple-600/50 hover:bg-purple-50'}`} onClick={() => { setAddPrice(Number(selectedProductForAdd.kitPrice || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})); setPriceMode('kit'); document.getElementById('add-price-input')?.focus(); }} onKeyDown={priceBtnKeyDown}>
                           <span className="text-[9px] uppercase font-bold text-gray-500">Kit / Combo</span>
                           <span className="font-bold text-sm text-purple-600">{formatCurrency(selectedProductForAdd.kitPrice)}</span>
                         </Button>
                       )}
                     </>);
                   })()}
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-semibold text-gray-500 whitespace-nowrap">
                       {priceMode === 'box'
                         ? `Preço ${selectedProductForAdd?.boxType === 'caixa' ? 'Caixa' : 'Fardo'} ${priceLabels.retail} (R$)`
                         : priceMode === 'wholesaleBox'
@@ -2916,7 +2910,7 @@ export default function POS() {
                               ? `${priceLabels.atacarejo} (R$)`
                               : `${priceLabels.retail} (R$)`}
                     </label>
-                    <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="h-10 w-32" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
+                    <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="h-9 w-28" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
                   </div>
                   {(() => {
                     const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
@@ -2929,7 +2923,7 @@ export default function POS() {
                       hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
                     }
                     if (hints.length === 0) return null;
-                    return <p className="text-xs text-gray-500 pb-2">{hints.join(' | ')}</p>;
+                    return <p className="text-xs text-gray-500">{hints.join(' | ')}</p>;
                   })()}
                   <div className="flex items-center gap-3">
                     <div className="text-sm"><span className="text-gray-500">Subtotal: </span><span className="font-bold text-mr-red">{formatCurrency(activeItemSubtotal)}</span></div>
@@ -3051,7 +3045,7 @@ export default function POS() {
         <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
 
           {/* Cabeçalho do painel */}
-          <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-gray-200">
+          <div className="shrink-0 flex items-center justify-between px-4 py-1.5 border-b border-gray-200">
             <div className="flex items-center gap-2">
               <ShoppingCart className="w-4 h-4 text-gray-500" />
               <span className="text-xs font-black uppercase tracking-wide text-gray-700">Lista da Venda</span>
@@ -3079,7 +3073,7 @@ export default function POS() {
           )}
 
           {/* Cabeçalho tabela carrinho */}
-          <div className="shrink-0 grid grid-cols-[2.5rem_9rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-2.5 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide">
+          <div className="shrink-0 grid grid-cols-[2.5rem_9rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-1.5 bg-gray-50 border-b text-xs font-bold text-gray-400 uppercase tracking-wide">
             <span>#</span>
             <span>Qtd</span>
             <span>Produto</span>
@@ -3117,7 +3111,7 @@ export default function POS() {
                       else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
                       else if (e.key === 'ArrowUp') { e.preventDefault(); const prev = e.currentTarget.previousElementSibling as HTMLElement; if (prev) prev.focus(); else document.getElementById('pos-search-input')?.focus(); }
                     }}
-                    className="grid grid-cols-[2.5rem_9rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-3 border-b border-gray-50 hover:bg-gray-50/70 items-center focus:outline-none focus:bg-mr-red/5"
+                    className="grid grid-cols-[2.5rem_9rem_1fr_6.5rem_2.5rem] gap-2 px-4 py-2 border-b border-gray-50 hover:bg-gray-50/70 items-center focus:outline-none focus:bg-mr-red/5"
                   >
                     <span className="text-sm text-gray-400 font-medium">{idx + 1}</span>
                     <div className="flex items-center gap-0.5">
@@ -3161,7 +3155,7 @@ export default function POS() {
           <div className="shrink-0 border-t border-gray-200 bg-gray-50">
 
             {/* Cliente / Entrega / Desconto (expansível) */}
-            <button className={`w-full flex items-center justify-between px-4 py-2.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+            <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
               onClick={() => setIsCheckoutOpen(v => !v)}>
               <div className="flex items-center gap-2 min-w-0">
                 {isCheckoutOpen
