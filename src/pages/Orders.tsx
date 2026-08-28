@@ -662,7 +662,8 @@ export default function Orders() {
                 const customer = customerMap.get(order.customerId || '');
                 const displayName = order.customerName || (customer ? customer.name : 'Cliente Padrão');
                 return (
-                  <div key={order.id} className="bg-white border rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:shadow-md transition-shadow">
+                  <div key={order.id} className="bg-white border rounded-xl p-4 flex flex-col gap-3 hover:shadow-md transition-shadow">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-mono text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">#{order.id.slice(-6)}</span>
@@ -729,8 +730,9 @@ export default function Orders() {
                         return <span className="text-[10px] uppercase font-bold text-gray-400">Total do Pedido</span>;
                       })()}
                     </div>
+                  </div>
 
-                    <div className="flex flex-wrap gap-2 lg:justify-end">
+                    <div className="flex flex-wrap gap-2 lg:justify-end pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
                       <Button
                         variant="outline"
                         size="sm"
