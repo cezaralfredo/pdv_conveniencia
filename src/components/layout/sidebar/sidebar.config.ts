@@ -1,6 +1,6 @@
 import {
   LayoutDashboard,
-  ShoppingCart, ShoppingBag, Receipt, Users,
+  ShoppingCart, ShoppingBag, Receipt, Users, Monitor,
   Package, Truck, Layers, ClipboardList,
   Wallet, TrendingDown, TrendingUp, Activity, Coffee,
   FileText, BarChart2,
@@ -43,6 +43,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     collapsible: false,
     items: [
       { id: 'pdv',      label: 'PDV',      path: '/painel/pdv',      icon: ShoppingCart, permission: 'pdv'     },
+      { id: 'pdv2',     label: 'PDV 2',    path: '/painel/pdv2',     icon: Monitor,      permission: 'pdv'     },
       { id: 'pedidos',  label: 'Pedidos',  path: '/painel/pedidos',  icon: ShoppingBag,  permission: 'pedidos' },
       { id: 'vendas',   label: 'Vendas',   path: '/painel/vendas',   icon: Receipt,      permission: 'vendas'  },
       { id: 'clientes', label: 'Clientes', path: '/painel/clientes', icon: Users,        permission: 'clientes'},

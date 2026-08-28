@@ -32,7 +32,7 @@ export default function POS() {
   const handleExitPdv = () => {
     const firstAllowed = SIDEBAR_GROUPS
       .flatMap(g => g.items)
-      .find(item => !item.comingSoon && !item.external && item.path !== '/painel/pdv' && hasPermission(item.permission));
+      .find(item => !item.comingSoon && !item.external && item.path !== '/painel/pdv' && item.path !== '/painel/pdv2' && hasPermission(item.permission));
     navigate(firstAllowed?.path || '/painel');
   };
   const [products, setProducts] = useState<Product[]>(() => getProducts());

@@ -1,0 +1,575 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import {
+  getProducts, getCustomers, getCurrentRegister, getCurrentUser, getCompanySettings,
+  getSales, submitCheckout, computeCardFee, adjustCustomerCredit, saveCustomerFast, hasPermission,
+  Product, Customer, SaleItem, Sale, CashFlow,
+} from '@/store/data';
+import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
+import { useDataSync } from '@/hooks/useDataSync';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
+import { roundCurrency } from '@/lib/weight';
+import { printReceipt } from '@/lib/print';
+
+// ───────────────────────────────────────────────────────────────────────────
+// PDV 2 — layout inspirado num PDV de balcão clássico (referência trazida
+// pelo usuário): barra de atalhos F1-F11 sempre visível, grade de itens
+// tabular, 2 formas de pagamento simultâneas com cálculo de troco.
+//
+// Reaproveita as MESMAS funções de dados/checkout do PDV normal
+// (submitCheckout, computeCardFee, adjustCustomerCredit) — a venda cai no
+// mesmo caixa/estoque/relatórios de sempre, só a interface é diferente.
+//
+// Fora do escopo desta 1ª versão (não existe na referência ou é avançado
+// demais pra reproduzir aqui sem risco): kits/combo, produto pesável,
+// override de gerente pra desconto acima do limite, troca/devolução,
+// integração com pedidos/iFood, desconto por linha (%Desc/R$Desc da grade
+// ficam zerados — só existe desconto geral, via F1).
+// ───────────────────────────────────────────────────────────────────────────
+
+type PaymentMethod = 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | 'Crédito Parcelado' | 'Pagar Depois';
+const PAYMENT_METHODS: PaymentMethod[] = ['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'];
+const isCardMethod = (m: PaymentMethod) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado';
+
+type PaymentEntry = { method: PaymentMethod; amount: string };
+
+export default function POS2() {
+  const navigate = useNavigate();
+
+  // "Sair" — mesma lógica do PDV normal: navegar direto pra /painel quebra
+  // pra quem não tem permissão 'dashboard' (ex: Vendedor), o PrivateRoute
+  // joga de volta pro primeiro PDV que a role tem acesso. Exclui os dois
+  // PDVs da lista de destinos válidos, senão "sair" podia cair no outro PDV.
+  const handleExit = () => {
+    const firstAllowed = SIDEBAR_GROUPS
+      .flatMap(g => g.items)
+      .find(item => !item.comingSoon && !item.external && item.path !== '/painel/pdv' && item.path !== '/painel/pdv2' && hasPermission(item.permission));
+    navigate(firstAllowed?.path || '/painel');
+  };
+
+  const [products, setProducts] = useState<Product[]>(() => getProducts());
+  const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
+  const [companySettings, setCompanySettings] = useState(() => getCompanySettings());
+  const [now, setNow] = useState(() => new Date());
+  const [saleNumber] = useState(() => getSales().length + 1);
+
+  useDataSync(['productsUpdated'], () => setProducts(getProducts()));
+  useDataSync(['customersUpdated'], () => setCustomers(getCustomers()));
+  useDataSync(['companySettingsUpdated', 'settingsUpdated'], () => setCompanySettings(getCompanySettings()));
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // ── Item em edição (Qtd + Descrição + Código de Barras + Valor Unitário) ──
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [stagedProduct, setStagedProduct] = useState<Product | null>(null);
+  const [stagedQty, setStagedQty] = useState('1');
+  const [stagedPrice, setStagedPrice] = useState('');
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  const barcodeRef = useRef<HTMLInputElement>(null);
+  const qtyRef = useRef<HTMLInputElement>(null);
+  const priceRef = useRef<HTMLInputElement>(null);
+  const customerRef = useRef<HTMLSelectElement>(null);
+  const payment1Ref = useRef<HTMLSelectElement>(null);
+
+  const filteredProducts = useMemo(() => {
+    const q = barcodeInput.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter(p => p.isActive !== false)
+      .filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        String(p.code || '').includes(q) ||
+        (p.barcode || '').toLowerCase().includes(q))
+      .slice(0, 15);
+  }, [products, barcodeInput]);
+
+  const selectProduct = (p: Product) => {
+    setStagedProduct(p);
+    setBarcodeInput(p.name);
+    setStagedPrice(Number(p.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setStagedQty('1');
+    setShowDropdown(false);
+    setTimeout(() => qtyRef.current?.focus(), 0);
+  };
+
+  const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const q = barcodeInput.trim();
+    if (!q) return;
+    // Bipagem: código de barras exato tem prioridade sobre busca por nome.
+    const exact = products.find(p => p.barcode && p.barcode === q);
+    if (exact) { selectProduct(exact); return; }
+    if (filteredProducts.length === 1) { selectProduct(filteredProducts[0]); return; }
+    setShowDropdown(true);
+  };
+
+  // ── Grade de itens (carrinho) ──
+  const [cart, setCart] = useState<SaleItem[]>([]);
+  const [selectedRow, setSelectedRow] = useState<number | null>(null);
+
+  const commitStagedItem = () => {
+    if (!stagedProduct) { barcodeRef.current?.focus(); return; }
+    const qty = parseFloat(stagedQty.replace(',', '.')) || 0;
+    const price = parseCurrency(stagedPrice) || stagedProduct.sellPrice;
+    if (qty <= 0) { toast.error('Quantidade inválida.'); qtyRef.current?.focus(); return; }
+    if (stagedProduct.stock < qty) { toast.error(`Estoque insuficiente (${stagedProduct.stock} disponível).`); return; }
+    const item: SaleItem = {
+      id: generateId(),
+      productId: stagedProduct.id,
+      code: stagedProduct.code,
+      name: stagedProduct.name,
+      quantity: qty,
+      price,
+      unit: stagedProduct.unit,
+      buyPriceAtSale: stagedProduct.buyPrice,
+    };
+    setCart(prev => [...prev, item]);
+    setStagedProduct(null);
+    setBarcodeInput('');
+    setStagedQty('1');
+    setStagedPrice('');
+    setTimeout(() => barcodeRef.current?.focus(), 0);
+  };
+
+  const removeSelectedRow = () => {
+    if (selectedRow === null || !cart[selectedRow]) return;
+    setCart(prev => prev.filter((_, i) => i !== selectedRow));
+    setSelectedRow(null);
+  };
+
+  const editSelectedRowQty = () => {
+    if (selectedRow === null || !cart[selectedRow]) { qtyRef.current?.focus(); return; }
+    const row = cart[selectedRow];
+    const input = window.prompt(`Nova quantidade para "${row.name}":`, String(row.quantity));
+    if (input === null) return;
+    const qty = parseFloat(input.replace(',', '.'));
+    if (!qty || qty <= 0) { toast.error('Quantidade inválida.'); return; }
+    setCart(prev => prev.map((it, i) => i === selectedRow ? { ...it, quantity: qty } : it));
+  };
+
+  // ── Cliente ──
+  const [customerId, setCustomerId] = useState('');
+  const selectedCustomer = customers.find(c => c.id === customerId) || null;
+
+  // ── Desconto geral (F1) ──
+  const [discountPercent, setDiscountPercent] = useState('');
+
+  // ── Pagamento (Forma Pgto 1 e 2, como na referência) ──
+  const [entries, setEntries] = useState<[PaymentEntry, PaymentEntry]>([
+    { method: 'Dinheiro', amount: '' },
+    { method: 'Dinheiro', amount: '' },
+  ]);
+
+  const totalBruto = useMemo(() => roundCurrency(cart.reduce((s, it) => s + it.quantity * it.price, 0)), [cart]);
+  const discountValue = useMemo(() => {
+    const pct = parseFloat((discountPercent || '0').replace(',', '.')) || 0;
+    return roundCurrency(totalBruto * Math.min(Math.max(pct, 0), 100) / 100);
+  }, [totalBruto, discountPercent]);
+  const totalLiquido = useMemo(() => roundCurrency(Math.max(0, totalBruto - discountValue)), [totalBruto, discountValue]);
+
+  const totalPago = useMemo(() => roundCurrency(entries.reduce((s, e) => s + parseCurrency(e.amount), 0)), [entries]);
+  const troco = useMemo(() => roundCurrency(totalPago - totalLiquido), [totalPago, totalLiquido]);
+  const isFiado = entries[0].method === 'Pagar Depois';
+
+  const setEntry = (idx: 0 | 1, patch: Partial<PaymentEntry>) => {
+    setEntries(prev => {
+      const next = [...prev] as [PaymentEntry, PaymentEntry];
+      next[idx] = { ...next[idx], ...patch };
+      return next;
+    });
+  };
+
+  const currentRegister = getCurrentRegister();
+  const currentUser = getCurrentUser();
+
+  const resetSale = () => {
+    setCart([]);
+    setSelectedRow(null);
+    setStagedProduct(null);
+    setBarcodeInput('');
+    setStagedQty('1');
+    setStagedPrice('');
+    setCustomerId('');
+    setDiscountPercent('');
+    setEntries([{ method: 'Dinheiro', amount: '' }, { method: 'Dinheiro', amount: '' }]);
+    setTimeout(() => barcodeRef.current?.focus(), 0);
+  };
+
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const finalizeSale = async () => {
+    if (cart.length === 0) { toast.error('Carrinho vazio.'); return; }
+    if (!isFiado && !currentRegister) { toast.error('Abra o caixa antes de finalizar a venda.'); return; }
+    if (!isFiado && troco < -0.009) { toast.error('Valor pago é menor que o total.'); return; }
+    if (isProcessing) return;
+
+    const activeEntries = isFiado ? [] : entries.filter(e => parseCurrency(e.amount) > 0);
+    const isSplit = activeEntries.length >= 2;
+    const primaryMethod: PaymentMethod = isFiado ? 'Pagar Depois' : (activeEntries[0]?.method || 'Dinheiro');
+
+    const cardFeeTotal = roundCurrency(activeEntries.reduce((s, e) => s + computeCardFee(parseCurrency(e.amount), e.method, companySettings), 0));
+
+    const newSale: Sale = {
+      id: generateId(),
+      date: new Date().toISOString(),
+      items: cart,
+      total: totalLiquido,
+      paymentMethod: primaryMethod,
+      discount: discountValue || 0,
+      cardFee: cardFeeTotal > 0 ? cardFeeTotal : undefined,
+      registerId: currentRegister?.id,
+      ...(customerId ? { customerId } : {}),
+      ...(selectedCustomer ? { customerName: selectedCustomer.name } : {}),
+      ...(isSplit ? {
+        splitAmount1: parseCurrency(activeEntries[0].amount),
+        splitAmount2: roundCurrency(totalLiquido - parseCurrency(activeEntries[0].amount)),
+      } : {}),
+    };
+
+    const stockChanges = cart.map(it => ({ productId: it.productId, delta: it.quantity }));
+
+    // Lançamentos de caixa — mesmo critério do PDV normal: taxa de cartão
+    // não entra no caixa (fica com a operadora), e o troco sai do valor em
+    // Dinheiro antes de registrar (o caixa recebe só o líquido que fica).
+    const cashFlowEntries: CashFlow[] = [];
+    if (currentRegister && !isFiado) {
+      let changeLeft = troco > 0 ? troco : 0;
+      for (const entry of activeEntries) {
+        let amt = parseCurrency(entry.amount);
+        if (amt <= 0) continue;
+        if (entry.method === 'Dinheiro' && changeLeft > 0) {
+          const deducted = Math.min(amt, changeLeft);
+          amt = roundCurrency(amt - deducted);
+          changeLeft = roundCurrency(changeLeft - deducted);
+          if (amt <= 0) continue;
+        }
+        const net = isCardMethod(entry.method) ? roundCurrency(amt - computeCardFee(amt, entry.method, companySettings)) : amt;
+        cashFlowEntries.push({
+          id: generateId(), type: 'in', amount: net, description: `Venda PDV2 - ${entry.method}`,
+          date: new Date().toISOString(), registerId: currentRegister.id, paymentMethod: entry.method,
+        });
+      }
+    }
+
+    setIsProcessing(true);
+    let result: Awaited<ReturnType<typeof submitCheckout>>;
+    try {
+      result = await submitCheckout(newSale, stockChanges, cashFlowEntries);
+    } finally {
+      setIsProcessing(false);
+    }
+    if (!result.ok) {
+      toast.error(result.error || 'Erro ao finalizar venda');
+      return;
+    }
+
+    if (selectedCustomer) {
+      void saveCustomerFast({ ...selectedCustomer, purchases: (selectedCustomer.purchases || 0) + 1 });
+      if (isFiado) {
+        const r = await adjustCustomerCredit(selectedCustomer.id, -totalLiquido);
+        if (!r.ok) toast.error(r.error || 'Erro ao registrar fiado no crédito do cliente.');
+      }
+    }
+
+    setProducts(getProducts());
+    toast.success('Venda finalizada!');
+    setLastCompletedSale(newSale);
+    resetSale();
+  };
+
+  const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
+
+  const handlePrint = (width: '80mm' | '58mm') => {
+    const sale = lastCompletedSale || (cart.length > 0 ? {
+      id: 'PREVIEW', date: new Date().toISOString(), items: cart, total: totalLiquido,
+      paymentMethod: entries[0].method, discount: discountValue,
+    } as Sale : null);
+    if (!sale) { toast.error('Nenhuma venda pra imprimir.'); return; }
+    setReceiptForPrint({ sale, width });
+    setTimeout(() => printReceipt('pdv2-printable-receipt'), 50);
+  };
+
+  const [receiptForPrint, setReceiptForPrint] = useState<{ sale: Sale; width: '80mm' | '58mm' } | null>(null);
+
+  // ── Atalhos de teclado — mesma legenda mostrada na tela ──
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      const inTextInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if (e.key === 'F1') { e.preventDefault(); const v = window.prompt('Desconto geral (%)', discountPercent || '0'); if (v !== null) setDiscountPercent(v.replace(/[^\d,.]/g, '')); }
+      else if (e.key === 'F2') { e.preventDefault(); resetSale(); }
+      else if (e.key === 'F3' || (e.key.toLowerCase() === 'p' && !inTextInput)) { e.preventDefault(); barcodeRef.current?.focus(); }
+      else if (e.key === 'F4') { e.preventDefault(); if (selectedRow !== null && cart[selectedRow]) { const p = products.find(pr => pr.id === cart[selectedRow].productId); if (p) selectProduct(p); } }
+      else if (e.key === 'F5') { e.preventDefault(); payment1Ref.current?.focus(); }
+      else if (e.key === 'F6') { e.preventDefault(); removeSelectedRow(); }
+      else if (e.key === 'F7') { e.preventDefault(); handlePrint('80mm'); }
+      else if (e.key === 'F8') { e.preventDefault(); handlePrint('58mm'); }
+      else if (e.key === 'F9') { e.preventDefault(); navigate('/painel/vendas'); }
+      else if (e.key === 'F10') { e.preventDefault(); customerRef.current?.focus(); }
+      else if (e.key === 'F11') { e.preventDefault(); if (cart.length === 0 || window.confirm('Cancelar/excluir a venda atual?')) resetSale(); }
+      else if (e.key.toLowerCase() === 'q' && !inTextInput) { e.preventDefault(); qtyRef.current?.focus(); }
+      else if (e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void finalizeSale(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, selectedRow, products, discountPercent, entries, totalLiquido, isProcessing]);
+
+  useEffect(() => { barcodeRef.current?.focus(); }, []);
+
+  const shortcuts: [string, string][] = [
+    ['F1', 'Aplicar Desc. Geral %'], ['F2', 'Nova Venda'], ['F3', 'Localizar Prod.'],
+    ['F4', 'Alterar Prod.'], ['F5', 'Forma Pgto'], ['F6', 'Excluir Prod.'],
+    ['F7', 'Imprimir Cupom 80mm'], ['F8', 'Imprimir Cupom 58mm'], ['F9', 'Localizar Venda'],
+    ['F10', 'Selecionar Cliente'], ['F11', 'Cancelar / Excluir Venda'],
+    ['ALT+F', 'Finalizar Venda'], ['Q', 'Alterar Qtd'], ['P', 'Pesq. Produtos'],
+  ];
+
+  return (
+    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-blue-950 text-white">
+      {/* ── Cabeçalho ── */}
+      <div className="shrink-0 grid grid-cols-3 items-center px-4 py-2 border-b-2 border-blue-800">
+        <div className="flex items-center gap-2">
+          <button onClick={handleExit} className="text-[11px] font-bold text-blue-200 hover:text-white border border-blue-700 rounded px-2 py-1">← Sair</button>
+          <button onClick={() => navigate('/painel/pdv')} className="text-[11px] font-bold text-blue-200 hover:text-white border border-blue-700 rounded px-2 py-1">PDV normal</button>
+        </div>
+        <div className="flex justify-center">
+          <span className={`px-4 py-1 rounded font-black text-sm uppercase tracking-wide ${currentRegister ? 'bg-red-700 text-white' : 'bg-gray-600 text-gray-200'}`}>
+            {currentRegister ? 'Caixa Ocupado' : 'Caixa Fechado'}
+          </span>
+        </div>
+        <div className="text-right font-mono text-xl font-bold text-yellow-300">
+          {now.toLocaleTimeString('pt-BR')}
+        </div>
+      </div>
+
+      {/* ── Linha: Nr Venda / Data / Cliente ── */}
+      <div className="shrink-0 flex flex-wrap items-center gap-4 px-4 py-2 border-b border-blue-800 text-sm">
+        <label className="flex items-center gap-2">
+          <span className="font-semibold text-blue-200">Nr. Venda:</span>
+          <span className="bg-white text-black font-mono font-bold px-2 py-1 rounded w-24 text-center">{String(saleNumber).padStart(6, '0')}</span>
+        </label>
+        <label className="flex items-center gap-2">
+          <span className="font-semibold text-blue-200">Data Venda:</span>
+          <span className="bg-white text-black font-mono px-2 py-1 rounded">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+        </label>
+        <label className="flex items-center gap-2 flex-1 min-w-[220px]">
+          <span className="font-semibold text-blue-200">Cliente:</span>
+          <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
+            className="bg-white text-black font-semibold px-2 py-1 rounded flex-1 min-w-0">
+            <option value="">CLIENTE PADRÃO</option>
+            {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {/* ── Corpo: staging (esquerda) + grade (direita) ── */}
+      <div className="flex-1 min-h-0 flex gap-3 p-3 overflow-hidden">
+        {/* Staging */}
+        <div className="w-[420px] shrink-0 flex flex-col gap-3 overflow-y-auto">
+          <div className="flex gap-3 items-stretch">
+            <div className="bg-blue-900 border border-blue-700 rounded px-3 py-2 flex flex-col items-center justify-center w-20">
+              <span className="text-[10px] font-bold text-blue-300 uppercase">Qtd</span>
+              <Input2
+                ref={qtyRef}
+                value={stagedQty}
+                onChange={setStagedQty}
+                onEnter={commitStagedItem}
+                className="w-14 text-center text-2xl font-black bg-white text-black rounded mt-1"
+              />
+            </div>
+            <div className="flex-1 min-w-0 bg-blue-900 border border-blue-700 rounded px-3 py-2 flex flex-col justify-center">
+              <span className="text-[10px] font-bold text-blue-300 uppercase">Descrição</span>
+              <p className="font-bold text-lg truncate">{stagedProduct?.name || '—'}</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded p-2 flex items-center justify-center h-28 shrink-0">
+            {stagedProduct?.imageUrl
+              ? <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
+              : <span className="text-gray-300 text-xs">Sem imagem</span>}
+          </div>
+
+          <div className="relative">
+            <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Código Barras <span className="font-normal normal-case text-blue-400">(F3 pesquisa por descrição)</span></label>
+            <input
+              ref={barcodeRef}
+              value={barcodeInput}
+              onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }}
+              onKeyDown={handleBarcodeKeyDown}
+              onFocus={() => setShowDropdown(true)}
+              className="w-full h-11 px-3 rounded bg-white text-black font-semibold"
+              placeholder="Bipe ou digite o código/nome..."
+            />
+            {showDropdown && filteredProducts.length > 0 && (
+              <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white text-black rounded shadow-2xl max-h-64 overflow-y-auto">
+                {filteredProducts.map(p => (
+                  <button key={p.id} onClick={() => selectProduct(p)}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-blue-50 border-b border-gray-100 last:border-0 flex justify-between gap-2">
+                    <span className="truncate">{p.name}</span>
+                    <span className="font-bold shrink-0">{formatCurrency(p.sellPrice)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Valor Unitário</label>
+            <input
+              ref={priceRef}
+              value={stagedPrice}
+              onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))}
+              className="w-full h-12 px-3 rounded bg-white text-black font-black text-2xl"
+              placeholder="0,00"
+            />
+          </div>
+
+          <button onClick={commitStagedItem} className="h-11 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide">
+            Adicionar Item (Enter)
+          </button>
+
+          {/* Forma de pagamento */}
+          <div className="grid grid-cols-[auto_1fr_100px] gap-2 items-center mt-2">
+            <span className="text-xs font-bold text-blue-200">Forma Pgto (1):</span>
+            <select ref={payment1Ref} value={entries[0].method} onChange={e => setEntry(0, { method: e.target.value as PaymentMethod })}
+              className="bg-white text-black rounded px-2 py-1.5 text-sm font-semibold">
+              {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <input value={entries[0].amount} onChange={e => setEntry(0, { amount: formatCurrencyInput(e.target.value) })}
+              disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
+
+            <span className="text-xs font-bold text-blue-200">Forma Pgto (2):</span>
+            <select value={entries[1].method} onChange={e => setEntry(1, { method: e.target.value as PaymentMethod })}
+              disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-semibold disabled:opacity-40">
+              {PAYMENT_METHODS.filter(m => m !== 'Pagar Depois').map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <input value={entries[1].amount} onChange={e => setEntry(1, { amount: formatCurrencyInput(e.target.value) })}
+              disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-xs mt-1">
+            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1.5">
+              <p className="text-blue-300 font-bold uppercase text-[9px]">Total Bruto</p>
+              <p className="font-black">{formatCurrency(totalBruto)}</p>
+            </div>
+            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1.5">
+              <p className="text-blue-300 font-bold uppercase text-[9px]">Vendedor</p>
+              <p className="font-black truncate">{currentUser?.name || '—'}</p>
+            </div>
+            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1.5">
+              <p className="text-blue-300 font-bold uppercase text-[9px]">Qtd. Itens</p>
+              <p className="font-black">{cart.length}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Grade de itens + rodapé */}
+        <div className="flex-1 min-w-0 flex flex-col gap-3">
+          <div className="flex-1 min-h-0 bg-white text-black rounded overflow-hidden flex flex-col">
+            <div className="grid grid-cols-[70px_1fr_60px_70px_90px_70px_80px_90px] gap-1 px-2 py-1.5 bg-gray-200 text-[10px] font-bold uppercase border-b border-gray-300">
+              <div>Código</div><div>Descrição</div><div>Un</div><div className="text-right">Qtde</div>
+              <div className="text-right">Pç.Unit.</div><div className="text-right">%Desc</div>
+              <div className="text-right">R$Desc</div><div className="text-right">Total Bruto</div>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {cart.length === 0 ? (
+                <p className="text-center text-gray-400 text-sm py-8">Nenhum item na venda</p>
+              ) : cart.map((item, idx) => (
+                <div key={item.id || idx} onClick={() => setSelectedRow(idx)}
+                  className={`grid grid-cols-[70px_1fr_60px_70px_90px_70px_80px_90px] gap-1 px-2 py-1.5 text-xs border-b border-gray-100 cursor-pointer ${selectedRow === idx ? 'bg-blue-200' : 'hover:bg-gray-50'}`}>
+                  <div className="truncate">{item.code || '-'}</div>
+                  <div className="truncate font-semibold">{item.name}</div>
+                  <div>{item.unit || 'UN'}</div>
+                  <div className="text-right tabular-nums">{item.quantity.toLocaleString('pt-BR', { minimumFractionDigits: item.quantity % 1 ? 3 : 0 })}</div>
+                  <div className="text-right tabular-nums">{item.price.toFixed(2).replace('.', ',')}</div>
+                  <div className="text-right tabular-nums">0,00</div>
+                  <div className="text-right tabular-nums">0,00</div>
+                  <div className="text-right tabular-nums font-bold">{(item.quantity * item.price).toFixed(2).replace('.', ',')}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="shrink-0 grid grid-cols-3 gap-3">
+            <div className="bg-blue-900 border border-blue-700 rounded px-3 py-2">
+              <p className="text-blue-300 font-bold uppercase text-[10px]">Total Líquido</p>
+              <p className="font-black text-3xl">{formatCurrency(totalLiquido)}</p>
+            </div>
+            <div className="bg-blue-900 border border-blue-700 rounded px-3 py-2">
+              <p className="text-blue-300 font-bold uppercase text-[10px]">Total Pago</p>
+              <p className="font-black text-3xl">{formatCurrency(totalPago)}</p>
+            </div>
+            <div className={`border rounded px-3 py-2 ${troco < 0 ? 'bg-red-900 border-red-700' : 'bg-emerald-900 border-emerald-700'}`}>
+              <p className={`font-bold uppercase text-[10px] ${troco < 0 ? 'text-red-300' : 'text-emerald-300'}`}>Troco</p>
+              <p className="font-black text-3xl">{formatCurrency(Math.abs(troco))}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Rodapé: atalhos + ações ── */}
+      <div className="shrink-0 flex items-stretch gap-3 px-3 pb-3">
+        <div className="flex-1 bg-blue-900 border border-blue-700 rounded p-2 grid grid-cols-2 gap-x-6 gap-y-1">
+          {shortcuts.map(([key, label]) => (
+            <div key={key} className="flex items-center gap-2 text-xs">
+              <kbd className="bg-blue-950 border border-blue-600 text-yellow-300 font-black px-1.5 py-0.5 rounded w-16 text-center shrink-0">{key}</kbd>
+              <span className="text-blue-100">{label}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-col gap-2 w-48 shrink-0">
+          <button onClick={resetSale} className="h-10 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs">Nova Venda</button>
+          <button onClick={() => void finalizeSale()} disabled={isProcessing}
+            className="h-10 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs">
+            {isProcessing ? 'Processando...' : 'Finalizar Venda'}
+          </button>
+          <button onClick={() => navigate('/painel/pdv')} className="h-10 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs">Tela vendas completa</button>
+          <button onClick={() => { if (cart.length === 0 || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}
+            className="h-10 rounded bg-red-700 hover:bg-red-600 font-black uppercase text-xs">Sair</button>
+        </div>
+      </div>
+
+      {/* Recibo oculto pra impressão (F7/F8) */}
+      {receiptForPrint && (
+        <div id="pdv2-printable-receipt" className="hidden">
+          <div style={{ width: receiptForPrint.width === '80mm' ? '80mm' : '58mm', fontFamily: 'monospace', fontSize: 12, color: '#000' }}>
+            <p style={{ textAlign: 'center', fontWeight: 'bold' }}>{companySettings?.name || 'Geladão Sul'}</p>
+            <p style={{ textAlign: 'center' }}>{new Date(receiptForPrint.sale.date).toLocaleString('pt-BR')}</p>
+            <hr />
+            {receiptForPrint.sale.items.map((it, i) => (
+              <p key={i}>{it.quantity}x {it.name} — {formatCurrency(it.quantity * it.price)}</p>
+            ))}
+            <hr />
+            <p style={{ fontWeight: 'bold' }}>TOTAL: {formatCurrency(receiptForPrint.sale.total)}</p>
+            <p>Pagamento: {receiptForPrint.sale.paymentMethod}</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Input numérico simples com forwardRef, usado no box de Qtd (aceita
+// vírgula/ponto, seleciona tudo ao focar pra facilitar digitar por cima).
+const Input2 = React.forwardRef<HTMLInputElement, {
+  value: string; onChange: (v: string) => void; onEnter?: () => void; className?: string;
+}>(({ value, onChange, onEnter, className }, ref) => (
+  <input
+    ref={ref}
+    value={value}
+    onChange={e => onChange(e.target.value.replace(/[^\d,.]/g, ''))}
+    onFocus={e => e.target.select()}
+    onKeyDown={e => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); } }}
+    className={className}
+    inputMode="decimal"
+  />
+));
+Input2.displayName = 'Input2';
