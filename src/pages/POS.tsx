@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
+import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,19 @@ import { toast } from 'sonner';
 export default function POS() {
   const navigate = useNavigate();
   const location = useLocation();
+
+  // "Sair do PDV" (tela cheia esconde a sidebar) — navegar direto pra
+  // /painel quebrava pra quem não tem permissão 'dashboard' (ex: Vendedor):
+  // o PrivateRoute joga de volta pra /painel/pdv, e o botão parecia não
+  // fazer nada. Usa a mesma lista de navegação da sidebar e vai pro
+  // primeiro item interno (não-externo, não-"em breve") que o usuário
+  // realmente pode acessar.
+  const handleExitPdv = () => {
+    const firstAllowed = SIDEBAR_GROUPS
+      .flatMap(g => g.items)
+      .find(item => !item.comingSoon && !item.external && item.path !== '/painel/pdv' && hasPermission(item.permission));
+    navigate(firstAllowed?.path || '/painel');
+  };
   const [products, setProducts] = useState<Product[]>(() => getProducts());
   const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
   const [productsLoaded, setProductsLoaded] = useState(() => getProducts().length > 0);
@@ -2620,7 +2634,7 @@ export default function POS() {
             existe e o menu inferior continua disponível normalmente. */}
         <button
           type="button"
-          onClick={() => navigate('/painel')}
+          onClick={handleExitPdv}
           title="Sair do PDV"
           className="hidden md:flex shrink-0 items-center justify-center w-12 h-12 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
         >
