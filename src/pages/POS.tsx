@@ -604,6 +604,14 @@ export default function POS() {
     setSelectedIndex(0);
   }, [search]);
 
+  // Cursor sempre pronto na busca ao abrir o PDV — antes só focava depois
+  // de uma ação (F2, confirmar item, etc.), então ao entrar na tela ou
+  // recarregar a página o operador precisava clicar no campo antes de
+  // digitar/bipar o primeiro produto.
+  useEffect(() => {
+    document.getElementById('pos-search-input')?.focus();
+  }, []);
+
   // Global Keyboard Shortcuts — ref atualizado a cada render; listener registrado uma única vez
   keyboardHandlerRef.current = (e: KeyboardEvent) => {
     // F2: Focus Search
