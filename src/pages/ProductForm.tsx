@@ -1193,7 +1193,6 @@ export default function ProductForm() {
               if (parseCurrency(wholesalePriceInput) > 0) advancedTags.push('Atacado');
               if (atacarejoEnabled && parseCurrency(atacarejoPriceInput) > 0) advancedTags.push('Atacarejo');
               if (parseCurrency(boxPriceInput) > 0) advancedTags.push('Caixa/Fardo');
-              if (parseCurrency(repricePriceInput) > 0) advancedTags.push('Repreço');
               if (promoActive || parseCurrency(promoPriceInput) > 0) advancedTags.push('Promoção');
               if (parseCurrency(ifoodPriceInput) > 0) advancedTags.push('iFood');
               return (
@@ -1205,7 +1204,7 @@ export default function ProductForm() {
                   <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
                     {advancedOpen ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />}
                     Preços Avançados
-                    <span className="text-xs font-normal text-gray-400 hidden sm:inline">(Atacado, Atacarejo, Caixa/Fardo, Repreço, Promoção, iFood)</span>
+                    <span className="text-xs font-normal text-gray-400 hidden sm:inline">(Atacado, Atacarejo, Caixa/Fardo, Promoção, iFood)</span>
                   </span>
                   {!advancedOpen && advancedTags.length > 0 && (
                     <Tag tone="info">{advancedTags.join(' · ')}</Tag>
@@ -1349,30 +1348,8 @@ export default function ProductForm() {
             </div>
             )}
 
-            {/* ── Repreço + Promoção ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1.5">
-                  <span className="inline-block w-2 h-2 rounded-full bg-gray-400 mr-1.5 align-middle" />
-                  Repreço
-                  <Tag className="ml-1.5 align-middle">por UN</Tag>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
-                  <Input value={repricePriceInput} onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 rounded-xl font-mono text-base border-gray-200" />
-                </div>
-                {(() => {
-                  const rp = parseCurrency(repricePriceInput);
-                  if (rp > 0 && buyPrice > 0) {
-                    const lucro = rp - buyPrice;
-                    const margem = (lucro / rp) * 100;
-                    const pos = lucro >= 0;
-                    return <p className={`text-xs mt-1 font-semibold ${pos ? 'text-gray-600' : 'text-red-500'}`}>{pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%</p>;
-                  }
-                  return null;
-                })()}
-                {boxTotalHint(parseCurrency(repricePriceInput))}
-              </div>
+            {/* ── Promoção ── */}
+            <div className="grid grid-cols-1 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-600 mb-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5 align-middle" />

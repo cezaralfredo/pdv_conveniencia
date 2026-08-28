@@ -637,7 +637,6 @@ export default function Products() {
     retail: companySettings.retailPriceLabel || 'Preço Unitário Varejo',
     wholesale: companySettings.wholesalePriceLabel || 'Preço Unitário Atacado',
     atacarejo: companySettings.atacarejoPriceLabel || 'Preço Atacarejo',
-    reprice: companySettings.repricePriceLabel || 'Repreço',
   }), [companySettings]);
 
   const formatAtacarejoReference = (minQty?: number, boxQuantity?: number, boxType?: 'fardo' | 'caixa' | 'maço') => {
@@ -2402,15 +2401,6 @@ export default function Products() {
                         </div>
                       )}
 
-                        </div>
-                      </div>
-
-                      {/* Reprece */}
-                      <div className="flex items-start gap-3">
-                        <span className="w-24 sm:w-36 shrink-0 pt-2 text-sm text-gray-600">{priceLabels.reprice} (R$)</span>
-                        <div className="flex-1 space-y-1">
-                          <Input type="text" inputMode="numeric" className="h-8 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={repricePriceInput || ''} onChange={e => setRepricePriceInput(formatCurrencyInput(e.target.value))} placeholder="0,00" />
-                          {getMarginFeedback(repricePriceInput)}
                         </div>
                       </div>
 

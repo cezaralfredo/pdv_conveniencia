@@ -897,7 +897,6 @@ export default function POS() {
     retail: companySettings?.retailPriceLabel || 'Varejo',
     wholesale: companySettings?.wholesalePriceLabel || 'Atacado',
     atacarejo: companySettings?.atacarejoPriceLabel || 'Preço Atacarejo',
-    reprice: companySettings?.repricePriceLabel || 'Repreço',
   }), [companySettings]);
 
   const getProductUnitPrice = (product: Product) => getDefaultPrice(product);

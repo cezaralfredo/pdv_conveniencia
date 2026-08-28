@@ -818,10 +818,6 @@ export default function Settings() {
                       <p className="text-xs text-gray-500">Desativado — não aparece mais no cadastro de produto.</p>
                     )}
                   </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-sm font-semibold text-gray-700">Campo de Repreço</label>
-                    <Input value={settings.repricePriceLabel || ''} onChange={e => handleInputChange('repricePriceLabel', e.target.value)} placeholder="Ex: Repreço" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
-                  </div>
                 </div>
               </div>
 
