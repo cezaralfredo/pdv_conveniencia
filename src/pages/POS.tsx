@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Tag } from '@/components/ui/tag';
 import { Label } from '@/components/ui/label';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit } from 'lucide-react';
+import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId, isSimpleProduct, shouldConfirmQuickPay } from '@/lib/utils';
@@ -2614,6 +2614,18 @@ export default function POS() {
 
       {/* ── BARRA SUPERIOR: BUSCA ── */}
       <div className="shrink-0 flex gap-2 items-center px-6 py-2">
+        {/* PDV em tela cheia no desktop (Layout esconde sidebar/topbar) —
+            esse botão é o único jeito de voltar pro resto do sistema
+            nessa largura. Só aparece em md+; no mobile a sidebar já não
+            existe e o menu inferior continua disponível normalmente. */}
+        <button
+          type="button"
+          onClick={() => navigate('/painel')}
+          title="Sair do PDV"
+          className="hidden md:flex shrink-0 items-center justify-center w-12 h-12 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
         <div className="flex-1 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10 pointer-events-none" />
           <Input

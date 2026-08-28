@@ -159,6 +159,14 @@ export default function Layout() {
     )?.label || companySettings?.name || 'MR Bebidas',
   [allNavItems, location.pathname, companySettings?.name]);
 
+  // PDV em tela cheia no desktop: some com a sidebar e o topbar (que só
+  // repetiam navegação que o operador não usa durante a venda) pra
+  // aproveitar toda a largura/altura. A própria página do PDV mostra um
+  // botão "Sair do PDV" no lugar do que a sidebar/topbar faziam. Só afeta
+  // md+ (a sidebar já é `hidden md:flex`; no mobile o PDV usa o carrinho
+  // flutuante por cima do menu inferior normal, sem mudança aqui).
+  const isPdvRoute = location.pathname.startsWith('/painel/pdv');
+
   const filteredBottomNavItems = useMemo(() => [
     { name: 'Início',   path: '/painel',        icon: LayoutDashboard, permission: 'dashboard' as Permission },
     { name: 'Pedidos',  path: '/painel/pedidos', icon: ShoppingBag,     permission: 'pedidos'  as Permission },
@@ -169,17 +177,19 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen bg-mr-bg overflow-hidden">
-      {/* Desktop Sidebar */}
-      <Sidebar
-        companySettings={companySettings}
-        isSidebarCollapsed={isSidebarCollapsed}
-        onToggleSidebar={toggleSidebar}
-        collapsedGroups={collapsedGroups}
-        onToggleGroup={toggleGroupCollapse}
-        onLogout={handleLogout}
-        buildGeneratedAt={buildGeneratedAt}
-        badges={{ pedidos: awaitingConfirmationCount }}
-      />
+      {/* Desktop Sidebar — some no PDV (tela cheia) */}
+      {!isPdvRoute && (
+        <Sidebar
+          companySettings={companySettings}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
+          collapsedGroups={collapsedGroups}
+          onToggleGroup={toggleGroupCollapse}
+          onLogout={handleLogout}
+          buildGeneratedAt={buildGeneratedAt}
+          badges={{ pedidos: awaitingConfirmationCount }}
+        />
+      )}
 
       {/* Mobile Header */}
       <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-mr-red text-white flex items-center justify-between px-4 shadow-md z-30">
@@ -292,7 +302,8 @@ export default function Layout() {
             />
           </div>
         )}
-        {/* Desktop Topbar */}
+        {/* Desktop Topbar — some no PDV (tela cheia) */}
+        {!isPdvRoute && (
         <header className="hidden md:flex h-16 bg-white border-b border-gray-200 items-center justify-between px-8 shrink-0 z-10">
           <h2 className="text-xl font-semibold text-gray-800">{pageTitle}</h2>
           <div className="flex items-center gap-4">
@@ -357,9 +368,10 @@ export default function Layout() {
             </div>
           </div>
         </header>
+        )}
 
         {/* Page Content */}
-        <div id="main-scroll-container" className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-8 md:pb-6">
+        <div id="main-scroll-container" className={isPdvRoute ? 'flex-1 overflow-auto p-3 sm:p-4 pb-8 md:p-0' : 'flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-8 md:pb-6'}>
           <div className="w-full h-full">
             <Outlet />
           </div>
