@@ -104,6 +104,15 @@ export default function POS2() {
   };
 
   const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setBarcodeInput('');
+      setStagedProduct(null);
+      setStagedPrice('');
+      setStagedQty('1');
+      setShowDropdown(false);
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setShowDropdown(true);
