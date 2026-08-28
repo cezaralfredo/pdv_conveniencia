@@ -588,7 +588,7 @@ export default function POS2() {
       </div>
 
       {/* ── Rodapé: atalhos (recolhível) + ações ── */}
-      <div className="shrink-0 flex items-stretch gap-3 px-3 pb-3">
+      <div className="shrink-0 flex items-start gap-3 px-3 pb-3">
         <div className="flex-1 bg-blue-900 border border-blue-700 rounded overflow-hidden">
           <button type="button" onClick={() => setShowShortcuts(v => !v)}
             className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-bold text-blue-200 hover:bg-blue-800/50 transition-colors">
