@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import {
   getProducts, getCustomers, getCurrentRegister, getCurrentUser, getCompanySettings,
   getSales, submitCheckout, computeCardFee, adjustCustomerCredit, saveCustomerFast, hasPermission,
-  Product, Customer, SaleItem, Sale, CashFlow,
+  adjustProductStock, saveOrderFast,
+  Product, Customer, SaleItem, Sale, CashFlow, Order,
 } from '@/store/data';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -193,6 +194,15 @@ export default function POS2() {
   // ── Desconto geral (F1) ──
   const [discountPercent, setDiscountPercent] = useState('');
 
+  // ── Salvar Pedido (pré-venda — mesmo conceito de /painel/pedidos,
+  //     estoque já sai agora, forma de pagamento é opcional/"a definir"). ──
+  const [isSaveOrderOpen, setIsSaveOrderOpen] = useState(false);
+  const [orderCustomerName, setOrderCustomerName] = useState('');
+  const [orderCustomerPhone, setOrderCustomerPhone] = useState('');
+  const [orderCustomerAddress, setOrderCustomerAddress] = useState('');
+  const [orderPaymentMethod, setOrderPaymentMethod] = useState<PaymentMethod | ''>('');
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
+
   // ── Pagamento (Forma Pgto 1 e 2, como na referência) ──
   const [entries, setEntries] = useState<[PaymentEntry, PaymentEntry]>([
     { method: 'Dinheiro', amount: '' },
@@ -232,6 +242,59 @@ export default function POS2() {
     setDiscountPercent('');
     setEntries([{ method: 'Dinheiro', amount: '' }, { method: 'Dinheiro', amount: '' }]);
     setTimeout(() => barcodeRef.current?.focus(), 0);
+  };
+
+  const openSaveOrder = () => {
+    if (cart.length === 0) { toast.error('Carrinho vazio.'); return; }
+    setOrderCustomerName(selectedCustomer?.name || '');
+    setOrderCustomerPhone(selectedCustomer?.phone || '');
+    setOrderCustomerAddress('');
+    setOrderPaymentMethod('');
+    setIsSaveOrderOpen(true);
+  };
+
+  const confirmSaveOrder = async () => {
+    if (cart.length === 0 || isSavingOrder) return;
+    setIsSavingOrder(true);
+    try {
+      // adjustProductStock usa delta positivo = devolve ao estoque,
+      // negativo = retira — convenção invertida da usada em
+      // submitCheckout (CheckoutStockChange), cuidado ao reaproveitar.
+      const stockChanges = cart.map(it => ({
+        productId: it.productId,
+        delta: -it.quantity,
+        type: 'manual_adjustment' as const,
+        reason: 'Salvar pedido (PDV 2)',
+      }));
+      if (stockChanges.length > 0) {
+        const stockResult = await adjustProductStock(stockChanges, currentRegister?.id);
+        if (!stockResult.ok) {
+          toast.error(stockResult.error || 'Erro ao ajustar estoque do pedido.');
+          return;
+        }
+        setProducts(getProducts());
+      }
+
+      const newOrder: Order = {
+        id: generateId(),
+        date: new Date().toISOString(),
+        items: cart,
+        total: totalLiquido,
+        discount: discountValue || 0,
+        status: 'pending',
+        ...(customerId ? { customerId } : {}),
+        ...(orderCustomerName.trim() ? { customerName: orderCustomerName.trim() } : {}),
+        ...(orderCustomerPhone.trim() ? { customerPhone: orderCustomerPhone.trim() } : {}),
+        ...(orderCustomerAddress.trim() ? { customerAddress: orderCustomerAddress.trim() } : {}),
+        ...(orderPaymentMethod ? { paymentMethod: orderPaymentMethod } : {}),
+      };
+      await saveOrderFast(newOrder);
+      toast.success('Pedido salvo! Confira em Pedidos.');
+      setIsSaveOrderOpen(false);
+      resetSale();
+    } finally {
+      setIsSavingOrder(false);
+    }
   };
 
   const [isProcessing, setIsProcessing] = useState(false);
@@ -600,6 +663,7 @@ export default function POS2() {
           </button>
           <div className="flex gap-2 shrink-0">
             <button onClick={resetSale} className="h-10 px-4 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs whitespace-nowrap">Nova Venda</button>
+            <button onClick={openSaveOrder} className="h-10 px-4 rounded bg-indigo-600 hover:bg-indigo-500 font-black uppercase text-xs whitespace-nowrap">Salvar Pedido</button>
             <button onClick={() => void finalizeSale()} disabled={isProcessing}
               className="h-10 px-4 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs whitespace-nowrap">
               {isProcessing ? 'Processando...' : 'Finalizar Venda'}
@@ -620,6 +684,55 @@ export default function POS2() {
           </div>
         )}
       </div>
+
+      {/* Modal Salvar Pedido — pedido pendente, cliente/entrega/pagamento
+          opcionais (podem ser definidos depois em Pedidos). */}
+      {isSaveOrderOpen && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+          onClick={e => { if (e.target === e.currentTarget) setIsSaveOrderOpen(false); }}>
+          <div className="bg-blue-950 border-2 border-blue-700 rounded-lg w-full max-w-md shadow-2xl text-white">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-blue-800">
+              <h3 className="font-black uppercase text-sm">Salvar Pedido</h3>
+              <button onClick={() => setIsSaveOrderOpen(false)} className="text-blue-300 hover:text-white text-xl leading-none">×</button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Nome do Cliente</label>
+                <input value={orderCustomerName} onChange={e => setOrderCustomerName(e.target.value)}
+                  className="w-full h-10 px-3 rounded bg-white text-black" placeholder="Quem vai retirar/receber" autoFocus />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Telefone</label>
+                <input value={orderCustomerPhone} onChange={e => setOrderCustomerPhone(e.target.value)}
+                  className="w-full h-10 px-3 rounded bg-white text-black" placeholder="(00) 00000-0000" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Endereço (se for entrega)</label>
+                <input value={orderCustomerAddress} onChange={e => setOrderCustomerAddress(e.target.value)}
+                  className="w-full h-10 px-3 rounded bg-white text-black" placeholder="Rua, número, bairro..." />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Forma de Pagamento</label>
+                <select value={orderPaymentMethod} onChange={e => setOrderPaymentMethod(e.target.value as PaymentMethod | '')}
+                  className="w-full h-10 px-3 rounded bg-white text-black font-semibold">
+                  <option value="">— A definir depois —</option>
+                  {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+              <p className="text-[11px] text-blue-300">
+                Total do pedido: <strong className="text-white">{formatCurrency(totalLiquido)}</strong> — o estoque já sai agora; o pedido fica pendente em <strong>Pedidos</strong> até ser confirmado/entregue.
+              </p>
+            </div>
+            <div className="flex gap-2 px-4 pb-4">
+              <button onClick={() => setIsSaveOrderOpen(false)} className="flex-1 h-10 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs">Cancelar</button>
+              <button onClick={() => void confirmSaveOrder()} disabled={isSavingOrder}
+                className="flex-1 h-10 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-black uppercase text-xs">
+                {isSavingOrder ? 'Salvando...' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Recibo oculto pra impressão (F7/F8) */}
       {receiptForPrint && (
