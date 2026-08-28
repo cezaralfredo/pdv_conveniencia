@@ -70,6 +70,10 @@ export default function POS2() {
   const [stagedPrice, setStagedPrice] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [dropdownIndex, setDropdownIndex] = useState(0);
+  // Painel de atalhos (F1-F11) recolhido por padrão — só ocupa espaço
+  // quando o usuário pede, deixando mais altura livre pro resto da tela
+  // (ex: imagem do produto maior).
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   const barcodeRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
@@ -421,7 +425,7 @@ export default function POS2() {
           </div>
 
           {stagedProduct?.imageUrl && (
-            <div className="bg-white rounded p-2 flex items-center justify-center h-16 shrink-0">
+            <div className="bg-white rounded p-2 flex items-center justify-center h-32 shrink-0">
               <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
             </div>
           )}
@@ -583,15 +587,24 @@ export default function POS2() {
         </div>
       </div>
 
-      {/* ── Rodapé: atalhos + ações ── */}
+      {/* ── Rodapé: atalhos (recolhível) + ações ── */}
       <div className="shrink-0 flex items-stretch gap-3 px-3 pb-3">
-        <div className="flex-1 bg-blue-900 border border-blue-700 rounded p-2 grid grid-cols-2 gap-x-6 gap-y-1">
-          {shortcuts.map(([key, label]) => (
-            <div key={key} className="flex items-center gap-2 text-xs">
-              <kbd className="bg-blue-950 border border-blue-600 text-yellow-300 font-black px-1.5 py-0.5 rounded w-16 text-center shrink-0">{key}</kbd>
-              <span className="text-blue-100">{label}</span>
+        <div className="flex-1 bg-blue-900 border border-blue-700 rounded overflow-hidden">
+          <button type="button" onClick={() => setShowShortcuts(v => !v)}
+            className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-bold text-blue-200 hover:bg-blue-800/50 transition-colors">
+            <span>⌨ Atalhos (F1-F11)</span>
+            <span className="text-blue-400">{showShortcuts ? '▲ recolher' : '▼ expandir'}</span>
+          </button>
+          {showShortcuts && (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1 p-2 pt-0">
+              {shortcuts.map(([key, label]) => (
+                <div key={key} className="flex items-center gap-2 text-xs">
+                  <kbd className="bg-blue-950 border border-blue-600 text-yellow-300 font-black px-1.5 py-0.5 rounded w-16 text-center shrink-0">{key}</kbd>
+                  <span className="text-blue-100">{label}</span>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
         <div className="flex flex-col gap-2 w-48 shrink-0">
           <button onClick={resetSale} className="h-10 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs">Nova Venda</button>
