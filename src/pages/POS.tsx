@@ -52,6 +52,13 @@ export default function POS() {
   const [discount, setDiscount] = useState<string>('');
   const [amountReceived, setAmountReceived] = useState<string>('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  // Redesign visual — Lista da Venda (desktop, xl+): Cliente/Entrega/
+  // Desconto viram 3 seções próprias (cada uma com seu próprio toggle),
+  // em vez de um único acordeão combinado. Só afeta a coluna direita do
+  // desktop — o carrinho mobile (isCheckoutOpen) continua como estava.
+  const [isClienteSectionOpen, setIsClienteSectionOpen] = useState(false);
+  const [isEntregaSectionOpen, setIsEntregaSectionOpen] = useState(false);
+  const [isDescontoSectionOpen, setIsDescontoSectionOpen] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isPreFinalized, setIsPreFinalized] = useState(false);
   const [btStatus, setBtStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
@@ -672,6 +679,7 @@ export default function POS() {
     if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
       e.preventDefault();
       setIsCheckoutOpen(true);
+      setIsDescontoSectionOpen(true);
       setTimeout(() => document.getElementById('pos-discount-input')?.focus(), 120);
     }
 
@@ -3195,111 +3203,154 @@ export default function POS() {
           </div>
           {renderTierSuggestions()}
 
-          {/* Cliente / Entrega / Desconto — bloco compacto no rodapé da
-              Lista da Venda (a referência não mostra isso, mas a
-              funcionalidade não pode sumir — combinado de manter aqui). */}
-          <div className="shrink-0 border-t border-gray-200 bg-gray-50">
+          {/* Cliente / Entrega / Desconto — 3 seções próprias (cada uma
+              expande/recolhe sozinha), em vez de um acordeão único
+              combinando as três. Mesmos campos/handlers de sempre, só
+              reorganizados. */}
+          <div className="shrink-0 border-t border-gray-200 bg-gray-50 divide-y divide-gray-200">
 
-            {/* Cliente / Entrega / Desconto (expansível) */}
-            <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
-              onClick={() => setIsCheckoutOpen(v => !v)}>
-              <div className="flex items-center gap-2 min-w-0">
-                {isCheckoutOpen
-                  ? <ChevronDown className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />
-                  : <ChevronUp className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />}
-                {customerName
-                  ? <span className="text-sm font-bold text-mr-red truncate">{customerName}</span>
-                  : <span className="text-sm font-semibold text-blue-600">Cliente / Entrega / Desconto</span>}
-              </div>
-              <div className="flex items-center gap-2 shrink-0 ml-2">
-                {(parseCurrency(deliveryFee) > 0 || parseCurrency(discount) > 0) && (
-                  <span className="text-xs text-blue-500 font-semibold">
-                    {parseCurrency(deliveryFee) > 0 ? `+${formatCurrency(parseCurrency(deliveryFee))}` : ''}
-                    {parseCurrency(discount) > 0 ? ` -${formatCurrency(parseCurrency(discount))}` : ''}
-                  </span>
-                )}
-                <span className="text-[10px] font-bold bg-blue-200 text-blue-600 px-1.5 py-0.5 rounded">F2</span>
-              </div>
-            </button>
-
-            <AnimatePresence initial={false}>
-              {isCheckoutOpen && (
-                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
-                  <div className="px-4 pb-3 pt-2 space-y-2 bg-white border-t border-gray-100">
-                    <div className="relative">
-                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                      <Input type="text"
-                        className={`w-full h-8 pl-8 text-sm rounded-lg border-gray-200 ${selectedCustomer ? 'border-mr-red bg-mr-red/5 font-bold' : ''}`}
-                        value={customerName || ''}
-                        onChange={(e) => { setCustomerName(e.target.value); if (selectedCustomer) setSelectedCustomer(''); setShowCustomerDropdown(true); }}
-                        onFocus={() => setShowCustomerDropdown(true)}
-                        onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
-                        placeholder="Buscar cliente..." />
-                      {selectedCustomer && <CheckCircle2 size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mr-red" />}
-                      <AnimatePresence>
-                        {showCustomerDropdown && filteredCustomers.length > 0 && (
-                          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                            className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-40 overflow-y-auto">
-                            {filteredCustomers.map(c => (
-                              <button key={c.id} onClick={() => handleSelectRegisteredCustomer(c)}
-                                className="w-full px-3 py-2 text-left hover:bg-mr-red/5 flex items-center gap-2 text-xs border-b border-gray-50 last:border-0">
-                                <div className="w-6 h-6 rounded-full bg-mr-red/10 flex items-center justify-center shrink-0 text-[9px] font-bold text-mr-red">
-                                  {c.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <p className="font-bold text-gray-800 truncate text-xs">{c.name}</p>
-                                    {c.isWholesale && (
-                                      <Tag tone="warning" className="shrink-0">ATACADO</Tag>
-                                    )}
+            {/* Cliente */}
+            <div>
+              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+                onClick={() => setIsClienteSectionOpen(v => !v)}>
+                <div className="flex items-center gap-2 min-w-0">
+                  {isClienteSectionOpen
+                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />
+                    : <ChevronUp className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />}
+                  <span className={`text-sm font-semibold ${customerName ? 'text-mr-red' : 'text-blue-600'}`}>Cliente</span>
+                  {customerName && <span className="text-sm font-bold text-mr-red truncate">— {customerName}</span>}
+                </div>
+              </button>
+              <AnimatePresence initial={false}>
+                {isClienteSectionOpen && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                    <div className="px-4 pb-3 pt-2 bg-white border-t border-gray-100">
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                        <Input type="text"
+                          className={`w-full h-8 pl-8 text-sm rounded-lg border-gray-200 ${selectedCustomer ? 'border-mr-red bg-mr-red/5 font-bold' : ''}`}
+                          value={customerName || ''}
+                          onChange={(e) => { setCustomerName(e.target.value); if (selectedCustomer) setSelectedCustomer(''); setShowCustomerDropdown(true); }}
+                          onFocus={() => setShowCustomerDropdown(true)}
+                          onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
+                          placeholder="Buscar cliente..." />
+                        {selectedCustomer && <CheckCircle2 size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mr-red" />}
+                        <AnimatePresence>
+                          {showCustomerDropdown && filteredCustomers.length > 0 && (
+                            <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                              className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-40 overflow-y-auto">
+                              {filteredCustomers.map(c => (
+                                <button key={c.id} onClick={() => handleSelectRegisteredCustomer(c)}
+                                  className="w-full px-3 py-2 text-left hover:bg-mr-red/5 flex items-center gap-2 text-xs border-b border-gray-50 last:border-0">
+                                  <div className="w-6 h-6 rounded-full bg-mr-red/10 flex items-center justify-center shrink-0 text-[9px] font-bold text-mr-red">
+                                    {c.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                                   </div>
-                                  {c.phone && <p className="text-gray-400 text-[10px]">{c.phone}</p>}
-                                </div>
-                              </button>
-                            ))}
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <p className="font-bold text-gray-800 truncate text-xs">{c.name}</p>
+                                      {c.isWholesale && (
+                                        <Tag tone="warning" className="shrink-0">ATACADO</Tag>
+                                      )}
+                                    </div>
+                                    {c.phone && <p className="text-gray-400 text-[10px]">{c.phone}</p>}
+                                  </div>
+                                </button>
+                              ))}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-[10px] mb-0.5">Endereço de Entrega</Label>
-                      <Input type="text" className="h-8 text-sm rounded-lg border-gray-200"
-                        value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Rua, número, bairro..." />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Entrega */}
+            <div>
+              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${parseCurrency(deliveryFee) > 0 ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+                onClick={() => setIsEntregaSectionOpen(v => !v)}>
+                <div className="flex items-center gap-2 min-w-0">
+                  {isEntregaSectionOpen
+                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />
+                    : <ChevronUp className={`w-4 h-4 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />}
+                  <span className={`text-sm font-semibold ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-blue-600'}`}>Entrega</span>
+                </div>
+                {parseCurrency(deliveryFee) > 0 && (
+                  <span className="text-xs font-bold text-mr-red shrink-0 ml-2">+{formatCurrency(parseCurrency(deliveryFee))}</span>
+                )}
+              </button>
+              <AnimatePresence initial={false}>
+                {isEntregaSectionOpen && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                    <div className="px-4 pb-3 pt-2 space-y-2 bg-white border-t border-gray-100">
+                      <div className="space-y-1">
+                        <Label className="text-[10px] mb-0.5">Endereço de Entrega</Label>
+                        <Input type="text" className="h-8 text-sm rounded-lg border-gray-200"
+                          value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Rua, número, bairro..." />
+                      </div>
                       <div>
                         <Label className="text-[10px] mb-0.5">Entrega (R$)</Label>
                         <Input id="pos-delivery-input" type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
                           value={deliveryFee || ''} onChange={(e) => setDeliveryFee(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                       </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Desconto */}
+            <div>
+              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${parseCurrency(discount) > 0 ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+                onClick={() => setIsDescontoSectionOpen(v => !v)}>
+                <div className="flex items-center gap-2 min-w-0">
+                  {isDescontoSectionOpen
+                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />
+                    : <ChevronUp className={`w-4 h-4 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />}
+                  <span className={`text-sm font-semibold ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-blue-600'}`}>Desconto</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 ml-2">
+                  {parseCurrency(discount) > 0 && (
+                    <span className="text-xs font-bold text-mr-red">-{formatCurrency(parseCurrency(discount))}</span>
+                  )}
+                  <span className="text-[10px] font-bold bg-blue-200 text-blue-600 px-1.5 py-0.5 rounded">Ctrl+D</span>
+                </div>
+              </button>
+              <AnimatePresence initial={false}>
+                {isDescontoSectionOpen && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                    <div className="px-4 pb-3 pt-2 space-y-2 bg-white border-t border-gray-100">
                       <div>
-                        <Label className="text-[10px] mb-0.5">Desconto</Label>
+                        <Label className="text-[10px] mb-0.5">Desconto (R$)</Label>
                         <Input id="pos-discount-input" type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-gray-200"
                           value={discount || ''} onChange={(e) => setDiscount(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                       </div>
+                      {(() => {
+                        const c = customers.find(cu => cu.id === selectedCustomer);
+                        const avail = c ? (c.credit || 0) : 0;
+                        if (!c || avail <= 0) return null;
+                        return usedCredit > 0 ? (
+                          <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                            <span className="text-xs font-bold text-green-700">Crédito: -{formatCurrency(usedCredit)}</span>
+                            <button onClick={() => setUsedCredit(0)} className="text-green-600 hover:text-green-800"><X size={13} /></button>
+                          </div>
+                        ) : (
+                          <button onClick={() => setUsedCredit(roundCurrency(Math.min(avail, baseTotal + cardFee)))}
+                            className="w-full flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 hover:bg-amber-100 transition-colors">
+                            <span className="text-xs font-bold text-amber-700">Crédito disponível: {formatCurrency(avail)}</span>
+                            <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded">Usar</span>
+                          </button>
+                        );
+                      })()}
                     </div>
-                    {(() => {
-                      const c = customers.find(cu => cu.id === selectedCustomer);
-                      const avail = c ? (c.credit || 0) : 0;
-                      if (!c || avail <= 0) return null;
-                      return usedCredit > 0 ? (
-                        <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2">
-                          <span className="text-xs font-bold text-green-700">Crédito: -{formatCurrency(usedCredit)}</span>
-                          <button onClick={() => setUsedCredit(0)} className="text-green-600 hover:text-green-800"><X size={13} /></button>
-                        </div>
-                      ) : (
-                        <button onClick={() => setUsedCredit(roundCurrency(Math.min(avail, baseTotal + cardFee)))}
-                          className="w-full flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 hover:bg-amber-100 transition-colors">
-                          <span className="text-xs font-bold text-amber-700">Crédito disponível: {formatCurrency(avail)}</span>
-                          <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded">Usar</span>
-                        </button>
-                      );
-                    })()}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         </div>
       </div>
