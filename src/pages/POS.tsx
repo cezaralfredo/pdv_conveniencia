@@ -971,7 +971,7 @@ export default function POS() {
   const productVirtualizer = useVirtualizer({
     count: productRows.length,
     getScrollElement: () => productScrollRef.current,
-    estimateSize: () => 148,
+    estimateSize: () => 100,
     overscan: 3,
   });
 
@@ -2987,7 +2987,7 @@ export default function POS() {
                         gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
                         gap: '0.5rem',
                       }}
-                      className="pb-2"
+                      className="pb-1.5"
                     >
                       {rowProducts.map((product) => {
                         const outOfStock = getEffectiveStock(product) <= 0;
@@ -3007,20 +3007,21 @@ export default function POS() {
                             onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
                             onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
                             disabled={outOfStock || inactive}
-                            className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all select-none ${stateClasses} active:scale-95`}
+                            title={product.name}
+                            className={`relative flex flex-col items-start p-2 rounded-xl border text-left transition-all select-none ${stateClasses} active:scale-95`}
                           >
                             {product.imageUrl ? (
-                              <img src={product.imageUrl} alt="" className="w-7 h-7 rounded object-cover mb-1.5" loading="lazy" />
+                              <img src={product.imageUrl} alt="" className="w-6 h-6 rounded object-cover mb-1" loading="lazy" />
                             ) : (
-                              <div className="w-7 h-7 rounded bg-gray-100 flex items-center justify-center mb-1.5 shrink-0">
-                                <span className="text-[9px] font-bold text-gray-400">
+                              <div className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center mb-1 shrink-0">
+                                <span className="text-[8px] font-bold text-gray-400">
                                   {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                                 </span>
                               </div>
                             )}
-                            <p className="text-xs font-semibold text-gray-800 line-clamp-2 leading-tight w-full">{product.name}</p>
-                            <p className="text-mr-red font-bold text-sm mt-1 tabular-nums">{formatCurrency(displayPrice)}</p>
-                            <p className={`text-[10px] mt-0.5 ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
+                            <p className="text-xs font-semibold text-gray-800 truncate leading-tight w-full">{product.name}</p>
+                            <p className="text-mr-red font-bold text-sm mt-0.5 tabular-nums">{formatCurrency(displayPrice)}</p>
+                            <p className={`text-[10px] mt-0.5 truncate w-full ${inactive ? 'text-gray-400' : outOfStock ? 'text-red-400' : 'text-gray-500'}`}>
                               {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
                             </p>
                             {inactive && (
