@@ -69,6 +69,7 @@ export default function POS2() {
   const [stagedQty, setStagedQty] = useState('1');
   const [stagedPrice, setStagedPrice] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
+  const [dropdownIndex, setDropdownIndex] = useState(0);
 
   const barcodeRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
@@ -88,6 +89,11 @@ export default function POS2() {
       .slice(0, 15);
   }, [products, barcodeInput]);
 
+  useEffect(() => { setDropdownIndex(0); }, [barcodeInput]);
+  useEffect(() => {
+    document.getElementById(`pdv2-search-item-${dropdownIndex}`)?.scrollIntoView({ block: 'nearest' });
+  }, [dropdownIndex]);
+
   const selectProduct = (p: Product) => {
     setStagedProduct(p);
     setBarcodeInput(p.name);
@@ -98,6 +104,17 @@ export default function POS2() {
   };
 
   const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setShowDropdown(true);
+      setDropdownIndex(i => Math.min(i + 1, filteredProducts.length - 1));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setDropdownIndex(i => Math.max(i - 1, 0));
+      return;
+    }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const q = barcodeInput.trim();
@@ -105,6 +122,9 @@ export default function POS2() {
     // Bipagem: código de barras exato tem prioridade sobre busca por nome.
     const exact = products.find(p => p.barcode && p.barcode === q);
     if (exact) { selectProduct(exact); return; }
+    // Lista aberta com o teclado (seta) já navegando — Enter confirma o
+    // item destacado, igual ao PDV normal.
+    if (showDropdown && filteredProducts[dropdownIndex]) { selectProduct(filteredProducts[dropdownIndex]); return; }
     if (filteredProducts.length === 1) { selectProduct(filteredProducts[0]); return; }
     setShowDropdown(true);
   };
@@ -410,9 +430,9 @@ export default function POS2() {
             />
             {showDropdown && filteredProducts.length > 0 && (
               <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white text-black rounded shadow-2xl max-h-64 overflow-y-auto">
-                {filteredProducts.map(p => (
-                  <button key={p.id} onClick={() => selectProduct(p)}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-blue-50 border-b border-gray-100 last:border-0 flex justify-between gap-2">
+                {filteredProducts.map((p, i) => (
+                  <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)}
+                    className={`w-full text-left px-3 py-2 text-sm border-b border-gray-100 last:border-0 flex justify-between gap-2 ${i === dropdownIndex ? 'bg-blue-200' : 'hover:bg-blue-50'}`}>
                     <span className="truncate">{p.name}</span>
                     <span className="font-bold shrink-0">{formatCurrency(p.sellPrice)}</span>
                   </button>
@@ -430,6 +450,45 @@ export default function POS2() {
               className="w-full h-12 px-3 rounded bg-white text-black font-black text-2xl"
               placeholder="0,00"
             />
+            {/* Camadas de preço do produto selecionado — sem isso só dava pra
+                vender no Varejo (a referência não mostra porque o sistema
+                dela não tem camada de preço; o nosso tem, então precisa). */}
+            {stagedProduct && (
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                <button type="button" onClick={() => setStagedPrice(Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                  className="px-2 py-1 rounded text-[10px] font-bold bg-white text-blue-900 hover:bg-blue-100">
+                  Varejo {formatCurrency(stagedProduct.sellPrice)}
+                </button>
+                {stagedProduct.promoActive && stagedProduct.promoPrice > 0 && (
+                  <button type="button" onClick={() => setStagedPrice(Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                    className="px-2 py-1 rounded text-[10px] font-bold bg-amber-400 text-amber-950 hover:bg-amber-300">
+                    Promo {formatCurrency(stagedProduct.promoPrice)}
+                  </button>
+                )}
+                {stagedProduct.wholesalePrice > 0 && (
+                  <button type="button" onClick={() => setStagedPrice(Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                    className="px-2 py-1 rounded text-[10px] font-bold bg-blue-300 text-blue-950 hover:bg-blue-200">
+                    Atacado {formatCurrency(stagedProduct.wholesalePrice)}
+                  </button>
+                )}
+                {stagedProduct.atacarejoPrice > 0 && (
+                  <button type="button" onClick={() => setStagedPrice(Number(stagedProduct.atacarejoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                    className="px-2 py-1 rounded text-[10px] font-bold bg-cyan-300 text-cyan-950 hover:bg-cyan-200">
+                    Atacarejo {formatCurrency(stagedProduct.atacarejoPrice)}
+                  </button>
+                )}
+                {stagedProduct.boxPrice > 0 && stagedProduct.boxQuantity > 0 && (
+                  <button type="button" onClick={() => {
+                    // preço da grade é sempre por unidade — caixa/fardo divide
+                    // o preço total pela quantidade de unidades da caixa.
+                    setStagedPrice(Number(stagedProduct.boxPrice / stagedProduct.boxQuantity).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+                    setStagedQty(String(stagedProduct.boxQuantity));
+                  }} className="px-2 py-1 rounded text-[10px] font-bold bg-green-300 text-green-950 hover:bg-green-200">
+                    {stagedProduct.boxType === 'caixa' ? 'Caixa' : 'Fardo'} {formatCurrency(stagedProduct.boxPrice)} ({stagedProduct.boxQuantity} un)
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <button onClick={commitStagedItem} className="h-11 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide">
