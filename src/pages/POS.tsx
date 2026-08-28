@@ -2991,8 +2991,12 @@ export default function POS() {
         </div>
       )}
 
-      {/* ── ÁREA PRINCIPAL ── */}
-      <div className="flex flex-col gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
+      {/* ── ÁREA PRINCIPAL ──
+          xl+: 2 colunas — Lista da Venda (principal, larga) + barra
+          lateral (Cliente/Entrega/Desconto + Atalhos), igual à referência
+          que o usuário trouxe. Abaixo de xl continua 1 coluna só (grade
+          de produtos), sem mudança. */}
+      <div className="flex flex-col xl:grid xl:grid-cols-[1fr_320px] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
 
         {/* COLUNA ESQUERDA: Grade de produtos — some em telas xl+ (usuário
             pediu pra tirar a grade do PDV no desktop; a busca com dropdown
@@ -3095,7 +3099,9 @@ export default function POS() {
 
         </div>
 
-        {/* COLUNA DIREITA: Lista da Venda */}
+        {/* COLUNA PRINCIPAL (xl+): Lista da Venda — Cliente/Entrega/
+            Desconto saíram daqui, agora moram na barra lateral própria
+            logo abaixo. */}
         <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
 
           {/* Cabeçalho do painel */}
@@ -3202,12 +3208,19 @@ export default function POS() {
             </AnimatePresence>
           </div>
           {renderTierSuggestions()}
+        </div>
+
+        {/* BARRA LATERAL (xl+): Cliente/Entrega/Desconto + Atalhos —
+            antes ficavam dentro do próprio card da Lista da Venda e numa
+            faixa preta no rodapé da tela; agora moram na coluna lateral
+            própria, igual à referência que o usuário trouxe. */}
+        <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
 
           {/* Cliente / Entrega / Desconto — 3 seções próprias (cada uma
               expande/recolhe sozinha), em vez de um acordeão único
               combinando as três. Mesmos campos/handlers de sempre, só
               reorganizados. */}
-          <div className="shrink-0 border-t border-gray-200 bg-gray-50 divide-y divide-gray-200">
+          <div className="shrink-0 border-b border-gray-200 bg-gray-50 divide-y divide-gray-200">
 
             {/* Cliente */}
             <div>
@@ -3352,6 +3365,35 @@ export default function POS() {
               </AnimatePresence>
             </div>
           </div>
+
+          {/* Atalhos — antes era uma faixa preta no rodapé da tela
+              (hidden xl:flex, só desktop); migrou pra dentro da barra
+              lateral. Mesmas teclas de sempre, nenhum handler novo. */}
+          <div className="mt-auto shrink-0 border-t border-gray-200 p-4">
+            <p className="text-[10px] font-black uppercase tracking-wide text-gray-400 mb-2">Atalhos</p>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F2</kbd>
+                <span className="text-xs text-gray-600">Buscar</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F7</kbd>
+                <span className="text-xs text-gray-600">Salvar Pedido</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F8</kbd>
+                <span className="text-xs text-gray-600">Finalizar Venda</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F9</kbd>
+                <span className="text-xs text-gray-600">Cancelar Venda</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">Ctrl+D</kbd>
+                <span className="text-xs text-gray-600">Desconto</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -3434,17 +3476,6 @@ export default function POS() {
             </span>
           </Button>
         </div>
-      </div>
-
-      {/* Sprint Visual 5: barra de atalhos — só exibe teclas que já
-          funcionam hoje (F2/F7/F8/F9/Ctrl+D), nenhum handler novo. Só
-          desktop: atalhos de teclado físico não fazem sentido em touch. */}
-      <div className="hidden xl:flex items-center gap-4 px-6 h-12 bg-gray-900 text-[11px] text-gray-400 shrink-0">
-        <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar</span>
-        <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F7</kbd> Salvar Pedido</span>
-        <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar Venda</span>
-        <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">F9</kbd> Cancelar Venda</span>
-        <span className="flex items-center gap-1.5"><kbd className="text-[10px] bg-gray-800 border border-gray-700 text-gray-300 px-1.5 py-0.5 rounded font-semibold">Ctrl+D</kbd> Desconto</span>
       </div>
 
       {/* Mobile: botão flutuante do carrinho — md:left-64 evita ficar por
