@@ -477,7 +477,7 @@ export default function POS2() {
                 ref={qtyRef}
                 value={stagedQty}
                 onChange={setStagedQty}
-                onEnter={commitStagedItem}
+                onEnter={() => priceRef.current?.focus()}
                 className="w-14 text-center text-2xl font-black bg-white text-black rounded mt-1"
               />
             </div>
@@ -523,6 +523,8 @@ export default function POS2() {
               ref={priceRef}
               value={stagedPrice}
               onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))}
+              onFocus={e => e.target.select()}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitStagedItem(); } }}
               className="w-full h-10 px-3 rounded bg-white text-black font-black text-xl"
               placeholder="0,00"
             />
