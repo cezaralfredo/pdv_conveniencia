@@ -2680,7 +2680,7 @@ export default function POS() {
                       className={`w-full flex items-center gap-3 px-3 py-2.5 border-b border-gray-50 last:border-0 text-left transition-colors ${
                         inactive ? 'opacity-60 cursor-not-allowed'
                         : outOfStock ? 'opacity-40 cursor-not-allowed'
-                        : index === selectedIndex ? 'bg-yellow-50' : 'hover:bg-gray-50 cursor-pointer'
+                        : index === selectedIndex ? 'bg-amber-200' : 'hover:bg-gray-50 cursor-pointer'
                       }`}
                     >
                       {product.imageUrl ? (
