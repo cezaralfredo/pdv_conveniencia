@@ -730,7 +730,7 @@ export default function Orders() {
                       })()}
                     </div>
 
-                    <div className="flex flex-wrap gap-2 lg:flex-nowrap">
+                    <div className="flex flex-wrap gap-2 lg:justify-end">
                       <Button
                         variant="outline"
                         size="sm"
