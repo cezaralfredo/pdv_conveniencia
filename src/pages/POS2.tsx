@@ -587,35 +587,38 @@ export default function POS2() {
         </div>
       </div>
 
-      {/* ── Rodapé: atalhos (recolhível) + ações ── */}
-      <div className="shrink-0 flex items-start gap-3 px-3 pb-3">
-        <div className="flex-1 bg-blue-900 border border-blue-700 rounded overflow-hidden">
+      {/* ── Rodapé: atalhos (recolhível) + ações — uma linha só quando
+          recolhido, pra não sobrar vão vazio do lado dos botões (que
+          antes ficavam empilhados/bem mais altos que a barra de atalhos
+          fechada). ── */}
+      <div className="shrink-0 flex flex-col gap-2 px-3 pb-3">
+        <div className="flex items-center gap-3">
           <button type="button" onClick={() => setShowShortcuts(v => !v)}
-            className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-bold text-blue-200 hover:bg-blue-800/50 transition-colors">
+            className="flex-1 h-10 flex items-center justify-between px-3 rounded bg-blue-900 border border-blue-700 text-xs font-bold text-blue-200 hover:bg-blue-800/50 transition-colors">
             <span>⌨ Atalhos (F1-F11)</span>
             <span className="text-blue-400">{showShortcuts ? '▲ recolher' : '▼ expandir'}</span>
           </button>
-          {showShortcuts && (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1 p-2 pt-0">
-              {shortcuts.map(([key, label]) => (
-                <div key={key} className="flex items-center gap-2 text-xs">
-                  <kbd className="bg-blue-950 border border-blue-600 text-yellow-300 font-black px-1.5 py-0.5 rounded w-16 text-center shrink-0">{key}</kbd>
-                  <span className="text-blue-100">{label}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="flex gap-2 shrink-0">
+            <button onClick={resetSale} className="h-10 px-4 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs whitespace-nowrap">Nova Venda</button>
+            <button onClick={() => void finalizeSale()} disabled={isProcessing}
+              className="h-10 px-4 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs whitespace-nowrap">
+              {isProcessing ? 'Processando...' : 'Finalizar Venda'}
+            </button>
+            <button onClick={() => navigate('/painel/pdv')} className="h-10 px-4 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs whitespace-nowrap">Tela vendas completa</button>
+            <button onClick={() => { if (cart.length === 0 || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}
+              className="h-10 px-4 rounded bg-red-700 hover:bg-red-600 font-black uppercase text-xs whitespace-nowrap">Sair</button>
+          </div>
         </div>
-        <div className="flex flex-col gap-2 w-48 shrink-0">
-          <button onClick={resetSale} className="h-10 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs">Nova Venda</button>
-          <button onClick={() => void finalizeSale()} disabled={isProcessing}
-            className="h-10 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs">
-            {isProcessing ? 'Processando...' : 'Finalizar Venda'}
-          </button>
-          <button onClick={() => navigate('/painel/pdv')} className="h-10 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs">Tela vendas completa</button>
-          <button onClick={() => { if (cart.length === 0 || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}
-            className="h-10 rounded bg-red-700 hover:bg-red-600 font-black uppercase text-xs">Sair</button>
-        </div>
+        {showShortcuts && (
+          <div className="grid grid-cols-4 gap-x-6 gap-y-1 p-2 bg-blue-900 border border-blue-700 rounded">
+            {shortcuts.map(([key, label]) => (
+              <div key={key} className="flex items-center gap-2 text-xs">
+                <kbd className="bg-blue-950 border border-blue-600 text-yellow-300 font-black px-1.5 py-0.5 rounded w-16 text-center shrink-0">{key}</kbd>
+                <span className="text-blue-100">{label}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Recibo oculto pra impressão (F7/F8) */}
