@@ -2878,9 +2878,12 @@ export default function POS() {
                   {(() => {
                     const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
                       if (e.key === 'Enter') {
+                        // Enter só seleciona a camada (igual clique/Espaço) —
+                        // antes também confirmava e adicionava ao carrinho na
+                        // hora, o que parecia "não deixar selecionar" (o
+                        // painel fechava antes do usuário ver a seleção).
                         e.preventDefault();
                         e.currentTarget.click();
-                        setTimeout(() => confirmAddToCart(), 0);
                       } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
                         e.preventDefault();
                         const allBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[id^="price-btn-"]'));
