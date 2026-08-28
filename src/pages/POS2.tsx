@@ -355,7 +355,7 @@ export default function POS2() {
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-blue-950 text-white">
       {/* ── Cabeçalho ── */}
-      <div className="shrink-0 grid grid-cols-3 items-center px-4 py-2 border-b-2 border-blue-800">
+      <div className="shrink-0 grid grid-cols-3 items-center px-4 py-1.5 border-b-2 border-blue-800">
         <div className="flex items-center gap-2">
           <button onClick={handleExit} className="text-[11px] font-bold text-blue-200 hover:text-white border border-blue-700 rounded px-2 py-1">← Sair</button>
           <button onClick={() => navigate('/painel/pdv')} className="text-[11px] font-bold text-blue-200 hover:text-white border border-blue-700 rounded px-2 py-1">PDV normal</button>
@@ -371,7 +371,7 @@ export default function POS2() {
       </div>
 
       {/* ── Linha: Nr Venda / Data / Cliente ── */}
-      <div className="shrink-0 flex flex-wrap items-center gap-4 px-4 py-2 border-b border-blue-800 text-sm">
+      <div className="shrink-0 flex flex-wrap items-center gap-4 px-4 py-1.5 border-b border-blue-800 text-sm">
         <label className="flex items-center gap-2">
           <span className="font-semibold text-blue-200">Nr. Venda:</span>
           <span className="bg-white text-black font-mono font-bold px-2 py-1 rounded w-24 text-center">{String(saleNumber).padStart(6, '0')}</span>
@@ -391,11 +391,11 @@ export default function POS2() {
       </div>
 
       {/* ── Corpo: staging (esquerda) + grade (direita) ── */}
-      <div className="flex-1 min-h-0 flex gap-3 p-3 overflow-hidden">
+      <div className="flex-1 min-h-0 flex gap-2 p-2 overflow-hidden">
         {/* Staging */}
-        <div className="w-[420px] shrink-0 flex flex-col gap-3 overflow-y-auto">
-          <div className="flex gap-3 items-stretch">
-            <div className="bg-blue-900 border border-blue-700 rounded px-3 py-2 flex flex-col items-center justify-center w-20">
+        <div className="w-[420px] shrink-0 flex flex-col gap-2 overflow-y-auto">
+          <div className="flex gap-2 items-stretch shrink-0">
+            <div className="bg-blue-900 border border-blue-700 rounded px-3 py-1.5 flex flex-col items-center justify-center w-20">
               <span className="text-[10px] font-bold text-blue-300 uppercase">Qtd</span>
               <Input2
                 ref={qtyRef}
@@ -405,19 +405,19 @@ export default function POS2() {
                 className="w-14 text-center text-2xl font-black bg-white text-black rounded mt-1"
               />
             </div>
-            <div className="flex-1 min-w-0 bg-blue-900 border border-blue-700 rounded px-3 py-2 flex flex-col justify-center">
+            <div className="flex-1 min-w-0 bg-blue-900 border border-blue-700 rounded px-3 py-1.5 flex flex-col justify-center">
               <span className="text-[10px] font-bold text-blue-300 uppercase">Descrição</span>
               <p className="font-bold text-lg truncate">{stagedProduct?.name || '—'}</p>
             </div>
           </div>
 
-          <div className="bg-white rounded p-2 flex items-center justify-center h-28 shrink-0">
-            {stagedProduct?.imageUrl
-              ? <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
-              : <span className="text-gray-300 text-xs">Sem imagem</span>}
-          </div>
+          {stagedProduct?.imageUrl && (
+            <div className="bg-white rounded p-2 flex items-center justify-center h-16 shrink-0">
+              <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
+            </div>
+          )}
 
-          <div className="relative">
+          <div className="relative shrink-0">
             <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Código Barras <span className="font-normal normal-case text-blue-400">(F3 pesquisa por descrição)</span></label>
             <input
               ref={barcodeRef}
@@ -441,20 +441,20 @@ export default function POS2() {
             )}
           </div>
 
-          <div>
+          <div className="shrink-0">
             <label className="block text-[10px] font-bold text-blue-300 uppercase mb-1">Valor Unitário</label>
             <input
               ref={priceRef}
               value={stagedPrice}
               onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))}
-              className="w-full h-12 px-3 rounded bg-white text-black font-black text-2xl"
+              className="w-full h-10 px-3 rounded bg-white text-black font-black text-xl"
               placeholder="0,00"
             />
             {/* Camadas de preço do produto selecionado — sem isso só dava pra
                 vender no Varejo (a referência não mostra porque o sistema
                 dela não tem camada de preço; o nosso tem, então precisa). */}
             {stagedProduct && (
-              <div className="flex flex-wrap gap-1.5 mt-1.5">
+              <div className="flex flex-wrap gap-1 mt-1">
                 <button type="button" onClick={() => setStagedPrice(Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                   className="px-2 py-1 rounded text-[10px] font-bold bg-white text-blue-900 hover:bg-blue-100">
                   Varejo {formatCurrency(stagedProduct.sellPrice)}
@@ -491,12 +491,12 @@ export default function POS2() {
             )}
           </div>
 
-          <button onClick={commitStagedItem} className="h-11 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide">
+          <button onClick={commitStagedItem} className="h-9 shrink-0 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide text-sm">
             Adicionar Item (Enter)
           </button>
 
           {/* Forma de pagamento */}
-          <div className="grid grid-cols-[auto_1fr_100px] gap-2 items-center mt-2">
+          <div className="grid grid-cols-[auto_1fr_100px] gap-1.5 items-center shrink-0">
             <span className="text-xs font-bold text-blue-200">Forma Pgto (1):</span>
             <select ref={payment1Ref} value={entries[0].method} onChange={e => setEntry(0, { method: e.target.value as PaymentMethod })}
               className="bg-white text-black rounded px-2 py-1.5 text-sm font-semibold">
@@ -514,16 +514,16 @@ export default function POS2() {
               disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-xs mt-1">
-            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1.5">
+          <div className="grid grid-cols-3 gap-1.5 text-xs shrink-0">
+            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1">
               <p className="text-blue-300 font-bold uppercase text-[9px]">Total Bruto</p>
               <p className="font-black">{formatCurrency(totalBruto)}</p>
             </div>
-            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1.5">
+            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1">
               <p className="text-blue-300 font-bold uppercase text-[9px]">Vendedor</p>
               <p className="font-black truncate">{currentUser?.name || '—'}</p>
             </div>
-            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1.5">
+            <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1">
               <p className="text-blue-300 font-bold uppercase text-[9px]">Qtd. Itens</p>
               <p className="font-black">{cart.length}</p>
             </div>
