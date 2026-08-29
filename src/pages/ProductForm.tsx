@@ -1483,8 +1483,11 @@ export default function ProductForm() {
         </div>
       </div>
 
-      {/* Barra de ações fixa */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-gray-100 px-4 py-3 flex items-center justify-end gap-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
+      {/* Barra de ações fixa — z-50 (acima do menu inferior mobile, que é
+          md:hidden fixed bottom-0 ... z-40 no Layout.tsx): com z-20 os
+          botões Salvar/Cancelar ficavam escondidos atrás do menu no
+          celular/APK, sem como salvar ou cancelar a edição. */}
+      <div className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-100 px-4 py-3 flex items-center justify-end gap-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] pb-safe">
         <Button
           type="button"
           variant="outline"
