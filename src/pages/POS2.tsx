@@ -856,6 +856,15 @@ export default function POS2() {
                   disabled={isFiado} autoFocus onFocus={e => e.target.select()}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void finalizeSale(); } }}
                   className="bg-white text-black rounded px-2 py-2 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
+                {isCardMethod(entries[0].method) && (() => {
+                  const base = parseCurrency(entries[0].amount) || totalLiquido;
+                  const fee = computeCardFee(base, entries[0].method, companySettings);
+                  return (
+                    <p className="col-span-3 text-[10px] text-amber-300 -mt-1">
+                      Taxa {entries[0].method}: −{formatCurrency(fee)} (líquido {formatCurrency(roundCurrency(base - fee))})
+                    </p>
+                  );
+                })()}
 
                 <span className="text-xs font-bold text-blue-200">Forma (2):</span>
                 <select value={entries[1].method} onChange={e => setEntry(1, { method: e.target.value as PaymentMethod })}
@@ -865,6 +874,14 @@ export default function POS2() {
                 <input value={entries[1].amount} onChange={e => setEntry(1, { amount: formatCurrencyInput(e.target.value) })}
                   disabled={isFiado} onFocus={e => e.target.select()}
                   className="bg-white text-black rounded px-2 py-2 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
+                {!isFiado && isCardMethod(entries[1].method) && parseCurrency(entries[1].amount) > 0 && (() => {
+                  const fee = computeCardFee(parseCurrency(entries[1].amount), entries[1].method, companySettings);
+                  return (
+                    <p className="col-span-3 text-[10px] text-amber-300 -mt-1">
+                      Taxa {entries[1].method}: −{formatCurrency(fee)} (líquido {formatCurrency(roundCurrency(parseCurrency(entries[1].amount) - fee))})
+                    </p>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
