@@ -652,9 +652,14 @@ export default function POS2() {
               <div className="text-right">Pç.Unit.</div><div className="text-right">%Desc</div>
               <div className="text-right">R$Desc</div><div className="text-right">Total Bruto</div>
             </div>
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto relative">
               {cart.length === 0 ? (
-                <p className="text-center text-gray-400 text-sm py-8">Nenhum item na venda</p>
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
+                  {companySettings?.logoUrl && (
+                    <img src={companySettings.logoUrl} alt="" className="w-40 h-40 object-contain opacity-[0.06] grayscale select-none" />
+                  )}
+                  <p className="text-gray-400 text-sm">Nenhum item na venda</p>
+                </div>
               ) : cart.map((item, idx) => (
                 <div key={item.id || idx}
                   tabIndex={0}
