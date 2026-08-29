@@ -2275,14 +2275,6 @@ export default function POS() {
             </div>
           </div>
 
-          <div className="flex justify-center mt-3">
-            <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
-              <div style={{ fontSize: pendingConfirmation ? '16px' : '26px', fontWeight: '900', letterSpacing: pendingConfirmation ? '2px' : '6px', lineHeight: 1.1 }}>
-                {pendingConfirmation ? 'AGUARDANDO CONFIRMAÇÃO' : 'PAGO'}
-              </div>
-            </div>
-          </div>
-
           <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
             <p>Obrigado pela preferência!</p>
           </div>
