@@ -258,6 +258,7 @@ export default function POS2() {
     setCustomerId('');
     setDiscountPercent('');
     setEntries([{ method: 'Dinheiro', amount: '' }, { method: 'Dinheiro', amount: '' }]);
+    setIsPaymentModalOpen(false);
     setTimeout(() => barcodeRef.current?.focus(), 0);
   };
 
@@ -315,6 +316,16 @@ export default function POS2() {
   };
 
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // "Finalizar Venda" não finaliza direto — abre a janela de pagamento
+  // (pedido do usuário). A confirmação de verdade acontece lá dentro, no
+  // botão "Confirmar Pagamento", que chama finalizeSale.
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const openPaymentModal = () => {
+    if (cart.length === 0) { toast.error('Carrinho vazio.'); return; }
+    if (!isFiado && !currentRegister) { toast.error('Abra o caixa antes de finalizar a venda.'); return; }
+    setIsPaymentModalOpen(true);
+  };
 
   const finalizeSale = async () => {
     if (cart.length === 0) { toast.error('Carrinho vazio.'); return; }
@@ -407,6 +418,7 @@ export default function POS2() {
     setProducts(getProducts());
     toast.success('Venda finalizada!');
     setLastCompletedSale(newSale);
+    setIsPaymentModalOpen(false);
     resetSale();
   };
 
@@ -442,7 +454,7 @@ export default function POS2() {
       else if (e.key === 'F10') { e.preventDefault(); customerRef.current?.focus(); }
       else if (e.key === 'F11') { e.preventDefault(); if (cart.length === 0 || window.confirm('Cancelar/excluir a venda atual?')) resetSale(); }
       else if (e.key.toLowerCase() === 'q' && !inTextInput) { e.preventDefault(); qtyRef.current?.focus(); }
-      else if (e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void finalizeSale(); }
+      else if (e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openPaymentModal(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
@@ -747,9 +759,9 @@ export default function POS2() {
           <div className="flex gap-2 shrink-0">
             <button onClick={resetSale} className="h-10 px-4 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs whitespace-nowrap">Nova Venda</button>
             <button onClick={openSaveOrder} className="h-10 px-4 rounded bg-indigo-600 hover:bg-indigo-500 font-black uppercase text-xs whitespace-nowrap">Salvar Pedido</button>
-            <button onClick={() => void finalizeSale()} disabled={isProcessing}
+            <button onClick={openPaymentModal} disabled={isProcessing}
               className="h-10 px-4 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs whitespace-nowrap">
-              {isProcessing ? 'Processando...' : 'Finalizar Venda'}
+              Finalizar Venda
             </button>
             <button onClick={() => navigate('/painel/pdv')} className="h-10 px-4 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs whitespace-nowrap">Tela vendas completa</button>
             <button onClick={() => { if (cart.length === 0 || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}
@@ -811,6 +823,69 @@ export default function POS2() {
               <button onClick={() => void confirmSaveOrder()} disabled={isSavingOrder}
                 className="flex-1 h-10 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-black uppercase text-xs">
                 {isSavingOrder ? 'Salvando...' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Pagamento — "Finalizar Venda" abre isso em vez de
+          finalizar direto (pedido do usuário). A confirmação de verdade
+          acontece no botão "Confirmar Pagamento" aqui dentro. */}
+      {isPaymentModalOpen && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+          onClick={e => { if (e.target === e.currentTarget && !isProcessing) setIsPaymentModalOpen(false); }}>
+          <div className="bg-blue-950 border-2 border-blue-700 rounded-lg w-full max-w-md shadow-2xl text-white">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-blue-800">
+              <h3 className="font-black uppercase text-sm">Pagamento</h3>
+              <button onClick={() => !isProcessing && setIsPaymentModalOpen(false)} className="text-blue-300 hover:text-white text-xl leading-none">×</button>
+            </div>
+            <div className="p-4 space-y-4">
+              <div className="bg-blue-900 border border-blue-700 rounded-lg px-4 py-3 text-center">
+                <p className="text-[10px] font-bold text-blue-300 uppercase tracking-wide">Total a pagar</p>
+                <p className="text-3xl font-black">{formatCurrency(totalLiquido)}</p>
+              </div>
+
+              <div className="grid grid-cols-[auto_1fr_100px] gap-2 items-center">
+                <span className="text-xs font-bold text-blue-200">Forma (1):</span>
+                <select value={entries[0].method} onChange={e => setEntry(0, { method: e.target.value as PaymentMethod })}
+                  className="bg-white text-black rounded px-2 py-2 text-sm font-semibold">
+                  {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <input value={entries[0].amount} onChange={e => setEntry(0, { amount: formatCurrencyInput(e.target.value) })}
+                  disabled={isFiado} autoFocus onFocus={e => e.target.select()}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void finalizeSale(); } }}
+                  className="bg-white text-black rounded px-2 py-2 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
+
+                <span className="text-xs font-bold text-blue-200">Forma (2):</span>
+                <select value={entries[1].method} onChange={e => setEntry(1, { method: e.target.value as PaymentMethod })}
+                  disabled={isFiado} className="bg-white text-black rounded px-2 py-2 text-sm font-semibold disabled:opacity-40">
+                  {PAYMENT_METHODS.filter(m => m !== 'Pagar Depois').map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <input value={entries[1].amount} onChange={e => setEntry(1, { amount: formatCurrencyInput(e.target.value) })}
+                  disabled={isFiado} onFocus={e => e.target.select()}
+                  className="bg-white text-black rounded px-2 py-2 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-blue-900 border border-blue-700 rounded-lg px-3 py-2 text-center">
+                  <p className="text-[9px] font-bold text-blue-300 uppercase">Total Pago</p>
+                  <p className="text-lg font-black">{formatCurrency(totalPago)}</p>
+                </div>
+                <div className={`border rounded-lg px-3 py-2 text-center ${troco < 0 ? 'bg-red-900 border-red-700' : 'bg-emerald-900 border-emerald-700'}`}>
+                  <p className={`text-[9px] font-bold uppercase ${troco < 0 ? 'text-red-300' : 'text-emerald-300'}`}>Troco</p>
+                  <p className="text-lg font-black">{formatCurrency(Math.abs(troco))}</p>
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-3 px-4 pb-4">
+              <button onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessing}
+                className="flex-1 h-11 rounded bg-gray-600 hover:bg-gray-500 disabled:opacity-50 font-black uppercase text-xs">
+                Voltar
+              </button>
+              <button onClick={() => void finalizeSale()} disabled={isProcessing}
+                className="flex-1 h-11 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs">
+                {isProcessing ? 'Processando...' : 'Confirmar Pagamento'}
               </button>
             </div>
           </div>
