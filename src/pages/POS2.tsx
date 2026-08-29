@@ -223,9 +223,19 @@ export default function POS2() {
   }, [totalBruto, discountPercent]);
   const totalLiquido = useMemo(() => roundCurrency(Math.max(0, totalBruto - discountValue)), [totalBruto, discountValue]);
 
-  const totalPago = useMemo(() => roundCurrency(entries.reduce((s, e) => s + parseCurrency(e.amount), 0)), [entries]);
-  const troco = useMemo(() => roundCurrency(totalPago - totalLiquido), [totalPago, totalLiquido]);
   const isFiado = entries[0].method === 'Pagar Depois';
+  // Enquanto nada foi digitado em nenhuma forma de pagamento, mostra como
+  // se o total inteiro já tivesse sido pago na Forma Pgto (1) — é o que
+  // finalizeSale vai assumir de verdade nesse caso (ver lá), então o
+  // Total Pago/Troco na tela não pode dar a entender que falta pagamento
+  // quando na prática não falta nada pra finalizar.
+  const totalPago = useMemo(() => {
+    if (isFiado) return 0;
+    const anyTyped = entries.some(e => parseCurrency(e.amount) > 0);
+    if (!anyTyped) return totalLiquido;
+    return roundCurrency(entries.reduce((s, e) => s + parseCurrency(e.amount), 0));
+  }, [entries, isFiado, totalLiquido]);
+  const troco = useMemo(() => roundCurrency(totalPago - totalLiquido), [totalPago, totalLiquido]);
 
   const setEntry = (idx: 0 | 1, patch: Partial<PaymentEntry>) => {
     setEntries(prev => {
@@ -309,10 +319,24 @@ export default function POS2() {
   const finalizeSale = async () => {
     if (cart.length === 0) { toast.error('Carrinho vazio.'); return; }
     if (!isFiado && !currentRegister) { toast.error('Abra o caixa antes de finalizar a venda.'); return; }
-    if (!isFiado && troco < -0.009) { toast.error('Valor pago é menor que o total.'); return; }
     if (isProcessing) return;
 
-    const activeEntries = isFiado ? [] : entries.filter(e => parseCurrency(e.amount) > 0);
+    // Se o operador não digitou nenhum valor em Forma Pgto (1)/(2), assume
+    // que o total foi pago inteiro na Forma Pgto (1) — é o caso mais comum
+    // (pagamento certinho, sem troco) e não devia exigir digitar o valor
+    // exato toda vez. Só quando ele digita algo (troco, pagamento dividido)
+    // é que o valor entra em jogo de verdade.
+    const anyTyped = entries.some(e => parseCurrency(e.amount) > 0);
+    const effectiveEntries: PaymentEntry[] = isFiado ? [] : anyTyped
+      ? entries
+      : [{ ...entries[0], amount: totalLiquido.toFixed(2).replace('.', ',') }, entries[1]];
+
+    const activeEntries = effectiveEntries.filter(e => parseCurrency(e.amount) > 0);
+    const effectiveTotalPago = roundCurrency(activeEntries.reduce((s, e) => s + parseCurrency(e.amount), 0));
+    const effectiveTroco = roundCurrency(effectiveTotalPago - totalLiquido);
+
+    if (!isFiado && effectiveTroco < -0.009) { toast.error('Valor pago é menor que o total.'); return; }
+
     const isSplit = activeEntries.length >= 2;
     const primaryMethod: PaymentMethod = isFiado ? 'Pagar Depois' : (activeEntries[0]?.method || 'Dinheiro');
 
@@ -342,7 +366,7 @@ export default function POS2() {
     // Dinheiro antes de registrar (o caixa recebe só o líquido que fica).
     const cashFlowEntries: CashFlow[] = [];
     if (currentRegister && !isFiado) {
-      let changeLeft = troco > 0 ? troco : 0;
+      let changeLeft = effectiveTroco > 0 ? effectiveTroco : 0;
       for (const entry of activeEntries) {
         let amt = parseCurrency(entry.amount);
         if (amt <= 0) continue;
