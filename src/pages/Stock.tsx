@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getProducts, Product } from '@/store/data';
+import { getProducts, adjustProductStock, getCurrentUser, getRoles, getCurrentRegister, Product } from '@/store/data';
 import { formatCurrency, formatStockDisplay } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
+import { toast } from 'sonner';
+import { X } from 'lucide-react';
 
 const getProductColor = (name: string) => {
   const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
@@ -29,6 +31,64 @@ export default function Stock() {
       .filter(p => !p.isKit && p.stock <= 10)
       .sort((a, b) => a.stock - b.stock);
   }, [products]);
+
+  // Clicar num produto abre esse modal pra corrigir o estoque na hora, sem
+  // precisar ir em Recebimento/editar produto. Ajuste sempre por delta
+  // (nunca grava o valor absoluto direto), pro servidor aplicar em cima do
+  // estoque real no banco, não do cache local — evita reverter uma baixa
+  // por venda concorrente em outro terminal enquanto o modal tava aberto.
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [stockInput, setStockInput] = useState('');
+  const [isSavingStock, setIsSavingStock] = useState(false);
+
+  const openStockModal = (product: Product) => {
+    const user = getCurrentUser();
+    if (user) {
+      const roles = getRoles();
+      const role = roles.find(r => r.id === user.roleId);
+      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+        toast.error('Você não tem permissão para ajustar estoque. Peça a um gerente.');
+        return;
+      }
+    }
+    setEditingProduct(product);
+    setStockInput(String(product.stock));
+  };
+
+  const closeStockModal = () => {
+    if (isSavingStock) return;
+    setEditingProduct(null);
+    setStockInput('');
+  };
+
+  const handleSaveStock = async () => {
+    if (!editingProduct || isSavingStock) return;
+    const newValue = parseFloat(stockInput.replace(',', '.'));
+    if (!Number.isFinite(newValue) || newValue < 0) {
+      toast.error('Digite uma quantidade válida.');
+      return;
+    }
+    const delta = newValue - editingProduct.stock;
+    if (delta === 0) { closeStockModal(); return; }
+
+    setIsSavingStock(true);
+    try {
+      const result = await adjustProductStock(
+        [{ productId: editingProduct.id, delta, type: 'manual_adjustment', reason: 'Ajuste manual de estoque (tela Estoque)' }],
+        getCurrentRegister()?.id,
+      );
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao ajustar estoque.');
+        return;
+      }
+      setProducts(getProducts());
+      toast.success('Estoque atualizado!');
+      setEditingProduct(null);
+      setStockInput('');
+    } finally {
+      setIsSavingStock(false);
+    }
+  };
 
   const tabs = [
     { label: 'PRODUTOS',   path: '/painel/produtos' },
@@ -88,7 +148,7 @@ export default function Stock() {
                 </tr>
               ) : (
                 lowStockProducts.map(product => (
-                  <tr key={product.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
+                  <tr key={product.id} onClick={() => openStockModal(product)} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors cursor-pointer">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden flex items-center justify-center">
@@ -125,6 +185,66 @@ export default function Stock() {
           </table>
         </div>
       </div>
+
+      {/* Modal de ajuste rápido de estoque */}
+      {editingProduct && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
+          onClick={e => { if (e.target === e.currentTarget) closeStockModal(); }}
+        >
+          <div className="bg-white rounded-3xl w-full max-w-sm shadow-2xl">
+            <div className="flex items-start justify-between gap-4 p-6 pb-4 border-b border-gray-100">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden flex items-center justify-center">
+                  {editingProduct.imageUrl ? (
+                    <img src={editingProduct.imageUrl} alt={editingProduct.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-white font-black text-[11px]" style={{ backgroundColor: getProductColor(editingProduct.name) }}>
+                      {getProductInitials(editingProduct.name)}
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-gray-900 truncate">{editingProduct.name}</h3>
+                  <p className="text-xs text-gray-400">Estoque atual: {editingProduct.stock}</p>
+                </div>
+              </div>
+              <button onClick={closeStockModal} className="text-gray-400 hover:text-gray-600 shrink-0">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-2">
+              <label className="text-sm font-semibold text-gray-700">Nova quantidade em estoque</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                value={stockInput}
+                onChange={e => setStockInput(e.target.value.replace(/[^\d,.]/g, ''))}
+                onFocus={e => e.target.select()}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void handleSaveStock(); } }}
+                className="w-full h-12 px-4 rounded-xl border border-gray-200 focus:ring-2 focus:ring-mr-red focus:border-mr-red text-lg font-bold text-center"
+              />
+            </div>
+            <div className="flex gap-3 px-6 pb-6">
+              <button
+                onClick={closeStockModal}
+                disabled={isSavingStock}
+                className="flex-1 h-11 rounded-xl border border-gray-200 text-gray-600 font-semibold hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={() => void handleSaveStock()}
+                disabled={isSavingStock}
+                className="flex-1 h-11 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white font-bold transition-colors disabled:opacity-50"
+              >
+                {isSavingStock ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
