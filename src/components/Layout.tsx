@@ -167,6 +167,15 @@ export default function Layout() {
   // flutuante por cima do menu inferior normal, sem mudança aqui).
   const isPdvRoute = location.pathname.startsWith('/painel/pdv');
 
+  // Cadastro/edição de produto (mobile): a página tem sua própria barra
+  // fixa de ações (Cancelar/Salvar Produto) grudada embaixo. Empilhar
+  // z-index por cima do menu inferior escondia os botões atrás do FAB
+  // do carrinho (que flutua acima da barra do menu com -mt-10) — sempre
+  // sobrava um pedaço do círculo preto por cima da barra branca. Mais
+  // simples e limpo: o menu inferior nem renderiza nessa rota.
+  const isProductFormRoute = location.pathname === '/painel/produtos/novo'
+    || location.pathname.startsWith('/painel/produtos/editar/');
+
   const filteredBottomNavItems = useMemo(() => [
     { name: 'Início',   path: '/painel',        icon: LayoutDashboard, permission: 'dashboard' as Permission },
     { name: 'Pedidos',  path: '/painel/pedidos', icon: ShoppingBag,     permission: 'pedidos'  as Permission },
@@ -377,7 +386,9 @@ export default function Layout() {
           </div>
         </div>
 
-        {/* Mobile Bottom Navigation */}
+        {/* Mobile Bottom Navigation — some no cadastro/edição de produto
+            (ver isProductFormRoute acima) */}
+        {!isProductFormRoute && (
         <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex justify-around items-center h-20 pb-safe z-40 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] px-2">
           {filteredBottomNavItems.map((item) => {
             const Icon = item.icon;
@@ -432,6 +443,7 @@ export default function Layout() {
             );
           })}
         </nav>
+        )}
       </main>
 
       <ChangePasswordModal
