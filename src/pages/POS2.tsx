@@ -80,7 +80,6 @@ export default function POS2() {
   const qtyRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
   const customerRef = useRef<HTMLSelectElement>(null);
-  const payment1Ref = useRef<HTMLSelectElement>(null);
 
   const filteredProducts = useMemo(() => {
     const q = barcodeInput.trim().toLowerCase();
@@ -446,7 +445,7 @@ export default function POS2() {
       else if (e.key === 'F2') { e.preventDefault(); resetSale(); }
       else if (e.key === 'F3' || (e.key.toLowerCase() === 'p' && !inTextInput)) { e.preventDefault(); barcodeRef.current?.focus(); }
       else if (e.key === 'F4') { e.preventDefault(); if (selectedRow !== null && cart[selectedRow]) { const p = products.find(pr => pr.id === cart[selectedRow].productId); if (p) selectProduct(p); } }
-      else if (e.key === 'F5') { e.preventDefault(); payment1Ref.current?.focus(); }
+      else if (e.key === 'F5') { e.preventDefault(); openPaymentModal(); }
       else if (e.key === 'F6') { e.preventDefault(); removeSelectedRow(); }
       else if (e.key === 'F7') { e.preventDefault(); handlePrint('80mm'); }
       else if (e.key === 'F8') { e.preventDefault(); handlePrint('58mm'); }
@@ -531,7 +530,7 @@ export default function POS2() {
           </div>
 
           {stagedProduct?.imageUrl && (
-            <div className="bg-white rounded p-2 flex items-center justify-center h-32 shrink-0">
+            <div className="bg-white rounded p-2 flex items-center justify-center h-52 shrink-0">
               <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
             </div>
           )}
@@ -644,25 +643,6 @@ export default function POS2() {
           <button onClick={() => commitStagedItem()} className="h-9 shrink-0 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide text-sm">
             Adicionar Item (Enter)
           </button>
-
-          {/* Forma de pagamento */}
-          <div className="grid grid-cols-[auto_1fr_100px] gap-1.5 items-center shrink-0">
-            <span className="text-xs font-bold text-blue-200">Forma Pgto (1):</span>
-            <select ref={payment1Ref} value={entries[0].method} onChange={e => setEntry(0, { method: e.target.value as PaymentMethod })}
-              className="bg-white text-black rounded px-2 py-1.5 text-sm font-semibold">
-              {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <input value={entries[0].amount} onChange={e => setEntry(0, { amount: formatCurrencyInput(e.target.value) })}
-              disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
-
-            <span className="text-xs font-bold text-blue-200">Forma Pgto (2):</span>
-            <select value={entries[1].method} onChange={e => setEntry(1, { method: e.target.value as PaymentMethod })}
-              disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-semibold disabled:opacity-40">
-              {PAYMENT_METHODS.filter(m => m !== 'Pagar Depois').map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <input value={entries[1].amount} onChange={e => setEntry(1, { amount: formatCurrencyInput(e.target.value) })}
-              disabled={isFiado} className="bg-white text-black rounded px-2 py-1.5 text-sm font-bold text-right disabled:opacity-40" placeholder="0,00" />
-          </div>
 
           <div className="grid grid-cols-3 gap-1.5 text-xs shrink-0">
             <div className="bg-blue-900 border border-blue-700 rounded px-2 py-1">
