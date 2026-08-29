@@ -503,24 +503,24 @@ export const buildReceiptLines = (data: {
   data.items.forEach((item) => {
     const name = String(item.name || 'ITEM').toUpperCase().slice(0, 20).padEnd(20, ' ');
     const qty = String(item.quantity || 0).padStart(2, ' ');
-    const subtotal = ((Number(item.price) || 0) * (Number(item.quantity) || 0)).toFixed(2).padStart(8, ' ');
+    const subtotal = ((Number(item.price) || 0) * (Number(item.quantity) || 0)).toFixed(2).replace('.', ',').padStart(8, ' ');
     lines.push(`${name} ${qty} ${subtotal}`);
   });
 
   lines.push(sep);
   if (data.deliveryFee && data.deliveryFee > 0) {
-    lines.push(`ENTREGA: ${data.deliveryFee.toFixed(2)}`);
+    lines.push(`ENTREGA: ${data.deliveryFee.toFixed(2).replace('.', ',')}`);
   }
   if (data.discount && data.discount > 0) {
-    lines.push(`DESCONTO: -${data.discount.toFixed(2)}`);
+    lines.push(`DESCONTO: -${data.discount.toFixed(2).replace('.', ',')}`);
   }
-  lines.push(`TOTAL: ${data.total.toFixed(2)}`);
+  lines.push(`TOTAL: ${data.total.toFixed(2).replace('.', ',')}`);
   lines.push(`PGTO: ${String(data.paymentMethod).toUpperCase()}`);
 
   if (data.amountReceived && data.amountReceived > 0) {
-    lines.push(`PAGO: ${data.amountReceived.toFixed(2)}`);
+    lines.push(`PAGO: ${data.amountReceived.toFixed(2).replace('.', ',')}`);
     if (data.amountReceived > data.total) {
-      lines.push(`TROCO: ${(data.amountReceived - data.total).toFixed(2)}`);
+      lines.push(`TROCO: ${(data.amountReceived - data.total).toFixed(2).replace('.', ',')}`);
     }
   }
 

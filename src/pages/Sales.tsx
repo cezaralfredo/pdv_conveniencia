@@ -773,8 +773,8 @@ export default function Sales() {
                     <span className="w-[15%] break-all pr-1">{item.code ?? '---'}</span>
                     <span className="w-[38%] uppercase break-words pr-1">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</span>
                     <span className="w-[12%] text-center">{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</span>
-                    <span className="w-[15%] text-right">{getDisplayPrice(Number(item.price), item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</span>
-                    <span className="w-[20%] text-right font-black">{(Number(item.price) * item.quantity).toFixed(2)}</span>
+                    <span className="w-[15%] text-right">{getDisplayPrice(Number(item.price), item.quantity, item.boxQuantity, item.isBox).toFixed(2).replace('.', ',')}</span>
+                    <span className="w-[20%] text-right font-black">{(Number(item.price) * item.quantity).toFixed(2).replace('.', ',')}</span>
                   </div>
                 );
               })}

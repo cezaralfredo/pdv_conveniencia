@@ -121,8 +121,8 @@ function OrderReceiptBody({
               <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
               <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
               <div style={{ textAlign: 'center', padding: '0 2px' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</div>
-              <div style={{ textAlign: 'right', padding: '0 2px' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2)}</div>
-              <div style={{ textAlign: 'right', paddingLeft: '2px', fontWeight: 900 }}>{(item.price * item.quantity).toFixed(2)}</div>
+              <div style={{ textAlign: 'right', padding: '0 2px' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2).replace('.', ',')}</div>
+              <div style={{ textAlign: 'right', paddingLeft: '2px', fontWeight: 900 }}>{(item.price * item.quantity).toFixed(2).replace('.', ',')}</div>
             </div>
           );
         })}

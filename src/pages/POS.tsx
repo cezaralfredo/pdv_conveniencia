@@ -914,9 +914,9 @@ export default function POS() {
 
   const getItemUnitPriceLabel = (item: SaleItem) => {
     if (item.isWeighted) {
-      return `${Number(item.price || 0).toFixed(2)}/kg`;
+      return `${Number(item.price || 0).toFixed(2).replace('.', ',')}/kg`;
     }
-    return getDisplayPrice(Number(item.price || 0), item.quantity, item.boxQuantity, item.isBox).toFixed(2);
+    return getDisplayPrice(Number(item.price || 0), item.quantity, item.boxQuantity, item.isBox).toFixed(2).replace('.', ',');
   };
 
   const deferredSearch = useDeferredValue(search);
@@ -2214,7 +2214,7 @@ export default function POS() {
                   <span className="w-[38%] uppercase break-words pr-1">{formatProductDisplay(item.name || (item as any).productName || '', item.unit, item.boxQuantity)}</span>
                   <span className="w-[12%] text-center">{getItemQuantityLabel(item)}</span>
                   <span className="w-[15%] text-right">{getItemUnitPriceLabel(item)}</span>
-                  <span className="w-[20%] text-right font-black">{getItemLineTotal(item).toFixed(2)}</span>
+                  <span className="w-[20%] text-right font-black">{getItemLineTotal(item).toFixed(2).replace('.', ',')}</span>
                 </div>
               ))}
             </div>
