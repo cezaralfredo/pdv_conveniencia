@@ -147,10 +147,14 @@ export default function POS2() {
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
 
-  const commitStagedItem = () => {
+  // priceOverride/qtyOverride existem pra quando o botão de camada de preço
+  // chama commit direto no clique/Enter — setStagedPrice/setStagedQty ainda
+  // não refletiram no estado nesse mesmo evento (closure antiga), então
+  // passamos os valores escolhidos direto em vez de ler o estado aqui.
+  const commitStagedItem = (priceOverride?: string, qtyOverride?: string) => {
     if (!stagedProduct) { barcodeRef.current?.focus(); return; }
-    const qty = parseFloat(stagedQty.replace(',', '.')) || 0;
-    const price = parseCurrency(stagedPrice) || stagedProduct.sellPrice;
+    const qty = parseFloat((qtyOverride ?? stagedQty).replace(',', '.')) || 0;
+    const price = parseCurrency(priceOverride ?? stagedPrice) || stagedProduct.sellPrice;
     if (qty <= 0) { toast.error('Quantidade inválida.'); qtyRef.current?.focus(); return; }
     if (stagedProduct.stock < qty) { toast.error(`Estoque insuficiente (${stagedProduct.stock} disponível).`); return; }
     const item: SaleItem = {
@@ -555,27 +559,27 @@ export default function POS2() {
               return (
                 <div className="flex flex-wrap gap-1 mt-1">
                   <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                    onClick={() => setStagedPrice(Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                    onClick={() => { const p = Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
                     className="px-2 py-1 rounded text-[10px] font-bold bg-white text-blue-900 hover:bg-blue-100 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
                     Varejo {formatCurrency(stagedProduct.sellPrice)}
                   </button>
                   {stagedProduct.promoActive && stagedProduct.promoPrice > 0 && (
                     <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                      onClick={() => setStagedPrice(Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                      onClick={() => { const p = Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
                       className="px-2 py-1 rounded text-[10px] font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
                       Promo {formatCurrency(stagedProduct.promoPrice)}
                     </button>
                   )}
                   {stagedProduct.wholesalePrice > 0 && (
                     <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                      onClick={() => setStagedPrice(Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                      onClick={() => { const p = Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
                       className="px-2 py-1 rounded text-[10px] font-bold bg-blue-300 text-blue-950 hover:bg-blue-200 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
                       Atacado {formatCurrency(stagedProduct.wholesalePrice)}
                     </button>
                   )}
                   {stagedProduct.atacarejoPrice > 0 && (
                     <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                      onClick={() => setStagedPrice(Number(stagedProduct.atacarejoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                      onClick={() => { const p = Number(stagedProduct.atacarejoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
                       className="px-2 py-1 rounded text-[10px] font-bold bg-cyan-300 text-cyan-950 hover:bg-cyan-200 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
                       Atacarejo {formatCurrency(stagedProduct.atacarejoPrice)}
                     </button>
@@ -584,8 +588,11 @@ export default function POS2() {
                     <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => {
                       // preço da grade é sempre por unidade — caixa/fardo divide
                       // o preço total pela quantidade de unidades da caixa.
-                      setStagedPrice(Number(stagedProduct.boxPrice / stagedProduct.boxQuantity).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-                      setStagedQty(String(stagedProduct.boxQuantity));
+                      const p = Number(stagedProduct.boxPrice / stagedProduct.boxQuantity).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                      const q = String(stagedProduct.boxQuantity);
+                      setStagedPrice(p);
+                      setStagedQty(q);
+                      commitStagedItem(p, q);
                     }} className="px-2 py-1 rounded text-[10px] font-bold bg-green-300 text-green-950 hover:bg-green-200 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
                       {stagedProduct.boxType === 'caixa' ? 'Caixa' : 'Fardo'} {formatCurrency(stagedProduct.boxPrice)} ({stagedProduct.boxQuantity} un)
                     </button>
@@ -595,7 +602,7 @@ export default function POS2() {
             })()}
           </div>
 
-          <button onClick={commitStagedItem} className="h-9 shrink-0 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide text-sm">
+          <button onClick={() => commitStagedItem()} className="h-9 shrink-0 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide text-sm">
             Adicionar Item (Enter)
           </button>
 
