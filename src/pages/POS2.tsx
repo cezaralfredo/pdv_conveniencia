@@ -646,8 +646,24 @@ export default function POS2() {
               {cart.length === 0 ? (
                 <p className="text-center text-gray-400 text-sm py-8">Nenhum item na venda</p>
               ) : cart.map((item, idx) => (
-                <div key={item.id || idx} onClick={() => setSelectedRow(idx)}
-                  className={`grid grid-cols-[70px_1fr_60px_70px_90px_70px_80px_90px] gap-1 px-2 py-1.5 text-xs border-b border-gray-100 cursor-pointer ${selectedRow === idx ? 'bg-blue-200' : 'hover:bg-gray-50'}`}>
+                <div key={item.id || idx}
+                  tabIndex={0}
+                  onClick={() => setSelectedRow(idx)}
+                  onFocus={() => setSelectedRow(idx)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') {
+                      e.preventDefault();
+                      setCart(prev => prev.filter((_, i) => i !== idx));
+                      setSelectedRow(null);
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      (e.currentTarget.nextElementSibling as HTMLElement)?.focus();
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      (e.currentTarget.previousElementSibling as HTMLElement)?.focus();
+                    }
+                  }}
+                  className={`grid grid-cols-[70px_1fr_60px_70px_90px_70px_80px_90px] gap-1 px-2 py-1.5 text-xs border-b border-gray-100 cursor-pointer focus:outline-none ${selectedRow === idx ? 'bg-blue-200' : 'hover:bg-gray-50'}`}>
                   <div className="truncate">{item.code || '-'}</div>
                   <div className="truncate font-semibold">{item.name}</div>
                   <div>{item.unit || 'UN'}</div>
