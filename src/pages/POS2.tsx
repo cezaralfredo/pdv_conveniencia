@@ -102,7 +102,10 @@ export default function POS2() {
   const selectProduct = (p: Product) => {
     setStagedProduct(p);
     setBarcodeInput(p.name);
-    setStagedPrice(Number(p.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    // Promoção ativa prevalece por padrão — só cai pro Varejo quando o
+    // produto não está em promoção (mesmo critério do PDV normal).
+    const defaultPrice = p.promoActive && p.promoPrice > 0 ? p.promoPrice : p.sellPrice;
+    setStagedPrice(Number(defaultPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     setStagedQty('1');
     setShowDropdown(false);
     setTimeout(() => qtyRef.current?.focus(), 0);
