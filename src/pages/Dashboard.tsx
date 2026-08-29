@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock } from "lucide-react";
-import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole } from '@/store/data';
+import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock, AlertTriangle, RefreshCw, ArrowRight } from "lucide-react";
+import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole, getPayables, getReceivables } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -283,6 +283,145 @@ export default function Dashboard() {
   const metricsReady = historicalMetricsReady && (syncReady || products.length > 0 || registers.length > 0 || cashFlow.length > 0 || sales.length > 0 || !shouldLoadHistoricalMetrics);
   const productsReady = syncReady || products.length > 0;
 
+  // ── Filtro de período (Hoje/Ontem/7 dias/30 dias) ──
+  // "Hoje" mantém exatamente o comportamento já existente (baseado no caixa
+  // aberto — registerSales — que é o que precisa bater com dinheiro real no
+  // caixa). Os outros períodos filtram por data em TODAS as vendas (não só
+  // o caixa atual), já que podem abranger caixas já fechados.
+  type DashPeriod = 'hoje' | 'ontem' | '7dias' | '30dias';
+  const [period, setPeriod] = useState<DashPeriod>('hoje');
+  const periodLabels: Record<DashPeriod, string> = { hoje: 'Hoje', ontem: 'Ontem', '7dias': '7 dias', '30dias': '30 dias' };
+
+  const periodRange = useMemo(() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    if (period === 'ontem') {
+      start.setDate(start.getDate() - 1);
+      end.setTime(start.getTime() + 86_400_000 - 1);
+    } else if (period === '7dias') {
+      start.setDate(start.getDate() - 6);
+    } else if (period === '30dias') {
+      start.setDate(start.getDate() - 29);
+    }
+    return { start, end };
+  }, [period]);
+
+  const periodSales = useMemo(() => {
+    if (period === 'hoje') return registerSales;
+    return sales.filter((s: any) => {
+      if (!s || s.status === 'cancelled') return false;
+      const d = new Date(s.date);
+      return d >= periodRange.start && d <= periodRange.end;
+    });
+  }, [period, registerSales, sales, periodRange]);
+
+  const periodTotal = useMemo(() =>
+    period === 'hoje' ? totalToday : periodSales.reduce((sum, s: any) => sum + saleNet(s), 0)
+  , [period, totalToday, periodSales]);
+
+  const periodOrders = periodSales.length;
+
+  const periodProfit = useMemo(() => {
+    if (period === 'hoje') return profitToday;
+    const totalCost = periodSales.reduce((acc, sale: any) => {
+      return acc + (sale.items || []).reduce((itemAcc: number, item: any) => {
+        const product = productMap.get(item.productId);
+        return itemAcc + ((item.buyPriceAtSale ?? product?.buyPrice ?? 0) * (item.quantity || 0));
+      }, 0);
+    }, 0);
+    return periodTotal - totalCost;
+  }, [period, profitToday, periodSales, productMap, periodTotal]);
+
+  const periodTicket = periodOrders > 0 ? periodTotal / periodOrders : 0;
+
+  // Vendas por Hora só faz sentido pra 1 dia (hoje/ontem); 7/30 dias vira
+  // vendas por dia — mesmo componente de gráfico, eixo diferente.
+  const periodChartData = useMemo(() => {
+    if (period === 'hoje') return chartData;
+    if (period === 'ontem') {
+      const hours: Record<string, number> = {};
+      for (let i = 8; i <= 22; i++) hours[`${i.toString().padStart(2, '0')}:00`] = 0;
+      periodSales.forEach((sale: any) => {
+        const d = new Date(sale.date);
+        if (isNaN(d.getTime())) return;
+        const key = `${d.getHours().toString().padStart(2, '0')}:00`;
+        if (hours[key] !== undefined) hours[key] += saleNet(sale);
+      });
+      return Object.entries(hours).sort((a, b) => a[0].localeCompare(b[0])).map(([name, total]) => ({ name, total }));
+    }
+    // 7dias / 30dias: um bucket por dia (dd/mm)
+    const days: Record<string, number> = {};
+    const dayCount = period === '7dias' ? 7 : 30;
+    for (let i = dayCount - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - i);
+      days[format(d, 'dd/MM')] = 0;
+    }
+    periodSales.forEach((sale: any) => {
+      const d = new Date(sale.date);
+      if (isNaN(d.getTime())) return;
+      const key = format(d, 'dd/MM');
+      if (days[key] !== undefined) days[key] += saleNet(sale);
+    });
+    return Object.entries(days).map(([name, total]) => ({ name, total }));
+  }, [period, chartData, periodSales]);
+
+  const periodPeakEntry = useMemo(() => {
+    if (periodChartData.length === 0) return null;
+    const peak = periodChartData.reduce((max, item) => (Number(item.total) > Number(max.total) ? item : max), periodChartData[0]);
+    return Number(peak.total) > 0 ? peak : null;
+  }, [periodChartData]);
+
+  const periodBestSellers = useMemo(() => {
+    if (period === 'hoje') return bestSellers;
+    const productSales: Record<string, { name: string, imageUrl: string, quantity: number, total: number }> = {};
+    periodSales.forEach((sale: any) => {
+      (Array.isArray(sale?.items) ? sale.items : []).forEach((item: any) => {
+        const productId = String(item?.productId || '');
+        if (!productId) return;
+        if (!productSales[productId]) {
+          const product = productMap.get(productId);
+          productSales[productId] = { name: product?.name || 'Produto Removido', imageUrl: product?.imageUrl || '', quantity: 0, total: 0 };
+        }
+        const qty = Number(item?.quantity) || 0;
+        productSales[productId].quantity += qty;
+        productSales[productId].total += (Number(item?.price) || 0) * qty;
+      });
+    });
+    return Object.values(productSales).sort((a, b) => b.quantity - a.quantity).slice(0, 5);
+  }, [period, bestSellers, periodSales, productMap]);
+
+  // ── Caixa (Saldo inicial/Entradas/Saídas/Saldo atual) ──
+  // "Saldo atual" aqui é o total esperado na gaveta (abertura + movimento),
+  // diferente do card "Caixa (Aberto)" acima (totalIn - totalOut), que mede
+  // só o fluxo do dia — mantido como já era pra não mudar esse número.
+  const cashOpeningBalance = currentRegister?.openingBalance || 0;
+  const cashCurrentBalance = cashOpeningBalance + totalIn - totalOut;
+
+  // ── Financeiro (contas a pagar/receber em aberto) ──
+  const [payables, setPayables] = useState(() => getPayables());
+  const [receivables, setReceivables] = useState(() => getReceivables());
+  useDataSync(['payablesUpdated', 'receivablesUpdated'], () => {
+    setPayables(getPayables());
+    setReceivables(getReceivables());
+  });
+  const pendingPayables = useMemo(() => payables.filter(p => p.status === 'pending'), [payables]);
+  const pendingReceivables = useMemo(() => receivables.filter(r => r.status === 'pending'), [receivables]);
+  const totalPendingPayables = useMemo(() => pendingPayables.reduce((s, p) => s + (Number(p.amount) || 0), 0), [pendingPayables]);
+  const totalPendingReceivables = useMemo(() => pendingReceivables.reduce((s, r) => s + (Number(r.amount) || 0), 0), [pendingReceivables]);
+  const projectedFlow = totalPendingReceivables - totalPendingPayables;
+
+  const [lastUpdated, setLastUpdated] = useState(new Date());
+  useDataSync(dashSyncEvents, () => setLastUpdated(new Date()));
+  const refreshDashboard = () => {
+    hydrateDashboardStateFromStore();
+    setPayables(getPayables());
+    setReceivables(getReceivables());
+    setLastUpdated(new Date());
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative overflow-hidden">
       {/* Background Decoration */}
@@ -307,7 +446,7 @@ export default function Dashboard() {
       </div>
 
       {/* Desktop Header */}
-      <div className="hidden md:flex items-center justify-between">
+      <div className="hidden md:flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-black text-gray-900 tracking-tight">
             Olá, {currentUser?.name?.split(' ')[0] || 'Usuário'} <span className="inline-block">👋</span>
@@ -316,6 +455,29 @@ export default function Dashboard() {
             {format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
           </p>
         </div>
+        {!showStockDashboard && (
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
+              {(['hoje', 'ontem', '7dias', '30dias'] as const).map(p => (
+                <button
+                  key={p}
+                  onClick={() => setPeriod(p)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${period === p ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  {periodLabels[p]}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={refreshDashboard}
+              className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-600 font-medium transition-colors"
+              title="Atualizar agora"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Atualizado às {format(lastUpdated, 'HH:mm')}
+            </button>
+          </div>
+        )}
       </div>
 
       {!currentRegister && !showStockDashboard && (
@@ -458,199 +620,184 @@ export default function Dashboard() {
         </div>
       ) : (
         <div className="w-full animate-in fade-in duration-500">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 md:gap-6 mb-6">
-            <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="relative border border-green-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-gradient-to-br from-white to-green-50/50 backdrop-blur-sm cursor-pointer overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Vendas (Caixa)</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-50 flex items-center justify-center shadow-inner shrink-0">
-              <DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0 relative">
-            {metricsReady ? <>
-              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(totalToday)}</div>
-              {deltaPill(totalToday, yesterdayStats.total,
-                <p className="text-xs font-medium text-green-600 flex items-center mt-2 bg-green-50 w-fit px-2 py-1 rounded-full"><ArrowUpRight className="w-3 h-3 mr-1" />Faturamento do dia</p>
-              )}
-              {chartData.some(item => Number(item.total) > 0) && (
-                <div className="hidden sm:block h-8 -mx-1 mt-1 opacity-80">
-                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                    <AreaChart data={chartData} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="salesSparkline" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#16a34a" stopOpacity={0.35} />
-                          <stop offset="100%" stopColor="#16a34a" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <Area type="monotone" dataKey="total" stroke="#16a34a" strokeWidth={1.5} fill="url(#salesSparkline)" isAnimationActive={false} />
-                    </AreaChart>
-                  </ResponsiveContainer>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-4">
+            <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4 text-green-600" />
+                  </div>
+                  <span className="text-xs font-semibold text-gray-500">Vendas {period === 'hoje' ? 'Hoje' : periodLabels[period]}</span>
                 </div>
-              )}
-            </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
-          </CardContent>
-        </Card>
+                {metricsReady ? <>
+                  <div className="text-2xl font-black text-gray-900 tracking-tight">{formatCurrency(periodTotal)}</div>
+                  {period === 'hoje' && yesterdayStats.total > 0 ? (
+                    <p className="text-xs font-medium text-gray-400 mt-1.5">
+                      Ontem: {formatCurrency(yesterdayStats.total)}{' '}
+                      <span className={totalToday >= yesterdayStats.total ? 'text-green-600 font-bold' : 'text-red-500 font-bold'}>
+                        {totalToday >= yesterdayStats.total ? '+' : ''}{Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)}% {totalToday >= yesterdayStats.total ? '↗' : '↘'}
+                      </span>
+                    </p>
+                  ) : <p className="text-xs font-medium text-gray-400 mt-1.5">Faturamento do período</p>}
+                </> : <><Skeleton className="h-7 w-24 mb-2" /><Skeleton className="h-3 w-28" /></>}
+              </CardContent>
+            </Card>
 
-        <Card onClick={() => hasPermission('pedidos') && navigate('/painel/pedidos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Pedidos (Caixa)</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 flex items-center justify-center shadow-inner shrink-0">
-              <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-purple-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
-              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{totalOrdersToday}</div>
-              <p className="text-xs font-medium text-purple-600 mt-2 bg-purple-50 w-fit px-2 py-1 rounded-full tracking-wide">Total de pedidos</p>
-            </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
-          </CardContent>
-        </Card>
+            {canSeeProfit ? (
+              <Card onClick={() => hasPermission('relatorios') && navigate('/painel/relatorios')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
+                      <DollarSign className="w-4 h-4 text-amber-600" />
+                    </div>
+                    <span className="text-xs font-semibold text-gray-500">Lucro Bruto</span>
+                  </div>
+                  {metricsReady ? <>
+                    <div className="text-2xl font-black text-gray-900 tracking-tight">{formatCurrency(periodProfit)}</div>
+                    <p className="text-xs font-medium text-gray-400 mt-1.5">
+                      Margem {periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1) : '0,0'}%
+                    </p>
+                  </> : <><Skeleton className="h-7 w-24 mb-2" /><Skeleton className="h-3 w-20" /></>}
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="border border-gray-100 shadow-sm bg-white">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0">
+                      <Package className="w-4 h-4 text-indigo-600" />
+                    </div>
+                    <span className="text-xs font-semibold text-gray-500">Itens Vendidos</span>
+                  </div>
+                  {metricsReady ? <>
+                    <div className="text-2xl font-black text-gray-900 tracking-tight">{itemsSoldToday}</div>
+                    <p className="text-xs font-medium text-gray-400 mt-1.5">Unidades no caixa</p>
+                  </> : <><Skeleton className="h-7 w-16 mb-2" /><Skeleton className="h-3 w-20" /></>}
+                </CardContent>
+              </Card>
+            )}
 
-        {canSeeProfit ? (
-          <Card onClick={() => hasPermission('relatorios') && navigate('/painel/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
-            <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-              <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Lucro (Caixa)</CardTitle>
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
-                <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
-              </div>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-              {metricsReady ? <>
-                <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(profitToday)}</div>
-                {deltaPill(profitToday, yesterdayStats.profit,
-                  <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Lucro estimado</p>
-                )}
-              </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-24" /></>}
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
-            <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-              <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Itens Vendidos</CardTitle>
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 flex items-center justify-center shadow-inner shrink-0">
-                <Package className="h-4 w-4 sm:h-5 sm:w-5 text-indigo-600" />
-              </div>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-              {metricsReady ? <>
-                <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{itemsSoldToday}</div>
-                <p className="text-xs font-medium text-indigo-600 mt-2 bg-indigo-50 w-fit px-2 py-1 rounded-full tracking-wide">Unidades no caixa</p>
-              </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
-            </CardContent>
-          </Card>
-        )}
+            <Card onClick={() => hasPermission('pedidos') && navigate('/painel/pedidos')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center shrink-0">
+                    <ShoppingCart className="w-4 h-4 text-purple-600" />
+                  </div>
+                  <span className="text-xs font-semibold text-gray-500">Pedidos</span>
+                </div>
+                {metricsReady ? <>
+                  <div className="text-2xl font-black text-gray-900 tracking-tight">{periodOrders}</div>
+                  <p className="text-xs font-medium text-gray-400 mt-1.5">{periodOrders === 1 ? '1 pedido concluído' : `${periodOrders} pedidos concluídos`}</p>
+                </> : <><Skeleton className="h-7 w-12 mb-2" /><Skeleton className="h-3 w-24" /></>}
+              </CardContent>
+            </Card>
 
-        <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Ticket Médio</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-pink-50 flex items-center justify-center shadow-inner shrink-0">
-              <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-pink-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
-              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{formatCurrency(averageTicket)}</div>
-              {deltaPill(averageTicket, yesterdayStats.ticket,
-                <p className="text-xs font-medium text-pink-600 mt-2 bg-pink-50 w-fit px-2 py-1 rounded-full tracking-wide">Por venda hoje</p>
-              )}
-            </> : <><Skeleton className="h-8 w-28 mb-2" /><Skeleton className="h-4 w-20" /></>}
-          </CardContent>
-        </Card>
-        
-        <Card onClick={() => hasPermission('caixa') && navigate('/painel/caixa')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Caixa (Aberto)</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
-              <Wallet className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
-              <div className={`text-lg sm:text-3xl font-black tracking-tight ${balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>{formatCurrency(balance)}</div>
-              <div className="flex gap-3 mt-2">
-                <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1"><ArrowUpRight className="w-2 h-2" /> {formatCurrency(totalIn)}</span>
-                <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full flex items-center gap-1"><ArrowDownRight className="w-2 h-2" /> {formatCurrency(totalOut)}</span>
-              </div>
-            </> : <><Skeleton className="h-8 w-28 mb-2" /><div className="flex gap-2"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-16" /></div></>}
-          </CardContent>
-        </Card>
+            <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
+                    <Wallet className="w-4 h-4 text-blue-600" />
+                  </div>
+                  <span className="text-xs font-semibold text-gray-500">Ticket Médio</span>
+                </div>
+                {metricsReady ? <>
+                  <div className="text-2xl font-black text-gray-900 tracking-tight">{formatCurrency(periodTicket)}</div>
+                  {period === 'hoje' && yesterdayStats.ticket > 0 ? (
+                    <p className={`text-xs font-bold mt-1.5 flex items-center gap-1 ${averageTicket >= yesterdayStats.ticket ? 'text-green-600' : 'text-red-500'}`}>
+                      {averageTicket >= yesterdayStats.ticket ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                      {averageTicket >= yesterdayStats.ticket ? '+' : ''}{Math.round(((averageTicket - yesterdayStats.ticket) / yesterdayStats.ticket) * 100)}% vs ontem
+                    </p>
+                  ) : <p className="text-xs font-medium text-gray-400 mt-1.5">Por venda no período</p>}
+                </> : <><Skeleton className="h-7 w-20 mb-2" /><Skeleton className="h-3 w-20" /></>}
+              </CardContent>
+            </Card>
 
-        <Card onClick={() => hasPermission('relatorios') && navigate('/painel/relatorios')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Melhor Produto</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 flex items-center justify-center shadow-inner shrink-0">
-              <Trophy className="h-4 w-4 sm:h-5 sm:w-5 text-amber-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {metricsReady ? <>
-              <div className="text-sm sm:text-xl font-black text-gray-900 tracking-tight line-clamp-2 sm:line-clamp-1">{bestSellers[0]?.name || 'Nenhum'}</div>
-              <div className="flex items-center justify-between mt-2">
-                <p className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-1 rounded-full tracking-wide">Top de vendas</p>
-                {bestSellers[0] && <p className="text-xs font-black text-gray-900">{formatCurrency(bestSellers[0].total)}</p>}
-              </div>
-            </> : <><Skeleton className="h-6 w-36 mb-2" /><Skeleton className="h-4 w-20" /></>}
-          </CardContent>
-        </Card>
-
-        <Card onClick={() => hasPermission('produtos') && navigate('/painel/produtos')} className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm cursor-pointer">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Produtos</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-yellow-50 flex items-center justify-center shadow-inner shrink-0">
-              <Package className="h-4 w-4 sm:h-5 sm:w-5 text-yellow-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {productsReady ? <>
-              <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
-              <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados</p>
-            </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-20" /></>}
-          </CardContent>
-        </Card>
-
-        <Card onClick={() => hasPermission('produtos') && navigate('/painel/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-            <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
-              <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-orange-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-            {productsReady ? <>
-              <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStock}</div>
-              <p className="text-xs font-medium text-orange-600 flex items-center mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full"><ArrowDownRight className="w-3 h-3 mr-1" />Requer atenção</p>
-            </> : <><Skeleton className="h-8 w-16 mb-2" /><Skeleton className="h-4 w-24" /></>}
-          </CardContent>
-        </Card>
+            <Card onClick={() => hasPermission('caixa') && navigate('/painel/caixa')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
+                    <Wallet className="w-4 h-4 text-orange-600" />
+                  </div>
+                  <span className="text-xs font-semibold text-gray-500">Caixa Atual</span>
+                </div>
+                {metricsReady ? <>
+                  <div className={`text-2xl font-black tracking-tight ${cashCurrentBalance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
+                    {currentRegister ? formatCurrency(cashCurrentBalance) : '—'}
+                  </div>
+                  <p className="text-xs font-medium text-gray-400 mt-1.5">
+                    {currentRegister ? `Inicial ${formatCurrency(cashOpeningBalance)}` : 'Caixa fechado'}
+                  </p>
+                </> : <><Skeleton className="h-7 w-24 mb-2" /><Skeleton className="h-3 w-20" /></>}
+              </CardContent>
+            </Card>
           </div>
 
+          {/* Aviso de estoque + atalho pra gerar pedido de compra */}
+          {productsReady && lowStock > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                <p className="text-sm font-semibold text-amber-800">{lowStock} {lowStock === 1 ? 'produto precisa' : 'produtos precisam'} de reposição</p>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  onClick={() => navigate('/painel/estoque')}
+                  className="px-4 py-2 rounded-lg border border-amber-300 text-amber-700 text-xs font-bold hover:bg-amber-100 transition-colors whitespace-nowrap"
+                >
+                  Ver críticos
+                </button>
+                {hasPermission('pedido_compra') && (
+                  <button
+                    onClick={() => navigate('/painel/pedido-compra')}
+                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors whitespace-nowrap"
+                  >
+                    Gerar pedido de compra
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
-          <CardHeader className="border-b border-gray-50 bg-gray-50/30">
-            <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-mr-yellow" />
-              Vendas por Hora (Caixa)
+        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white overflow-hidden flex flex-col">
+          <CardHeader className="border-b border-gray-50">
+            <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-mr-yellow" />
+              Vendas por {period === 'hoje' || period === 'ontem' ? 'Hora' : 'Dia'} ({period === 'hoje' ? 'Hoje' : periodLabels[period]})
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-4 flex-1 flex flex-col min-h-[300px]">
-            <div className="w-full h-[260px]">
-              {chartData.every(item => (Number(item.total) || 0) <= 0) ? (
+            <div className="grid grid-cols-3 gap-2 mb-3">
+              <div className="bg-gray-50 rounded-lg px-2 py-1.5 text-center">
+                <p className="text-sm font-black text-gray-900">{periodOrders} venda{periodOrders === 1 ? '' : 's'}</p>
+                <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">Total</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg px-2 py-1.5 text-center">
+                <p className="text-sm font-black text-gray-900 truncate">{periodPeakEntry ? periodPeakEntry.name : '—'}</p>
+                <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">{period === 'hoje' || period === 'ontem' ? 'Melhor horário' : 'Melhor dia'}</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg px-2 py-1.5 text-center">
+                <p className="text-sm font-black text-gray-900 truncate">{formatCurrency(periodTotal)}</p>
+                <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">Total vendido</p>
+              </div>
+            </div>
+            <div className="w-full h-[220px]">
+              {periodChartData.every(item => (Number(item.total) || 0) <= 0) ? (
                 <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 flex flex-col items-center justify-center text-gray-400">
                   <TrendingUp className="w-10 h-10 mb-2 opacity-20" />
-                  <p className="text-sm font-medium">Nenhuma venda ainda hoje</p>
-                  <p className="text-xs text-gray-300 mt-0.5">As vendas do caixa aparecem aqui por hora</p>
+                  <p className="text-sm font-medium">Nenhuma venda no período</p>
                 </div>
               ) : (
               <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 pr-3 pt-4">
                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={chartData} margin={{ top: 18, right: 4, left: 4, bottom: 0 }}>
+                  <BarChart data={periodChartData} margin={{ top: 18, right: 4, left: 4, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
                     <XAxis
                       dataKey="name"
                       axisLine={false}
                       tickLine={false}
-                      interval={1}
-                      tickFormatter={(value) => `${parseInt(value, 10)}h`}
+                      interval={period === '30dias' ? 3 : period === '7dias' ? 0 : 1}
+                      tickFormatter={(value) => (period === 'hoje' || period === 'ontem') ? `${parseInt(value, 10)}h` : value}
                       tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 600 }}
                     />
                     <YAxis hide domain={[0, (max) => max * 1.3]} />
@@ -660,10 +807,10 @@ export default function Dashboard() {
                       contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', fontSize: '12px' }}
                     />
                     <Bar dataKey="total" radius={[6, 6, 0, 0]} maxBarSize={26} isAnimationActive={false}>
-                      {chartData.map((entry, index) => (
+                      {periodChartData.map((entry, index) => (
                         <Cell
                           key={`cell-${index}`}
-                          fill={peakHourEntry && entry.name === peakHourEntry.name ? '#f59e0b' : '#fde68a'}
+                          fill={periodPeakEntry && entry.name === periodPeakEntry.name ? '#f59e0b' : '#fde68a'}
                         />
                       ))}
                       <LabelList
@@ -671,7 +818,7 @@ export default function Dashboard() {
                         position="top"
                         style={{ fontSize: 10, fontWeight: 700, fill: '#b45309' }}
                         formatter={(value) =>
-                          peakHourEntry && value === peakHourEntry.total && value > 0 ? formatCurrency(value) : ''
+                          periodPeakEntry && value === periodPeakEntry.total && value > 0 ? formatCurrency(value) : ''
                         }
                       />
                     </Bar>
@@ -683,18 +830,21 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
-          <CardHeader className="border-b border-gray-50 bg-gray-50/30">
-            <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-mr-yellow" />
-              Mais Vendidos (Caixa)
+        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white overflow-hidden flex flex-col">
+          <CardHeader className="border-b border-gray-50 flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-mr-yellow" />
+              Mais Vendidos
             </CardTitle>
+            {hasPermission('relatorios') && (
+              <button onClick={() => navigate('/painel/relatorios')} className="text-xs font-semibold text-mr-red hover:underline">Ver relatório</button>
+            )}
           </CardHeader>
-          <CardContent className="pt-6 h-[300px] overflow-y-auto custom-scrollbar">
-            <div className="space-y-4">
-              {bestSellers.map((item, index) => (
-                <div key={index} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-mr-yellow/50 transition-all group">
-                  <div className="flex items-center gap-3">
+          <CardContent className="pt-4 flex-1 flex flex-col">
+            <div className="space-y-3 flex-1 min-h-[220px]">
+              {periodBestSellers.map((item, index) => (
+                <div key={index} className="flex items-center justify-between p-2.5 bg-white border border-gray-50 rounded-xl hover:border-mr-yellow/50 transition-all group">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div className="relative shrink-0 transition-transform group-hover:scale-105">
                       <div className="w-10 h-10 rounded-xl overflow-hidden border border-gray-100">
                         {item.imageUrl ? (
@@ -711,38 +861,46 @@ export default function Dashboard() {
                         index === 2 ? 'bg-orange-400 text-white' : 'bg-gray-200 text-gray-600'
                       }`}>{index + 1}</span>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-bold text-sm text-gray-900 line-clamp-1">{item.name}</p>
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{item.quantity} un</p>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-black text-mr-red text-[10px]">{formatCurrency(item.total)}</p>
+                    <p className="font-black text-mr-red text-xs">{formatCurrency(item.total)}</p>
                   </div>
                 </div>
               ))}
-              {bestSellers.length === 0 && (
+              {periodBestSellers.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
                   <Trophy className="w-12 h-12 mb-2 opacity-10" />
-                  <p className="text-sm">Sem vendas...</p>
+                  <p className="text-sm">Sem vendas no período</p>
                 </div>
               )}
             </div>
+            {hasPermission('produtos') && (
+              <button onClick={() => navigate('/painel/produtos')} className="mt-3 w-full py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors">
+                Ver todos os produtos
+              </button>
+            )}
           </CardContent>
         </Card>
 
-          <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
-            <CardHeader className="border-b border-gray-50 bg-gray-50/30">
-              <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5 text-orange-500" />
-                Estoque Baixo
+          <Card className="col-span-1 border border-gray-100 shadow-sm bg-white overflow-hidden flex flex-col">
+            <CardHeader className="border-b border-gray-50 flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-orange-500" />
+                Estoque Crítico
               </CardTitle>
+              {hasPermission('produtos') && (
+                <button onClick={() => navigate('/painel/estoque')} className="text-xs font-semibold text-mr-red hover:underline">Ver todos</button>
+              )}
             </CardHeader>
-            <CardContent className="pt-6 h-[300px] overflow-y-auto custom-scrollbar">
-              <div className="space-y-3">
-                {products.filter(p => p.stock > 0 && p.stock < 10).map(product => (
-                  <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-orange-200 transition-colors group">
-                    <div className="flex items-center gap-3">
+            <CardContent className="pt-4 flex-1 flex flex-col">
+              <div className="space-y-3 flex-1 min-h-[220px]">
+                {lowStockProducts.slice(0, 5).map(product => (
+                  <div key={product.id} className="flex items-center justify-between p-2.5 bg-white border border-gray-50 rounded-xl hover:border-orange-200 transition-colors group">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl shrink-0 border border-gray-100 group-hover:scale-105 transition-transform overflow-hidden">
                         {product.imageUrl ? (
                           <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
@@ -755,12 +913,6 @@ export default function Dashboard() {
                       <div className="min-w-0">
                         <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
                         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
-                        <div className="mt-1.5 h-1 w-16 bg-gray-100 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${product.stock <= 3 ? 'bg-red-400' : 'bg-orange-400'}`}
-                            style={{ width: `${Math.min(100, (product.stock / 10) * 100)}%` }}
-                          />
-                        </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
@@ -770,13 +922,99 @@ export default function Dashboard() {
                     </div>
                   </div>
                 ))}
-                {products.filter(p => p.stock > 0 && p.stock < 10).length === 0 && (
+                {lowStockProducts.length === 0 && (
                   <div className="flex flex-col items-center justify-center h-full text-gray-400">
                     <Package className="w-12 h-12 mb-2 opacity-20" />
                     <p>Regularizado.</p>
                   </div>
                 )}
               </div>
+              {hasPermission('produtos') && (
+                <button onClick={() => navigate('/painel/estoque')} className="mt-3 w-full py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors">
+                  Ver todos os críticos
+                </button>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Caixa + Financeiro Hoje */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mt-4 sm:mt-6">
+          <Card className="border border-gray-100 shadow-sm bg-white">
+            <CardHeader className="border-b border-gray-50 flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-blue-600" />
+                Caixa
+              </CardTitle>
+              {hasPermission('caixa') && (
+                <button onClick={() => navigate('/painel/caixa')} className="text-xs font-semibold text-mr-red hover:underline flex items-center gap-1">
+                  Abrir/Fechar caixa <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+            </CardHeader>
+            <CardContent className="pt-4">
+              {currentRegister ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div>
+                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Saldo inicial</p>
+                    <p className="text-lg font-black text-gray-900">{formatCurrency(cashOpeningBalance)}</p>
+                    <div className="h-1 w-full bg-orange-400 rounded-full mt-2" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Entradas</p>
+                    <p className="text-lg font-black text-green-600">{formatCurrency(totalIn)}</p>
+                    <div className="h-1 w-full bg-green-400 rounded-full mt-2" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Saídas</p>
+                    <p className="text-lg font-black text-red-600">{formatCurrency(totalOut)}</p>
+                    <div className="h-1 w-full bg-red-400 rounded-full mt-2" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Saldo atual</p>
+                    <p className="text-lg font-black text-gray-900">{formatCurrency(cashCurrentBalance)}</p>
+                    <div className="h-1 w-full bg-amber-400 rounded-full mt-2" />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-6 text-gray-400">
+                  <Wallet className="w-10 h-10 mb-2 opacity-20" />
+                  <p className="text-sm">Caixa fechado no momento.</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border border-gray-100 shadow-sm bg-white">
+            <CardHeader className="border-b border-gray-50">
+              <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-emerald-600" />
+                Financeiro Hoje
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-4">
+              <div className="grid grid-cols-3 gap-4 mb-4">
+                <div>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">A receber</p>
+                  <p className="text-lg font-black text-gray-900">{formatCurrency(totalPendingReceivables)}</p>
+                  <p className="text-[10px] text-gray-400 mt-0.5">{pendingReceivables.length} título{pendingReceivables.length === 1 ? '' : 's'}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">A pagar</p>
+                  <p className="text-lg font-black text-red-600">{formatCurrency(totalPendingPayables)}</p>
+                  <p className="text-[10px] text-gray-400 mt-0.5">{pendingPayables.length} título{pendingPayables.length === 1 ? '' : 's'}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Fluxo projetado</p>
+                  <p className={`text-lg font-black ${projectedFlow >= 0 ? 'text-gray-900' : 'text-red-600'}`}>{formatCurrency(Math.abs(projectedFlow))}</p>
+                  <p className={`text-[10px] font-bold mt-0.5 ${projectedFlow >= 0 ? 'text-green-600' : 'text-red-500'}`}>{projectedFlow >= 0 ? 'Positivo' : 'Negativo'}</p>
+                </div>
+              </div>
+              {hasPermission('caixa') && (
+                <button onClick={() => navigate('/painel/fluxo-caixa')} className="w-full py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors">
+                  Ver fluxo de caixa
+                </button>
+              )}
             </CardContent>
           </Card>
         </div>
