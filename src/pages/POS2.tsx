@@ -479,8 +479,8 @@ export default function POS2() {
           <button onClick={() => navigate('/painel/pdv')} className="text-[11px] font-bold text-blue-200 hover:text-white border border-blue-700 rounded px-2 py-1">PDV normal</button>
         </div>
         <div className="flex justify-center">
-          <span className={`px-4 py-1 rounded font-black text-sm uppercase tracking-wide ${currentRegister ? 'bg-red-700 text-white' : 'bg-gray-600 text-gray-200'}`}>
-            {currentRegister ? 'Caixa Ocupado' : 'Caixa Fechado'}
+          <span className={`px-4 py-1 rounded font-black text-sm uppercase tracking-wide ${!currentRegister ? 'bg-gray-600 text-gray-200' : cart.length > 0 ? 'bg-red-700 text-white' : 'bg-green-700 text-white'}`}>
+            {!currentRegister ? 'Caixa Fechado' : cart.length > 0 ? 'Caixa Ocupado' : 'Caixa Livre'}
           </span>
         </div>
         <div className="text-right font-mono text-xl font-bold text-yellow-300">
