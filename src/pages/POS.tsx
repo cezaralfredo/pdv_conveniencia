@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Tag } from '@/components/ui/tag';
 import { Label } from '@/components/ui/label';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit, ArrowLeft } from 'lucide-react';
+import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit, ArrowLeft, User, Truck, Percent, Keyboard } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId, isSimpleProduct, shouldConfirmQuickPay } from '@/lib/utils';
@@ -2651,7 +2651,7 @@ export default function POS() {
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-white">
 
       {/* ── BARRA SUPERIOR: BUSCA ── */}
-      <div className="shrink-0 flex gap-2 items-center px-6 py-2">
+      <div className="shrink-0 flex gap-2 items-center px-6 py-2.5 border-b border-gray-100 bg-white">
         {/* PDV em tela cheia no desktop (Layout esconde sidebar/topbar) —
             esse botão é o único jeito de voltar pro resto do sistema
             nessa largura. Só aparece em md+; no mobile a sidebar já não
@@ -2660,7 +2660,7 @@ export default function POS() {
           type="button"
           onClick={handleExitPdv}
           title="Sair do PDV"
-          className="hidden md:flex shrink-0 items-center justify-center w-12 h-12 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
+          className="hidden md:flex shrink-0 items-center justify-center w-12 h-12 rounded-xl border border-gray-200 text-gray-500 hover:bg-mr-red/5 hover:border-mr-red/30 hover:text-mr-red transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -2669,18 +2669,18 @@ export default function POS() {
           <Input
             id="pos-search-input"
             placeholder="Buscar produto por nome ou código..."
-            className="pl-12 pr-14 h-12 text-base bg-white border-gray-200 text-gray-900 placeholder:text-gray-400 focus:border-mr-yellow focus:ring-0 rounded-xl"
+            className="pl-12 pr-14 h-12 text-base bg-white border-gray-200 text-gray-900 placeholder:text-gray-400 shadow-sm focus:border-mr-yellow focus:ring-2 focus:ring-mr-yellow/25 rounded-xl transition-shadow"
             value={search || ''}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleSearchKeyDown}
             autoComplete="off"
           />
           {search.length > 0 ? (
-            <button className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 z-10" onClick={() => setSearch('')}>
+            <button className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-mr-red z-10" onClick={() => setSearch('')}>
               <X className="w-5 h-5" />
             </button>
           ) : (
-            <kbd className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gray-400 border border-gray-200 rounded px-1.5 py-0.5 pointer-events-none">F2</kbd>
+            <kbd className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gray-500 bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5 pointer-events-none">F2</kbd>
           )}
 
           {/* Dropdown de resultados — some assim que um produto é escolhido
@@ -3101,15 +3101,15 @@ export default function POS() {
         {/* COLUNA PRINCIPAL (xl+): Lista da Venda — Cliente/Entrega/
             Desconto saíram daqui, agora moram na barra lateral própria
             logo abaixo. */}
-        <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+        <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
 
           {/* Cabeçalho do painel */}
-          <div className="shrink-0 flex items-center justify-between px-4 py-1.5 border-b border-gray-200">
+          <div className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-gray-200 bg-gray-50/60">
             <div className="flex items-center gap-2">
-              <ShoppingCart className="w-4 h-4 text-gray-500" />
+              <ShoppingCart className="w-4 h-4 text-mr-red" />
               <span className="text-xs font-black uppercase tracking-wide text-gray-700">Lista da Venda</span>
             </div>
-            <span className="text-xs font-semibold text-gray-400">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
+            <span className="text-xs font-bold text-gray-500 bg-white border border-gray-200 rounded-full px-2 py-0.5">{totalItems} {totalItems === 1 ? 'item' : 'itens'}</span>
           </div>
 
           {/* Banner modo troca */}
@@ -3151,8 +3151,12 @@ export default function POS() {
                       aparecem na barra de atalhos no rodapé da tela) não
                       cabia em telas de altura reduzida com a faixa
                       compacta de preço/quantidade aberta (o espaço
-                      disponível pode cair a ~40px nesse cenário). */}
-                  <ShoppingCart className="w-4 h-4 opacity-30 shrink-0" />
+                      disponível pode cair a ~40px nesse cenário). Mantido
+                      como uma linha só, só com um pouco mais de destaque
+                      visual (ícone num círculo) pra não ficar tão nu. */}
+                  <div className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center shrink-0">
+                    <ShoppingCart className="w-3.5 h-3.5 opacity-40" />
+                  </div>
                   <p className="text-sm text-gray-400">Carrinho vazio — clique num produto para adicionar</p>
                 </motion.div>
               ) : (
@@ -3213,7 +3217,7 @@ export default function POS() {
             antes ficavam dentro do próprio card da Lista da Venda e numa
             faixa preta no rodapé da tela; agora moram na coluna lateral
             própria, igual à referência que o usuário trouxe. */}
-        <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+        <div className="hidden xl:flex xl:min-w-0 flex-col bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
 
           {/* Cliente / Entrega / Desconto — 3 seções próprias (cada uma
               expande/recolhe sozinha), em vez de um acordeão único
@@ -3223,15 +3227,16 @@ export default function POS() {
 
             {/* Cliente */}
             <div>
-              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${customerName ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-white border-gray-300 hover:bg-gray-50'}`}
                 onClick={() => setIsClienteSectionOpen(v => !v)}>
                 <div className="flex items-center gap-2 min-w-0">
-                  {isClienteSectionOpen
-                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />
-                    : <ChevronUp className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-blue-500'}`} />}
-                  <span className={`text-sm font-semibold ${customerName ? 'text-mr-red' : 'text-blue-600'}`}>Cliente</span>
+                  <User className={`w-3.5 h-3.5 shrink-0 ${customerName ? 'text-mr-red' : 'text-gray-400'}`} />
+                  <span className={`text-sm font-semibold ${customerName ? 'text-mr-red' : 'text-gray-600'}`}>Cliente</span>
                   {customerName && <span className="text-sm font-bold text-mr-red truncate">— {customerName}</span>}
                 </div>
+                {isClienteSectionOpen
+                  ? <ChevronDown className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-gray-400'}`} />
+                  : <ChevronUp className={`w-4 h-4 shrink-0 ${customerName ? 'text-mr-red' : 'text-gray-400'}`} />}
               </button>
               <AnimatePresence initial={false}>
                 {isClienteSectionOpen && (
@@ -3281,17 +3286,20 @@ export default function POS() {
 
             {/* Entrega */}
             <div>
-              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${parseCurrency(deliveryFee) > 0 ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${parseCurrency(deliveryFee) > 0 ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-white border-gray-300 hover:bg-gray-50'}`}
                 onClick={() => setIsEntregaSectionOpen(v => !v)}>
                 <div className="flex items-center gap-2 min-w-0">
-                  {isEntregaSectionOpen
-                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />
-                    : <ChevronUp className={`w-4 h-4 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />}
-                  <span className={`text-sm font-semibold ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-blue-600'}`}>Entrega</span>
+                  <Truck className={`w-3.5 h-3.5 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-gray-400'}`} />
+                  <span className={`text-sm font-semibold ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-gray-600'}`}>Entrega</span>
                 </div>
-                {parseCurrency(deliveryFee) > 0 && (
-                  <span className="text-xs font-bold text-mr-red shrink-0 ml-2">+{formatCurrency(parseCurrency(deliveryFee))}</span>
-                )}
+                <div className="flex items-center gap-2 shrink-0 ml-2">
+                  {parseCurrency(deliveryFee) > 0 && (
+                    <span className="text-xs font-bold text-mr-red">+{formatCurrency(parseCurrency(deliveryFee))}</span>
+                  )}
+                  {isEntregaSectionOpen
+                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-gray-400'}`} />
+                    : <ChevronUp className={`w-4 h-4 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-mr-red' : 'text-gray-400'}`} />}
+                </div>
               </button>
               <AnimatePresence initial={false}>
                 {isEntregaSectionOpen && (
@@ -3316,19 +3324,20 @@ export default function POS() {
 
             {/* Desconto */}
             <div>
-              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${parseCurrency(discount) > 0 ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-blue-50 border-blue-400 hover:bg-blue-100'}`}
+              <button className={`w-full flex items-center justify-between px-4 py-1.5 transition-colors border-l-4 ${parseCurrency(discount) > 0 ? 'bg-mr-red/5 border-mr-red hover:bg-mr-red/10' : 'bg-white border-gray-300 hover:bg-gray-50'}`}
                 onClick={() => setIsDescontoSectionOpen(v => !v)}>
                 <div className="flex items-center gap-2 min-w-0">
-                  {isDescontoSectionOpen
-                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />
-                    : <ChevronUp className={`w-4 h-4 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-blue-500'}`} />}
-                  <span className={`text-sm font-semibold ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-blue-600'}`}>Desconto</span>
+                  <Percent className={`w-3.5 h-3.5 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-gray-400'}`} />
+                  <span className={`text-sm font-semibold ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-gray-600'}`}>Desconto</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ml-2">
                   {parseCurrency(discount) > 0 && (
                     <span className="text-xs font-bold text-mr-red">-{formatCurrency(parseCurrency(discount))}</span>
                   )}
-                  <span className="text-[10px] font-bold bg-blue-200 text-blue-600 px-1.5 py-0.5 rounded">Ctrl+D</span>
+                  <span className="text-[10px] font-bold bg-mr-yellow/15 text-mr-yellow-dark px-1.5 py-0.5 rounded">Ctrl+D</span>
+                  {isDescontoSectionOpen
+                    ? <ChevronDown className={`w-4 h-4 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-gray-400'}`} />
+                    : <ChevronUp className={`w-4 h-4 shrink-0 ${parseCurrency(discount) > 0 ? 'text-mr-red' : 'text-gray-400'}`} />}
                 </div>
               </button>
               <AnimatePresence initial={false}>
@@ -3368,27 +3377,30 @@ export default function POS() {
           {/* Atalhos — antes era uma faixa preta no rodapé da tela
               (hidden xl:flex, só desktop); migrou pra dentro da barra
               lateral. Mesmas teclas de sempre, nenhum handler novo. */}
-          <div className="mt-auto shrink-0 border-t border-gray-200 p-4">
-            <p className="text-[10px] font-black uppercase tracking-wide text-gray-400 mb-2">Atalhos</p>
+          <div className="mt-auto shrink-0 border-t border-gray-200 p-4 bg-gray-50/60">
+            <div className="flex items-center gap-1.5 mb-2">
+              <Keyboard className="w-3 h-3 text-gray-400" />
+              <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">Atalhos</p>
+            </div>
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F2</kbd>
+                <kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded shadow-sm font-semibold shrink-0 w-12 text-center">F2</kbd>
                 <span className="text-xs text-gray-600">Buscar</span>
               </div>
               <div className="flex items-center gap-2">
-                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F7</kbd>
+                <kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded shadow-sm font-semibold shrink-0 w-12 text-center">F7</kbd>
                 <span className="text-xs text-gray-600">Salvar Pedido</span>
               </div>
               <div className="flex items-center gap-2">
-                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F8</kbd>
+                <kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded shadow-sm font-semibold shrink-0 w-12 text-center">F8</kbd>
                 <span className="text-xs text-gray-600">Finalizar Venda</span>
               </div>
               <div className="flex items-center gap-2">
-                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F9</kbd>
+                <kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded shadow-sm font-semibold shrink-0 w-12 text-center">F9</kbd>
                 <span className="text-xs text-gray-600">Cancelar Venda</span>
               </div>
               <div className="flex items-center gap-2">
-                <kbd className="text-[10px] bg-gray-100 border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">Ctrl+D</kbd>
+                <kbd className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded shadow-sm font-semibold shrink-0 w-12 text-center">Ctrl+D</kbd>
                 <span className="text-xs text-gray-600">Desconto</span>
               </div>
             </div>
@@ -3402,7 +3414,7 @@ export default function POS() {
           uma faixa própria abaixo das duas colunas. Estilo interno
           (cards de pagamento, cores dos botões) ainda não mudou — isso é
           a Fase 4 (Refinar pagamentos e CTA). */}
-      <div className="hidden xl:grid xl:grid-cols-[1.2fr_1fr_320px] gap-4 px-6 py-4 border-t border-gray-200 shrink-0">
+      <div className="hidden xl:grid xl:grid-cols-[1.2fr_1fr_320px] gap-4 px-6 py-4 border-t border-gray-200 shrink-0 bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.03)]">
         {/* Resumo */}
         <div>
           {orderPreviouslyPaid > 0 && (
@@ -3423,17 +3435,17 @@ export default function POS() {
               total), só reorganizados em blocos — regra de quando
               mostrar Subtotal é a mesma de antes, não mudou. */}
           <div className={`grid gap-2 ${Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-            <div className="rounded-lg border border-gray-200 px-3 py-1.5 min-w-0">
+            <div className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 min-w-0">
               <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide leading-none mb-1">Itens</p>
               <p className="text-lg font-bold text-gray-900 tabular-nums leading-none truncate">{totalItems}</p>
             </div>
             {Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 && (
-              <div className="rounded-lg border border-gray-200 px-3 py-1.5 min-w-0">
+              <div className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 min-w-0">
                 <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide leading-none mb-1">Subtotal</p>
                 <p className="text-lg font-bold text-gray-900 tabular-nums leading-none truncate">{formatCurrency(cartItemsSubtotal)}</p>
               </div>
             )}
-            <div className="rounded-lg border-2 border-mr-yellow bg-amber-50 px-3 py-1.5 min-w-0">
+            <div className="rounded-lg border-2 border-mr-yellow bg-amber-50 shadow-sm px-3 py-1.5 min-w-0">
               <p className="text-[9px] font-semibold text-amber-700 uppercase tracking-wide leading-none mb-1">Total</p>
               <p className="text-2xl font-bold text-gray-900 tabular-nums leading-none truncate">
                 {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
@@ -3450,11 +3462,11 @@ export default function POS() {
         {/* Finalização */}
         <div className="flex gap-2">
           <Button
-            className="h-11 px-4 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+            className="h-11 px-4 text-sm font-bold rounded-xl bg-white border-2 border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 shrink-0"
             disabled={cart.length === 0}
             onClick={() => setIsSaveOrderPayOpen(true)}
           >
-            Salvar Pedido <span className="ml-1 text-[9px] bg-black/20 px-1 py-0.5 rounded">F7</span>
+            Salvar Pedido <span className="ml-1 text-[9px] bg-gray-100 text-gray-500 px-1 py-0.5 rounded">F7</span>
           </Button>
           <Button
             className={`flex-1 h-11 text-sm font-bold rounded-xl transition-all ${
