@@ -1777,8 +1777,15 @@ export default function POS() {
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
       } else {
+        // Crédito do cliente pode cobrir o total inteiro (totalToPay = 0) —
+        // nesse caso não há dinheiro/cartão de verdade entrando no caixa
+        // pra essa forma de pagamento, então não registra lançamento (o
+        // servidor rejeita CashFlow com amount <= 0; sem essa checagem a
+        // venda inteira falhava e o crédito nunca chegava a ser debitado).
         const net = isCardMethod(effectivePaymentMethod) ? roundCurrency(totalToPay - cardFee) : totalToPay;
-        cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${effectivePaymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        if (net > 0) {
+          cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${effectivePaymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
+        }
       }
     }
 
@@ -1810,7 +1817,18 @@ export default function POS() {
         if (!creditResult.ok) toast.error(creditResult.error || 'Erro ao creditar troco ao cliente.');
       }
       const customer = getCustomers().find(c => c.id === selectedCustomer);
-      if (customer) void saveCustomerFast({ ...customer, purchases: (customer.purchases || 0) + 1 });
+      if (customer) {
+        // BUG real corrigido aqui: esse save só existe pra incrementar
+        // `purchases`, mas mandava o objeto INTEIRO do cache local — cujo
+        // `credit` ainda não sabia do débito de usedCredit que acabou de
+        // acontecer server-side dentro da transação do /api/checkout (só
+        // chega ao cache local depois, via sync/socket). Resultado: essa
+        // chamada sobrescrevia o crédito recém-debitado de volta pro valor
+        // antigo. Reconstrói o credit correto aqui (mesmo delta que o
+        // servidor já aplicou) em vez de reler o cache desatualizado.
+        const correctedCredit = roundCurrency(Math.max(0, (customer.credit || 0) - usedCredit));
+        void saveCustomerFast({ ...customer, credit: correctedCredit, purchases: (customer.purchases || 0) + 1 });
+      }
     }
 
     if (editingOrderId) {
@@ -2664,7 +2682,7 @@ export default function POS() {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className="flex-1 relative">
+        <div className="w-full max-w-xl relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10 pointer-events-none" />
           <Input
             id="pos-search-input"
