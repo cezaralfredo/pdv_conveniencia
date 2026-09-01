@@ -2920,45 +2920,54 @@ export default function POS() {
                         next?.focus();
                       }
                     };
+                    // Pedido do usuário: depois de ajustar a quantidade, não
+                    // dava pra saber qual camada de preço estava selecionada
+                    // — o destaque anterior (borda + fundo translúcido/15)
+                    // era sutil demais. Agora a camada ativa ganha um FUNDO
+                    // SÓLIDO na cor do tier (bem mais óbvio à distância),
+                    // com um ✓ ao lado do rótulo pra reforçar; as demais
+                    // continuam no visual neutro de sempre.
                     return (<>
                       {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
-                        <Button id="price-btn-promo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none ${priceMode === 'promo' ? 'border-amber-400 bg-amber-500/15 ring-2 ring-amber-400/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400 hover:bg-amber-500/10'}`} onClick={() => selectPriceMode('promo', selectedProductForAdd.promoPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[9px] uppercase font-bold text-amber-300 flex items-center gap-1"><TrendingUp className="w-3 h-3" /> Promocional</span>
-                          <span className="font-black text-sm text-amber-300">{formatCurrency(selectedProductForAdd.promoPrice)}</span>
+                        <Button id="price-btn-promo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none ${priceMode === 'promo' ? 'border-amber-300 bg-amber-400 shadow-lg shadow-amber-500/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400 hover:bg-amber-500/10'}`} onClick={() => selectPriceMode('promo', selectedProductForAdd.promoPrice)} onKeyDown={priceBtnKeyDown}>
+                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'promo' ? 'text-amber-950' : 'text-amber-300'}`}>
+                            {priceMode === 'promo' ? <CheckCircle2 className="w-3 h-3" /> : <TrendingUp className="w-3 h-3" />} Promocional
+                          </span>
+                          <span className={`font-black text-sm ${priceMode === 'promo' ? 'text-amber-950' : 'text-amber-300'}`}>{formatCurrency(selectedProductForAdd.promoPrice)}</span>
                         </Button>
                       )}
-                      <Button id="price-btn-varejo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-400 focus:outline-none ${priceMode === 'unit' ? 'border-amber-400 bg-amber-500/15 ring-2 ring-amber-400/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('unit', selectedProductForAdd.sellPrice)} onKeyDown={priceBtnKeyDown}>
-                        <span className="text-[9px] uppercase font-bold text-blue-300">{priceLabels.retail}</span>
-                        <span className="font-bold text-sm text-white">{formatCurrency(selectedProductForAdd.sellPrice)}</span>
+                      <Button id="price-btn-varejo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-400 focus:outline-none ${priceMode === 'unit' ? 'border-amber-300 bg-amber-400 shadow-lg shadow-amber-500/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('unit', selectedProductForAdd.sellPrice)} onKeyDown={priceBtnKeyDown}>
+                        <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'unit' ? 'text-amber-950' : 'text-blue-300'}`}>{priceMode === 'unit' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.retail}</span>
+                        <span className={`font-bold text-sm ${priceMode === 'unit' ? 'text-amber-950' : 'text-white'}`}>{formatCurrency(selectedProductForAdd.sellPrice)}</span>
                       </Button>
                       {selectedProductForAdd.wholesalePrice > 0 && (
-                        <Button id="price-btn-atacado" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-blue-400 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-400 bg-blue-500/15 ring-2 ring-blue-400/30' : 'border-blue-700 bg-blue-950 hover:border-blue-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesale', selectedProductForAdd.wholesalePrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[9px] uppercase font-bold text-blue-300">{priceLabels.wholesale}</span>
-                          <span className="font-bold text-sm text-blue-300">{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
+                        <Button id="price-btn-atacado" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-blue-400 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-300 bg-blue-400 shadow-lg shadow-blue-500/30' : 'border-blue-700 bg-blue-950 hover:border-blue-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesale', selectedProductForAdd.wholesalePrice)} onKeyDown={priceBtnKeyDown}>
+                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'wholesale' ? 'text-blue-950' : 'text-blue-300'}`}>{priceMode === 'wholesale' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.wholesale}</span>
+                          <span className={`font-bold text-sm ${priceMode === 'wholesale' ? 'text-blue-950' : 'text-blue-300'}`}>{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.atacarejoPrice > 0 && (
-                        <Button id="price-btn-atacarejo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-cyan-400 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-400 bg-cyan-500/15 ring-2 ring-cyan-400/30' : 'border-blue-700 bg-blue-950 hover:border-cyan-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('atacarejo', selectedProductForAdd.atacarejoPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[9px] uppercase font-bold text-blue-300">{priceLabels.atacarejo}</span>
-                          <span className="font-bold text-sm text-cyan-300">{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
+                        <Button id="price-btn-atacarejo" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-cyan-400 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-300 bg-cyan-400 shadow-lg shadow-cyan-500/30' : 'border-blue-700 bg-blue-950 hover:border-cyan-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('atacarejo', selectedProductForAdd.atacarejoPrice)} onKeyDown={priceBtnKeyDown}>
+                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'atacarejo' ? 'text-cyan-950' : 'text-blue-300'}`}>{priceMode === 'atacarejo' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.atacarejo}</span>
+                          <span className={`font-bold text-sm ${priceMode === 'atacarejo' ? 'text-cyan-950' : 'text-cyan-300'}`}>{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.boxPrice > 0 && (
-                        <Button id="price-btn-caixa" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-green-400 focus:outline-none ${priceMode === 'box' ? 'border-green-400 bg-green-500/15 ring-2 ring-green-400/30' : 'border-blue-700 bg-blue-950 hover:border-green-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('box', selectedProductForAdd.boxPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[9px] uppercase font-bold text-blue-300">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
-                          <span className="font-bold text-sm text-green-300">{formatCurrency(selectedProductForAdd.boxPrice)}</span>
+                        <Button id="price-btn-caixa" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-green-400 focus:outline-none ${priceMode === 'box' ? 'border-green-300 bg-green-400 shadow-lg shadow-green-500/30' : 'border-blue-700 bg-blue-950 hover:border-green-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('box', selectedProductForAdd.boxPrice)} onKeyDown={priceBtnKeyDown}>
+                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'box' ? 'text-green-950' : 'text-blue-300'}`}>{priceMode === 'box' && <CheckCircle2 className="w-3 h-3" />} {selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
+                          <span className={`font-bold text-sm ${priceMode === 'box' ? 'text-green-950' : 'text-green-300'}`}>{formatCurrency(selectedProductForAdd.boxPrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.wholesaleBoxPrice > 0 && (
-                        <Button id="price-btn-wholesale-box" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-orange-400 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-400 bg-orange-500/15 ring-2 ring-orange-400/30' : 'border-blue-700 bg-blue-950 hover:border-orange-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesaleBox', selectedProductForAdd.wholesaleBoxPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[9px] uppercase font-bold text-blue-300">{selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
-                          <span className="font-bold text-sm text-orange-300">{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
+                        <Button id="price-btn-wholesale-box" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-orange-400 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-300 bg-orange-400 shadow-lg shadow-orange-500/30' : 'border-blue-700 bg-blue-950 hover:border-orange-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesaleBox', selectedProductForAdd.wholesaleBoxPrice)} onKeyDown={priceBtnKeyDown}>
+                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'wholesaleBox' ? 'text-orange-950' : 'text-blue-300'}`}>{priceMode === 'wholesaleBox' && <CheckCircle2 className="w-3 h-3" />} {selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
+                          <span className={`font-bold text-sm ${priceMode === 'wholesaleBox' ? 'text-orange-950' : 'text-orange-300'}`}>{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
                         </Button>
                       )}
                       {selectedProductForAdd.kitPrice > 0 && (
-                        <Button id="price-btn-kit" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-purple-400 focus:outline-none ${priceMode === 'kit' ? 'border-purple-400 bg-purple-500/15 ring-2 ring-purple-400/30' : 'border-blue-700 bg-blue-950 hover:border-purple-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('kit', selectedProductForAdd.kitPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className="text-[9px] uppercase font-bold text-blue-300">Kit / Combo</span>
-                          <span className="font-bold text-sm text-purple-300">{formatCurrency(selectedProductForAdd.kitPrice)}</span>
+                        <Button id="price-btn-kit" variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-purple-400 focus:outline-none ${priceMode === 'kit' ? 'border-purple-300 bg-purple-400 shadow-lg shadow-purple-500/30' : 'border-blue-700 bg-blue-950 hover:border-purple-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('kit', selectedProductForAdd.kitPrice)} onKeyDown={priceBtnKeyDown}>
+                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'kit' ? 'text-purple-950' : 'text-blue-300'}`}>{priceMode === 'kit' && <CheckCircle2 className="w-3 h-3" />} Kit / Combo</span>
+                          <span className={`font-bold text-sm ${priceMode === 'kit' ? 'text-purple-950' : 'text-purple-300'}`}>{formatCurrency(selectedProductForAdd.kitPrice)}</span>
                         </Button>
                       )}
                     </>);
