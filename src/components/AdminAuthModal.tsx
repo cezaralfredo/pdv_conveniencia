@@ -125,7 +125,7 @@ export function AdminAuthModal({
             initial={{ scale: 0.95, y: 20 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.95, y: 20 }}
-            className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden"
+            className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden text-gray-900"
           >
             <div className="bg-mr-bg border-b border-gray-100 p-4 flex items-center justify-between">
               <div className="flex items-center gap-2 text-mr-red font-bold">
