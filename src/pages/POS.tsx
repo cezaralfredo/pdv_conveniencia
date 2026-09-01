@@ -2999,14 +2999,14 @@ export default function POS() {
           de produtos), sem mudança. */}
       <div className="flex flex-col xl:grid xl:grid-cols-[1fr_320px] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
 
-        {/* COLUNA ESQUERDA: Grade de produtos — some em telas xl+ (usuário
-            pediu pra tirar a grade do PDV no desktop; a busca com dropdown
-            de resultados passa a ser o único jeito de achar produto ali).
-            Continua existindo abaixo de xl porque é essa mesma grade que
-            aparece na única coluna do layout mobile/tablet, cujo carrinho
-            é o painel flutuante separado (ver "Mobile: botão flutuante do
-            carrinho" mais abaixo) — não mexi nessa parte. */}
-        <div className="flex w-full min-h-0 flex-col bg-blue-900 border border-blue-700 rounded-xl overflow-hidden xl:hidden">
+        {/* COLUNA ESQUERDA: Grade de produtos — pedido do usuário: nunca
+            mostrar a grade, em nenhuma largura de tela. A busca com
+            dropdown de resultados é o único jeito de achar produto, tanto
+            no desktop quanto no mobile/tablet (que usa o carrinho como
+            painel flutuante — ver "Mobile: botão flutuante do carrinho"
+            mais abaixo). Antes só sumia em xl+ (`xl:hidden`); agora fica
+            sempre oculta (`hidden`). */}
+        <div className="hidden w-full min-h-0 flex-col bg-blue-900 border border-blue-700 rounded-xl overflow-hidden">
           {/* Grade de produtos — sempre visível, mesmo com um produto
               complexo ativo (a quantidade/preço agora aparecem numa faixa
               compacta perto da busca, não substituem mais a grade). */}
