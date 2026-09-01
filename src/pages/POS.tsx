@@ -3582,6 +3582,63 @@ export default function POS() {
                 </button>
               </div>
 
+              {/* Cliente — pedido do usuário: poder definir/selecionar o
+                  cliente (com telefone/endereço) direto no fluxo de Salvar
+                  Pedido, sem precisar abrir a seção lateral separada antes.
+                  Mesmos estados/handlers da sidebar (customerName,
+                  selectedCustomer, deliveryAddress) — handleSaveOrder já lê
+                  esses valores, só faltava dar pra editá-los aqui também. */}
+              <div className="mb-3 pb-3 border-b border-blue-800">
+                <label className="block text-[11px] font-bold text-blue-300 uppercase tracking-wide mb-1">Cliente (opcional)</label>
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <Input
+                    type="text"
+                    className={`w-full h-9 pl-8 text-sm rounded-lg border-blue-700 ${selectedCustomer ? 'border-amber-400 bg-amber-50 font-bold' : ''}`}
+                    value={customerName || ''}
+                    onChange={(e) => { setCustomerName(e.target.value); if (selectedCustomer) setSelectedCustomer(''); setShowCustomerDropdown(true); }}
+                    onFocus={() => setShowCustomerDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
+                    placeholder="Nome do cliente ou buscar cadastrado..."
+                  />
+                  {selectedCustomer && <CheckCircle2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-mr-red" />}
+                  <AnimatePresence>
+                    {showCustomerDropdown && filteredCustomers.length > 0 && (
+                      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                        className="absolute z-[210] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-40 overflow-y-auto">
+                        {filteredCustomers.map(c => (
+                          <button key={c.id} onClick={() => handleSelectRegisteredCustomer(c)}
+                            className="w-full px-3 py-2 text-left hover:bg-mr-red/5 flex items-center gap-2 text-xs border-b border-gray-50 last:border-0">
+                            <div className="w-6 h-6 rounded-full bg-mr-red/10 flex items-center justify-center shrink-0 text-[9px] font-bold text-mr-red">
+                              {c.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-gray-800 truncate text-xs">{c.name}</p>
+                              {c.phone && <p className="text-gray-400 text-[10px]">{c.phone}</p>}
+                            </div>
+                          </button>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+                {(() => {
+                  const c = selectedCustomer ? customers.find(cu => cu.id === selectedCustomer) : null;
+                  return (
+                    <div className="mt-2 space-y-2">
+                      {c?.phone && (
+                        <p className="text-xs text-blue-300">Telefone: <span className="text-blue-100 font-semibold">{c.phone}</span></p>
+                      )}
+                      <div className="relative">
+                        <Truck size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                        <Input type="text" className="w-full h-8 pl-7 text-xs rounded-lg border-blue-700"
+                          value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Endereço de entrega (opcional)" />
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
               {saveOrderCashStep ? (() => {
                 const orderTotalNow = roundCurrency(Math.max(0, baseTotal - usedCredit));
                 const receivedNow = parseCurrency(saveOrderCashAmount);
