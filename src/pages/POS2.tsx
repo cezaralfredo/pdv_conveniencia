@@ -525,7 +525,20 @@ export default function POS2() {
             </div>
             <div className="flex-1 min-w-0 bg-blue-900 border border-blue-700 rounded px-3 py-1.5 flex flex-col justify-center">
               <span className="text-[10px] font-bold text-blue-300 uppercase">Descrição</span>
-              <p className="font-bold text-lg truncate">{stagedProduct?.name || '—'}</p>
+              <p className="font-bold text-lg truncate leading-tight">{stagedProduct?.name || '—'}</p>
+              {stagedProduct?.boxType === 'fardo' && stagedProduct?.boxPrice > 0 ? (
+                <p className="text-[10px] text-green-300 font-semibold mt-0.5">
+                  Fardo: {formatCurrency(stagedProduct.boxPrice)}
+                </p>
+              ) : stagedProduct?.wholesalePrice > 0 ? (
+                <p className="text-[10px] text-blue-300 font-semibold mt-0.5">
+                  Atacado: {formatCurrency(stagedProduct.wholesalePrice)}
+                </p>
+              ) : stagedProduct?.atacarejoPrice > 0 ? (
+                <p className="text-[10px] text-cyan-300 font-semibold mt-0.5">
+                  Atacarejo: {formatCurrency(stagedProduct.atacarejoPrice)}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -550,9 +563,24 @@ export default function POS2() {
               <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white text-black rounded shadow-2xl max-h-64 overflow-y-auto">
                 {filteredProducts.map((p, i) => (
                   <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)}
-                    className={`w-full text-left px-3 py-2 text-sm border-b border-gray-100 last:border-0 flex justify-between gap-2 ${i === dropdownIndex ? 'bg-blue-200' : 'hover:bg-blue-50'}`}>
+                    className={`w-full text-left px-3 py-2 text-sm border-b border-gray-100 last:border-0 flex justify-between items-center gap-2 ${i === dropdownIndex ? 'bg-blue-200' : 'hover:bg-blue-50'}`}>
                     <span className="truncate">{p.name}</span>
-                    <span className="font-bold shrink-0">{formatCurrency(p.sellPrice)}</span>
+                    <div className="flex flex-col items-end shrink-0">
+                      <span className="font-bold">{formatCurrency(p.sellPrice)}</span>
+                      {p.boxType === 'fardo' && p.boxPrice > 0 ? (
+                        <span className="text-[10px] text-green-700 font-semibold mt-[-2px]">
+                          Fardo: {formatCurrency(p.boxPrice)}
+                        </span>
+                      ) : p.wholesalePrice > 0 ? (
+                        <span className="text-[10px] text-indigo-700 font-semibold mt-[-2px]">
+                          Atac: {formatCurrency(p.wholesalePrice)}
+                        </span>
+                      ) : p.atacarejoPrice > 0 ? (
+                        <span className="text-[10px] text-cyan-700 font-semibold mt-[-2px]">
+                          Atac: {formatCurrency(p.atacarejoPrice)}
+                        </span>
+                      ) : null}
+                    </div>
                   </button>
                 ))}
               </div>
