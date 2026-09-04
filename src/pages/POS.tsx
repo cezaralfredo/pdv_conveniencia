@@ -2352,7 +2352,12 @@ export default function POS() {
                   <p className="font-medium text-sm text-white line-clamp-1">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
                   <p className="text-amber-300 font-bold text-sm">{formatCurrency(getItemLineTotal(item))}</p>
                   <p className="text-xs text-blue-300 flex items-center gap-1 flex-wrap">
-                    <span>{item.isWeighted ? `${getItemQuantityLabel(item)} x ${formatCurrency(item.price)}/kg` : getItemQuantityLabel(item)}</span>
+                    <span>{item.isWeighted ? `${getItemQuantityLabel(item)} x ${formatCurrency(item.price)}/kg` : `${formatCurrency(item.price)}/un`}</span>
+                    {!item.isWeighted && (item.isBox || (item as any).isWholesaleBox) && (item.boxQuantity || 1) > 1 && (
+                      <span className="text-green-300 font-semibold pl-1 border-l border-blue-700/50">
+                        Fardo: {formatCurrency(item.price * (item.boxQuantity || 1))}
+                      </span>
+                    )}
                     {!item.isWeighted && item.isAtacarejo && (
                       <Tag tone="info">{priceLabels.atacarejo}</Tag>
                     )}
@@ -3243,8 +3248,13 @@ export default function POS() {
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-white truncate">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
-                      <p className="text-xs text-blue-300 flex items-center gap-1">
+                      <p className="text-xs text-blue-300 flex items-center gap-1 flex-wrap">
                         <span>{formatCurrency(item.price)}/un</span>
+                        {(item.isBox || (item as any).isWholesaleBox) && (item.boxQuantity || 1) > 1 && (
+                          <span className="text-green-300 font-semibold pl-1 border-l border-blue-700/50">
+                            Fardo: {formatCurrency(item.price * (item.boxQuantity || 1))}
+                          </span>
+                        )}
                         {item.isAtacarejo && (
                           <Tag tone="info">{priceLabels.atacarejo}</Tag>
                         )}
