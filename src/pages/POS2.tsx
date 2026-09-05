@@ -508,243 +508,141 @@ export default function POS2() {
         </label>
       </div>
 
-      {/* ── Corpo: staging (esquerda) + grade (direita) ── */}
-      <div className="flex-1 min-h-0 flex gap-2 p-2 overflow-hidden">
-        {/* Staging */}
-        <div className="w-[420px] shrink-0 flex flex-col gap-2 overflow-y-auto">
-          <div className="flex gap-2 items-stretch shrink-0">
-            <div className="bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-3 py-1.5 flex flex-col items-center justify-center w-20">
-              <span className="text-[10px] font-bold text-gray-500 uppercase">Qtd</span>
-              <Input2
-                ref={qtyRef}
-                value={stagedQty}
-                onChange={setStagedQty}
-                onEnter={() => priceRef.current?.focus()}
-                className="w-14 text-center text-2xl font-black bg-white text-black rounded mt-1"
-              />
-            </div>
-            <div className="flex-1 min-w-0 bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-3 py-1.5 flex flex-col justify-center">
-              <span className="text-[10px] font-bold text-gray-500 uppercase">Descrição</span>
-              <p className="font-bold text-lg truncate leading-tight">{stagedProduct?.name || '—'}</p>
-              {stagedProduct?.boxType === 'fardo' && stagedProduct?.boxPrice > 0 ? (
-                <p className="text-[10px] text-green-300 font-semibold mt-0.5">
-                  Fardo: {formatCurrency(stagedProduct.boxPrice)}
-                </p>
-              ) : stagedProduct?.wholesalePrice > 0 ? (
-                <p className="text-[10px] text-gray-500 font-semibold mt-0.5">
-                  Atacado: {formatCurrency(stagedProduct.wholesalePrice)}
-                </p>
-              ) : stagedProduct?.atacarejoPrice > 0 ? (
-                <p className="text-[10px] text-cyan-300 font-semibold mt-0.5">
-                  Atacarejo: {formatCurrency(stagedProduct.atacarejoPrice)}
-                </p>
-              ) : null}
-            </div>
-          </div>
+{/* ── Corpo: staging (esquerda) + grade (direita) ── */ }
+<div className="flex-1 min-h-0 flex bg-white overflow-hidden">
 
-          {stagedProduct?.imageUrl && (
-            <div className="bg-white border border-gray-200 shadow-inner rounded-xl p-2 flex items-center justify-center h-80 shrink-0 overflow-hidden relative">
-              <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
-            </div>
-          )}
-
-          <div className="relative shrink-0">
-            <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Código Barras <span className="font-normal normal-case text-gray-400">(F3 pesquisa por descrição)</span></label>
-            <input
-              ref={barcodeRef}
-              value={barcodeInput}
-              onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }}
-              onKeyDown={handleBarcodeKeyDown}
-              onFocus={() => setShowDropdown(true)}
-              className="w-full h-11 px-3 rounded bg-white text-black font-semibold"
-              placeholder="Bipe ou digite o código/nome..."
-            />
-            {showDropdown && filteredProducts.length > 0 && (
-              <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white text-black rounded shadow-2xl max-h-64 overflow-y-auto">
-                {filteredProducts.map((p, i) => (
-                  <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)}
-                    className={`w-full text-left px-3 py-2 text-sm border-b border-gray-100 last:border-0 flex justify-between items-center gap-2 ${i === dropdownIndex ? 'bg-blue-100 border-l-2 border-blue-500' : 'hover:bg-blue-50'}`}>
-                    <span className="truncate">{p.name}</span>
-                    <div className="flex flex-col items-end shrink-0">
-                      <span className="font-bold">{formatCurrency(p.sellPrice)}</span>
-                      {p.boxType === 'fardo' && p.boxPrice > 0 ? (
-                        <span className="text-[10px] text-green-700 font-semibold mt-[-2px]">
-                          Fardo: {formatCurrency(p.boxPrice)}
-                        </span>
-                      ) : p.wholesalePrice > 0 ? (
-                        <span className="text-[10px] text-indigo-700 font-semibold mt-[-2px]">
-                          Atac: {formatCurrency(p.wholesalePrice)}
-                        </span>
-                      ) : p.atacarejoPrice > 0 ? (
-                        <span className="text-[10px] text-cyan-700 font-semibold mt-[-2px]">
-                          Atac: {formatCurrency(p.atacarejoPrice)}
-                        </span>
-                      ) : null}
-                    </div>
-                  </button>
-                ))}
-              </div>
+    {/* Esquerda: Marketing / Imagem (Igual SysPDV original) */}
+    <div className="w-[450px] shrink-0 bg-[#0E154F] flex flex-col items-center justify-center p-8 relative overflow-hidden">
+        {/* Overlay de gradiente */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#1A237E]/50 to-black/80 z-0"></div>
+        <div className="relative z-10 w-full flex flex-col items-center text-center">
+            {companySettings?.logoUrl ? (
+                <img src={companySettings.logoUrl} alt="Logo" className="max-w-full max-h-[300px] object-contain drop-shadow-[0_10px_35px_rgba(0,0,0,0.5)] mb-8" />
+            ) : (
+                <div className="w-64 h-64 border-4 border-white/20 rounded-full flex items-center justify-center mb-8">
+                    <span className="text-white/50 font-black text-4xl">SYS PDV</span>
+                </div>
             )}
-          </div>
+            <h2 className="text-white pt-4 border-t border-white/10 font-bold text-2xl uppercase tracking-widest">{companySettings?.name || 'SUPERMERCADO'}</h2>
+            <p className="text-blue-300 font-mono mt-2">(11) 2628-1356</p>
+        </div>
+    </div>
 
-          <div className="shrink-0">
-            <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Valor Unitário</label>
-            <input
-              ref={priceRef}
-              value={stagedPrice}
-              onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))}
-              onFocus={e => e.target.select()}
-              onKeyDown={e => {
-                if (e.key === 'Enter') { e.preventDefault(); commitStagedItem(); }
-                else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  document.querySelector<HTMLButtonElement>('[data-pdv2-tier]')?.focus();
-                }
-              }}
-              className="w-full h-10 px-3 rounded bg-white text-black font-black text-xl"
-              placeholder="0,00"
-            />
-            {/* Camadas de preço do produto selecionado — sem isso só dava pra
-                vender no Varejo (a referência não mostra porque o sistema
-                dela não tem camada de preço; o nosso tem, então precisa).
-                Setas ←/→ (ou ↑/↓) navegam entre as camadas com o teclado —
-                Enter/Espaço no botão focado seleciona (comportamento nativo
-                de <button>), sem confirmar o item sozinho (só "Adicionar
-                Item" ou Enter no Valor Unitário fazem isso). */}
-            {stagedProduct && (() => {
-              const tierKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-                if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-                e.preventDefault();
-                const all = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pdv2-tier]'));
-                const idx = all.indexOf(e.currentTarget);
-                const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
-                  ? all[(idx + 1) % all.length]
-                  : all[(idx - 1 + all.length) % all.length];
-                next?.focus();
-              };
-              return (
-                <div className="flex flex-wrap gap-1 mt-1">
-                  <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                    onClick={() => { const p = Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
-                    className="px-2 py-1 rounded text-[10px] font-bold bg-white text-blue-900 hover:bg-blue-100 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
-                    Varejo {formatCurrency(stagedProduct.sellPrice)}
-                  </button>
-                  {stagedProduct.promoActive && stagedProduct.promoPrice > 0 && (
-                    <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                      onClick={() => { const p = Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
-                      className="px-2 py-1 rounded text-[10px] font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
-                      Promo {formatCurrency(stagedProduct.promoPrice)}
-                    </button>
-                  )}
-                  {stagedProduct.wholesalePrice > 0 && (
-                    <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                      onClick={() => { const p = Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
-                      className="px-2 py-1 rounded text-[10px] font-bold bg-blue-300 text-blue-950 hover:bg-blue-200 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
-                      Atacado {formatCurrency(stagedProduct.wholesalePrice)}
-                    </button>
-                  )}
-                  {stagedProduct.atacarejoPrice > 0 && (
-                    <button type="button" data-pdv2-tier onKeyDown={tierKeyDown}
-                      onClick={() => { const p = Number(stagedProduct.atacarejoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }}
-                      className="px-2 py-1 rounded text-[10px] font-bold bg-cyan-300 text-cyan-950 hover:bg-cyan-200 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
-                      Atacarejo {formatCurrency(stagedProduct.atacarejoPrice)}
-                    </button>
-                  )}
-                  {stagedProduct.boxPrice > 0 && stagedProduct.boxQuantity > 0 && (
-                    <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => {
-                      // preço da grade é sempre por unidade — caixa/fardo divide
-                      // o preço total pela quantidade de unidades da caixa.
-                      const p = Number(stagedProduct.boxPrice / stagedProduct.boxQuantity).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                      const q = String(stagedProduct.boxQuantity);
-                      setStagedPrice(p);
-                      setStagedQty(q);
-                      commitStagedItem(p, q);
-                    }} className="px-2 py-1 rounded text-[10px] font-bold bg-green-300 text-green-950 hover:bg-green-200 focus:ring-2 focus:ring-yellow-300 focus:outline-none">
-                      {stagedProduct.boxType === 'caixa' ? 'Caixa' : 'Fardo'} {formatCurrency(stagedProduct.boxPrice)} ({stagedProduct.boxQuantity} un)
-                    </button>
-                  )}
+    {/* Direita: Registro Atual, Tabela e Subtotal */}
+    <div className="flex-1 min-w-0 flex flex-col bg-gray-50 border-l border-gray-300">
+
+        {/* Registro Atual (Topo) */}
+        <div className="shrink-0 bg-white border-b-2 border-gray-300 px-6 py-4 flex flex-col items-center shadow-[0_4px_10px_rgba(0,0,0,0.03)] z-10">
+            <h3 className="text-gray-400 font-semibold text-sm uppercase self-start mb-2">Registro Atual:</h3>
+
+            <div className="flex justify-center mb-6 h-[50px] items-center">
+                <span className="text-red-700 font-black text-5xl tracking-tighter text-center">
+                    {stagedProduct ? `${stagedQty} X ${stagedProduct.name.toUpperCase()}` : (cart.length > 0 ? `${cart[cart.length - 1].quantity} X ${cart[cart.length - 1].name.toUpperCase()}` : 'CAIXA LIVRE')}
+                </span>
+            </div>
+
+            {/* Inputs integrados ao layout (invisiveis / discretos) para não quebrar funcionalidade */}
+            <div className="flex items-end justify-center gap-6 w-full pt-4 border-t border-gray-100">
+                <div className="flex flex-col items-center">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">QTD</label>
+                    <Input2 ref={qtyRef} value={stagedQty} onChange={setStagedQty} onEnter={() => priceRef.current?.focus()} className="w-20 text-center font-black text-2xl border-b-[3px] border-gray-300 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-1" />
                 </div>
-              );
-            })()}
-          </div>
 
-          <button onClick={() => commitStagedItem()} className="h-9 shrink-0 rounded bg-emerald-600 hover:bg-emerald-500 font-black uppercase tracking-wide text-sm">
-            Adicionar Item (Enter)
-          </button>
+                <div className="text-2xl font-black text-gray-300 pb-2">X</div>
 
-          <div className="grid grid-cols-3 gap-1.5 text-xs shrink-0">
-            <div className="bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-2 py-1">
-              <p className="text-gray-500 font-bold uppercase text-[9px]">Total Bruto</p>
-              <p className="font-black">{formatCurrency(totalBruto)}</p>
+                <div className="flex flex-col items-center relative">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">BIPE O CÓDIGO OU DESCRIÇÃO (F3)</label>
+                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} className="w-[400px] text-center font-black text-xl border-b-[3px] border-gray-300 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-1 placeholder-gray-300" placeholder="Código de barras..." />
+
+                    {showDropdown && filteredProducts.length > 0 && (
+                        <div className="absolute z-20 top-[110%] w-[600px] bg-white text-black rounded-lg shadow-2xl max-h-64 overflow-y-auto border border-gray-200">
+                            {filteredProducts.map((p, i) => (
+                                <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)} className={`w-full text-left px-5 py-3 text-sm border-b border-gray-100 last:border-0 flex justify-between items-center gap-4 ${i === dropdownIndex ? 'bg-blue-50 border-l-4 border-blue-600' : 'hover:bg-gray-50'}`}>
+                                    <span className="truncate font-bold text-gray-700">{p.code} - {p.name}</span>
+                                    <span className="font-black text-blue-700">{formatCurrency(p.sellPrice)}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="text-2xl font-black text-gray-300 pb-2">X</div>
+
+                <div className="flex flex-col items-center relative">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">R$ UNITÁRIO</label>
+                    <input ref={priceRef} value={stagedPrice} onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))} onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitStagedItem(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('btn-add-item')?.focus(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); barcodeRef.current?.focus(); } }} className="w-32 text-center font-black text-2xl border-b-[3px] border-gray-300 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-1" />
+
+                    {stagedProduct && (() => {
+                        const tierKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+                            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                            e.preventDefault();
+                            const all = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pdv2-tier]'));
+                            const idx = all.indexOf(e.currentTarget);
+                            const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? all[(idx + 1) % all.length] : all[(idx - 1 + all.length) % all.length];
+                            next?.focus();
+                        };
+                        return (
+                            <div className="absolute top-[110%] w-[340px] flex flex-wrap gap-2 z-10 bg-white p-3 border border-gray-200 shadow-xl rounded-lg justify-center left-1/2 -translate-x-1/2">
+                                <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-white border border-blue-200 text-blue-900 hover:bg-blue-50 focus:ring-2 focus:ring-blue-500 focus:outline-none">Varejo: {formatCurrency(stagedProduct.sellPrice)}</button>
+                                {stagedProduct.promoActive && stagedProduct.promoPrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-amber-50 border border-amber-300 text-amber-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">Promo: {formatCurrency(stagedProduct.promoPrice)}</button>}
+                                {stagedProduct.wholesalePrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-blue-50 border border-blue-300 text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">Atacado: {formatCurrency(stagedProduct.wholesalePrice)}</button>}
+                                {stagedProduct.atacarejoPrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.atacarejoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-cyan-50 border border-cyan-300 text-cyan-900 focus:ring-2 focus:ring-cyan-500 focus:outline-none">Atacarejo: {formatCurrency(stagedProduct.atacarejoPrice)}</button>}
+                                {stagedProduct.boxPrice > 0 && stagedProduct.boxQuantity > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.boxPrice / stagedProduct.boxQuantity).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const q = String(stagedProduct.boxQuantity); setStagedPrice(p); setStagedQty(q); commitStagedItem(p, q); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-green-50 border border-green-300 text-green-900 focus:ring-2 focus:ring-green-500 focus:outline-none">{stagedProduct.boxType}: {formatCurrency(stagedProduct.boxPrice)} ({stagedProduct.boxQuantity}un)</button>}
+                            </div>
+                        );
+                    })()}
+                </div>
+
+                <div className="text-2xl font-black text-gray-300 pb-2">=</div>
+
+                <div className="flex flex-col items-center">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">R$ TOTAL</label>
+                    <div className="w-32 text-center font-black text-2xl text-gray-800 border-b-[3px] border-transparent pb-1">
+                        {stagedProduct ? formatCurrency((parseFloat(stagedQty.replace(',', '.')) || 1) * stagedProduct.sellPrice) : 'R$ 0,00'}
+                    </div>
+                </div>
+
+                {/* Invisible add button so we can rely on Enter without cluttering the pristine UI */}
+                <button id="btn-add-item" onClick={() => commitStagedItem()} className="sr-only">Adicionar</button>
             </div>
-            <div className="bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-2 py-1">
-              <p className="text-gray-500 font-bold uppercase text-[9px]">Vendedor</p>
-              <p className="font-black truncate">{currentUser?.name || '—'}</p>
-            </div>
-            <div className="bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-2 py-1">
-              <p className="text-gray-500 font-bold uppercase text-[9px]">Qtd. Itens</p>
-              <p className="font-black">{cart.length}</p>
-            </div>
-          </div>
         </div>
 
-        {/* Grade de itens + rodapé */}
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
-          <div className="flex-1 min-h-0 bg-white text-black rounded overflow-hidden flex flex-col">
-            <div className="grid grid-cols-[70px_1fr_60px_70px_90px_70px_80px_90px] gap-1 px-2 py-1.5 bg-gray-200 text-[10px] font-bold uppercase border-b border-gray-300">
-              <div>Código</div><div>Descrição</div><div>Un</div><div className="text-right">Qtde</div>
-              <div className="text-right">Pç.Unit.</div><div className="text-right">%Desc</div>
-              <div className="text-right">R$Desc</div><div className="text-right">Total Bruto</div>
-            </div>
-            <div className="flex-1 overflow-y-auto relative">
-              {cart.length === 0 ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
-                  {companySettings?.logoUrl && (
-                    <img src={companySettings.logoUrl} alt="" className="w-40 h-40 object-contain opacity-[0.06] grayscale select-none" />
-                  )}
-                  <p className="text-gray-400 text-sm">Nenhum item na venda</p>
-                </div>
-              ) : cart.map((item, idx) => (
-                <div key={item.id || idx}
-                  tabIndex={0}
-                  onClick={() => setSelectedRow(idx)}
-                  onFocus={() => setSelectedRow(idx)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') {
-                      e.preventDefault();
-                      setCart(prev => prev.filter((_, i) => i !== idx));
-                      setSelectedRow(null);
-                    } else if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      (e.currentTarget.nextElementSibling as HTMLElement)?.focus();
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      (e.currentTarget.previousElementSibling as HTMLElement)?.focus();
-                    }
-                  }}
-                  className={`grid grid-cols-[70px_1fr_60px_70px_90px_70px_80px_90px] gap-1 px-2 py-1.5 text-xs border-b border-gray-100 cursor-pointer focus:outline-none ${selectedRow === idx ? 'bg-blue-200' : 'hover:bg-gray-50'}`}>
-                  <div className="truncate">{item.code || '-'}</div>
-                  <div className="truncate font-semibold">{item.name}</div>
-                  <div>{item.unit || 'UN'}</div>
-                  <div className="text-right tabular-nums">{item.quantity.toLocaleString('pt-BR', { minimumFractionDigits: item.quantity % 1 ? 3 : 0 })}</div>
-                  <div className="text-right tabular-nums">{item.price.toFixed(2).replace('.', ',')}</div>
-                  <div className="text-right tabular-nums">0,00</div>
-                  <div className="text-right tabular-nums">0,00</div>
-                  <div className="text-right tabular-nums font-bold">{(item.quantity * item.price).toFixed(2).replace('.', ',')}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="shrink-0 flex items-end justify-between px-4 pt-6 pb-2">
-            <div className="text-gray-500 font-medium">Atendido por: {currentUser?.name?.toUpperCase() || 'OPERADOR CAIXA'} </div>
-            <div className="text-right">
-              <p className="text-gray-800 font-bold text-2xl leading-none tracking-tight">Subtotal</p>
-              <p className="font-black text-black tracking-tighter" style={{ fontSize: '4.5rem', lineHeight: '1' }}>{formatCurrency(totalLiquido)}</p>
-            </div>
-          </div>
+        {/* Cabeçalho da Tabela colado logo abaixo */}
+        <div className="grid grid-cols-[50px_1fr_60px_90px_110px_110px] gap-2 px-8 py-2 bg-gray-200 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300">
+            <div>Item</div><div>Descrição</div><div>UN</div><div className="text-right">Qtd</div><div className="text-right">R$ Unit.</div><div className="text-right">R$ Total</div>
         </div>
-      </div>
+
+        {/* Tabela de Itens (Branca) */}
+        <div className="flex-1 overflow-y-auto relative bg-white">
+            {cart.length === 0 ? (
+                <div className="absolute inset-0 flex flex-col items-center justify-center opacity-30 pointer-events-none">
+                    <span className="text-gray-300 font-black text-2xl uppercase tracking-widest">Aguardando Produtos</span>
+                </div>
+            ) : cart.map((item, idx) => (
+                <div key={item.id || idx} tabIndex={0} onClick={() => setSelectedRow(idx)} onFocus={() => setSelectedRow(idx)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setCart(prev => prev.filter((_, i) => i !== idx)); setSelectedRow(null); barcodeRef.current?.focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); } }} className={`grid grid-cols-[50px_1fr_60px_90px_110px_110px] gap-2 px-8 py-3 text-sm font-semibold border-b border-gray-100 cursor-pointer focus:outline-none transition-colors ${selectedRow === idx ? 'bg-blue-100' : 'hover:bg-gray-50'}`}>
+                    <div className="text-gray-400">#{idx + 1}</div>
+                    <div className="truncate flex flex-col">
+                        <span className="font-bold text-gray-900 uppercase">{item.name}</span>
+                        <span className="text-[10px] text-gray-400 font-mono mt-0.5">{item.code || '000000000000'}</span>
+                    </div>
+                    <div className="text-gray-500 uppercase">{item.unit || 'UN'}</div>
+                    <div className="text-right tabular-nums">{item.quantity.toLocaleString('pt-BR', { minimumFractionDigits: item.quantity % 1 ? 3 : 0 })} un x</div>
+                    <div className="text-right tabular-nums text-gray-700">{item.price.toFixed(2).replace('.', ',')}</div>
+                    <div className="text-right tabular-nums font-black text-gray-900">{(item.quantity * item.price).toFixed(2).replace('.', ',')}</div>
+                </div>
+            ))}
+        </div>
+
+        {/* Subtotal Footer */}
+        <div className="shrink-0 flex items-center justify-between px-8 py-4 border-t-2 border-gray-200 bg-gray-50">
+            <div className="text-gray-500 font-medium">Atendido por: <span className="text-gray-800 font-bold uppercase">{currentUser?.name || 'OPERADOR CAIXA'}</span></div>
+            <div className="text-right flex items-baseline gap-4">
+                <span className="text-gray-800 font-black text-4xl uppercase tracking-tighter">Subtotal</span>
+                <span className="font-black tracking-tighter text-black" style={{ fontSize: '4.5rem', lineHeight: '1' }}>{formatCurrency(totalLiquido)}</span>
+            </div>
+        </div>
+    </div>
+</div>
 
       {/* ── Rodapé: atalhos (recolhível) + ações — uma linha só quando
           recolhido, pra não sobrar vão vazio do lado dos botões (que
