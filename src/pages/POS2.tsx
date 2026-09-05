@@ -12,6 +12,8 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
+import { Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText } from 'lucide-react';
+import './POS2.css';
 
 // ───────────────────────────────────────────────────────────────────────────
 // PDV 2 — layout inspirado num PDV de balcão clássico (referência trazida
@@ -470,44 +472,42 @@ export default function POS2() {
     ['ALT+F', 'Finalizar Venda'], ['Q', 'Alterar Qtd'], ['P', 'Pesq. Produtos'],
   ];
 
+  const displayItem = cart[selectedRow ?? cart.length - 1];
+  const displayProduct = stagedProduct || products.find(p => p.id === displayItem?.productId);
+  const displayPrice = stagedProduct ? parseCurrency(stagedPrice) : displayItem?.price;
+  const quickPayment = (method: PaymentMethod) => {
+    if (!cart.length) { toast.error('Carrinho vazio.'); return; }
+    if (!currentRegister) { toast.error('Abra o caixa antes de finalizar a venda.'); return; }
+    setEntries([{ method, amount: '' }, { method: 'Dinheiro', amount: '' }]);
+    setIsPaymentModalOpen(true);
+  };
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-gray-100 text-gray-900 font-sans">
-      {/* ── Cabeçalho ── */}
-      <div className="shrink-0 grid grid-cols-3 items-center px-4 py-3 bg-[#1A237E] text-white shadow-md">
-        <div className="flex items-center gap-2">
-          <button onClick={handleExit} className="text-[11px] font-bold text-gray-600 hover:text-white border border-gray-200 rounded px-2 py-1">← Sair</button>
-          <button onClick={() => navigate('/painel/pdv')} className="text-[11px] font-bold text-gray-600 hover:text-white border border-gray-200 rounded px-2 py-1">PDV normal</button>
-        </div>
-        <div className="flex justify-center">
-          <span className={`px-4 py-1 rounded font-black text-sm uppercase tracking-wide ${!currentRegister ? 'bg-gray-600 text-gray-200' : cart.length > 0 ? 'bg-red-700 text-white' : 'bg-green-700 text-white'}`}>
-            {!currentRegister ? 'Caixa Fechado' : cart.length > 0 ? 'Caixa Ocupado' : 'Caixa Livre'}
-          </span>
-        </div>
-        <div className="text-right font-mono text-xl font-bold text-yellow-300">
-          {now.toLocaleTimeString('pt-BR')}
-        </div>
-      </div>
-
-<div className="flex-1 min-h-0 flex bg-white overflow-hidden">
-
-    {/* Esquerda: Marketing / Imagem (Igual SysPDV original) / Encosta no topo azul */}
-    <div className="w-[400px] shrink-0 bg-[#0E154F] flex flex-col items-center justify-center p-8 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-[#1A237E]/50 to-black/80 z-0"></div>
-        <div className="relative z-10 w-full flex flex-col items-center text-center">
-            {companySettings?.logoUrl ? (
-                <img src={companySettings.logoUrl} alt="Logo" className="max-w-full max-h-[300px] object-contain drop-shadow-[0_10px_35px_rgba(0,0,0,0.5)] mb-8" />
-            ) : (
-                <div className="w-64 h-64 border-4 border-white/20 rounded-full flex items-center justify-center mb-8">
-                    <span className="text-white/50 font-black text-4xl">SYS PDV</span>
-                </div>
-            )}
-            <h2 className="text-white pt-4 border-t border-white/10 font-bold text-2xl uppercase tracking-widest">{companySettings?.name || 'SUPERMERCADO'}</h2>
-            <p className="text-blue-300 font-mono mt-2">(11) 2628-1356</p>
-        </div>
-    </div>
-
+    <div className="pos2 flex flex-col h-full min-h-0 overflow-hidden bg-gray-100 text-gray-900 font-sans">
+      <header className="pos2-header">
+        <div className="pos2-brand"><ShoppingCart size={28}/><strong>{companySettings?.name || 'Geladão Sul'}</strong></div>
+        <span className="pos2-status"><i className={currentRegister ? 'is-open' : ''}/>{!currentRegister ? 'Caixa fechado' : cart.length ? 'Em atendimento' : 'Caixa livre'}</span>
+        <button className="pos2-header-search" onClick={() => barcodeRef.current?.focus()}><Search size={18}/>Pesquisar produto (F3)</button>
+        <div className="pos2-operator"><UserCircle/><div><small>Operador</small><strong>{currentUser?.name || 'Operador'}</strong></div></div>
+        <time>{now.toLocaleTimeString('pt-BR')}</time>
+        <button className="pos2-exit" onClick={() => { if (!cart.length || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}>Sair</button>
+      </header>
+      <div className="pos2-workspace">
+        <aside className="pos2-sidebar">
+          <div className="pos2-product">
+            <div className="pos2-product-image">{displayProduct?.imageUrl ? <img src={displayProduct.imageUrl} alt={displayProduct.name}/> : displayProduct ? <Package size={80}/> : companySettings?.logoUrl ? <img src={companySettings.logoUrl} alt="Geladão Sul"/> : <ShoppingCart size={80}/>}</div>
+            <h2>{displayProduct?.name || displayItem?.name || 'Aguardando produto'}</h2>
+            {displayPrice !== undefined ? <p><strong>{formatCurrency(displayPrice)}</strong> / {displayProduct?.unit || displayItem?.unit || 'un'}</p> : <p>Pesquise ou leia o código de barras</p>}
+          </div>
+          <div className="pos2-tools">
+            <button onClick={editSelectedRowQty}><Calculator/>Alterar quantidade</button>
+            <button onClick={() => { barcodeRef.current?.focus(); setShowDropdown(true); }}><Search/>Pesquisar produto</button>
+            <button onClick={openSaveOrder}><ReceiptText/>Salvar pedido</button>
+            <button onClick={() => { barcodeRef.current?.focus(); barcodeRef.current?.select(); }}><Barcode/>Ler código de barras</button>
+          </div>
+          <button className="pos2-normal" onClick={() => navigate('/painel/pdv')}>Abrir PDV completo</button>
+        </aside>
     {/* Direita: Tudo que é operacional fica aqui */}
-    <div className="flex-1 min-w-0 flex flex-col bg-gray-50 border-l border-gray-300">
+    <div className="pos2-sale flex-1 min-w-0 flex flex-col">
 
         {/* Mini Top-bar dentro da coluna direita (Venda / Cliente) */}
         <div className="shrink-0 flex items-center justify-between px-6 py-2 bg-white border-b border-gray-200 text-xs text-gray-700 shadow-[0_2px_4px_rgba(0,0,0,0.02)]">
@@ -531,18 +531,7 @@ export default function POS2() {
             </div>
         </div>
 
-        {/* Área "Registro Atual" e Inputs Invisíveis (Simulando Painel Físico) */}
-        <div className="shrink-0 bg-white border-b-2 border-gray-300 px-6 py-4 flex flex-col shadow-[0_4px_10px_rgba(0,0,0,0.03)] z-10">
-            <h3 className="text-gray-400 font-bold text-[10px] uppercase tracking-wider mb-2">Registro Atual:</h3>
-
-            <div className="flex items-center justify-center min-h-[50px] mb-4">
-                <span className="text-red-700 font-black text-5xl tracking-tighter text-center">
-                    {stagedProduct ? `${stagedQty} X ${stagedProduct.name.toUpperCase()}` : (cart.length > 0 ? `${cart[cart.length - 1].quantity} X ${cart[cart.length - 1].name.toUpperCase()}` : 'CAIXA LIVRE')}
-                </span>
-            </div>
-
-            {/* Linha discreta de captura de inputs (O sistema precisa do input focado, mas não precisa parecer um formulário web) */}
-            <div className="flex items-end justify-center gap-4 max-w-4xl mx-auto w-full pt-4 border-t border-gray-100 mt-2">
+        <div className="pos2-entry shrink-0 bg-white border-b border-gray-200 p-3 z-10"><div className="pos2-entry-fields flex items-end gap-3 w-full">
                 <div className="flex flex-col items-center">
                     <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Quantidade</label>
                     <Input2 ref={qtyRef} value={stagedQty} onChange={setStagedQty} onEnter={() => priceRef.current?.focus()} className="w-16 text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5" />
@@ -551,8 +540,8 @@ export default function POS2() {
                 <div className="text-xl font-bold text-gray-300 pb-1 w-6 text-center">X</div>
 
                 <div className="flex flex-col items-center relative flex-1 max-w-[400px]">
-                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Código de barras (F3)</label>
-                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} className="w-full text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5 placeholder-gray-300" placeholder="Bipe aqui..." />
+                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Pesquisar produto (F3)</label>
+                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} className="w-full text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5 placeholder-gray-300" placeholder="Nome ou código de barras" />
 
                     {showDropdown && filteredProducts.length > 0 && (
                         <div className="absolute z-20 top-full mt-2 w-full min-w-[500px] left-1/2 -translate-x-1/2 bg-white text-black rounded-lg shadow-2xl max-h-64 overflow-y-auto border border-gray-200">
@@ -598,7 +587,7 @@ export default function POS2() {
                 <div className="flex flex-col items-center">
                     <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total Item</label>
                     <div className="w-28 text-center font-bold text-xl text-gray-800 border-b-2 border-transparent pb-0.5">
-                        {stagedProduct ? formatCurrency((parseFloat(stagedQty.replace(',', '.')) || 1) * stagedProduct.sellPrice) : ''}
+                        {stagedProduct ? formatCurrency((parseFloat(stagedQty.replace(',', '.')) || 0) * parseCurrency(stagedPrice)) : ''}
                     </div>
                 </div>
 
@@ -606,18 +595,18 @@ export default function POS2() {
             </div>
         </div>
 
-        <div className="grid grid-cols-[50px_1fr_60px_90px_110px_110px] gap-2 px-8 py-2 bg-gray-200 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300 shrink-0">
+        <div className="grid grid-cols-[40px_1fr_45px_65px_100px_100px] gap-2 px-4 py-3 bg-gray-100 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300 shrink-0">
             <div>Item</div><div>Descrição</div><div>UN</div><div className="text-right">Qtd</div><div className="text-right">R$ Unit.</div><div className="text-right">R$ Total</div>
         </div>
 
         {/* Tabela de Itens (Branca) */}
         <div className="flex-1 overflow-y-auto relative bg-white">
             {cart.length === 0 ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center opacity-30 pointer-events-none">
-                    <span className="text-gray-300 font-black text-2xl uppercase tracking-widest">Aguardando Produtos</span>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="text-gray-400 font-semibold text-lg">Aguardando Produtos</span>
                 </div>
             ) : cart.map((item, idx) => (
-                <div key={item.id || idx} tabIndex={0} onClick={() => setSelectedRow(idx)} onFocus={() => setSelectedRow(idx)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setCart(prev => prev.filter((_, i) => i !== idx)); setSelectedRow(null); barcodeRef.current?.focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); } }} className={`grid grid-cols-[50px_1fr_60px_90px_110px_110px] gap-2 px-8 py-3 text-sm font-semibold border-b border-gray-100 cursor-pointer focus:outline-none transition-colors ${selectedRow === idx ? 'bg-blue-100' : 'hover:bg-gray-50'}`}>
+                <div key={item.id || idx} tabIndex={0} onClick={() => setSelectedRow(idx)} onFocus={() => setSelectedRow(idx)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setCart(prev => prev.filter((_, i) => i !== idx)); setSelectedRow(null); barcodeRef.current?.focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); } }} className={`grid grid-cols-[40px_1fr_45px_65px_100px_100px] gap-2 px-4 py-3 text-sm font-semibold border-b border-gray-100 cursor-pointer focus:outline-none transition-colors ${selectedRow === idx ? 'bg-sky-100 ring-2 ring-inset ring-sky-600 rounded' : 'hover:bg-gray-50'}`}>
                     <div className="text-gray-400">#{idx + 1}</div>
                     <div className="truncate flex flex-col">
                         <span className="font-bold text-gray-900 uppercase">{item.name}</span>
@@ -631,52 +620,23 @@ export default function POS2() {
             ))}
         </div>
 
-        {/* Subtotal Footer */}
-        <div className="shrink-0 flex items-center justify-between px-8 py-4 border-t-2 border-gray-200 bg-gray-50 h-[100px]">
-            <div className="text-gray-500 font-medium">Atendido por: <span className="text-gray-800 font-bold uppercase">{currentUser?.name || 'OPERADOR CAIXA'}</span></div>
-            <div className="text-right flex items-baseline gap-4">
-                <span className="text-gray-800 font-black text-4xl uppercase tracking-tighter">Subtotal</span>
-                <span className="font-black tracking-tighter text-black" style={{ fontSize: '4.5rem', lineHeight: '1' }}>{formatCurrency(totalLiquido)}</span>
-            </div>
-        </div>
-    </div>
-</div>
-
-      {/* ── Rodapé: atalhos (recolhível) + ações — uma linha só quando
-          recolhido, pra não sobrar vão vazio do lado dos botões (que
-          antes ficavam empilhados/bem mais altos que a barra de atalhos
-          fechada). ── */}
-      <div className="shrink-0 flex flex-col gap-2 px-3 pb-3">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => setShowShortcuts(v => !v)}
-            className="flex-1 h-10 flex items-center justify-between px-3 rounded bg-white border border-gray-200 shadow-sm text-gray-800 text-xs font-bold text-gray-600 hover:bg-blue-800/50 transition-colors">
-            <span>⌨ Atalhos (F1-F11)</span>
-            <span className="text-gray-400">{showShortcuts ? '▲ recolher' : '▼ expandir'}</span>
-          </button>
-          <div className="flex gap-2 shrink-0">
-            <button onClick={resetSale} className="h-10 px-4 rounded bg-blue-700 hover:bg-blue-600 font-black uppercase text-xs whitespace-nowrap">Nova Venda</button>
-            <button onClick={openSaveOrder} className="h-10 px-4 rounded bg-indigo-600 hover:bg-indigo-500 font-black uppercase text-xs whitespace-nowrap">Salvar Pedido</button>
-            <button onClick={openPaymentModal} disabled={isProcessing}
-              className="h-10 px-4 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-black uppercase text-xs whitespace-nowrap">
-              Finalizar Venda
-            </button>
-            <button onClick={() => navigate('/painel/pdv')} className="h-10 px-4 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs whitespace-nowrap">Tela vendas completa</button>
-            <button onClick={() => { if (cart.length === 0 || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}
-              className="h-10 px-4 rounded bg-red-700 hover:bg-red-600 font-black uppercase text-xs whitespace-nowrap">Sair</button>
+        <div className="pos2-checkout">
+          <div className="pos2-summary"><div className="pos2-item-actions">
+            <button disabled={selectedRow === null} onClick={removeSelectedRow}>Cancelar item <small>F6</small></button>
+            <button onClick={() => handlePrint('80mm')}>Comprovante <small>F7</small></button>
+          </div><div className="pos2-total"><span>Subtotal:</span><strong>{formatCurrency(totalLiquido)}</strong></div></div>
+          <div className="pos2-payments">
+            <button onClick={resetSale}>Nova venda <small>F2</small></button>
+            <button onClick={() => quickPayment('Crédito')} disabled={isProcessing}>Pagamento cartão</button>
+            <button onClick={() => quickPayment('Dinheiro')} disabled={isProcessing}>Pagamento dinheiro</button>
+            <button onClick={openPaymentModal} disabled={isProcessing}>Finalizar venda <small>F5</small></button>
           </div>
         </div>
-        {showShortcuts && (
-          <div className="grid grid-cols-4 gap-x-6 gap-y-1 p-2 bg-white border border-gray-200 shadow-sm text-gray-800 rounded">
-            {shortcuts.map(([key, label]) => (
-              <div key={key} className="flex items-center gap-2 text-xs">
-                <kbd className="bg-blue-950 border border-blue-600 text-yellow-300 font-black px-1.5 py-0.5 rounded w-16 text-center shrink-0">{key}</kbd>
-                <span className="text-gray-700">{label}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
-
+    </div>
+    <div className="pos2-shortcuts"><button onClick={() => setShowShortcuts(v => !v)}>⌨ Atalhos do teclado {showShortcuts ? '▴' : '▾'}</button><span>{cart.length} itens na venda</span>
+      {showShortcuts && <div className="pos2-shortcuts-list">{shortcuts.map(([key, label]) => <span key={key}><kbd>{key}</kbd> {label}</span>)}</div>}
+    </div>
       {/* Modal Salvar Pedido — pedido pendente, cliente/entrega/pagamento
           opcionais (podem ser definidos depois em Pedidos). */}
       {isSaveOrderOpen && (
