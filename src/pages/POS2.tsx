@@ -171,6 +171,7 @@ export default function POS2() {
       unit: stagedProduct.unit,
       buyPriceAtSale: stagedProduct.buyPrice,
     };
+    setSelectedRow(cart.length);
     setCart(prev => [...prev, item]);
     setStagedProduct(null);
     setBarcodeInput('');
@@ -186,7 +187,8 @@ export default function POS2() {
   };
 
   const editSelectedRowQty = () => {
-    if (selectedRow === null || !cart[selectedRow]) { qtyRef.current?.focus(); return; }
+    if (stagedProduct) { qtyRef.current?.focus(); return; }
+    if (selectedRow === null || !cart[selectedRow]) { barcodeRef.current?.focus(); return; }
     const row = cart[selectedRow];
     const input = window.prompt(`Nova quantidade para "${row.name}":`, String(row.quantity));
     if (input === null) return;
@@ -486,7 +488,21 @@ export default function POS2() {
       <header className="pos2-header">
         <div className="pos2-brand"><ShoppingCart size={28}/><strong>{companySettings?.name || 'Geladão Sul'}</strong></div>
         <span className="pos2-status"><i className={currentRegister ? 'is-open' : ''}/>{!currentRegister ? 'Caixa fechado' : cart.length ? 'Em atendimento' : 'Caixa livre'}</span>
-        <button className="pos2-header-search" onClick={() => barcodeRef.current?.focus()}><Search size={18}/>Pesquisar produto (F3)</button>
+                <div className="pos2-header-search"><Search size={20}/>
+                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} aria-label="Pesquisar produto" className="pos2-search-input" placeholder="Pesquisar produto (F3)" />
+
+                    {showDropdown && filteredProducts.length > 0 && (
+                        <div className="absolute z-20 top-full mt-2 w-full min-w-0 left-1/2 -translate-x-1/2 bg-white text-black rounded-lg shadow-2xl max-h-64 overflow-y-auto border border-gray-200">
+                            {filteredProducts.map((p, i) => (
+                                <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)} className={`w-full text-left px-5 py-3 text-sm border-b border-gray-100 last:border-0 flex justify-between items-center gap-4 ${i === dropdownIndex ? 'bg-blue-50 border-l-4 border-blue-600' : 'hover:bg-gray-50'}`}>
+                                    <span className="truncate font-bold text-gray-700">{p.code} - {p.name}</span>
+                                    <span className="font-black text-blue-700">{formatCurrency(p.sellPrice)}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
         <div className="pos2-operator"><UserCircle/><div><small>Operador</small><strong>{currentUser?.name || 'Operador'}</strong></div></div>
         <time>{now.toLocaleTimeString('pt-BR')}</time>
         <button className="pos2-exit" onClick={() => { if (!cart.length || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}>Sair</button>
@@ -509,29 +525,7 @@ export default function POS2() {
     {/* Direita: Tudo que é operacional fica aqui */}
     <div className="pos2-sale flex-1 min-w-0 flex flex-col">
 
-        {/* Mini Top-bar dentro da coluna direita (Venda / Cliente) */}
-        <div className="shrink-0 flex items-center justify-between px-6 py-2 bg-white border-b border-gray-200 text-xs text-gray-700 shadow-[0_2px_4px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center gap-6">
-                <div>
-                    <span className="font-semibold text-gray-500 mr-2">Nr. Venda:</span>
-                    <span className="font-mono font-bold text-black">{String(saleNumber).padStart(6, '0')}</span>
-                </div>
-                <div>
-                    <span className="font-semibold text-gray-500 mr-2">Data:</span>
-                    <span className="font-mono text-black">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-            </div>
-            <div className="flex items-center flex-1 max-w-[300px] justify-end">
-                <span className="font-semibold text-gray-500 mr-2">Cliente:</span>
-                <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
-                    className="bg-transparent text-black font-bold outline-none cursor-pointer">
-                    <option value="">CLIENTE PADRÃO</option>
-                    {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
-                </select>
-            </div>
-        </div>
-
-        <div className="pos2-entry shrink-0 bg-white border-b border-gray-200 p-3 z-10"><div className="pos2-entry-fields flex items-end gap-3 w-full">
+        <div hidden={!stagedProduct} className="pos2-entry shrink-0 bg-white border-b border-gray-200 p-3 z-10"><div className="pos2-entry-fields flex items-end gap-3 w-full">
                 <div className="flex flex-col items-center">
                     <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Quantidade</label>
                     <Input2 ref={qtyRef} value={stagedQty} onChange={setStagedQty} onEnter={() => priceRef.current?.focus()} className="w-16 text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5" />
@@ -539,21 +533,6 @@ export default function POS2() {
 
                 <div className="text-xl font-bold text-gray-300 pb-1 w-6 text-center">X</div>
 
-                <div className="flex flex-col items-center relative flex-1 max-w-[400px]">
-                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Pesquisar produto (F3)</label>
-                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} className="w-full text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5 placeholder-gray-300" placeholder="Nome ou código de barras" />
-
-                    {showDropdown && filteredProducts.length > 0 && (
-                        <div className="absolute z-20 top-full mt-2 w-full min-w-[500px] left-1/2 -translate-x-1/2 bg-white text-black rounded-lg shadow-2xl max-h-64 overflow-y-auto border border-gray-200">
-                            {filteredProducts.map((p, i) => (
-                                <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)} className={`w-full text-left px-5 py-3 text-sm border-b border-gray-100 last:border-0 flex justify-between items-center gap-4 ${i === dropdownIndex ? 'bg-blue-50 border-l-4 border-blue-600' : 'hover:bg-gray-50'}`}>
-                                    <span className="truncate font-bold text-gray-700">{p.code} - {p.name}</span>
-                                    <span className="font-black text-blue-700">{formatCurrency(p.sellPrice)}</span>
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
 
                 <div className="text-xl font-bold text-gray-300 pb-1 w-6 text-center">X</div>
 
@@ -595,8 +574,8 @@ export default function POS2() {
             </div>
         </div>
 
-        <div className="grid grid-cols-[40px_1fr_45px_65px_100px_100px] gap-2 px-4 py-3 bg-gray-100 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300 shrink-0">
-            <div>Item</div><div>Descrição</div><div>UN</div><div className="text-right">Qtd</div><div className="text-right">R$ Unit.</div><div className="text-right">R$ Total</div>
+        <div className="grid pos2-table-row gap-2 px-4 py-3 bg-gray-100 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300 shrink-0">
+            <div>Item</div><div>Descrição</div><div className="text-right">Qtd</div><div className="text-right">Valor unit.</div><div className="text-right">Total</div>
         </div>
 
         {/* Tabela de Itens (Branca) */}
@@ -606,18 +585,39 @@ export default function POS2() {
                     <span className="text-gray-400 font-semibold text-lg">Aguardando Produtos</span>
                 </div>
             ) : cart.map((item, idx) => (
-                <div key={item.id || idx} tabIndex={0} onClick={() => setSelectedRow(idx)} onFocus={() => setSelectedRow(idx)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setCart(prev => prev.filter((_, i) => i !== idx)); setSelectedRow(null); barcodeRef.current?.focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); } }} className={`grid grid-cols-[40px_1fr_45px_65px_100px_100px] gap-2 px-4 py-3 text-sm font-semibold border-b border-gray-100 cursor-pointer focus:outline-none transition-colors ${selectedRow === idx ? 'bg-sky-100 ring-2 ring-inset ring-sky-600 rounded' : 'hover:bg-gray-50'}`}>
+                <div key={item.id || idx} tabIndex={0} onClick={() => setSelectedRow(idx)} onFocus={() => setSelectedRow(idx)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setCart(prev => prev.filter((_, i) => i !== idx)); setSelectedRow(null); barcodeRef.current?.focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); } }} className={`grid pos2-table-row gap-2 px-4 py-3 text-sm font-semibold border-b border-gray-100 cursor-pointer focus:outline-none transition-colors ${selectedRow === idx ? 'bg-sky-100 ring-2 ring-inset ring-sky-600 rounded' : 'hover:bg-gray-50'}`}>
                     <div className="text-gray-400">#{idx + 1}</div>
                     <div className="truncate flex flex-col">
                         <span className="font-bold text-gray-900 uppercase">{item.name}</span>
-                        <span className="text-[10px] text-gray-400 font-mono mt-0.5">{item.code || '000000000000'}</span>
+
                     </div>
-                    <div className="text-gray-500 uppercase">{item.unit || 'UN'}</div>
-                    <div className="text-right tabular-nums">{item.quantity.toLocaleString('pt-BR', { minimumFractionDigits: item.quantity % 1 ? 3 : 0 })} un x</div>
-                    <div className="text-right tabular-nums text-gray-700">{item.price.toFixed(2).replace('.', ',')}</div>
-                    <div className="text-right tabular-nums font-black text-gray-900">{(item.quantity * item.price).toFixed(2).replace('.', ',')}</div>
+                    <div className="text-right tabular-nums">{item.quantity.toLocaleString('pt-BR', { minimumFractionDigits: item.quantity % 1 ? 3 : 0 })}</div>
+                    <div className="text-right tabular-nums text-gray-700">{formatCurrency(item.price)}</div>
+                    <div className="text-right tabular-nums font-black text-gray-900">{formatCurrency(item.quantity * item.price)}</div>
                 </div>
             ))}
+        </div>
+
+        {/* Mini Top-bar dentro da coluna direita (Venda / Cliente) */}
+        <div className="pos2-sale-meta">
+            <div className="flex items-center gap-6">
+                <div>
+                    <span className="font-semibold text-gray-500 mr-2">Nr. Venda:</span>
+                    <span className="font-mono font-bold text-black">{String(saleNumber).padStart(6, '0')}</span>
+                </div>
+                <div>
+                    <span className="font-semibold text-gray-500 mr-2">Data:</span>
+                    <span className="font-mono text-black">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+            </div>
+            <div className="flex items-center flex-1 max-w-[300px] justify-end">
+                <span className="font-semibold text-gray-500 mr-2">Cliente:</span>
+                <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
+                    className="bg-transparent text-black font-bold outline-none cursor-pointer">
+                    <option value="">CLIENTE PADRÃO</option>
+                    {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
+                </select>
+            </div>
         </div>
 
         <div className="pos2-checkout">
