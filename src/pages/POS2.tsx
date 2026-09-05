@@ -12,7 +12,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
-import { Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText } from 'lucide-react';
+import { Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown } from 'lucide-react';
 import './POS2.css';
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -77,6 +77,7 @@ export default function POS2() {
   // quando o usuário pede, deixando mais altura livre pro resto da tela
   // (ex: imagem do produto maior).
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [keypadValue, setKeypadValue] = useState<string | null>(null);
 
   const barcodeRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
@@ -454,9 +455,9 @@ export default function POS2() {
       else if (e.key === 'F7') { e.preventDefault(); handlePrint('80mm'); }
       else if (e.key === 'F8') { e.preventDefault(); handlePrint('58mm'); }
       else if (e.key === 'F9') { e.preventDefault(); navigate('/painel/vendas'); }
-      else if (e.key === 'F10') { e.preventDefault(); customerRef.current?.focus(); }
+      else if (e.key === 'F10') { e.preventDefault(); const menu = customerRef.current?.closest('details'); if (menu) menu.open = true; customerRef.current?.focus(); }
       else if (e.key === 'F11') { e.preventDefault(); if (cart.length === 0 || window.confirm('Cancelar/excluir a venda atual?')) resetSale(); }
-      else if (e.key.toLowerCase() === 'q' && !inTextInput) { e.preventDefault(); qtyRef.current?.focus(); }
+      else if (e.key.toLowerCase() === 'q' && !inTextInput) { e.preventDefault(); editSelectedRowQty(); }
       else if (e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openPaymentModal(); }
     };
     window.addEventListener('keydown', handler);
@@ -503,9 +504,38 @@ export default function POS2() {
                     )}
                 </div>
 
-        <div className="pos2-operator"><UserCircle/><div><small>Operador</small><strong>{currentUser?.name || 'Operador'}</strong></div></div>
-        <time>{now.toLocaleTimeString('pt-BR')}</time>
-        <button className="pos2-exit" onClick={() => { if (!cart.length || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}>Sair</button>
+        <details className="pos2-operator-menu">
+          <summary className="pos2-operator"><UserCircle/><div><small>Operador:</small><strong>{currentUser?.name || 'Operador'}</strong></div><ChevronDown size={16}/></summary>
+          <div className="pos2-menu-content">        {/* Mini Top-bar dentro da coluna direita (Venda / Cliente) */}
+        <div className="pos2-sale-meta">
+            <div className="flex items-center gap-6">
+                <div>
+                    <span className="font-semibold text-gray-500 mr-2">Nr. Venda:</span>
+                    <span className="font-mono font-bold text-black">{String(saleNumber).padStart(6, '0')}</span>
+                </div>
+                <div>
+                    <span className="font-semibold text-gray-500 mr-2">Data:</span>
+                    <span className="font-mono text-black">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+            </div>
+            <div className="flex items-center flex-1 max-w-[300px] justify-end">
+                <span className="font-semibold text-gray-500 mr-2">Cliente:</span>
+                <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
+                    className="bg-transparent text-black font-bold outline-none cursor-pointer">
+                    <option value="">CLIENTE PADRÃO</option>
+                    {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
+                </select>
+            </div>
+        </div>
+
+
+            <button onClick={resetSale}>Nova venda (F2)</button>
+            <button onClick={openSaveOrder}>Salvar pedido</button>
+            <button onClick={() => navigate('/painel/pdv')}>Abrir PDV completo</button>
+            <button onClick={() => setShowShortcuts(v => !v)}>Atalhos do teclado</button>
+            <button onClick={() => { if (!cart.length || window.confirm('Sair do PDV 2? A venda em andamento será perdida.')) handleExit(); }}>Sair</button>
+          </div>
+        </details>
       </header>
       <div className="pos2-workspace">
         <aside className="pos2-sidebar">
@@ -514,17 +544,6 @@ export default function POS2() {
             <h2>{displayProduct?.name || displayItem?.name || 'Aguardando produto'}</h2>
             {displayPrice !== undefined ? <p><strong>{formatCurrency(displayPrice)}</strong> / {displayProduct?.unit || displayItem?.unit || 'un'}</p> : <p>Pesquise ou leia o código de barras</p>}
           </div>
-          <div className="pos2-tools">
-            <button onClick={editSelectedRowQty}><Calculator/>Alterar quantidade</button>
-            <button onClick={() => { barcodeRef.current?.focus(); setShowDropdown(true); }}><Search/>Pesquisar produto</button>
-            <button onClick={openSaveOrder}><ReceiptText/>Salvar pedido</button>
-            <button onClick={() => { barcodeRef.current?.focus(); barcodeRef.current?.select(); }}><Barcode/>Ler código de barras</button>
-          </div>
-          <button className="pos2-normal" onClick={() => navigate('/painel/pdv')}>Abrir PDV completo</button>
-        </aside>
-    {/* Direita: Tudo que é operacional fica aqui */}
-    <div className="pos2-sale flex-1 min-w-0 flex flex-col">
-
         <div hidden={!stagedProduct} className="pos2-entry shrink-0 bg-white border-b border-gray-200 p-3 z-10"><div className="pos2-entry-fields flex items-end gap-3 w-full">
                 <div className="flex flex-col items-center">
                     <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Quantidade</label>
@@ -550,7 +569,7 @@ export default function POS2() {
                             next?.focus();
                         };
                         return (
-                            <div className="absolute top-full mt-2 w-[340px] flex flex-wrap gap-2 z-10 bg-white p-3 border border-gray-200 shadow-xl rounded-lg justify-center left-1/2 -translate-x-1/2">
+                            <div className="pos2-price-tiers">
                                 <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-white border border-blue-200 text-blue-900 hover:bg-blue-50 focus:ring-2 focus:ring-blue-500 focus:outline-none">Varejo: {formatCurrency(stagedProduct.sellPrice)}</button>
                                 {stagedProduct.promoActive && stagedProduct.promoPrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-amber-50 border border-amber-300 text-amber-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">Promo: {formatCurrency(stagedProduct.promoPrice)}</button>}
                                 {stagedProduct.wholesalePrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-blue-50 border border-blue-300 text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">Atac: {formatCurrency(stagedProduct.wholesalePrice)}</button>}
@@ -574,6 +593,16 @@ export default function POS2() {
             </div>
         </div>
 
+          <div className="pos2-tools">
+            <button onClick={() => { if (!stagedProduct && !displayItem) { toast.info('Selecione um produto para informar a quantidade.'); barcodeRef.current?.focus(); return; } setKeypadValue(stagedProduct ? stagedQty : String(displayItem.quantity)); }}><Calculator/>Teclado<br/>numérico</button>
+            <button onClick={() => { barcodeRef.current?.focus(); setShowDropdown(true); }}><Search/>Pesquisa<br/>avançada</button>
+            <button onClick={openSaveOrder}><ReceiptText/>Salvar<br/>pedido</button>
+            <button onClick={() => { barcodeRef.current?.focus(); barcodeRef.current?.select(); }}><Barcode/>Ler código<br/>de barras</button>
+          </div>
+        </aside>
+    {/* Direita: Tudo que é operacional fica aqui */}
+    <div className="pos2-sale flex-1 min-w-0 flex flex-col">
+
         <div className="grid pos2-table-row gap-2 px-4 py-3 bg-gray-100 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300 shrink-0">
             <div>Item</div><div>Descrição</div><div className="text-right">Qtd</div><div className="text-right">Valor unit.</div><div className="text-right">Total</div>
         </div>
@@ -586,7 +615,7 @@ export default function POS2() {
                 </div>
             ) : cart.map((item, idx) => (
                 <div key={item.id || idx} tabIndex={0} onClick={() => setSelectedRow(idx)} onFocus={() => setSelectedRow(idx)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setCart(prev => prev.filter((_, i) => i !== idx)); setSelectedRow(null); barcodeRef.current?.focus(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); } }} className={`grid pos2-table-row gap-2 px-4 py-3 text-sm font-semibold border-b border-gray-100 cursor-pointer focus:outline-none transition-colors ${selectedRow === idx ? 'bg-sky-100 ring-2 ring-inset ring-sky-600 rounded' : 'hover:bg-gray-50'}`}>
-                    <div className="text-gray-400">#{idx + 1}</div>
+                    <div className="text-gray-700">{idx + 1}</div>
                     <div className="truncate flex flex-col">
                         <span className="font-bold text-gray-900 uppercase">{item.name}</span>
 
@@ -598,45 +627,38 @@ export default function POS2() {
             ))}
         </div>
 
-        {/* Mini Top-bar dentro da coluna direita (Venda / Cliente) */}
-        <div className="pos2-sale-meta">
-            <div className="flex items-center gap-6">
-                <div>
-                    <span className="font-semibold text-gray-500 mr-2">Nr. Venda:</span>
-                    <span className="font-mono font-bold text-black">{String(saleNumber).padStart(6, '0')}</span>
-                </div>
-                <div>
-                    <span className="font-semibold text-gray-500 mr-2">Data:</span>
-                    <span className="font-mono text-black">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-            </div>
-            <div className="flex items-center flex-1 max-w-[300px] justify-end">
-                <span className="font-semibold text-gray-500 mr-2">Cliente:</span>
-                <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
-                    className="bg-transparent text-black font-bold outline-none cursor-pointer">
-                    <option value="">CLIENTE PADRÃO</option>
-                    {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
-                </select>
-            </div>
-        </div>
-
         <div className="pos2-checkout">
           <div className="pos2-summary"><div className="pos2-item-actions">
             <button disabled={selectedRow === null} onClick={removeSelectedRow}>Cancelar item <small>F6</small></button>
             <button onClick={() => handlePrint('80mm')}>Comprovante <small>F7</small></button>
           </div><div className="pos2-total"><span>Subtotal:</span><strong>{formatCurrency(totalLiquido)}</strong></div></div>
           <div className="pos2-payments">
-            <button onClick={resetSale}>Nova venda <small>F2</small></button>
-            <button onClick={() => quickPayment('Crédito')} disabled={isProcessing}>Pagamento cartão</button>
-            <button onClick={() => quickPayment('Dinheiro')} disabled={isProcessing}>Pagamento dinheiro</button>
-            <button onClick={openPaymentModal} disabled={isProcessing}>Finalizar venda <small>F5</small></button>
+            <button onClick={openPaymentModal} disabled={isProcessing}>Finalizar<br/>venda</button>
+            <button onClick={() => quickPayment('Crédito')} disabled={isProcessing}>Pagamento<br/>cartão</button>
+            <button onClick={() => quickPayment('Dinheiro')} disabled={isProcessing}>Pagamento<br/>dinheiro</button>
+            <button onClick={openPaymentModal} disabled={isProcessing}>Finalizar<br/>venda (F5)</button>
           </div>
         </div>
       </div>
     </div>
-    <div className="pos2-shortcuts"><button onClick={() => setShowShortcuts(v => !v)}>⌨ Atalhos do teclado {showShortcuts ? '▴' : '▾'}</button><span>{cart.length} itens na venda</span>
-      {showShortcuts && <div className="pos2-shortcuts-list">{shortcuts.map(([key, label]) => <span key={key}><kbd>{key}</kbd> {label}</span>)}</div>}
-    </div>
+    {showShortcuts && <div className="pos2-shortcuts"><button onClick={() => setShowShortcuts(false)}>Fechar atalhos ×</button><div className="pos2-shortcuts-list">{shortcuts.map(([key, label]) => <span key={key}><kbd>{key}</kbd> {label}</span>)}</div></div>}
+    {keypadValue !== null && <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={e => { if (e.target === e.currentTarget) setKeypadValue(null); }}>
+      <div className="pos2-keypad" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setKeypadValue(null); } }} role="dialog" aria-modal="true" aria-label="Teclado numérico">
+        <h3>Quantidade</h3>
+        <input aria-label="Quantidade do produto" inputMode="decimal" autoFocus value={keypadValue} onChange={e => setKeypadValue(e.target.value.replace(/[^0-9,.]/g, ''))}/>
+        <div>{['7','8','9','4','5','6','1','2','3',',','0','⌫'].map(key => <button key={key} onClick={() => setKeypadValue(value => key === '⌫' ? value!.slice(0,-1) : value + key)}>{key}</button>)}</div>
+        <footer><button onClick={() => setKeypadValue(null)}>Cancelar</button><button onClick={() => {
+          const qty = Number(keypadValue.replace(',', '.'));
+          if (!Number.isFinite(qty) || qty <= 0) { toast.error('Quantidade inválida.'); return; }
+          const availableProduct = stagedProduct || products.find(p => p.id === displayItem?.productId);
+          const otherQuantity = cart.filter(item => item.productId === availableProduct?.id && (stagedProduct || item.id !== displayItem?.id)).reduce((sum, item) => sum + item.quantity, 0);
+          if (availableProduct && qty + otherQuantity > availableProduct.stock) { toast.error('Estoque insuficiente para essa quantidade.'); return; }
+          if (stagedProduct) { setStagedQty(keypadValue); }
+          else if (displayItem) { setCart(items => items.map(item => item.id === displayItem.id ? { ...item, quantity: qty } : item)); }
+          setKeypadValue(null);
+        }}>Confirmar</button></footer>
+      </div>
+    </div>}
       {/* Modal Salvar Pedido — pedido pendente, cliente/entrega/pagamento
           opcionais (podem ser definidos depois em Pedidos). */}
       {isSaveOrderOpen && (
