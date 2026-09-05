@@ -3280,13 +3280,13 @@ export default function POS() {
             antes ficavam dentro do próprio card da Lista da Venda e numa
             faixa preta no rodapé da tela; agora moram na coluna lateral
             própria, igual à referência que o usuário trouxe. */}
-        <div className="hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm">
+        <div className="hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm overflow-hidden">
 
           {/* Cliente / Entrega / Desconto — 3 seções próprias (cada uma
               expande/recolhe sozinha), em vez de um acordeão único
               combinando as três. Mesmos campos/handlers de sempre, só
               reorganizados. */}
-          <div className="shrink-0 border-b border-blue-800 bg-blue-950/60 divide-y divide-blue-800 rounded-t-xl">
+          <div className="shrink-0 border-b border-blue-800 bg-blue-950/60 divide-y divide-blue-800">
 
             {/* Cliente */}
             <div>
@@ -3303,10 +3303,8 @@ export default function POS() {
               </button>
               <AnimatePresence initial={false}>
                 {isClienteSectionOpen && (
-                  <motion.div initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
-                    exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                    transition={{ duration: 0.18 }} className="overflow-hidden">
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
                     <div className="px-4 pb-3 pt-2 bg-blue-900 border-t border-blue-800">
                       <div className="relative">
                         <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -3368,10 +3366,8 @@ export default function POS() {
               </button>
               <AnimatePresence initial={false}>
                 {isEntregaSectionOpen && (
-                  <motion.div initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
-                    exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                    transition={{ duration: 0.18 }} className="overflow-hidden">
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
                     <div className="px-4 pb-3 pt-2 space-y-2 bg-blue-900 border-t border-blue-800">
                       <div className="space-y-1">
                         <Label className="text-[10px] mb-0.5 text-blue-300">Endereço de Entrega</Label>
@@ -3409,10 +3405,8 @@ export default function POS() {
               </button>
               <AnimatePresence initial={false}>
                 {isDescontoSectionOpen && (
-                  <motion.div initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
-                    exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
-                    transition={{ duration: 0.18 }} className="overflow-hidden">
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
                     <div className="px-4 pb-3 pt-2 space-y-2 bg-blue-900 border-t border-blue-800">
                       <div>
                         <Label className="text-[10px] mb-0.5 text-blue-300">Desconto (R$)</Label>
@@ -3446,7 +3440,7 @@ export default function POS() {
           {/* Atalhos — antes era uma faixa preta no rodapé da tela
               (hidden xl:flex, só desktop); migrou pra dentro da barra
               lateral. Mesmas teclas de sempre, nenhum handler novo. */}
-          <div className="mt-auto shrink-0 border-t border-blue-800 p-4 bg-blue-950/60 rounded-b-xl">
+          <div className="mt-auto shrink-0 border-t border-blue-800 p-4 bg-blue-950/60">
             <div className="flex items-center gap-1.5 mb-2">
               <Keyboard className="w-3 h-3 text-blue-400" />
               <p className="text-[10px] font-black uppercase tracking-wide text-blue-400">Atalhos</p>
