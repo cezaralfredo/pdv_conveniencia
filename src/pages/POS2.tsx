@@ -488,32 +488,10 @@ export default function POS2() {
         </div>
       </div>
 
-      {/* ── Linha: Nr Venda / Data / Cliente ── */}
-      <div className="shrink-0 flex flex-wrap items-center gap-4 px-4 py-2 border-b border-gray-200 bg-white text-gray-700 text-sm shadow-sm">
-        <label className="flex items-center gap-2">
-          <span className="font-semibold text-gray-600">Nr. Venda:</span>
-          <span className="bg-white text-black font-mono font-bold px-2 py-1 rounded w-24 text-center">{String(saleNumber).padStart(6, '0')}</span>
-        </label>
-        <label className="flex items-center gap-2">
-          <span className="font-semibold text-gray-600">Data Venda:</span>
-          <span className="bg-white text-black font-mono px-2 py-1 rounded">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-        </label>
-        <label className="flex items-center gap-2 flex-1 min-w-[220px]">
-          <span className="font-semibold text-gray-600">Cliente:</span>
-          <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
-            className="bg-white text-black font-semibold px-2 py-1 rounded flex-1 min-w-0">
-            <option value="">CLIENTE PADRÃO</option>
-            {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
-          </select>
-        </label>
-      </div>
-
-{/* ── Corpo: staging (esquerda) + grade (direita) ── */ }
 <div className="flex-1 min-h-0 flex bg-white overflow-hidden">
 
-    {/* Esquerda: Marketing / Imagem (Igual SysPDV original) */}
-    <div className="w-[450px] shrink-0 bg-[#0E154F] flex flex-col items-center justify-center p-8 relative overflow-hidden">
-        {/* Overlay de gradiente */}
+    {/* Esquerda: Marketing / Imagem (Igual SysPDV original) / Encosta no topo azul */}
+    <div className="w-[400px] shrink-0 bg-[#0E154F] flex flex-col items-center justify-center p-8 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-[#1A237E]/50 to-black/80 z-0"></div>
         <div className="relative z-10 w-full flex flex-col items-center text-center">
             {companySettings?.logoUrl ? (
@@ -528,34 +506,56 @@ export default function POS2() {
         </div>
     </div>
 
-    {/* Direita: Registro Atual, Tabela e Subtotal */}
+    {/* Direita: Tudo que é operacional fica aqui */}
     <div className="flex-1 min-w-0 flex flex-col bg-gray-50 border-l border-gray-300">
 
-        {/* Registro Atual (Topo) */}
-        <div className="shrink-0 bg-white border-b-2 border-gray-300 px-6 py-4 flex flex-col items-center shadow-[0_4px_10px_rgba(0,0,0,0.03)] z-10">
-            <h3 className="text-gray-400 font-semibold text-sm uppercase self-start mb-2">Registro Atual:</h3>
+        {/* Mini Top-bar dentro da coluna direita (Venda / Cliente) */}
+        <div className="shrink-0 flex items-center justify-between px-6 py-2 bg-white border-b border-gray-200 text-xs text-gray-700 shadow-[0_2px_4px_rgba(0,0,0,0.02)]">
+            <div className="flex items-center gap-6">
+                <div>
+                    <span className="font-semibold text-gray-500 mr-2">Nr. Venda:</span>
+                    <span className="font-mono font-bold text-black">{String(saleNumber).padStart(6, '0')}</span>
+                </div>
+                <div>
+                    <span className="font-semibold text-gray-500 mr-2">Data:</span>
+                    <span className="font-mono text-black">{now.toLocaleDateString('pt-BR')} {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+            </div>
+            <div className="flex items-center flex-1 max-w-[300px] justify-end">
+                <span className="font-semibold text-gray-500 mr-2">Cliente:</span>
+                <select ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}
+                    className="bg-transparent text-black font-bold outline-none cursor-pointer">
+                    <option value="">CLIENTE PADRÃO</option>
+                    {customers.map(c => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
+                </select>
+            </div>
+        </div>
 
-            <div className="flex justify-center mb-6 h-[50px] items-center">
+        {/* Área "Registro Atual" e Inputs Invisíveis (Simulando Painel Físico) */}
+        <div className="shrink-0 bg-white border-b-2 border-gray-300 px-6 py-4 flex flex-col shadow-[0_4px_10px_rgba(0,0,0,0.03)] z-10">
+            <h3 className="text-gray-400 font-bold text-[10px] uppercase tracking-wider mb-2">Registro Atual:</h3>
+
+            <div className="flex items-center justify-center min-h-[50px] mb-4">
                 <span className="text-red-700 font-black text-5xl tracking-tighter text-center">
                     {stagedProduct ? `${stagedQty} X ${stagedProduct.name.toUpperCase()}` : (cart.length > 0 ? `${cart[cart.length - 1].quantity} X ${cart[cart.length - 1].name.toUpperCase()}` : 'CAIXA LIVRE')}
                 </span>
             </div>
 
-            {/* Inputs integrados ao layout (invisiveis / discretos) para não quebrar funcionalidade */}
-            <div className="flex items-end justify-center gap-6 w-full pt-4 border-t border-gray-100">
+            {/* Linha discreta de captura de inputs (O sistema precisa do input focado, mas não precisa parecer um formulário web) */}
+            <div className="flex items-end justify-center gap-4 max-w-4xl mx-auto w-full pt-4 border-t border-gray-100 mt-2">
                 <div className="flex flex-col items-center">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">QTD</label>
-                    <Input2 ref={qtyRef} value={stagedQty} onChange={setStagedQty} onEnter={() => priceRef.current?.focus()} className="w-20 text-center font-black text-2xl border-b-[3px] border-gray-300 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-1" />
+                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Quantidade</label>
+                    <Input2 ref={qtyRef} value={stagedQty} onChange={setStagedQty} onEnter={() => priceRef.current?.focus()} className="w-16 text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5" />
                 </div>
 
-                <div className="text-2xl font-black text-gray-300 pb-2">X</div>
+                <div className="text-xl font-bold text-gray-300 pb-1 w-6 text-center">X</div>
 
-                <div className="flex flex-col items-center relative">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">BIPE O CÓDIGO OU DESCRIÇÃO (F3)</label>
-                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} className="w-[400px] text-center font-black text-xl border-b-[3px] border-gray-300 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-1 placeholder-gray-300" placeholder="Código de barras..." />
+                <div className="flex flex-col items-center relative flex-1 max-w-[400px]">
+                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Código de barras (F3)</label>
+                    <input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} className="w-full text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5 placeholder-gray-300" placeholder="Bipe aqui..." />
 
                     {showDropdown && filteredProducts.length > 0 && (
-                        <div className="absolute z-20 top-[110%] w-[600px] bg-white text-black rounded-lg shadow-2xl max-h-64 overflow-y-auto border border-gray-200">
+                        <div className="absolute z-20 top-full mt-2 w-full min-w-[500px] left-1/2 -translate-x-1/2 bg-white text-black rounded-lg shadow-2xl max-h-64 overflow-y-auto border border-gray-200">
                             {filteredProducts.map((p, i) => (
                                 <button key={p.id} id={`pdv2-search-item-${i}`} onClick={() => selectProduct(p)} className={`w-full text-left px-5 py-3 text-sm border-b border-gray-100 last:border-0 flex justify-between items-center gap-4 ${i === dropdownIndex ? 'bg-blue-50 border-l-4 border-blue-600' : 'hover:bg-gray-50'}`}>
                                     <span className="truncate font-bold text-gray-700">{p.code} - {p.name}</span>
@@ -566,11 +566,11 @@ export default function POS2() {
                     )}
                 </div>
 
-                <div className="text-2xl font-black text-gray-300 pb-2">X</div>
+                <div className="text-xl font-bold text-gray-300 pb-1 w-6 text-center">X</div>
 
                 <div className="flex flex-col items-center relative">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">R$ UNITÁRIO</label>
-                    <input ref={priceRef} value={stagedPrice} onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))} onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitStagedItem(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('btn-add-item')?.focus(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); barcodeRef.current?.focus(); } }} className="w-32 text-center font-black text-2xl border-b-[3px] border-gray-300 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-1" />
+                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Valor Unitário</label>
+                    <input ref={priceRef} value={stagedPrice} onChange={e => setStagedPrice(formatCurrencyInput(e.target.value))} onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitStagedItem(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('btn-add-item')?.focus(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); barcodeRef.current?.focus(); } }} className="w-28 text-center font-bold text-xl border-b-2 border-gray-200 focus:border-blue-600 bg-transparent text-gray-800 outline-none transition-all pb-0.5" />
 
                     {stagedProduct && (() => {
                         const tierKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -582,10 +582,10 @@ export default function POS2() {
                             next?.focus();
                         };
                         return (
-                            <div className="absolute top-[110%] w-[340px] flex flex-wrap gap-2 z-10 bg-white p-3 border border-gray-200 shadow-xl rounded-lg justify-center left-1/2 -translate-x-1/2">
+                            <div className="absolute top-full mt-2 w-[340px] flex flex-wrap gap-2 z-10 bg-white p-3 border border-gray-200 shadow-xl rounded-lg justify-center left-1/2 -translate-x-1/2">
                                 <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.sellPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-white border border-blue-200 text-blue-900 hover:bg-blue-50 focus:ring-2 focus:ring-blue-500 focus:outline-none">Varejo: {formatCurrency(stagedProduct.sellPrice)}</button>
                                 {stagedProduct.promoActive && stagedProduct.promoPrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.promoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-amber-50 border border-amber-300 text-amber-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">Promo: {formatCurrency(stagedProduct.promoPrice)}</button>}
-                                {stagedProduct.wholesalePrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-blue-50 border border-blue-300 text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">Atacado: {formatCurrency(stagedProduct.wholesalePrice)}</button>}
+                                {stagedProduct.wholesalePrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.wholesalePrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-blue-50 border border-blue-300 text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">Atac: {formatCurrency(stagedProduct.wholesalePrice)}</button>}
                                 {stagedProduct.atacarejoPrice > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.atacarejoPrice || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); setStagedPrice(p); commitStagedItem(p); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-cyan-50 border border-cyan-300 text-cyan-900 focus:ring-2 focus:ring-cyan-500 focus:outline-none">Atacarejo: {formatCurrency(stagedProduct.atacarejoPrice)}</button>}
                                 {stagedProduct.boxPrice > 0 && stagedProduct.boxQuantity > 0 && <button type="button" data-pdv2-tier onKeyDown={tierKeyDown} onClick={() => { const p = Number(stagedProduct.boxPrice / stagedProduct.boxQuantity).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const q = String(stagedProduct.boxQuantity); setStagedPrice(p); setStagedQty(q); commitStagedItem(p, q); }} className="px-3 py-1.5 rounded text-[11px] font-bold bg-green-50 border border-green-300 text-green-900 focus:ring-2 focus:ring-green-500 focus:outline-none">{stagedProduct.boxType}: {formatCurrency(stagedProduct.boxPrice)} ({stagedProduct.boxQuantity}un)</button>}
                             </div>
@@ -593,22 +593,20 @@ export default function POS2() {
                     })()}
                 </div>
 
-                <div className="text-2xl font-black text-gray-300 pb-2">=</div>
+                <div className="text-xl font-bold text-gray-300 pb-1 w-6 text-center">=</div>
 
                 <div className="flex flex-col items-center">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase mb-1">R$ TOTAL</label>
-                    <div className="w-32 text-center font-black text-2xl text-gray-800 border-b-[3px] border-transparent pb-1">
-                        {stagedProduct ? formatCurrency((parseFloat(stagedQty.replace(',', '.')) || 1) * stagedProduct.sellPrice) : 'R$ 0,00'}
+                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total Item</label>
+                    <div className="w-28 text-center font-bold text-xl text-gray-800 border-b-2 border-transparent pb-0.5">
+                        {stagedProduct ? formatCurrency((parseFloat(stagedQty.replace(',', '.')) || 1) * stagedProduct.sellPrice) : ''}
                     </div>
                 </div>
 
-                {/* Invisible add button so we can rely on Enter without cluttering the pristine UI */}
-                <button id="btn-add-item" onClick={() => commitStagedItem()} className="sr-only">Adicionar</button>
+                <button id="btn-add-item" onClick={() => commitStagedItem()} className="h-9 px-4 ml-6 bg-green-700 hover:bg-green-600 text-white font-bold text-xs rounded transition-transform uppercase cursor-pointer">Adicionar</button>
             </div>
         </div>
 
-        {/* Cabeçalho da Tabela colado logo abaixo */}
-        <div className="grid grid-cols-[50px_1fr_60px_90px_110px_110px] gap-2 px-8 py-2 bg-gray-200 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300">
+        <div className="grid grid-cols-[50px_1fr_60px_90px_110px_110px] gap-2 px-8 py-2 bg-gray-200 text-[11px] font-black uppercase text-gray-500 border-b border-gray-300 shrink-0">
             <div>Item</div><div>Descrição</div><div>UN</div><div className="text-right">Qtd</div><div className="text-right">R$ Unit.</div><div className="text-right">R$ Total</div>
         </div>
 
@@ -634,7 +632,7 @@ export default function POS2() {
         </div>
 
         {/* Subtotal Footer */}
-        <div className="shrink-0 flex items-center justify-between px-8 py-4 border-t-2 border-gray-200 bg-gray-50">
+        <div className="shrink-0 flex items-center justify-between px-8 py-4 border-t-2 border-gray-200 bg-gray-50 h-[100px]">
             <div className="text-gray-500 font-medium">Atendido por: <span className="text-gray-800 font-bold uppercase">{currentUser?.name || 'OPERADOR CAIXA'}</span></div>
             <div className="text-right flex items-baseline gap-4">
                 <span className="text-gray-800 font-black text-4xl uppercase tracking-tighter">Subtotal</span>
