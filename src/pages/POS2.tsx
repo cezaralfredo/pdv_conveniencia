@@ -543,7 +543,7 @@ export default function POS2() {
           </div>
 
           {stagedProduct?.imageUrl && (
-            <div className="bg-white rounded p-2 flex items-center justify-center h-52 shrink-0">
+            <div className="bg-white border border-gray-200 shadow-inner rounded-xl p-2 flex items-center justify-center h-80 shrink-0 overflow-hidden relative">
               <img src={stagedProduct.imageUrl} alt="" className="max-h-full max-w-full object-contain" />
             </div>
           )}
@@ -736,18 +736,11 @@ export default function POS2() {
             </div>
           </div>
 
-          <div className="shrink-0 grid grid-cols-3 gap-3">
-            <div className="bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-3 py-2">
-              <p className="text-gray-500 font-bold uppercase text-[10px]">Total Líquido</p>
-              <p className="font-black text-3xl">{formatCurrency(totalLiquido)}</p>
-            </div>
-            <div className="bg-white border border-gray-200 shadow-sm text-gray-800 rounded px-3 py-2">
-              <p className="text-gray-500 font-bold uppercase text-[10px]">Total Pago</p>
-              <p className="font-black text-3xl">{formatCurrency(totalPago)}</p>
-            </div>
-            <div className={`border rounded px-3 py-2 ${troco < 0 ? 'bg-red-900 border-red-700' : 'bg-emerald-900 border-emerald-700'}`}>
-              <p className={`font-bold uppercase text-[10px] ${troco < 0 ? 'text-red-300' : 'text-emerald-300'}`}>Troco</p>
-              <p className="font-black text-3xl">{formatCurrency(Math.abs(troco))}</p>
+          <div className="shrink-0 flex items-end justify-between px-4 pt-6 pb-2">
+            <div className="text-gray-500 font-medium">Atendido por: {currentUser?.name?.toUpperCase() || 'OPERADOR CAIXA'} </div>
+            <div className="text-right">
+              <p className="text-gray-800 font-bold text-2xl leading-none tracking-tight">Subtotal</p>
+              <p className="font-black text-black tracking-tighter" style={{ fontSize: '4.5rem', lineHeight: '1' }}>{formatCurrency(totalLiquido)}</p>
             </div>
           </div>
         </div>
@@ -793,7 +786,7 @@ export default function POS2() {
       {isSaveOrderOpen && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget) setIsSaveOrderOpen(false); }}>
-          <div className="bg-blue-950 border-2 border-gray-200 rounded-lg w-full max-w-md shadow-2xl text-white">
+          <div className="bg-white border-2 border-gray-300 shadow-xl rounded-lg w-full max-w-md text-gray-900">
             <div className="flex items-center justify-between px-4 py-3 border-b border-blue-800">
               <h3 className="font-black uppercase text-sm">Salvar Pedido</h3>
               <button onClick={() => setIsSaveOrderOpen(false)} className="text-gray-500 hover:text-white text-xl leading-none">×</button>
@@ -823,7 +816,7 @@ export default function POS2() {
                 </select>
               </div>
               <p className="text-[11px] text-gray-500">
-                Total do pedido: <strong className="text-white">{formatCurrency(totalLiquido)}</strong> — o estoque já sai agora; o pedido fica pendente em <strong>Pedidos</strong> até ser confirmado/entregue.
+                Total do pedido: <strong className="text-gray-900">{formatCurrency(totalLiquido)}</strong> — o estoque já sai agora; o pedido fica pendente em <strong>Pedidos</strong> até ser confirmado/entregue.
               </p>
             </div>
             <div className="flex gap-2 px-4 pb-4">
@@ -843,7 +836,7 @@ export default function POS2() {
       {isPaymentModalOpen && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget && !isProcessing) setIsPaymentModalOpen(false); }}>
-          <div className="bg-blue-950 border-2 border-gray-200 rounded-lg w-full max-w-md shadow-2xl text-white">
+          <div className="bg-white border-2 border-gray-300 shadow-xl rounded-lg w-full max-w-md text-gray-900">
             <div className="flex items-center justify-between px-4 py-3 border-b border-blue-800">
               <h3 className="font-black uppercase text-sm">Pagamento</h3>
               <button onClick={() => !isProcessing && setIsPaymentModalOpen(false)} className="text-gray-500 hover:text-white text-xl leading-none">×</button>
