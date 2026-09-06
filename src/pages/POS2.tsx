@@ -160,7 +160,8 @@ export default function POS2() {
   // passamos os valores escolhidos direto em vez de ler o estado aqui.
   const commitStagedItem = (priceOverride?: string, qtyOverride?: string) => {
     if (!stagedProduct) { barcodeRef.current?.focus(); return; }
-    const qty = parseFloat((qtyOverride ?? stagedQty).replace(',', '.')) || 0;
+    const enteredQty = Number((qtyOverride ?? stagedQty).replace(',', '.')) || 0;
+    const qty = enteredQty * (selectedTier === 'box' ? stagedProduct.boxQuantity : 1);
     const price = parseCurrency(priceOverride ?? stagedPrice) || stagedProduct.sellPrice;
     if (selectedTier === 'wholesale' && qty < (stagedProduct.wholesaleMinQty || 1)) { toast.error('A quantidade mínima para atacado é ' + stagedProduct.wholesaleMinQty + '.'); return; }
     if (!Number.isFinite(qty) || qty <= 0) { toast.error('Quantidade inválida.'); qtyRef.current?.focus(); return; }
@@ -497,10 +498,16 @@ export default function POS2() {
   ] : [];
   const chooseTier = (option: typeof priceOptions[number]) => {
     if (!displayProduct) return;
-    if (!stagedProduct) selectProduct(displayProduct);
+    if (!stagedProduct) { selectProduct(displayProduct); return; }
     setSelectedTier(option.id);
     setStagedPrice(String(option.price / option.quantity).replace('.', ','));
-    setStagedQty(String(option.id === 'wholesale' ? Math.max(Number(stagedQty.replace(',', '.')) || 1, displayProduct.wholesaleMinQty || 1) : option.quantity));
+    setTimeout(() => document.getElementById('btn-add-item')?.focus(), 0);
+  };
+  const proceedToPrice = () => {
+    const quantity = Number(stagedQty.replace(',', '.'));
+    if (!Number.isFinite(quantity) || quantity <= 0) { toast.error('Quantidade inválida.'); qtyRef.current?.focus(); return; }
+    const selectedPrice = document.querySelector<HTMLButtonElement>('.pos2-price-options [aria-checked="true"]');
+    (selectedPrice || document.querySelector<HTMLButtonElement>('.pos2-price-options button'))?.focus();
   };
   const changeRowQuantity = (index: number, quantity: number) => {
     if (!Number.isFinite(quantity) || quantity <= 0) return;
@@ -555,10 +562,21 @@ export default function POS2() {
           <div className="pos2-product-editor">
             <div className="pos2-panel-title"><h2>Produto selecionado</h2><button title="Editar preço" aria-label="Editar preço" disabled={!displayProduct} onClick={() => { if (!stagedProduct && displayProduct) selectProduct(displayProduct); setTimeout(() => { const details = priceRef.current?.closest('details'); if (details) details.open = true; priceRef.current?.focus(); },0); }}><Pencil size={20}/></button></div>
             <div className="pos2-product"><div className="pos2-product-image">{displayProduct?.imageUrl ? <img src={displayProduct.imageUrl} alt={displayProduct.name}/> : <Package size={54} strokeWidth={1.3}/>}</div><div><h3>{displayProduct?.name || 'Selecione um produto'}</h3><p>{displayProduct ? displayProduct.unit || 'Unidade' : 'Use a busca para começar'}</p>{displayProduct && <span className="pos2-stock">{displayProduct.stock.toLocaleString('pt-BR')} {displayProduct.unit || 'un'} disponíveis</span>}</div></div>
-            <h3 className="pos2-price-heading">Preço de venda</h3>
+            <div className="pos2-quantity-step">
+              <label htmlFor="pos2-quantity">1. Quantidade {stagedProduct && selectedTier === 'box' ? '(' + (stagedProduct.boxType || 'fardo') + ')' : '(unidades)'}</label>
+              <div className="pos2-add-row">
+                <div className="pos2-stepper">
+                  <button aria-label="Diminuir quantidade" disabled={!stagedProduct} onClick={() => setStagedQty(String(Math.max(1,(Number(stagedQty.replace(',', '.')) || 1)-1)))}><Minus size={16}/></button>
+                  <input id="pos2-quantity" ref={qtyRef} aria-label="Quantidade para adicionar" inputMode="decimal" disabled={!stagedProduct} value={stagedQty} onChange={e => setStagedQty(e.target.value)} onFocus={e => e.target.select()} onKeyDown={e => { if(e.key === 'Enter') { e.preventDefault(); proceedToPrice(); } }}/>
+                  <button aria-label="Aumentar quantidade" disabled={!stagedProduct} onClick={() => setStagedQty(String((Number(stagedQty.replace(',', '.')) || 0)+1))}><Plus size={16}/></button>
+                </div>
+                <button disabled={!stagedProduct} onClick={proceedToPrice}>Escolher preço →</button>
+              </div>
+            </div>
+            <h3 className="pos2-price-heading">2. Preço de venda</h3>
             <div className="pos2-price-options" role="radiogroup" aria-label="Preço de venda">{priceOptions.map(option => <button key={option.id} role="radio" aria-checked={!!stagedProduct && selectedTier === option.id} onClick={() => chooseTier(option)} className={'pos2-price-option ' + (stagedProduct && selectedTier === option.id ? 'selected ' : '') + (option.id === 'promo' ? 'promo' : '')}><i/><span>{option.label}{option.note && <small>{option.note}</small>}</span><strong>{formatCurrency(option.price)}</strong></button>)}{!displayProduct && <p className="pos2-price-placeholder">Os preços disponíveis aparecem aqui.</p>}</div>
             {stagedProduct && <details className="pos2-custom-price"><summary>Valor unitário personalizado</summary><input ref={priceRef} aria-label="Valor unitário" value={stagedPrice} onChange={e => { setStagedPrice(formatCurrencyInput(e.target.value)); setSelectedTier('custom'); }} onFocus={e => e.target.select()} onKeyDown={e => { if(e.key === 'Enter') commitStagedItem(); }}/></details>}
-            <div className="pos2-add-row"><div className="pos2-stepper"><button aria-label="Diminuir quantidade" disabled={!stagedProduct} onClick={() => setStagedQty(String(Math.max(1,(Number(stagedQty.replace(',', '.')) || 1)-1)))}><Minus size={16}/></button><input ref={qtyRef} aria-label="Quantidade para adicionar" disabled={!stagedProduct} value={stagedQty} onChange={e => setStagedQty(e.target.value)} onFocus={e => e.target.select()} onKeyDown={e => { if(e.key === 'Enter') commitStagedItem(); }}/><button aria-label="Aumentar quantidade" disabled={!stagedProduct} onClick={() => setStagedQty(String((Number(stagedQty.replace(',', '.')) || 0)+1))}><Plus size={16}/></button></div><button id="btn-add-item" disabled={!stagedProduct} onClick={() => commitStagedItem()}>Adicionar</button></div>
+            <div className="pos2-add-row"><button id="btn-add-item" disabled={!stagedProduct} onClick={() => commitStagedItem()}>Adicionar à venda</button></div>
           </div>
           <div className="pos2-checkout"><h2>Resumo da venda</h2><div className="pos2-summary-line"><span>Subtotal</span><span>{formatCurrency(totalBruto)}</span></div>{discountValue > 0 && <div className="pos2-summary-line"><span>Desconto</span><span>− {formatCurrency(discountValue)}</span></div>}<div className="pos2-total"><span>Total</span><strong>{formatCurrency(totalLiquido)}</strong></div>
             <div className="pos2-payments">{(['Pix','Dinheiro','Crédito'] as PaymentMethod[]).map(method => <button key={method} className={entries[0].method === method ? 'selected' : ''} onClick={() => setEntries([{method,amount:''},{method:'Dinheiro',amount:''}])}>{method === 'Pix' ? <Wallet size={20}/> : method === 'Dinheiro' ? <Banknote size={20}/> : <CreditCard size={20}/>} {method === 'Crédito' ? 'Cartão' : method}</button>)}</div>
@@ -577,7 +595,8 @@ export default function POS2() {
           if (!Number.isFinite(qty) || qty <= 0) { toast.error('Quantidade inválida.'); return; }
           const availableProduct = stagedProduct || products.find(p => p.id === displayItem?.productId);
           const otherQuantity = cart.filter(item => item.productId === availableProduct?.id && (stagedProduct || item.id !== displayItem?.id)).reduce((sum, item) => sum + item.quantity, 0);
-          if (availableProduct && qty + otherQuantity > availableProduct.stock) { toast.error('Estoque insuficiente para essa quantidade.'); return; }
+          const stockQuantity = qty * (stagedProduct && selectedTier === 'box' ? stagedProduct.boxQuantity : 1);
+          if (availableProduct && stockQuantity + otherQuantity > availableProduct.stock) { toast.error('Estoque insuficiente para essa quantidade.'); return; }
           if (stagedProduct) { setStagedQty(keypadValue); }
           else if (displayItem) { setCart(items => items.map(item => item.id === displayItem.id ? { ...item, quantity: qty } : item)); }
           setKeypadValue(null);
