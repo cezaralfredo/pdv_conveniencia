@@ -12,6 +12,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
+import { addPOS2CartItem } from '@/lib/pos2Cart';
 import { Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown, Plus, Minus, Trash2, Tag, Save, CreditCard, Banknote, Settings, BarChart3, ClipboardList, LogOut, Wallet, Pencil } from 'lucide-react';
 import './POS2.css';
 
@@ -177,8 +178,9 @@ export default function POS2() {
       unit: stagedProduct.unit,
       buyPriceAtSale: stagedProduct.buyPrice,
     };
-    setSelectedRow(cart.length);
-    setCart(prev => [...prev, item]);
+    const updatedCart = addPOS2CartItem(cart, item);
+    setSelectedRow(updatedCart.index);
+    setCart(updatedCart.items);
     setStagedProduct(null);
     setBarcodeInput('');
     setStagedQty('1');
@@ -496,12 +498,24 @@ export default function POS2() {
     ...(displayProduct.atacarejoPrice > 0 ? [{ id: 'atacarejo', label: 'Atacarejo', price: displayProduct.atacarejoPrice, quantity: 1, note: '' }] : []),
     ...(displayProduct.boxPrice > 0 && displayProduct.boxQuantity > 0 ? [{ id: 'box', label: (displayProduct.boxType || 'Fardo') + ' • ' + displayProduct.boxQuantity + ' unidades', price: displayProduct.boxPrice, quantity: displayProduct.boxQuantity, note: '' }] : []),
   ] : [];
-  const chooseTier = (option: typeof priceOptions[number]) => {
+  const chooseTier = (option: typeof priceOptions[number], focusAdd = true) => {
     if (!displayProduct) return;
     if (!stagedProduct) { selectProduct(displayProduct); return; }
     setSelectedTier(option.id);
     setStagedPrice(String(option.price / option.quantity).replace('.', ','));
-    setTimeout(() => document.getElementById('btn-add-item')?.focus(), 0);
+    if (focusAdd) setTimeout(() => document.getElementById('btn-add-item')?.focus(), 0);
+  };
+  const handlePriceKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!stagedProduct || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (currentIndex < 0 || !buttons.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+      (currentIndex + (event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
+    chooseTier(priceOptions[nextIndex], false);
+    buttons[nextIndex].focus();
   };
   const proceedToPrice = () => {
     const quantity = Number(stagedQty.replace(',', '.'));
@@ -574,7 +588,8 @@ export default function POS2() {
               </div>
             </div>
             <h3 className="pos2-price-heading">2. Preço de venda</h3>
-            <div className="pos2-price-options" role="radiogroup" aria-label="Preço de venda">{priceOptions.map(option => <button key={option.id} role="radio" aria-checked={!!stagedProduct && selectedTier === option.id} onClick={() => chooseTier(option)} className={'pos2-price-option ' + (stagedProduct && selectedTier === option.id ? 'selected ' : '') + (option.id === 'promo' ? 'promo' : '')}><i/><span>{option.label}{option.note && <small>{option.note}</small>}</span><strong>{formatCurrency(option.price)}</strong></button>)}{!displayProduct && <p className="pos2-price-placeholder">Os preços disponíveis aparecem aqui.</p>}</div>
+            <div className="pos2-price-options" role="radiogroup" aria-label="Preço de venda" onKeyDown={handlePriceKeyDown}>{priceOptions.map(option => <button key={option.id} role="radio" aria-checked={!!stagedProduct && selectedTier === option.id} onClick={() => chooseTier(option)} className={'pos2-price-option ' + (stagedProduct && selectedTier === option.id ? 'selected ' : '') + (option.id === 'promo' ? 'promo' : '')}><i/><span>{option.label}{option.note && <small>{option.note}</small>}</span><strong>{formatCurrency(option.price)}</strong></button>)}{!displayProduct && <p className="pos2-price-placeholder">Os preços disponíveis aparecem aqui.</p>}</div>
+            {stagedProduct && <p className="pos2-price-placeholder" style={{ padding: '6px 0', margin: 0, fontSize: 11 }}>↑ ↓ Escolher preço · Enter confirmar</p>}
             {stagedProduct && <details className="pos2-custom-price"><summary>Valor unitário personalizado</summary><input ref={priceRef} aria-label="Valor unitário" value={stagedPrice} onChange={e => { setStagedPrice(formatCurrencyInput(e.target.value)); setSelectedTier('custom'); }} onFocus={e => e.target.select()} onKeyDown={e => { if(e.key === 'Enter') commitStagedItem(); }}/></details>}
             <div className="pos2-add-row"><button id="btn-add-item" disabled={!stagedProduct} onClick={() => commitStagedItem()}>Adicionar à venda</button></div>
           </div>
