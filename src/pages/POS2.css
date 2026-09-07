@@ -50,8 +50,8 @@
 .pos2-cart-row:last-child { border-bottom:0; }
 .pos2-cart-row.selected { background:#eef4fd; box-shadow:inset 4px 0 #184c97; }
 .pos2-row-product { display:flex; align-items:center; gap:15px; min-width:0; }
-.pos2-thumbnail { width:44px; height:64px; display:grid; place-items:center; flex-shrink:0; color:#98a7b7; }
-.pos2-thumbnail img { width:100%; height:100%; object-fit:contain; }
+.pos2-thumbnail { width:44px; height:64px; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0; color:#98a7b7; }
+.pos2-thumbnail img { display:block; width:100%; height:100%; max-width:100%; max-height:100%; min-width:0; min-height:0; object-fit:contain; }
 .pos2-row-product strong { display:block; font-size:14px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
 .pos2-row-product small { display:block; color:var(--muted); margin-top:7px; font-size:12px; }
 .pos2-unit-price,.pos2-row-total { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -73,8 +73,8 @@
 .pos2-panel-title h2,.pos2-checkout h2 { font-size:15px; font-weight:650; margin:0; }
 .pos2-panel-title button { color:#183b69; padding:3px; }
 .pos2-product { display:flex; align-items:center; gap:18px; margin-bottom:20px; }
-.pos2-product-image { width:90px; height:110px; display:grid; place-items:center; flex-shrink:0; color:#a1afbd; }
-.pos2-product-image img { width:100%; height:100%; object-fit:contain; }
+.pos2-product-image { width:90px; height:110px; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0; color:#a1afbd; }
+.pos2-product-image img { display:block; width:100%; height:100%; max-width:100%; max-height:100%; min-width:0; min-height:0; object-fit:contain; }
 .pos2-product h3 { font-size:19px; font-weight:650; margin:0; line-height:1.3; }
 .pos2-product p { font-size:13px; color:var(--muted); margin:8px 0 12px; }
 .pos2-stock { display:inline-block; font-size:12px; color:#29745b; background:#edf8f2; border:1px solid #c9e7d7; padding:4px 7px; border-radius:5px; }
