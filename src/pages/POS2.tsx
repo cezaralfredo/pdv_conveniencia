@@ -552,7 +552,11 @@ export default function POS2() {
         <details className="pos2-operator-menu pos2-navigation"><summary aria-label="Menu do PDV"><Menu size={25}/><strong className="pos2-brand">PDV</strong></summary><div className="pos2-menu-content">{hasPermission('pedidos') && <button onClick={() => navigate('/painel/pedidos')}>Pedidos</button>}{hasPermission('relatorios') && <button onClick={() => navigate('/painel/relatorios')}>Relatórios</button>}{hasPermission('configuracoes') && <button onClick={() => navigate('/painel/configuracoes')}>Configurações</button>}<button onClick={() => navigate('/painel/pdv')}>Abrir PDV completo</button></div></details>
           <div className="pos2-search"><Search size={22}/><input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} aria-label="Pesquisar produto" placeholder="Leia o código de barras ou busque um produto"/><kbd>F3</kbd><Barcode size={26}/>
             {showDropdown && filteredProducts.length > 0 && <div className="pos2-search-results">{filteredProducts.map((p,i) => <button key={p.id} id={'pdv2-search-item-' + i} className={i === dropdownIndex ? 'selected' : ''} onClick={() => selectProduct(p)}>
-              <span>{p.name}<small className="pos2-search-meta">
+              <span className="pos2-search-image" aria-hidden="true">
+                <Package size={22}/>
+                {p.imageUrl && <img key={p.imageUrl} src={p.imageUrl} alt="" loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; }}/>}
+              </span>
+              <span className="pos2-search-description">{p.name}<small className="pos2-search-meta">
                 {p.code && <span>Cód. {p.code}</span>}
                 <span className={'pos2-search-stock' + (p.stock <= 0 ? ' empty' : '')}>
                   {p.stock <= 0 ? 'Sem estoque' : `Estoque: ${p.stock.toLocaleString('pt-BR')} ${p.isWeighted ? 'kg' : p.unit || 'un'}`}
