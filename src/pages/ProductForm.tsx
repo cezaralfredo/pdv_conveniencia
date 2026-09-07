@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  getProducts, saveProductFast, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
+  getProducts, saveProductFast, uploadProductImage, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
@@ -570,33 +570,40 @@ export default function ProductForm() {
     toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${baseUnit} adicionados${costMsg}`);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    setIsUploadingImage(true);
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const src = ev.target?.result as string;
-      const img = new window.Image();
-      img.onload = async () => {
-        const MAX = 800;
-        const scale = Math.min(1, MAX / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-        setUrlInput('');
-        try {
-          const res = await apiFetch('/api/upload-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: dataUrl }) });
-          setImageUrl(res.ok ? (await res.json()).url : dataUrl);
-        } catch { setImageUrl(dataUrl); }
-        finally { setIsUploadingImage(false); }
-      };
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file || isUploadingImage) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { toast.error('Escolha uma foto JPG, PNG ou WebP.'); return; }
+    if (file.size > 10 * 1024 * 1024) { toast.error('A foto deve ter no máximo 10 MB.'); return; }
+    setIsUploadingImage(true);
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Não foi possível abrir essa imagem. Escolha outra foto.'));
+        image.src = objectUrl;
+      });
+      const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Não foi possível preparar a foto.');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const url = await uploadProductImage(canvas.toDataURL('image/jpeg', 0.85));
+      setImageUrl(url);
+      setUrlInput('');
+      toast.success('Foto enviada! Clique em Salvar Produto para concluir.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível enviar a foto.');
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+      setIsUploadingImage(false);
+    }
   };
 
   const confirmAddPackage = () => {
@@ -629,6 +636,7 @@ export default function ProductForm() {
   };
 
   const handleSave = async () => {
+    if (isUploadingImage) { toast.error('Aguarde o envio da foto antes de salvar.'); return; }
     if (isSaving) return;
     if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
     if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
@@ -897,17 +905,17 @@ export default function ProductForm() {
           <div className="flex gap-4 items-start">
             <div className="flex-shrink-0">
               <div
-                className="w-16 h-16 rounded-sm bg-gray-50 border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden cursor-pointer hover:border-blue-300 transition-colors"
+                className="w-28 h-28 rounded-xl bg-gray-50 border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden cursor-pointer hover:border-blue-300 transition-colors"
                 onClick={() => imageInputRef.current?.click()}
                 title="Clique para enviar imagem"
               >
                 {imageUrl
-                  ? <img src={imageUrl} alt={name} className="w-full h-full object-cover rounded-xl" />
+                  ? <img src={imageUrl} alt={name} className="w-full h-full object-contain rounded-xl" />
                   : <Upload className="h-5 w-5 text-gray-300" />
                 }
               </div>
-              <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-              {isUploadingImage && <p className="text-[10px] text-blue-500 text-center mt-1">Enviando...</p>}
+              <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" disabled={isUploadingImage || isSaving} className="hidden" onChange={handleImageUpload} />
+              <Button type="button" variant="outline" className="mt-2 h-9 text-xs" disabled={isUploadingImage || isSaving} onClick={() => imageInputRef.current?.click()}><Upload className="h-4 w-4 mr-1"/>{isUploadingImage ? 'Enviando...' : imageUrl ? 'Trocar foto' : 'Enviar foto'}</Button><p className="text-[10px] text-gray-500 mt-2 max-w-36">JPG, PNG ou WebP · até 10 MB.<br/>Conclua em Salvar Produto.</p>
             </div>
             <div className="flex-1">
               <label className="block text-sm font-medium text-gray-600 mb-1.5">Nome do Produto *</label>
@@ -1499,7 +1507,7 @@ export default function ProductForm() {
         <Button
           type="button"
           onClick={handleSave}
-          disabled={isSaving || (isEdit && !formReady)}
+          disabled={isUploadingImage || isSaving || (isEdit && !formReady)}
           className="h-10 px-6 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-bold text-sm"
         >
           {isSaving ? 'Salvando...' : (isEdit && !formReady) ? 'Carregando...' : 'Salvar Produto'}

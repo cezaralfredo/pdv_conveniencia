@@ -1521,6 +1521,16 @@ export const saveProducts = (products: Product[]) => {
 
 // Fast single-product save — PUT /api/products/:id (upsert no banco, suporta create e update)
 // Rollback: se o servidor falhar, estado anterior é restaurado
+export const uploadProductImage = async (image: string): Promise<string> => {
+  const response = await apiFetch('/api/upload-image', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }),
+  });
+  if (!response.ok) throw new Error('Não foi possível enviar a foto. Tente novamente.');
+  const result = await response.json();
+  if (typeof result.url !== 'string' || !result.url.startsWith('/uploads/')) throw new Error('O servidor não confirmou o envio da foto.');
+  return result.url;
+};
+
 export const saveProductFast = async (product: Product): Promise<boolean> => {
   const prevProducts = [...state.products];
   state.products = state.products.some((p: Product) => p.id === product.id)
