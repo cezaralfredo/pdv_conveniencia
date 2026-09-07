@@ -35,6 +35,10 @@
 .pos2-search-results button { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; padding:14px 18px; width:100%; font-size:14px; border-bottom:1px solid #edf0f4; }
 .pos2-search-results button.selected,.pos2-search-results button:hover { background:#edf4fd; }
 .pos2-search-results small { display:block; color:var(--muted); font-size:11px; margin-top:4px; }
+.pos2-search-results .pos2-search-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
+.pos2-search-stock { display:inline-block; padding:3px 7px; border-radius:5px; background:#edf8f2; color:#246348; border:1px solid #c9e7d7; font-size:12px; font-weight:600; }
+.pos2-search-stock.empty { background:#fff1f0; color:#a33732; border-color:#f2cbc8; }
+.pos2-search-results button > strong { white-space:nowrap; }
 .pos2-no-results { padding:18px; font-size:14px; }
 .pos2-cart { display:flex; flex-direction:column; min-height:150px; flex:1; border:1px solid #dce1e8; border-radius:8px; overflow:hidden; background:#fff; }
 .pos2-table-head,.pos2-cart-row { display:grid; grid-template-columns:minmax(0,1fr) 112px 100px 108px; align-items:center; gap:12px; padding:18px; }

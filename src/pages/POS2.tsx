@@ -559,7 +559,15 @@ export default function POS2() {
           <h1>Venda <span>#{String(saleNumber).padStart(6, '0')}</span></h1>
           <div className="pos2-customer"><UserCircle size={22}/><select aria-label="Cliente" ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}><option value="">Consumidor final</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button onClick={() => customerRef.current?.focus()}>Alterar</button></div>
           <div className="pos2-search"><Search size={22}/><input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} aria-label="Pesquisar produto" placeholder="Leia o código de barras ou busque um produto"/><kbd>F3</kbd><Barcode size={26}/>
-            {showDropdown && filteredProducts.length > 0 && <div className="pos2-search-results">{filteredProducts.map((p,i) => <button key={p.id} id={'pdv2-search-item-' + i} className={i === dropdownIndex ? 'selected' : ''} onClick={() => selectProduct(p)}><span>{p.name}<small>{p.code}</small></span><strong>{formatCurrency(p.promoActive && p.promoPrice > 0 ? p.promoPrice : p.sellPrice)}</strong></button>)}</div>}
+            {showDropdown && filteredProducts.length > 0 && <div className="pos2-search-results">{filteredProducts.map((p,i) => <button key={p.id} id={'pdv2-search-item-' + i} className={i === dropdownIndex ? 'selected' : ''} onClick={() => selectProduct(p)}>
+              <span>{p.name}<small className="pos2-search-meta">
+                {p.code && <span>Cód. {p.code}</span>}
+                <span className={'pos2-search-stock' + (p.stock <= 0 ? ' empty' : '')}>
+                  {p.stock <= 0 ? 'Sem estoque' : `Estoque: ${p.stock.toLocaleString('pt-BR')} ${p.isWeighted ? 'kg' : p.unit || 'un'}`}
+                </span>
+              </small></span>
+              <strong>{formatCurrency(p.promoActive && p.promoPrice > 0 ? p.promoPrice : p.sellPrice)}</strong>
+            </button>)}</div>}
             {showDropdown && barcodeInput.trim() && !filteredProducts.length && <div className="pos2-search-results pos2-no-results">Nenhum produto encontrado.</div>}
           </div>
           <div className="pos2-cart">
