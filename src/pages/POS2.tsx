@@ -15,7 +15,7 @@ import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
 import { POS2Receipt } from '@/components/POS2Receipt';
 import { addPOS2CartItem } from '@/lib/pos2Cart';
-import { Snowflake, Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown, Plus, Minus, Trash2, Tag, Save, CreditCard, Banknote, Settings, BarChart3, ClipboardList, LogOut, Wallet, Pencil } from 'lucide-react';
+import { Menu, Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown, Plus, Minus, Trash2, Tag, Save, CreditCard, Banknote, Settings, BarChart3, ClipboardList, LogOut, Wallet, Pencil } from 'lucide-react';
 import './POS2.css';
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -549,7 +549,7 @@ export default function POS2() {
   return (
     <div className="pos2">
       <header className="pos2-header">
-        <div className="pos2-brand-lockup"><Snowflake size={42}/><div><strong className="pos2-brand">{companySettings?.name || 'Geladão Sul'}</strong><small>BEBIDAS • GELO • CARVÃO</small></div></div>
+        <details className="pos2-operator-menu pos2-navigation"><summary aria-label="Menu do PDV"><Menu size={25}/><strong className="pos2-brand">PDV</strong></summary><div className="pos2-menu-content">{hasPermission('pedidos') && <button onClick={() => navigate('/painel/pedidos')}>Pedidos</button>}{hasPermission('relatorios') && <button onClick={() => navigate('/painel/relatorios')}>Relatórios</button>}{hasPermission('configuracoes') && <button onClick={() => navigate('/painel/configuracoes')}>Configurações</button>}<button onClick={() => navigate('/painel/pdv')}>Abrir PDV completo</button></div></details>
           <div className="pos2-search"><Search size={22}/><input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} aria-label="Pesquisar produto" placeholder="Leia o código de barras ou busque um produto"/><kbd>F3</kbd><Barcode size={26}/>
             {showDropdown && filteredProducts.length > 0 && <div className="pos2-search-results">{filteredProducts.map((p,i) => <button key={p.id} id={'pdv2-search-item-' + i} className={i === dropdownIndex ? 'selected' : ''} onClick={() => selectProduct(p)}>
               <span>{p.name}<small className="pos2-search-meta">
@@ -571,25 +571,26 @@ export default function POS2() {
         <section className="pos2-sale" aria-label="Venda atual">
           <div className="pos2-sale-heading"><h1>Venda <span>#{String(saleNumber).padStart(6, '0')}</span></h1><span className="pos2-progress-badge">{cart.length ? 'Em andamento' : 'Nova venda'}</span>
           <div className="pos2-customer"><UserCircle size={22}/><select aria-label="Cliente" ref={customerRef} value={customerId} onChange={e => setCustomerId(e.target.value)}><option value="">Consumidor final</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button onClick={() => customerRef.current?.focus()}>Alterar</button></div>
+            <div className="pos2-clear-sale"><button onClick={() => { if (!cart.length || window.confirm('Limpar a venda atual?')) resetSale(); }}><Trash2 size={18}/>Limpar venda</button></div>
           </div>
           <div className="pos2-cart">
             <div className="pos2-table-head"><span>Produto</span><span>Qtd</span><span>Unitário</span><span>Total</span></div>
             <div className="pos2-cart-items">
               {!cart.length && <div className="pos2-empty"><ShoppingCart size={44} strokeWidth={1.4}/><strong>Sua venda começa aqui</strong><span>Busque um produto ou leia o código de barras.</span></div>}
               {cart.map((item,index) => { const product = products.find(p => p.id === item.productId); return <div key={item.id} className={'pos2-cart-row ' + (selectedRow === index && !stagedProduct ? 'selected' : '')} tabIndex={0} onClick={() => selectCartRow(index)} onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter') { e.preventDefault(); selectCartRow(index); } else if (e.key === 'Delete') { e.preventDefault(); setCart(items => items.filter((_,i) => i !== index)); setSelectedRow(null); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling; (next as HTMLElement)?.focus(); } }} onFocus={e => { if(e.target === e.currentTarget) setSelectedRow(index); }}>
-                <div className="pos2-row-product"><div className="pos2-thumbnail">{product?.imageUrl ? <img src={product.imageUrl} alt=""/> : <Package/>}</div><div><strong>{item.name}</strong><small>{item.unit || 'UN'}{item.code ? ' • ' + item.code : ''}</small></div></div>
+                <div className="pos2-row-product"><div className="pos2-thumbnail">{product?.imageUrl ? <img src={product.imageUrl} alt=""/> : <Package/>}</div><div><strong>{item.name}</strong><small>{item.unit || 'UN'}{item.code ? ' • ' + item.code : ''}</small>{product?.promoActive && product.promoPrice > 0 && Math.abs(item.price - product.promoPrice) < 0.001 && <span className="pos2-promo-badge">% Promoção</span>}</div></div>
                 <div className="pos2-stepper" onClick={e => e.stopPropagation()}><button aria-label={'Diminuir ' + item.name} disabled={item.quantity <= 1} onClick={() => changeRowQuantity(index,item.quantity-1)}><Minus size={14}/></button><span>{item.quantity.toLocaleString('pt-BR')}</span><button aria-label={'Aumentar ' + item.name} onClick={() => changeRowQuantity(index,item.quantity+1)}><Plus size={14}/></button></div>
-                <span className="pos2-unit-price">{formatCurrency(item.price)}</span><strong className="pos2-row-total">{formatCurrency(item.quantity*item.price)}</strong>
+                <span className="pos2-unit-price">{formatCurrency(item.price)}</span><div className="pos2-row-total"><strong>{formatCurrency(item.quantity*item.price)}</strong><button className="pos2-remove-row" aria-label={'Remover ' + item.name} onClick={e => { e.stopPropagation(); setCart(items => items.filter(it => it.id !== item.id)); setSelectedRow(null); }}><Trash2 size={16}/></button></div>
               </div>; })}
             </div>
           </div>
-          <p className="pos2-cart-count">{cart.length} produtos • {cart.reduce((sum,item) => sum+item.quantity,0).toLocaleString('pt-BR')} unidades</p>
-          <div className="pos2-sale-actions"><button onClick={() => { if (!cart.length || window.confirm('Limpar a venda atual?')) resetSale(); }}><Trash2 size={18}/>Limpar venda</button><button onClick={removeSelectedRow} disabled={selectedRow === null}><Trash2 size={18}/>Remover item <kbd>F6</kbd></button><button onClick={applyDiscount}><Tag size={18}/>Desconto <kbd>F1</kbd></button><button onClick={openSaveOrder}><Save size={18}/>Salvar pedido</button></div>
+          <div className="pos2-cart-count"><span>{cart.length} {cart.length === 1 ? 'item' : 'itens'} • {cart.reduce((sum,item) => sum+item.quantity,0).toLocaleString('pt-BR')} unidades</span><span>Total dos itens <strong>{formatCurrency(totalBruto)}</strong></span></div>
+          <div className="pos2-sale-actions"><button onClick={removeSelectedRow} disabled={selectedRow === null}><Trash2 size={18}/>Remover item <kbd>F6</kbd></button><button onClick={applyDiscount}><Tag size={18}/>Desconto <kbd>F1</kbd></button><button onClick={openSaveOrder}><Save size={18}/>Salvar pedido</button></div>
         </section>
         <aside className="pos2-sidebar" aria-label="Produto e pagamento">
           <div className="pos2-product-editor">
             <div className="pos2-panel-title"><h2>Produto selecionado</h2><button title="Editar preço" aria-label="Editar preço" disabled={!displayProduct} onClick={() => { if (!stagedProduct && displayProduct) selectProduct(displayProduct); setTimeout(() => { const details = priceRef.current?.closest('details'); if (details) details.open = true; priceRef.current?.focus(); },0); }}><Pencil size={20}/></button></div>
-            <div className="pos2-product"><div className="pos2-product-image">{displayProduct?.imageUrl ? <img src={displayProduct.imageUrl} alt={displayProduct.name}/> : <Package size={54} strokeWidth={1.3}/>}</div><div><h3>{displayProduct?.name || 'Selecione um produto'}</h3><p>{displayProduct ? displayProduct.unit || 'Unidade' : 'Use a busca para começar'}</p>{displayProduct && <span className="pos2-stock">{displayProduct.stock.toLocaleString('pt-BR')} {displayProduct.unit || 'un'} disponíveis</span>}</div></div>
+            <div className="pos2-product"><div className="pos2-product-image">{displayProduct?.imageUrl ? <img src={displayProduct.imageUrl} alt={displayProduct.name}/> : <Package size={54} strokeWidth={1.3}/>}</div><div><h3>{displayProduct?.name || 'Selecione um produto'}</h3><p>{displayProduct ? displayProduct.unit || 'Unidade' : 'Use a busca para começar'}</p>{displayProduct && <span className="pos2-stock">{displayProduct.stock.toLocaleString('pt-BR')} {displayProduct.unit || 'un'} disponíveis</span>}{displayProduct?.promoActive && displayProduct.promoPrice > 0 && <span className="pos2-promo-badge">Promoção ativa</span>}</div></div>
             <div className="pos2-quantity-step">
               <label htmlFor="pos2-quantity">1. Quantidade {stagedProduct && selectedTier === 'box' ? '(' + (stagedProduct.boxType || 'fardo') + ')' : '(unidades)'}</label>
               <div className="pos2-add-row">
@@ -609,7 +610,7 @@ export default function POS2() {
           </div>
           <div className="pos2-checkout"><h2>Resumo da venda</h2><div className="pos2-summary-line"><span>Subtotal</span><span>{formatCurrency(totalBruto)}</span></div>{discountValue > 0 && <div className="pos2-summary-line"><span>Desconto</span><span>− {formatCurrency(discountValue)}</span></div>}<div className="pos2-total"><span>Total</span><strong>{formatCurrency(totalLiquido)}</strong></div>
             <div className="pos2-payments">{(['Pix','Dinheiro','Crédito'] as PaymentMethod[]).map(method => <button key={method} className={entries[0].method === method ? 'selected' : ''} onClick={() => setEntries([{method,amount:''},{method:'Dinheiro',amount:''}])}>{method === 'Pix' ? <Wallet size={20}/> : method === 'Dinheiro' ? <Banknote size={20}/> : <CreditCard size={20}/>} {method === 'Crédito' ? 'Cartão' : method}</button>)}</div>
-            <button className="pos2-finalize" disabled={isProcessing || !cart.length} onClick={openPaymentModal}>Finalizar venda <kbd>F5</kbd></button>
+            <button className="pos2-finalize" disabled={isProcessing || !cart.length} onClick={openPaymentModal}>Finalizar venda · {formatCurrency(totalLiquido)} <kbd>F5</kbd></button>
           </div>
         </aside>
       </main><footer className="pos2-bottom-bar"><span>Atalhos:</span><span><kbd>F3</kbd> Buscar produto</span><span><kbd>Enter</kbd> Avançar / adicionar</span><span><kbd>↑ ↓</kbd> Escolher preço</span><span><kbd>F5</kbd> Finalizar venda</span><span><kbd>F6</kbd> Remover item</span><button onClick={() => navigate('/painel/pdv')}>PDV completo</button><button onClick={() => { if (!cart.length || window.confirm('Sair e descartar a venda?')) handleExit(); }}>Sair</button></footer>
