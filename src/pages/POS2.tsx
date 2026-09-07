@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import * as Dialog from '@radix-ui/react-dialog';
 import {
   getProducts, getCustomers, getCurrentRegister, getCurrentUser, getCompanySettings,
   getSales, submitCheckout, computeCardFee, adjustCustomerCredit, saveCustomerFast, hasPermission,
@@ -12,6 +13,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
+import { POS2Receipt } from '@/components/POS2Receipt';
 import { addPOS2CartItem } from '@/lib/pos2Cart';
 import { Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown, Plus, Minus, Trash2, Tag, Save, CreditCard, Banknote, Settings, BarChart3, ClipboardList, LogOut, Wallet, Pencil } from 'lucide-react';
 import './POS2.css';
@@ -436,10 +438,11 @@ export default function POS2() {
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
 
   const handlePrint = (width: '80mm' | '58mm') => {
-    const sale = lastCompletedSale || (cart.length > 0 ? {
+    const sale = cart.length > 0 ? {
       id: 'PREVIEW', date: new Date().toISOString(), items: cart, total: totalLiquido,
       paymentMethod: entries[0].method, discount: discountValue,
-    } as Sale : null);
+      customerId: selectedCustomer?.id, customerName: selectedCustomer?.name,
+    } as Sale : lastCompletedSale;
     if (!sale) { toast.error('Nenhuma venda pra imprimir.'); return; }
     setReceiptForPrint({ sale, width });
     setTimeout(() => printReceipt('pdv2-printable-receipt'), 50);
@@ -450,6 +453,7 @@ export default function POS2() {
   // ── Atalhos de teclado — mesma legenda mostrada na tela ──
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (isSaveOrderOpen) return;
       const tag = (document.activeElement?.tagName || '').toUpperCase();
       const inTextInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
@@ -470,7 +474,7 @@ export default function POS2() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart, selectedRow, products, discountPercent, entries, totalLiquido, isProcessing]);
+  }, [cart, selectedRow, products, discountPercent, entries, totalLiquido, isProcessing, isSaveOrderOpen]);
 
   useEffect(() => { barcodeRef.current?.focus(); }, []);
 
@@ -620,52 +624,32 @@ export default function POS2() {
     </div>}
       {/* Modal Salvar Pedido — pedido pendente, cliente/entrega/pagamento
           opcionais (podem ser definidos depois em Pedidos). */}
-      {isSaveOrderOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
-          onClick={e => { if (e.target === e.currentTarget) setIsSaveOrderOpen(false); }}>
-          <div className="bg-white border-2 border-gray-300 shadow-xl rounded-lg w-full max-w-md text-gray-900">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-blue-800">
-              <h3 className="font-black uppercase text-sm">Salvar Pedido</h3>
-              <button onClick={() => setIsSaveOrderOpen(false)} className="text-gray-500 hover:text-white text-xl leading-none">×</button>
+      <Dialog.Root open={isSaveOrderOpen} onOpenChange={open => { if (!isSavingOrder) setIsSaveOrderOpen(open); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="pos2-order-overlay" />
+          <Dialog.Content className="pos2-order-dialog" onOpenAutoFocus={event => { event.preventDefault(); document.getElementById('pos2-order-name')?.focus(); }}>
+            <header className="pos2-order-header">
+              <div className="pos2-order-icon"><ClipboardList size={23}/></div>
+              <div><Dialog.Title>Salvar pedido</Dialog.Title><Dialog.Description>Organize a retirada ou entrega do cliente.</Dialog.Description></div>
+              <Dialog.Close className="pos2-order-close" aria-label="Fechar" disabled={isSavingOrder}>×</Dialog.Close>
+            </header>
+            <div className="pos2-order-body">
+              <div className="pos2-order-total">
+                <div><span>Total do pedido</span><strong>{formatCurrency(totalLiquido)}</strong></div>
+                <div className="pos2-order-meta"><span className="pos2-order-badge">Pendente</span><small>{cart.length} {cart.length === 1 ? 'item' : 'itens'} no pedido</small></div>
+              </div>
+              <div className="pos2-order-fields">
+                <div><label htmlFor="pos2-order-name">Nome do cliente</label><input id="pos2-order-name" autoComplete="name" value={orderCustomerName} onChange={e => setOrderCustomerName(e.target.value)} placeholder="Quem vai receber?" disabled={isSavingOrder}/></div>
+                <div><label htmlFor="pos2-order-phone">Telefone</label><input id="pos2-order-phone" type="tel" autoComplete="tel" value={orderCustomerPhone} onChange={e => setOrderCustomerPhone(e.target.value)} placeholder="(00) 00000-0000" disabled={isSavingOrder}/></div>
+                <div className="pos2-order-wide"><label htmlFor="pos2-order-address">Endereço <span>Se for entrega</span></label><input id="pos2-order-address" autoComplete="street-address" value={orderCustomerAddress} onChange={e => setOrderCustomerAddress(e.target.value)} placeholder="Rua, número, bairro e complemento" disabled={isSavingOrder}/></div>
+                <div className="pos2-order-wide"><label htmlFor="pos2-order-payment">Forma de pagamento</label><div className="pos2-order-select"><CreditCard size={19}/><select id="pos2-order-payment" value={orderPaymentMethod} onChange={e => setOrderPaymentMethod(e.target.value as PaymentMethod | '')} disabled={isSavingOrder}><option value="">A definir depois</option>{PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}</select></div></div>
+              </div>
+              <div className="pos2-order-note"><Package size={19}/><p>Ao salvar, o estoque será baixado. Você pode acompanhar e concluir este pedido em <strong>Pedidos</strong>.</p></div>
             </div>
-            <div className="p-4 space-y-3">
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Nome do Cliente</label>
-                <input value={orderCustomerName} onChange={e => setOrderCustomerName(e.target.value)}
-                  className="w-full h-10 px-3 rounded bg-white text-black" placeholder="Quem vai retirar/receber" autoFocus />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Telefone</label>
-                <input value={orderCustomerPhone} onChange={e => setOrderCustomerPhone(e.target.value)}
-                  className="w-full h-10 px-3 rounded bg-white text-black" placeholder="(00) 00000-0000" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Endereço (se for entrega)</label>
-                <input value={orderCustomerAddress} onChange={e => setOrderCustomerAddress(e.target.value)}
-                  className="w-full h-10 px-3 rounded bg-white text-black" placeholder="Rua, número, bairro..." />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Forma de Pagamento</label>
-                <select value={orderPaymentMethod} onChange={e => setOrderPaymentMethod(e.target.value as PaymentMethod | '')}
-                  className="w-full h-10 px-3 rounded bg-white text-black font-semibold">
-                  <option value="">— A definir depois —</option>
-                  {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </div>
-              <p className="text-[11px] text-gray-500">
-                Total do pedido: <strong className="text-gray-900">{formatCurrency(totalLiquido)}</strong> — o estoque já sai agora; o pedido fica pendente em <strong>Pedidos</strong> até ser confirmado/entregue.
-              </p>
-            </div>
-            <div className="flex gap-2 px-4 pb-4">
-              <button onClick={() => setIsSaveOrderOpen(false)} className="flex-1 h-10 rounded bg-gray-600 hover:bg-gray-500 font-black uppercase text-xs">Cancelar</button>
-              <button onClick={() => void confirmSaveOrder()} disabled={isSavingOrder}
-                className="flex-1 h-10 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-black uppercase text-xs">
-                {isSavingOrder ? 'Salvando...' : 'Confirmar'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            <footer className="pos2-order-footer"><Dialog.Close className="pos2-order-cancel" disabled={isSavingOrder}>Cancelar</Dialog.Close><button className="pos2-order-confirm" onClick={() => void confirmSaveOrder()} disabled={isSavingOrder}><Save size={18}/>{isSavingOrder ? 'Salvando pedido...' : 'Salvar pedido'}</button></footer>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       {/* Modal de Pagamento — "Finalizar Venda" abre isso em vez de
           finalizar direto (pedido do usuário). A confirmação de verdade
@@ -750,17 +734,7 @@ export default function POS2() {
       {/* Recibo oculto pra impressão (F7/F8) */}
       {receiptForPrint && (
         <div id="pdv2-printable-receipt" className="hidden">
-          <div style={{ width: receiptForPrint.width === '80mm' ? '80mm' : '58mm', fontFamily: 'monospace', fontSize: 12, color: '#000' }}>
-            <p style={{ textAlign: 'center', fontWeight: 'bold' }}>{companySettings?.name || 'Geladão Sul'}</p>
-            <p style={{ textAlign: 'center' }}>{new Date(receiptForPrint.sale.date).toLocaleString('pt-BR')}</p>
-            <hr />
-            {receiptForPrint.sale.items.map((it, i) => (
-              <p key={i}>{it.quantity}x {it.name} — {formatCurrency(it.quantity * it.price)}</p>
-            ))}
-            <hr />
-            <p style={{ fontWeight: 'bold' }}>TOTAL: {formatCurrency(receiptForPrint.sale.total)}</p>
-            <p>Pagamento: {receiptForPrint.sale.paymentMethod}</p>
-          </div>
+          <POS2Receipt sale={receiptForPrint.sale} company={companySettings} width={receiptForPrint.width} />
         </div>
       )}
     </div>
