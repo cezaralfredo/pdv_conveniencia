@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -156,6 +156,14 @@ export default function POS2() {
   // ── Grade de itens (carrinho) ──
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
+  const returnToSearchRef = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!returnToSearchRef.current) return;
+    returnToSearchRef.current = false;
+    barcodeRef.current?.focus({ preventScroll: true });
+    barcodeRef.current?.select();
+  }, [cart]);
 
   // priceOverride/qtyOverride existem pra quando o botão de camada de preço
   // chama commit direto no clique/Enter — setStagedPrice/setStagedQty ainda
@@ -181,13 +189,14 @@ export default function POS2() {
       buyPriceAtSale: stagedProduct.buyPrice,
     };
     const updatedCart = addPOS2CartItem(cart, item);
+    returnToSearchRef.current = true;
     setSelectedRow(updatedCart.index);
     setCart(updatedCart.items);
     setStagedProduct(null);
     setBarcodeInput('');
+    setShowDropdown(false);
     setStagedQty('1');
     setStagedPrice('');
-    setTimeout(() => barcodeRef.current?.focus(), 0);
   };
 
   const removeSelectedRow = () => {
