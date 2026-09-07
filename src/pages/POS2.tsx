@@ -15,7 +15,7 @@ import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
 import { POS2Receipt } from '@/components/POS2Receipt';
 import { addPOS2CartItem } from '@/lib/pos2Cart';
-import { Menu, Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown, Plus, Minus, Trash2, Tag, Save, CreditCard, Banknote, Settings, BarChart3, ClipboardList, LogOut, Wallet, Pencil } from 'lucide-react';
+import { Search, ShoppingCart, Barcode, Calculator, Package, UserCircle, ReceiptText, ChevronDown, Plus, Minus, Trash2, Tag, Save, CreditCard, Banknote, Settings, BarChart3, ClipboardList, LogOut, Wallet, Pencil } from 'lucide-react';
 import './POS2.css';
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -549,7 +549,7 @@ export default function POS2() {
   return (
     <div className="pos2">
       <header className="pos2-header">
-        <details className="pos2-operator-menu pos2-navigation"><summary aria-label="Menu do PDV"><Menu size={25}/><strong className="pos2-brand">PDV</strong></summary><div className="pos2-menu-content">{hasPermission('pedidos') && <button onClick={() => navigate('/painel/pedidos')}>Pedidos</button>}{hasPermission('relatorios') && <button onClick={() => navigate('/painel/relatorios')}>Relatórios</button>}{hasPermission('configuracoes') && <button onClick={() => navigate('/painel/configuracoes')}>Configurações</button>}<button onClick={() => navigate('/painel/pdv')}>Abrir PDV completo</button></div></details>
+        <div className="pos2-navigation"><button className="pos2-back-system" aria-label="Sair do PDV 2 e voltar ao sistema" title="Voltar ao sistema" onClick={() => { if (!cart.length || window.confirm('Sair do PDV 2 e descartar a venda em andamento?')) handleExit(); }}><LogOut size={25}/></button><strong className="pos2-brand">PDV</strong></div>
           <div className="pos2-search"><Search size={22}/><input ref={barcodeRef} value={barcodeInput} onChange={e => { setBarcodeInput(e.target.value); setShowDropdown(true); setStagedProduct(null); }} onKeyDown={handleBarcodeKeyDown} onFocus={() => setShowDropdown(true)} aria-label="Pesquisar produto" placeholder="Leia o código de barras ou busque um produto"/><kbd>F3</kbd><Barcode size={26}/>
             {showDropdown && filteredProducts.length > 0 && <div className="pos2-search-results">{filteredProducts.map((p,i) => <button key={p.id} id={'pdv2-search-item-' + i} className={i === dropdownIndex ? 'selected' : ''} onClick={() => selectProduct(p)}>
               <span className="pos2-search-image" aria-hidden="true">

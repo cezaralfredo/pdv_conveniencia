@@ -271,7 +271,9 @@
   .pos2-payments button { padding:6px 4px; font-size:12px; }
   .pos2-finalize { padding:8px; margin-top:7px; font-size:14px; }
 }
-.pos2-navigation { min-width:150px; }
+.pos2-navigation { min-width:150px; display:flex; align-items:center; gap:18px; }
+.pos2-back-system { display:grid; place-items:center; width:40px; height:40px; border-radius:7px; color:#fff; }
+.pos2-back-system:hover { background:#ffffff18; }
 .pos2-navigation summary { gap:22px; }
 .pos2-navigation .pos2-menu-content { right:auto; left:0; }
 .pos2-header .pos2-search { max-width:none; }
