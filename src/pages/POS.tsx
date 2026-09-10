@@ -2685,7 +2685,8 @@ export default function POS() {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className="w-full max-w-xl relative">
+        <strong className="pos-screen-title">PDV</strong>
+        <div className="pos-header-search w-full max-w-xl relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 z-10 pointer-events-none" />
           <Input
             id="pos-search-input"
@@ -2766,6 +2767,7 @@ export default function POS() {
           )}
         </div>
 
+        <span className="pos-register-state"><i className={currentRegister ? 'open' : ''}/>{currentRegister ? 'Caixa aberto' : 'Caixa fechado'}</span>
         {/* Quant. compacta ao lado da busca — mesmo addQuantity/setAddQuantity
             do Produto Ativo (só produto não-pesável; pesável mantém seu
             próprio controle de peso/pacote dentro do painel). */}
@@ -3041,7 +3043,7 @@ export default function POS() {
           lateral (Cliente/Entrega/Desconto + Atalhos), igual à referência
           que o usuário trouxe. Abaixo de xl continua 1 coluna só (grade
           de produtos), sem mudança. */}
-      <div className="flex flex-col xl:grid xl:grid-cols-[1fr_320px] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
+      <div className="pos-main-panels flex flex-col xl:grid xl:grid-cols-[1fr_320px] gap-4 px-6 flex-1 min-h-0 overflow-hidden pb-4">
 
         {/* COLUNA ESQUERDA: Grade de produtos — pedido do usuário: nunca
             mostrar a grade, em nenhuma largura de tela. A busca com
@@ -3160,7 +3162,7 @@ export default function POS() {
         {/* COLUNA PRINCIPAL (xl+): Lista da Venda — Cliente/Entrega/
             Desconto saíram daqui, agora moram na barra lateral própria
             logo abaixo. */}
-        <div className="hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm overflow-hidden">
+        <div className="pos-sale-panel hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm overflow-hidden">
 
           {/* Cabeçalho do painel */}
           <div className="shrink-0 flex items-center justify-between px-4 py-2 border-b border-blue-800 bg-blue-950/60">
@@ -3204,7 +3206,7 @@ export default function POS() {
             <AnimatePresence>
               {cart.length === 0 ? (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className="flex items-center justify-center gap-2 min-h-full py-2 text-blue-300">
+                  className="pos-empty-state flex items-center justify-center gap-2 min-h-full py-2 text-blue-300">
                   {/* Estado vazio numa linha só — a versão anterior (ícone
                       grande + 2 linhas de texto + dicas F2/F8, que já
                       aparecem na barra de atalhos no rodapé da tela) não
@@ -3281,7 +3283,7 @@ export default function POS() {
             antes ficavam dentro do próprio card da Lista da Venda e numa
             faixa preta no rodapé da tela; agora moram na coluna lateral
             própria, igual à referência que o usuário trouxe. */}
-        <div className="hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm overflow-hidden">
+        <div className="pos-side-panel hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm overflow-hidden">
 
           {/* Cliente / Entrega / Desconto — 3 seções próprias (cada uma
               expande/recolhe sozinha), em vez de um acordeão único
@@ -3295,7 +3297,7 @@ export default function POS() {
                 onClick={() => setIsClienteSectionOpen(v => !v)}>
                 <div className="flex items-center gap-2 min-w-0">
                   <User className={`w-3.5 h-3.5 shrink-0 ${customerName ? 'text-amber-300' : 'text-blue-400'}`} />
-                  <span className={`text-sm font-semibold ${customerName ? 'text-amber-300' : 'text-blue-200'}`}>Cliente</span>
+                  <span className={`text-sm font-semibold ${customerName ? 'text-amber-300' : 'text-blue-200'}`}>Cliente<small className="pos-section-value">{customerName || 'Consumidor final'}</small></span>
                   {customerName && <span className="text-sm font-bold text-amber-200 truncate">— {customerName}</span>}
                 </div>
                 {isClienteSectionOpen
@@ -3354,7 +3356,7 @@ export default function POS() {
                 onClick={() => setIsEntregaSectionOpen(v => !v)}>
                 <div className="flex items-center gap-2 min-w-0">
                   <Truck className={`w-3.5 h-3.5 shrink-0 ${parseCurrency(deliveryFee) > 0 ? 'text-amber-300' : 'text-blue-400'}`} />
-                  <span className={`text-sm font-semibold ${parseCurrency(deliveryFee) > 0 ? 'text-amber-300' : 'text-blue-200'}`}>Entrega</span>
+                  <span className={`text-sm font-semibold ${parseCurrency(deliveryFee) > 0 ? 'text-amber-300' : 'text-blue-200'}`}>Entrega<small className="pos-section-value">{deliveryAddress.trim() ? deliveryAddress : 'Retirada no balcão'}</small></span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ml-2">
                   {parseCurrency(deliveryFee) > 0 && (
@@ -3392,7 +3394,7 @@ export default function POS() {
                 onClick={() => setIsDescontoSectionOpen(v => !v)}>
                 <div className="flex items-center gap-2 min-w-0">
                   <Percent className={`w-3.5 h-3.5 shrink-0 ${parseCurrency(discount) > 0 ? 'text-amber-300' : 'text-blue-400'}`} />
-                  <span className={`text-sm font-semibold ${parseCurrency(discount) > 0 ? 'text-amber-300' : 'text-blue-200'}`}>Desconto</span>
+                  <span className={`text-sm font-semibold ${parseCurrency(discount) > 0 ? 'text-amber-300' : 'text-blue-200'}`}>Desconto<small className="pos-section-value">{formatCurrency(parseCurrency(discount) || 0)}</small></span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ml-2">
                   {parseCurrency(discount) > 0 && (
@@ -3478,7 +3480,7 @@ export default function POS() {
           uma faixa própria abaixo das duas colunas. Estilo interno
           (cards de pagamento, cores dos botões) ainda não mudou — isso é
           a Fase 4 (Refinar pagamentos e CTA). */}
-      <div className="hidden xl:grid xl:grid-cols-[1.2fr_1fr_320px] gap-4 px-6 py-4 border-t border-blue-800 shrink-0 bg-blue-950">
+      <div className="pos-financial-footer hidden xl:grid xl:grid-cols-[1.2fr_1fr_320px] gap-4 px-6 py-4 border-t border-blue-800 shrink-0 bg-blue-950">
         {/* Resumo */}
         <div>
           {orderPreviouslyPaid > 0 && (
