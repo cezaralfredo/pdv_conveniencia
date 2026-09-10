@@ -1,3 +1,4 @@
+import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
@@ -2668,10 +2669,10 @@ export default function POS() {
   );
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-blue-950 text-white [&_input]:text-gray-900 [&_select]:text-gray-900">
+    <div className="pos-neutral flex flex-col h-full min-h-0 overflow-hidden bg-blue-950 text-white [&_input]:text-gray-900 [&_select]:text-gray-900">
 
       {/* ── BARRA SUPERIOR: BUSCA ── */}
-      <div className="shrink-0 flex gap-2 items-center px-6 py-2.5 border-b border-blue-800 bg-blue-950">
+      <div className="pos-neutral-header shrink-0 flex gap-2 items-center px-6 py-2.5 border-b border-blue-800 bg-blue-950">
         {/* PDV em tela cheia no desktop (Layout esconde sidebar/topbar) —
             esse botão é o único jeito de voltar pro resto do sistema
             nessa largura. Só aparece em md+; no mobile a sidebar já não
@@ -3215,7 +3216,7 @@ export default function POS() {
                   <div className="w-7 h-7 rounded-full bg-blue-800 flex items-center justify-center shrink-0">
                     <ShoppingCart className="w-3.5 h-3.5 opacity-60" />
                   </div>
-                  <p className="text-sm text-blue-300">Carrinho vazio — clique num produto para adicionar</p>
+                  <div className="text-center"><p className="text-lg font-semibold">Sua venda começa aqui</p><p className="text-sm text-blue-300 mt-1">Busque um produto para adicionar à venda</p></div>
                 </motion.div>
               ) : (
                 cart.map((item, idx) => (
@@ -3525,7 +3526,7 @@ export default function POS() {
         {/* Finalização */}
         <div className="flex gap-2">
           <Button
-            className="h-11 px-4 text-sm font-bold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shrink-0"
+            className="pos-save-secondary h-11 px-4 text-sm font-bold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shrink-0"
             disabled={cart.length === 0}
             onClick={() => setIsSaveOrderPayOpen(true)}
           >

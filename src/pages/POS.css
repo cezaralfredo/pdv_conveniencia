@@ -1,0 +1,27 @@
+/* Neutral work surfaces; the indigo header retains the POS identity. */
+.pos-neutral { background:#f1f2f3; color:#222833; }
+.pos-neutral :is(.bg-blue-900,.bg-blue-950) { background-color:#fff; }
+.pos-neutral :is(.bg-blue-800,.bg-blue-950\/60,.bg-blue-950\/50,.bg-blue-900\/50) { background-color:#eef1f5; }
+.pos-neutral :is(.bg-blue-800\/40,.bg-blue-800\/60,.bg-blue-900\/40,.bg-blue-900\/60) { background-color:#e8f0fa; }
+.pos-neutral :is(.border-blue-700\/50,.border-blue-800\/60) { border-color:#d6dce4; }
+.pos-neutral :is(.border-blue-500,.border-blue-600,.border-blue-700,.border-blue-800) { border-color:#d6dce4; }
+.pos-neutral .divide-blue-800 > :not([hidden]) ~ :not([hidden]) { border-color:#d6dce4; }
+.pos-neutral .text-white { color:#202733; }
+.pos-neutral :is(.text-blue-100,.text-blue-200,.text-blue-300,.text-blue-400,.text-blue-500) { color:#536172; }
+.pos-neutral :is(.text-amber-300,.text-amber-400) { color:#8a600d; }
+.pos-neutral :is(.text-green-300,.text-green-400,.text-emerald-300,.text-emerald-400) { color:#16734b; }
+.pos-neutral :is(.text-red-300,.text-red-400) { color:#b12e36; }
+.pos-neutral :is(.hover\:bg-blue-800,.hover\:bg-blue-900):hover { background-color:#e5edf7; }
+.pos-neutral .hover\:text-white:hover { color:#202733; }
+.pos-neutral :is(.bg-emerald-600,.bg-emerald-700,.bg-green-600,.bg-orange-500,.bg-amber-600,.bg-red-600,.bg-blue-500,.bg-blue-600) { color:#fff; }
+.pos-neutral :is(.bg-emerald-600,.bg-emerald-700,.bg-green-600,.bg-orange-500,.bg-amber-600,.bg-red-600,.bg-blue-500,.bg-blue-600) .text-white { color:#fff; }
+.pos-neutral .pos-save-secondary { background:#fff; border:1px solid #cbd3de; color:#303b4c; }
+.pos-neutral .pos-save-secondary:hover { background:#edf1f5; }
+.pos-neutral .pos-save-secondary .bg-black\/20 { background:#edf1f5; }
+.pos-neutral .pos-neutral-header { background:#282f70; border-color:#282f70; color:#fff; }
+.pos-neutral-header > button { color:#fff !important; border-color:#60689a !important; }
+.pos-neutral-header > button:hover { background:#39417d !important; }
+.pos-neutral kbd { background:#f3f5f7; border-color:#d2d9e2; color:#465164; }
+.pos-neutral input:focus-visible,.pos-neutral button:focus-visible { outline:2px solid #687db4; outline-offset:2px; }
+.pos-neutral .bg-blue-800\/50 { background:#e8f1fc; }
+@media print { .pos-neutral { background:#fff; } }
