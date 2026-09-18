@@ -425,7 +425,7 @@ export default function Settings() {
   };
 
   // User Handlers
-  const handleSaveUser = (e: React.FormEvent) => {
+  const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUser.name || !newUser.username || !newUser.roleId) return;
 
@@ -447,7 +447,17 @@ export default function Settings() {
       ? prev.map(u => u.id === userToSave.id ? userToSave : u)
       : [...prev, userToSave]
     );
-    saveUser(userToSave);
+    // Antes disso, uma falha aqui (rede, servidor fora) passava batido — o
+    // formulário fechava normalmente e parecia ter salvo, mas a senha nova
+    // nunca chegava no banco (o operador continuava logando com a antiga).
+    const ok = await saveUser(userToSave);
+    if (!ok) {
+      toast.error('Não foi possível salvar o usuário. Verifique a conexão e tente novamente.');
+      return;
+    }
+    if (newUser.password) {
+      toast.success('Usuário salvo. A nova senha já vale para o próximo login.');
+    }
     handleCancelEditUser();
   };
 

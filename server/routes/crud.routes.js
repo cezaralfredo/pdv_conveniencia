@@ -5,6 +5,7 @@ import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem } fr
 import { reportCashierPerfDebug } from '../utils/debug.js';
 import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
 import { consumeOverrideToken } from '../services/overrideAuth.js';
+import { hashPassword } from '../utils/crypto.js';
 import {
   models,
   ISOLATED_MODELS,
@@ -211,6 +212,11 @@ models.forEach(modelName => {
           delete cleanItem.role;
           delete cleanItem.status;
           delete cleanItem.lastLogin;
+          // Nunca grava senha em texto puro — o cliente nunca recebe o hash de
+          // volta (omit no GET /api/user), então qualquer `password` que chega
+          // aqui é sempre um valor novo digitado por um humano, nunca um hash
+          // ecoado de volta.
+          if (cleanItem.password) cleanItem.password = hashPassword(cleanItem.password);
           // Invalida cache de role se o usuário for atualizado
           invalidateRoleCache(id);
         }
@@ -548,6 +554,8 @@ models.forEach(modelName => {
       else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
       else if (modelName === 'user') {
         delete cleanItem.role; delete cleanItem.settings; delete cleanItem.status; delete cleanItem.lastLogin;
+        // Nunca grava senha em texto puro — mesma lógica do /sync acima.
+        if (cleanItem.password) cleanItem.password = hashPassword(cleanItem.password);
         // Invalida cache de role se roleId foi alterado
         invalidateRoleCache(req.params.id);
       }
