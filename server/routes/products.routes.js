@@ -249,6 +249,24 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
     }
   });
 
+  // Desativa promoActive de todos os produtos em promoção numa única UPDATE —
+  // nunca reenvia o catálogo inteiro (via /api/products/sync), que sobrescrevia
+  // o stock de todo mundo com o valor desatualizado do cache do navegador.
+  app.post('/api/products/promotions/disable-all', requireAuth, requirePermission('editar_produto'), async (req, res) => {
+    try {
+      const result = await prisma.product.updateMany({
+        where: { promoActive: true },
+        data: { promoActive: false },
+      });
+      io.emit('data:changed', { model: 'products' });
+      purgeCatalog();
+      res.json({ success: true, count: result.count });
+    } catch (error) {
+      console.error('[PRODUCTS DISABLE ALL PROMOTIONS]', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  });
+
   // Busca produto único com purchaseHistory completo — chamado sob demanda ao abrir edição
   app.get('/api/products/:id', requireAuth, async (req, res) => {
     try {

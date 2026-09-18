@@ -1924,6 +1924,26 @@ export const savePackagesConfigOnly = async (productId: string, packagesConfig: 
   }
 };
 
+// Desativa promoActive de todos os produtos em promoção numa única chamada —
+// nunca reenvia o catálogo inteiro via saveProducts (sobrescreveria o stock
+// desatualizado do cache do navegador em todo o catálogo).
+export const disableAllPromotions = async (): Promise<{ ok: boolean; count?: number; error?: string }> => {
+  try {
+    const res = await apiFetch('/api/products/promotions/disable-all', { method: 'POST' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.error || 'Erro ao desativar promoções' };
+    }
+    const body = await res.json();
+    state.products = state.products.map((p: any) => p.promoActive ? { ...p, promoActive: false } : p);
+    window.dispatchEvent(new Event('productsUpdated'));
+    return { ok: true, count: body.count };
+  } catch (err) {
+    console.error('disableAllPromotions:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
 // Cancela uma venda de forma atômica no servidor (estoque + crédito + status
 // em uma transação). O estoque é estornado com INCREMENT no banco — nunca com
 // valor absoluto calculado no cliente, que podia estar desatualizado.

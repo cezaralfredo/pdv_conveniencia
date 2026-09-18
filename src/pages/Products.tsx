@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getProducts, saveProducts, saveProduct, saveProductFast, adjustProductStock, savePackagesConfigOnly, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete, ensureProductImagesLoaded } from '@/store/data';
+import { getProducts, saveProducts, saveProduct, saveProductFast, adjustProductStock, savePackagesConfigOnly, disableAllPromotions, deleteProduct, Product, getCategories, saveCategories, deleteCategory, Category, getUnits, saveUnits, deleteUnit, Unit, getRoles, getCurrentUser, getCompanySettings, saveCompanySettings, CompanySettings, apiFetch, isInitialSyncComplete, ensureProductImagesLoaded } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -444,6 +444,7 @@ export default function Products() {
   const [showBulkStockModal, setShowBulkStockModal] = useState(false);
   const [bulkStockInput, setBulkStockInput] = useState('');
   const [isApplyingBulkStock, setIsApplyingBulkStock] = useState(false);
+  const [isDisablingPromotions, setIsDisablingPromotions] = useState(false);
   const [activeTab, setActiveTab] = useState<'produtos' | 'categorias' | 'unidades' | 'embalagens'>('produtos');
 
   // --- Global packages state ---
@@ -970,6 +971,32 @@ export default function Products() {
       toast.success('Operação concluída com sucesso!');
     } else {
       toast.error(result.error || 'Erro ao zerar estoque em massa.');
+    }
+  };
+
+  const activePromoCount = useMemo(() => products.filter(p => p.promoActive).length, [products]);
+
+  const handleDisableAllPromotions = async () => {
+    if (isDisablingPromotions) return;
+    if (activePromoCount === 0) {
+      toast.warning('Nenhum produto está em promoção no momento.');
+      return;
+    }
+    if (!window.confirm(`Desativar a promoção de ${activePromoCount} produto(s)?`)) {
+      return;
+    }
+
+    setIsDisablingPromotions(true);
+    try {
+      const result = await disableAllPromotions();
+      if (result.ok) {
+        setProducts(getProducts());
+        toast.success(`Promoção desativada em ${result.count ?? activePromoCount} produto(s).`);
+      } else {
+        toast.error(result.error || 'Erro ao desativar promoções em massa.');
+      }
+    } finally {
+      setIsDisablingPromotions(false);
     }
   };
 
@@ -2864,6 +2891,16 @@ export default function Products() {
                       >
                         🏷️ PROMOÇÃO
                       </button>
+                      {activePromoCount > 0 && (
+                        <button
+                          onClick={handleDisableAllPromotions}
+                          disabled={isDisablingPromotions}
+                          className="px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border bg-white text-red-500 border-red-200 hover:border-red-400 hover:bg-red-50 disabled:opacity-50"
+                          title="Desativa a promoção de todos os produtos de uma vez"
+                        >
+                          {isDisablingPromotions ? 'DESATIVANDO...' : `✖ DESATIVAR TODAS (${activePromoCount})`}
+                        </button>
+                      )}
                       {categories.map(cat => (
                         <button
                           key={cat.id}
