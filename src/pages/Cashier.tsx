@@ -63,6 +63,7 @@ export default function Cashier() {
   const [pendingManagerAuth, setPendingManagerAuth] = useState(false);
   const [registerPendingClosure, setRegisterPendingClosure] = useState<CashRegister | null>(null);
   const [pendingClearHistoryAuth, setPendingClearHistoryAuth] = useState(false);
+  const [pendingCashEntryAuth, setPendingCashEntryAuth] = useState(false);
   const [viewingRegister, setViewingRegister] = useState<CashRegister | null>(null);
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
   // Contagem física de dinheiro informada pelo operador no fechamento
@@ -387,6 +388,15 @@ export default function Cashier() {
 
   const handleAddEntry = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!description || !amount || !currentRegister) return;
+    // Entrada/saída manual de caixa (reforço, retirada, sangria) é uma
+    // operação sensível — exige senha gerencial/admin, assim como fechar
+    // caixa e zerar histórico. Antes disso, qualquer operador registrava
+    // lançamentos manuais sem nenhuma confirmação.
+    setPendingCashEntryAuth(true);
+  };
+
+  const executeAddEntry = () => {
     if (!description || !amount || !currentRegister) return;
 
     const _pmMap: Record<string, string> = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outros' };
@@ -2042,6 +2052,20 @@ export default function Cashier() {
         message="Para excluir TODOS os caixas finalizados, informe a senha gerencial ou a senha de um administrador/gerente."
         actionLabel="Zerar Histórico"
         actionDetails="Exclusão de todos os caixas finalizados (o caixa aberto não será afetado)"
+        actionLocation="Caixa"
+      />
+
+      <AdminAuthModal
+        isOpen={pendingCashEntryAuth}
+        onClose={() => setPendingCashEntryAuth(false)}
+        onSuccess={() => {
+          setPendingCashEntryAuth(false);
+          executeAddEntry();
+        }}
+        title={type === 'in' ? 'Entrada de Caixa' : 'Saída de Caixa (Retirada/Sangria)'}
+        message="Para registrar um lançamento manual no caixa, informe a senha gerencial ou a senha de um administrador/gerente."
+        actionLabel={type === 'in' ? 'Entrada de Caixa' : 'Saída de Caixa'}
+        actionDetails={`${description} — ${formatCurrency(parseCurrency(amount || '0'))}`}
         actionLocation="Caixa"
       />
       </>
