@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, X, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getUsers, saveUsers, getCurrentUser, User } from '@/store/data';
+import { apiFetch } from '@/store/data';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -50,40 +50,20 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
     setLoading(true);
 
     try {
-      const currentUser = getCurrentUser();
-      if (!currentUser) {
-        setError('Usuário não encontrado. Por favor, faça login novamente.');
-        return;
-      }
+      // A senha nunca é enviada ao cliente (omit no GET /api/user), então a
+      // verificação da senha atual precisa ser feita no servidor.
+      const res = await apiFetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const body = await res.json().catch(() => ({}));
 
-      const allUsers = getUsers();
-      const userIndex = allUsers.findIndex(u => u.id === currentUser.id);
-      
-      if (userIndex === -1) {
-        setError('Usuário não encontrado na base de dados.');
-        return;
-      }
-
-      const user = allUsers[userIndex];
-
-      // Verificação da senha atual
-      if (user.password !== currentPassword) {
-        setError('A senha atual está incorreta.');
+      if (!res.ok) {
+        setError(body.error || 'Ocorreu um erro ao alterar a senha. Tente novamente.');
         setLoading(false);
         return;
       }
-
-      // Atualização
-      const updatedUser: User = {
-        ...user,
-        password: newPassword
-      };
-
-      const updatedUsers = [...allUsers];
-      updatedUsers[userIndex] = updatedUser;
-
-      // Salva no global state e prisma (já atualiza o usuário no banco)
-      await saveUsers(updatedUsers);
 
       setSuccess(true);
       setTimeout(() => {

@@ -10,6 +10,11 @@ const LoginSchema = z.object({
   password: z.string().min(1, 'Senha obrigatória').max(200),
 });
 
+const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Senha atual obrigatória').max(200),
+  newPassword: z.string().min(4, 'A nova senha deve ter pelo menos 4 caracteres').max(200),
+});
+
 export function registerAuthRoutes(app, { prisma, auditLog }) {
 
   app.post('/api/auth/login', async (req, res) => {
@@ -157,6 +162,35 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
         settings: user.settings
       });
     } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Troca a própria senha — a senha nunca é enviada ao cliente (omit no
+  // GET /api/user), então a validação da senha atual precisa ser feita
+  // aqui no servidor, contra o hash salvo no banco.
+  app.post('/api/auth/change-password', requireAuth, async (req, res) => {
+    const parsed = ChangePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsed.error) });
+    }
+    const { currentPassword, newPassword } = parsed.data;
+    const { userId, username } = req.sessionData;
+
+    try {
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (!user) return res.status(404).json({ error: 'Usuário não encontrado.' });
+
+      if (!verifyPassword(currentPassword, user.password)) {
+        auditLog({ userId, username, action: 'PASSWORD_CHANGE_FAILED', meta: { reason: 'wrong_current_password' }, ip: req.ip });
+        return res.status(401).json({ error: 'A senha atual está incorreta.' });
+      }
+
+      await prisma.user.update({ where: { id: userId }, data: { password: hashPassword(newPassword) } });
+      auditLog({ userId, username, action: 'PASSWORD_CHANGED', ip: req.ip });
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Erro ao alterar senha:', error);
       res.status(500).json({ error: error.message });
     }
   });
