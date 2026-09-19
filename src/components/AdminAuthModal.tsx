@@ -101,9 +101,10 @@ export function AdminAuthModal({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      handleSubmit();
-    }
+    // Enter é tratado só pelo onSubmit nativo do <form> — chamar handleSubmit()
+    // aqui TAMBÉM disparava a submissão do form (Enter num input dentro de um
+    // form sempre aciona o submit padrão), rodando a autorização duas vezes
+    // em paralelo e duplicando a ação (ex.: lançamento de caixa duplicado).
     if (e.key === 'Escape') {
       onClose();
     }
