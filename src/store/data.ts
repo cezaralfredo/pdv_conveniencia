@@ -439,15 +439,6 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   ifoodPaymentFeePct: 3.2,
 };
 
-// Mesma lógica de hash do server.js — permite comparação client-side (gerente auth)
-const APP_HASH_PREFIX = 'geladaosul_v1_';
-const hashPasswordClient = async (password: string): Promise<string> => {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(APP_HASH_PREFIX + password);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-};
-
 export const computeCardFee = (baseAmount: number, method: string, settings: CompanySettings | null): number => {
   if (!settings || baseAmount <= 0) return 0;
   const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -2182,19 +2173,20 @@ export const isManagerialRole = (roleId: string) => {
     roleName.includes('gerente');
 };
 
-// Verifica senha tanto em plaintext (legado) quanto em hash SHA-256 (novo)
-const passwordMatchesStored = async (plain: string, stored: string): Promise<boolean> => {
-  if (!plain || !stored) return false;
-  if (stored === plain) return true; // plaintext legado
-  try {
-    const hashed = await hashPasswordClient(plain);
-    return stored === hashed;
-  } catch {
-    return false;
-  }
-};
-
-export const validateManagerAuthorization = async (password: string): Promise<ManagerAuthValidationResult> => {
+// Verificado NO SERVIDOR — ver POST /api/manager-auth/verify-basic em
+// managerAuth.routes.js. A versão antiga comparava a senha digitada com
+// `user.password` aqui no cliente, mas esse campo nunca chega ao navegador
+// (omit no GET /api/user, por segurança): a opção "autorizar com a senha
+// pessoal de um admin/gerente" nunca funcionava de verdade, só a Senha
+// Gerencial compartilhada. O servidor também grava o ManagerAuthLog agora
+// (aprovado ou negado), então o chamador não precisa mais chamar
+// createManagerAuthLog depois.
+export const validateManagerAuthorization = async (
+  password: string,
+  actionLabel?: string,
+  actionDetails?: string,
+  actionLocation?: string,
+): Promise<ManagerAuthValidationResult> => {
   const trimmedPassword = password.trim();
   if (!trimmedPassword) {
     return {
@@ -2205,51 +2197,36 @@ export const validateManagerAuthorization = async (password: string): Promise<Ma
     };
   }
 
-  const managerPassword = state.settings?.managerPassword?.trim() || '';
-  if (managerPassword && await passwordMatchesStored(trimmedPassword, managerPassword)) {
+  try {
+    const res = await apiFetch('/api/manager-auth/verify-basic', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: trimmedPassword, actionLabel, actionDetails, actionLocation }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.ok) {
+      return {
+        ok: false,
+        authorizerName: 'Nao autorizado',
+        method: 'unknown',
+        error: body?.error || 'Senha incorreta ou usuario nao autorizado.'
+      };
+    }
     return {
       ok: true,
-      authorizerName: 'Senha Gerencial',
-      method: 'manager_password'
+      authorizerId: body.authorizerId,
+      authorizerName: body.authorizerName,
+      method: body.method,
+      sessionId: body.sessionId,
+    };
+  } catch {
+    return {
+      ok: false,
+      authorizerName: 'Nao autorizado',
+      method: 'unknown',
+      error: 'Erro de conexão ao validar autorização.'
     };
   }
-
-  for (const user of state.users) {
-    if (user.active !== false && isManagerialRole(user.roleId) && user.password) {
-      if (await passwordMatchesStored(trimmedPassword, user.password)) {
-        let authorizedSessionId: string | undefined;
-        // Cria uma sessão temporária apenas para a ação autorizada.
-        // Isso evita deixar a aba inteira com escopo de gerente/admin.
-        try {
-          const loginRes = await apiFetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: user.username, password: trimmedPassword }),
-          });
-          if (loginRes.ok) {
-            const { sessionId } = await loginRes.json();
-            authorizedSessionId = sessionId;
-          }
-        } catch {
-          // Falha silenciosa — segue com autorização aprovada sem elevação temporária
-        }
-        return {
-          ok: true,
-          authorizerId: user.id,
-          authorizerName: user.name || user.username,
-          method: 'user_password',
-          sessionId: authorizedSessionId
-        };
-      }
-    }
-  }
-
-  return {
-    ok: false,
-    authorizerName: 'Nao autorizado',
-    method: 'unknown',
-    error: 'Senha incorreta ou usuario nao autorizado.'
-  };
 };
 
 export type OverrideAuthResult = {
@@ -2286,20 +2263,6 @@ export const requestOverrideAuthorization = async (
   } catch {
     return { ok: false, authorizerName: 'Não autorizado', error: 'Erro de conexão ao validar autorização.' };
   }
-};
-
-export const createManagerAuthLog = (log: Omit<ManagerAuthLog, 'id' | 'createdAt' | 'requesterId' | 'requesterName'>) => {
-  const requester = getCurrentUser();
-  const nextLog: ManagerAuthLog = {
-    id: genId(),
-    createdAt: new Date().toISOString(),
-    requesterId: requester?.id,
-    requesterName: requester?.name || requester?.username || 'Sistema',
-    ...log
-  };
-
-  saveManagerAuthLogs([nextLog, ...state.managerAuthLogs]);
-  return nextLog;
 };
 
 export const hasPermission = (permission: Permission): boolean => {

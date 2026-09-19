@@ -4,6 +4,7 @@ import { verifyPassword } from '../utils/crypto.js';
 import { zodError } from '../utils/formatting.js';
 import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '../middleware/rateLimit.js';
 import { issueOverrideToken } from '../services/overrideAuth.js';
+import { createSession } from '../middleware/session.js';
 
 // Sprint 1 da auditoria do PDV — Correção 3 (controle de desconto/preço manual).
 //
@@ -101,5 +102,96 @@ export function registerManagerAuthRoutes(app, { prisma }) {
     });
 
     res.json({ ok: true, token, authorizerName });
+  });
+
+  const VerifyBasicSchema = z.object({
+    password: z.string().min(1, 'Senha obrigatória'),
+    actionLabel: z.string().max(200).optional().default('Autorização Gerencial'),
+    actionDetails: z.string().max(500).optional().default(''),
+    actionLocation: z.string().max(100).optional().default('Sistema'),
+  });
+
+  // Autorização gerencial genérica (fechar caixa, zerar histórico, excluir
+  // produto, lançamento manual de caixa etc.) — mesma verificação do /verify
+  // acima, mas sem exigir motivo nem emitir token de checkout.
+  //
+  // Antes, essas telas validavam a senha só no CLIENTE (validateManagerAuthorization
+  // em data.ts), comparando com `user.password` — campo que o servidor NUNCA
+  // envia ao navegador (omit no GET /api/user, por segurança). Ou seja, a opção
+  // "autorizar com a senha pessoal de um admin/gerente" nunca funcionava de
+  // verdade; só a Senha Gerencial compartilhada (CompanySettings.managerPassword)
+  // passava. Se ela não estivesse configurada (ou o usuário tentasse a própria
+  // senha de login), a autorização sempre falhava com "senha incorreta".
+  //
+  // Quando a autorização vem da senha PESSOAL de um admin/gerente, também
+  // eleva a sessão (createSession) — mesmo truque do login — pra que a ação
+  // seguinte rode com o escopo de quem autorizou, não do operador logado.
+  app.post('/api/manager-auth/verify-basic', requireAuth, async (req, res) => {
+    const parsed = VerifyBasicSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
+    }
+    const { password, actionLabel, actionDetails, actionLocation } = parsed.data;
+    const session = req.sessionData;
+    const rateLimitKey = `mgr-auth:${session.userId}`;
+
+    const rateCheck = checkLoginRateLimit(rateLimitKey);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({ error: `Muitas tentativas. Aguarde ${rateCheck.remaining}s antes de tentar novamente.` });
+    }
+
+    let authorized = false;
+    let authorizerId = null;
+    let authorizerName = 'Não autorizado';
+    let method = 'unknown';
+    let elevatedSessionId;
+
+    const settings = await prisma.companySettings.findUnique({ where: { id: 'company' }, select: { managerPassword: true } });
+    if (settings?.managerPassword && verifyPassword(password, settings.managerPassword)) {
+      authorized = true;
+      authorizerName = 'Senha Gerencial';
+      method = 'manager_password';
+    } else {
+      const users = await prisma.user.findMany({
+        where: { active: true },
+        select: { id: true, name: true, username: true, password: true, roleId: true, role: { select: { name: true } } },
+      });
+      for (const user of users) {
+        const roleId = (user.roleId || '').toLowerCase();
+        const roleName = (user.role?.name || '').toLowerCase();
+        const isManagerial = roleId === 'admin' || roleId === 'gerente' || roleName.includes('admin') || roleName.includes('gerente');
+        if (isManagerial && user.password && verifyPassword(password, user.password)) {
+          authorized = true;
+          authorizerId = user.id;
+          authorizerName = user.name || user.username;
+          method = 'user_password';
+          elevatedSessionId = await createSession(user.id, user.username, req.ip);
+          break;
+        }
+      }
+    }
+
+    await prisma.managerAuthLog.create({
+      data: {
+        id: `mgrauth_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        action: actionLabel,
+        details: actionDetails,
+        location: actionLocation,
+        status: authorized ? 'approved' : 'denied',
+        requesterId: session.userId,
+        requesterName: session.username,
+        authorizerId,
+        authorizerName,
+        method,
+      },
+    }).catch(() => {}); // log nunca derruba a resposta principal
+
+    if (!authorized) {
+      registerLoginFailure(rateLimitKey);
+      return res.status(401).json({ error: 'Senha incorreta ou usuário não autorizado.' });
+    }
+    clearLoginAttempts(rateLimitKey);
+
+    res.json({ ok: true, authorizerId, authorizerName, method, sessionId: elevatedSessionId });
   });
 }

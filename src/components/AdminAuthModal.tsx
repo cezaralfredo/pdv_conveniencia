@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ShieldAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createManagerAuthLog, ManagerAuthValidationResult, requestOverrideAuthorization, runWithAuthorizedSession, validateManagerAuthorization } from '@/store/data';
+import { ManagerAuthValidationResult, requestOverrideAuthorization, runWithAuthorizedSession, validateManagerAuthorization } from '@/store/data';
 
 export type AdminAuthSuccessResult = ManagerAuthValidationResult & { token?: string };
 
@@ -77,16 +77,9 @@ export function AdminAuthModal({
       return;
     }
 
-    const result = await validateManagerAuthorization(password);
-    createManagerAuthLog({
-      action: actionLabel,
-      details: actionDetails || message,
-      location: actionLocation,
-      status: result.ok ? 'approved' : 'denied',
-      authorizerId: result.authorizerId,
-      authorizerName: result.authorizerName,
-      method: result.method
-    });
+    // ManagerAuthLog é gravado pelo próprio servidor (aprovado ou negado) —
+    // ver POST /api/manager-auth/verify-basic em managerAuth.routes.js.
+    const result = await validateManagerAuthorization(password, actionLabel, actionDetails || message, actionLocation);
 
     if (result.ok) {
       setError('');
