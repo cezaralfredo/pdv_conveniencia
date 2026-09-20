@@ -1979,6 +1979,48 @@ export const cancelSale = async (
   }
 };
 
+// F6 (auditoria de estoque) — edição de venda atômica no servidor: estoque
+// (delta calculado no servidor contra os itens ATUAIS no banco, não contra
+// o que o navegador lembra), substituição dos itens, total recalculado e
+// lançamento de caixa da diferença, tudo numa única transação. Substitui o
+// padrão antigo de 2-4 chamadas HTTP separadas (adjustProductStock +
+// saveCashFlow + deleteSale/saveSale), que podia deixar estoque e venda
+// inconsistentes entre si se uma falhasse no meio do caminho.
+export const editSaleAtomic = async (
+  saleId: string,
+  items: SaleItem[],
+  idempotencyKey?: string
+): Promise<{ ok: boolean; error?: string; total?: number; deleted?: boolean }> => {
+  try {
+    const res = await apiFetch(`/api/sales/${saleId}/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, idempotencyKey }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: body.error || 'Erro ao editar venda' };
+    }
+
+    if (body.deleted) {
+      state.sales = state.sales.filter((s: any) => s.id !== saleId);
+    } else {
+      state.sales = state.sales.map((s: any) =>
+        s.id === saleId ? { ...s, items, total: body.total } : s
+      );
+    }
+    window.dispatchEvent(new Event('salesUpdated'));
+    // Estoque final é sincronizado pelo polling/socket normal
+    // ('data:changed' → productStock, já emitido pelo servidor); não há
+    // necessidade de recalcular localmente aqui.
+
+    return { ok: true, total: body.total, deleted: !!body.deleted };
+  } catch (err) {
+    console.error('editSaleAtomic:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
 // Estorna um lançamento de caixa (livro-caixa imutável)
 export const voidCashFlowEntry = async (
   entryId: string,
@@ -2102,6 +2144,38 @@ export const saveOrderFast = (order: Order): Promise<boolean> => {
     : [...state.orders, order];
   window.dispatchEvent(new Event('ordersUpdated'));
   return upsertOne('presale', order);
+};
+
+// F9 (auditoria de estoque): cancela um pedido pendente de forma atômica no
+// servidor (checagem de status + devolução de estoque, com kits expandidos
+// nos componentes reais, na mesma transação). Substitui o padrão antigo de
+// duas chamadas separadas (adjustProductStock + saveOrderFast), que não
+// tinha proteção contra duas tentativas de cancelamento simultâneas.
+export const cancelPresale = async (
+  presaleId: string
+): Promise<{ ok: boolean; error?: string; alreadyCancelled?: boolean }> => {
+  try {
+    const res = await apiFetch(`/api/presales/${presaleId}/cancel`, { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: body.error || 'Erro ao cancelar pedido' };
+    }
+
+    state.orders = state.orders.map((o: any) => o.id === presaleId ? { ...o, status: 'cancelled' } : o);
+    window.dispatchEvent(new Event('ordersUpdated'));
+
+    for (const { productId, newStock } of (body.restoredStock || [])) {
+      state.products = state.products.map((p: any) =>
+        p.id === productId ? { ...p, stock: newStock } : p
+      );
+    }
+    window.dispatchEvent(new Event('productsUpdated'));
+
+    return { ok: true, alreadyCancelled: !!body.alreadyCancelled };
+  } catch (err) {
+    console.error('cancelPresale:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
 };
 
 export const getPurchaseOrders = (): PurchaseOrder[] => state.purchaseOrders;
@@ -2357,6 +2431,49 @@ export const saveReturn = async (ret: ProductReturn): Promise<boolean> => {
   } catch (error) {
     console.error('Erro ao salvar devolução:', error);
     return false;
+  }
+};
+
+// F11 (auditoria de estoque) — devolução/troca atômica no servidor: valida a
+// venda original e as quantidades devolvidas, expande kits nos componentes
+// reais (server/services/kits.js), devolve/retira estoque, cria
+// ProductReturn+ReturnItem+ExchangeItem, lançamento de caixa e crédito do
+// cliente — tudo numa única transação. Substitui o padrão antigo de até 4
+// chamadas HTTP separadas (adjustProductStock + saveCashFlow + saveReturn +
+// adjustCustomerCredit), que não expandia kits e não tinha proteção real
+// contra duplo clique/retry.
+export const processReturn = async (
+  saleId: string,
+  payload: {
+    id: string;
+    returnItems: ReturnItem[];
+    exchangeItems: SaleItem[];
+    resolution: 'refund' | 'credit' | 'exchange';
+    refundMethod?: string;
+  }
+): Promise<{ ok: boolean; error?: string; productReturn?: ProductReturn }> => {
+  try {
+    const res = await apiFetch(`/api/sales/${saleId}/return`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: body.error || 'Erro ao processar devolução/troca' };
+    }
+
+    const productReturn = body.productReturn as ProductReturn;
+    state.returns = [productReturn, ...state.returns.filter(r => r.id !== productReturn.id)];
+    window.dispatchEvent(new Event('returnsUpdated'));
+    // Estoque, caixa e crédito são sincronizados pelo polling/socket normal
+    // (evento 'data:changed' já emitido pelo servidor); não recalcula nada
+    // localmente aqui.
+
+    return { ok: true, productReturn };
+  } catch (err) {
+    console.error('processReturn:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
   }
 };
 

@@ -895,6 +895,20 @@ models.forEach(modelName => {
         await prisma.presaleItem.deleteMany({ where: { presaleId: req.params.id } });
       }
       if (modelName === 'sale') {
+        // F8 (auditoria de estoque): uma venda ainda ATIVA (não cancelada)
+        // decrementou estoque de verdade no banco. Excluí-la direto apagava
+        // o registro sem nunca devolver esse estoque e sem deixar rastro de
+        // que a baixa aconteceu (a venda simplesmente sumia do histórico).
+        // Exige cancelar primeiro — /api/sales/:id/cancel já devolve o
+        // estoque corretamente (inclusive componentes de kit) antes de
+        // permitir a exclusão.
+        const saleToDelete = await prisma.sale.findUnique({ where: { id: req.params.id }, select: { status: true } });
+        if (saleToDelete && saleToDelete.status !== 'cancelled') {
+          return res.status(409).json({
+            error: 'Esta venda ainda está ativa e afeta o estoque. Cancele a venda antes de excluí-la.',
+            hint: 'Use POST /api/sales/:id/cancel para cancelar (devolve o estoque) e depois exclua.',
+          });
+        }
         await prisma.saleItem.deleteMany({ where: { saleId: req.params.id } });
       }
       if (modelName === 'purchaseOrder') {

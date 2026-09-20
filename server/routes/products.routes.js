@@ -7,6 +7,7 @@ import { getSyncCache } from '../middleware/cache.js';
 import { getRequestSessionId } from '../middleware/session.js';
 import { safeParseFloat, safeParseInt } from '../utils/parsing.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
+import { getKitComponentsMap } from '../services/kits.js';
 
 const ProductPutSchema = z.object({
   name: z.string().min(1).max(500),
@@ -21,6 +22,12 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         orderBy: { name: 'asc' }
       });
 
+      // F14: composição dos kits — antes só vivia no navegador que editou o
+      // produto por último e nunca chegava aos outros terminais. Uma única
+      // query extra para todos os kits da lista (evita N+1).
+      const kitProductIds = products.filter(p => p.isKit).map(p => p.id);
+      const kitComponentsMap = await getKitComponentsMap(prisma, kitProductIds);
+
       // Mapeia de volta para o formato que o frontend espera (strings em vez de objetos)
       // purchaseHistory não é carregado aqui — buscar sob demanda via GET /api/products/:id
       const formatted = products.map(p => ({
@@ -32,6 +39,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         promoActive: !!p.promoActive,
         superPromo: !!p.superPromo,
         isActive: p.isActive !== false,
+        kitItems: p.isKit ? (kitComponentsMap.get(p.id) || []) : undefined,
       }));
 
       res.json(formatted);
@@ -169,6 +177,27 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
             ));
           }
 
+          // F14 (auditoria de estoque): persiste a composição do kit — ver
+          // comentário equivalente no PUT /api/products/:id.
+          if (!item.isKit) {
+            if (item.kitItems !== undefined) {
+              await tx.kitItem.deleteMany({ where: { kitProductId: item.id.toString() } });
+            }
+          } else if (Array.isArray(item.kitItems)) {
+            const validKitItems = item.kitItems.filter(ki => ki && ki.productId && Number(ki.quantity) > 0);
+            await tx.kitItem.deleteMany({ where: { kitProductId: item.id.toString() } });
+            if (validKitItems.length > 0) {
+              await tx.kitItem.createMany({
+                data: validKitItems.map(ki => ({
+                  id: `kit_${item.id.toString()}_${ki.productId}_${Math.random().toString(36).slice(2, 8)}`,
+                  kitProductId: item.id.toString(),
+                  componentProductId: ki.productId,
+                  quantity: safeParseFloat(ki.quantity),
+                })),
+              });
+            }
+          }
+
           // Registra movimentação se houver hint e estoque mudou
           if (movType && prevProd != null) {
             const prevStock = prevProd.stock;
@@ -279,6 +308,9 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         },
       });
       if (!product) return res.status(404).json({ error: 'Produto não encontrado' });
+      const kitItems = product.isKit
+        ? (await getKitComponentsMap(prisma, [product.id])).get(product.id) || []
+        : undefined;
       res.json({
         ...product,
         category: product.category?.name || '',
@@ -288,6 +320,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         promoActive: !!product.promoActive,
         superPromo: !!product.superPromo,
         isActive: product.isActive !== false,
+        kitItems,
       });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
@@ -312,15 +345,21 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       });
       // #endregion
 
-      // Extrai metadados de movimentação (não fazem parte do schema de produto)
-      const movementType   = item._movementType   || null;
-      const movementReason = item._movementReason  || null;
-      const movementRef    = item._movementRef     || null;
-
-      // Lê estoque atual ANTES do upsert para calcular a movimentação
-      const existingForMovement = movementType
-        ? await prisma.product.findUnique({ where: { id }, select: { stock: true, name: true } })
-        : null;
+      // F5 (auditoria de estoque): `_movementType`/`_movementReason`/`_movementRef`
+      // eram metadados de um mecanismo que tentava registrar uma movimentação
+      // de estoque a partir do `stock` absoluto enviado por este PUT. Esse
+      // mecanismo nunca chegou a funcionar de verdade para produto NOVO
+      // (existingForMovement era sempre null nesse caso, então a condição
+      // abaixo nunca era satisfeita) e, para produto EXISTENTE, ficou
+      // incompatível com a correção abaixo (que impede este endpoint de
+      // gravar `stock` em produtos já existentes) — manter esse bloco
+      // criaria movimentações fantasma, com previousStock/newStock que não
+      // batem com nenhuma mudança real. Removido; mantém-se só a extração de
+      // `movementType` para não quebrar o payload do debug-point no fim da
+      // rota.
+      const movementType = item._movementType || null;
+      const movementStartedAt = performance.now();
+      const movementFinishedAt = performance.now();
 
       const categoryStartedAt = performance.now();
       let categoryId = null;
@@ -362,7 +401,10 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         repricePrice: safeParseFloat(item.repricePrice),
         isKit: !!item.isKit,
         kitPrice: safeParseFloat(item.kitPrice),
-        stock: safeParseFloat(item.stock),
+        // F5 (auditoria de estoque): `stock` NUNCA entra aqui — este objeto
+        // é usado tanto para `update` (produto existente) quanto, com
+        // `stock` adicionado explicitamente, para `create` (produto novo)
+        // logo abaixo. Ver comentário no upsert.
         minStock: safeParseFloat(item.minStock),
         barcode: item.barcode || '',
         imageUrl: item.imageUrl || '',
@@ -379,11 +421,29 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       const putUpdateData = { ...productData };
       if (!item.packagesConfig) delete putUpdateData.packagesConfig;
 
+      // F5 (auditoria de estoque) — CORREÇÃO:
+      // Produto EXISTENTE: `putUpdateData` nunca inclui `stock` — o Prisma
+      // simplesmente não toca nessa coluna. Toda alteração de estoque de um
+      // produto que já existe tem que passar pelo ajuste atômico
+      // (/api/products/stock-adjust) ou pelas rotas de venda/cancelamento/
+      // troca, nunca por este PUT de dados cadastrais.
+      // Produto NOVO: sem risco de concorrência (a linha não existe ainda),
+      // então o estoque inicial informado no formulário é gravado
+      // normalmente — comportamento preservado sem nenhuma mudança.
+      //
+      // Antes, `stock` ia para os dois casos como valor absoluto vindo do
+      // cliente. Um recebimento de mercadoria (ou a edição manual do
+      // cadastro) fazia: 1) ajuste atômico de estoque, pega o `newStock`
+      // certo do servidor; 2) chama este PUT com esse `newStock`. Se uma
+      // venda concorrente decrementasse o estoque bem no intervalo entre os
+      // passos 1 e 2 (duas chamadas HTTP separadas), o passo 2 sobrescrevia
+      // esse decremento de volta para o valor "congelado" do passo 1 —
+      // perdendo a baixa da venda concorrente silenciosamente.
       const upsertStartedAt = performance.now();
       await prisma.product.upsert({
         where: { id },
         update: putUpdateData,
-        create: { id, ...productData },
+        create: { id, ...productData, stock: safeParseFloat(item.stock) },
       });
       const upsertFinishedAt = performance.now();
 
@@ -400,41 +460,31 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       }
       const purchaseHistoryFinishedAt = performance.now();
 
-      // Registra movimentação de estoque se solicitado e o estoque mudou
-      const movementStartedAt = performance.now();
-      if (movementType && existingForMovement != null) {
-        const prevStock = existingForMovement.stock;
-        const newStock  = safeParseFloat(item.stock);
-        const qty       = Math.round((newStock - prevStock) * 1000) / 1000;
-        if (qty !== 0) {
-          // Tenta obter sessão mesmo em endpoint não-autenticado
-          const sessionId = getRequestSessionId(req);
-          let opId = null; let opName = null;
-          if (sessionId) {
-            try {
-              const sess = await prisma.session.findUnique({ where: { id: sessionId }, select: { userId: true, username: true } });
-              opId   = sess?.userId   || null;
-              opName = sess?.username || null;
-            } catch (_) {}
-          }
-          await createStockMovement(prisma, {
-            productId:    id,
-            productName:  existingForMovement.name || item.name || null,
-            operatorId:   opId,
-            operatorName: opName,
-            registerId:   item._movementRegisterId || null,
-            type:         movementType,
-            quantity:     qty,
-            previousStock: prevStock,
-            newStock,
-            unitCost:     safeParseFloat(item.buyPrice) || null,
-            totalCost:    null,
-            reason:       movementReason,
-            referenceId:  movementRef,
-          });
+      // F14 (auditoria de estoque): persiste a composição do kit — antes só
+      // existia no navegador que editou o produto por último, então o
+      // servidor nunca sabia os componentes reais pra dar baixa neles.
+      // Substitui a receita inteira (delete + insert, mesma transação) só
+      // quando o payload realmente trouxe `kitItems`; limpa se o produto
+      // deixou de ser kit; não mexe se o campo nem veio (edição que não
+      // envolve kit não pode apagar a receita existente).
+      if (!item.isKit) {
+        if (item.kitItems !== undefined) {
+          await prisma.kitItem.deleteMany({ where: { kitProductId: id } });
         }
+      } else if (Array.isArray(item.kitItems)) {
+        const validKitItems = item.kitItems.filter(ki => ki && ki.productId && Number(ki.quantity) > 0);
+        await prisma.$transaction([
+          prisma.kitItem.deleteMany({ where: { kitProductId: id } }),
+          ...(validKitItems.length > 0 ? [prisma.kitItem.createMany({
+            data: validKitItems.map(ki => ({
+              id: `kit_${id}_${ki.productId}_${Math.random().toString(36).slice(2, 8)}`,
+              kitProductId: id,
+              componentProductId: ki.productId,
+              quantity: safeParseFloat(ki.quantity),
+            })),
+          })] : []),
+        ]);
       }
-      const movementFinishedAt = performance.now();
 
       const pushStartedAt = performance.now();
       const _updProd = await prisma.product.findUnique({ where: { id } }).catch(() => null);

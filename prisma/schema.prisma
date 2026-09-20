@@ -67,12 +67,34 @@ model Product {
   consumptions       ConsumptionItem[]
   purchaseHistory    PurchaseRecord[]
   purchaseOrderItems PurchaseOrderItem[]
+  // F14 (auditoria de estoque): receita do kit (quando isKit=true) — antes só
+  // existia em memória no navegador (src/store/data.ts Product.kitItems) e
+  // nunca era persistida; o servidor não tinha como saber os componentes de
+  // um kit para dar baixa correta neles. Ver server/services/kits.js.
+  kitComponents      KitItem[]           @relation("KitComponents")
+  partOfKits         KitItem[]           @relation("KitComponentOf")
 
   @@index([categoryId])
   @@index([barcode])
   @@index([name])
   @@index([stock])
   @@index([isActive])
+}
+
+// Receita de um kit — cada linha é "1 unidade do kit consome `quantity`
+// unidades de `componentProduct`". Criado via raw SQL em applyMigrations()
+// (mesmo padrão do StockMovement); nunca recalcular estoque a partir daqui,
+// só ler a composição.
+model KitItem {
+  id                 String  @id @default(uuid())
+  kitProductId       String
+  kitProduct         Product @relation("KitComponents", fields: [kitProductId], references: [id], onDelete: Cascade)
+  componentProductId String
+  componentProduct   Product @relation("KitComponentOf", fields: [componentProductId], references: [id], onDelete: Cascade)
+  quantity           Float
+
+  @@index([kitProductId])
+  @@index([componentProductId])
 }
 
 model PurchaseRecord {
@@ -491,6 +513,14 @@ model StockMovement {
   totalCost     Float?
   reason        String?
   referenceId   String?
+  // Chave de idempotência do COMANDO que gerou esta movimentação (não do
+  // documento de origem — o mesmo referenceId pode legitimamente gerar
+  // várias movimentações ao longo do tempo, ex.: duas edições de venda
+  // distintas). Nula em movimentações antigas e em chamadores que ainda não
+  // enviam a chave. Unicidade aplicada via índice único PARCIAL criado em
+  // applyMigrations() (Prisma não suporta índice único parcial no schema) —
+  // ver server/db/migrations.js.
+  idempotencyKey String?
   createdAt     DateTime @default(now())
 
   @@index([productId])
@@ -498,6 +528,7 @@ model StockMovement {
   @@index([type])
   @@index([createdAt])
   @@index([referenceId])
+  @@index([idempotencyKey])
 }
 
 // Tabela imutável de auditoria — nunca deletar, apenas inserir

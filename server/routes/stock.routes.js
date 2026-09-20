@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { zodError } from '../utils/formatting.js';
+import { withSerializableRetry } from '../utils/dbRetry.js';
 
 const StockAdjustSchema = z.object({
   changes: z.array(z.object({
@@ -11,6 +12,11 @@ const StockAdjustSchema = z.object({
     type: z.string().min(1),
     reason: z.string().optional().nullable(),
     referenceId: z.string().optional().nullable(),
+    // F3 — chave de idempotência do COMANDO (não do documento de origem).
+    // Opcional por compatibilidade com chamadores ainda não atualizados,
+    // mas fortemente recomendada: sem ela, esta operação específica não
+    // tem proteção contra duplo clique/retry (ver comentário na rota).
+    idempotencyKey: z.string().min(1).max(200).optional().nullable(),
   })).min(1),
   registerId: z.string().optional().nullable(),
 });
@@ -27,6 +33,26 @@ export function registerStockRoutes(app, { prisma, io, getSyncCache }) {
   // mesma semântica que o código antigo já tinha ao usar Math.max(0, ...).
   // Usado por: cancelamento de pedido, devolução/troca, edição de venda,
   // consumo interno, recebimento, ajustes em massa, fechamento de caixa etc.
+  //
+  // F3 (auditoria de estoque) — IDEMPOTÊNCIA:
+  // Cada `change` pode trazer um `idempotencyKey` — uma chave que identifica
+  // de forma inequívoca UM COMANDO de ajuste (ex.: um clique específico em
+  // "Salvar Alterações"), gerada pelo chamador. Não usamos `referenceId +
+  // type + productId` como chave, porque essa combinação pode legitimamente
+  // se repetir (ex.: duas edições distintas da mesma venda, em momentos
+  // diferentes, geram dois movimentos válidos com o mesmo referenceId).
+  //
+  // A checagem ("essa chave já foi aplicada?") e a aplicação (UPDATE do
+  // estoque + INSERT do movimento) acontecem dentro da MESMA transação
+  // Serializable — nunca "checa fora, aplica depois". Sob duas requisições
+  // genuinamente simultâneas com a mesma chave, o Postgres garante que uma
+  // das duas transações aborte com erro de serialização (nunca deixa as
+  // duas lerem "não existe" e gravarem as duas); a perdedora é reexecutada
+  // automaticamente (withSerializableRetry) e, ao reconsultar, encontra a
+  // chave já aplicada pela vencedora — resultado final idempotente em vez
+  // de estoque duplicado ou erro exposto ao operador. O índice único
+  // parcial em StockMovement.idempotencyKey (ver migrations.js) é a segunda
+  // camada de defesa, independente do nível de isolamento da transação.
   // ============================================================
   app.post('/api/products/stock-adjust', requireAuth, async (req, res) => {
     const parsed = StockAdjustSchema.safeParse(req.body);
@@ -37,9 +63,28 @@ export function registerStockRoutes(app, { prisma, io, getSyncCache }) {
     const session = req.sessionData;
 
     try {
-      const applied = await prisma.$transaction(async (tx) => {
+      const applied = await withSerializableRetry(() => prisma.$transaction(async (tx) => {
         const results = [];
-        for (const { productId, delta, type, reason, referenceId } of changes) {
+        for (const { productId, delta, type, reason, referenceId, idempotencyKey } of changes) {
+          // Comando já processado antes (retry de rede, duplo clique que
+          // escapou do guard visual, ou a segunda tentativa depois de uma
+          // transação concorrente vencedora) — não reaplica o delta.
+          if (idempotencyKey) {
+            const already = await tx.stockMovement.findFirst({
+              where: { idempotencyKey },
+              select: { productId: true, previousStock: true, newStock: true },
+            });
+            if (already) {
+              results.push({
+                productId: already.productId,
+                previousStock: already.previousStock,
+                newStock: already.newStock,
+                deduped: true,
+              });
+              continue;
+            }
+          }
+
           const product = await tx.product.findUnique({
             where: { id: productId },
             select: { id: true, name: true, stock: true },
@@ -64,12 +109,13 @@ export function registerStockRoutes(app, { prisma, io, getSyncCache }) {
               type, quantity: actualDelta, previousStock, newStock,
               reason:      reason || null,
               referenceId: referenceId || null,
+              idempotencyKey: idempotencyKey || null,
             });
           }
-          results.push({ productId, previousStock, newStock });
+          results.push({ productId, previousStock, newStock, deduped: false });
         }
         return results;
-      }, { isolationLevel: 'Serializable', timeout: 15000 });
+      }, { isolationLevel: 'Serializable', timeout: 15000 }));
 
       // Atualiza estoque no fast_shared cache (mesmo padrão do checkout)
       const sharedCache = getSyncCache?.('fast_shared');

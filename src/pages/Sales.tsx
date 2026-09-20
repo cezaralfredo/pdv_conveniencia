@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { getSales, saveSales, saveSale, deleteSale, cancelSale, Sale, SaleItem, getCustomers, adjustCustomerCredit, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, adjustProductStock, getCashFlow, saveCashFlow, getCurrentRegister, CashFlow, ProductReturn, saveReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -28,6 +28,7 @@ export default function Sales() {
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [originalSale, setOriginalSale] = useState<Sale | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [pendingAuthAction, setPendingAuthAction] = useState<{type: 'edit' | 'delete' | 'return' | 'pdv-trade', sale: Sale} | null>(null);
   const navigate = useNavigate();
   const [editSearch, setEditSearch] = useState('');
@@ -47,6 +48,12 @@ export default function Sales() {
   const [selectedDate, setSelectedDate] = useState<string>('');
 
   // Return/exchange modal state
+  // F11 (auditoria de estoque): id gerado UMA vez por tentativa de devolução
+  // (não a cada clique) — é ele que o servidor usa como chave de
+  // idempotência em POST /api/sales/:id/return. Gerar um id novo a cada
+  // clique tornaria um duplo clique genuíno indistinguível de duas
+  // devoluções diferentes para o servidor.
+  const returnIdRef = useRef<string | null>(null);
   const [returnSale, setReturnSale] = useState<Sale | null>(null);
   const [returnStep, setReturnStep] = useState<1 | 2 | 3>(1);
   const [returnSelections, setReturnSelections] = useState<Record<number, { selected: boolean; qty: number; reason: string }>>({});
@@ -55,6 +62,7 @@ export default function Sales() {
   const [returnExchangeItems, setReturnExchangeItems] = useState<SaleItem[]>([]);
   const [returnExchangeSearch, setReturnExchangeSearch] = useState('');
   const [returnShowExchangeResults, setReturnShowExchangeResults] = useState(false);
+  const [isProcessingReturn, setIsProcessingReturn] = useState(false);
 
   useEffect(() => {
     void loadHistoricalData(['sales']).finally(() => setDataLoading(false));
@@ -127,6 +135,7 @@ export default function Sales() {
   };
 
   const openReturnModal = (sale: Sale) => {
+    returnIdRef.current = null; // nova tentativa de devolução → novo id
     setReturnSale(sale);
     setReturnStep(1);
     const initial: Record<number, { selected: boolean; qty: number; reason: string }> = {};
@@ -143,6 +152,26 @@ export default function Sales() {
   };
 
   const handleConfirmReturn = async () => {
+    // F4 (auditoria de estoque): guard de UX contra duplo clique — a
+    // garantia real contra duplicidade é do backend (idempotência do
+    // /api/products/stock-adjust, F3), não deste guard.
+    if (!returnSale || !returnResolution || isProcessingReturn) return;
+    setIsProcessingReturn(true);
+    try {
+      await confirmReturnInternal();
+    } finally {
+      setIsProcessingReturn(false);
+    }
+  };
+
+  const confirmReturnInternal = async () => {
+    // F11 (auditoria de estoque): a operação inteira (validar venda,
+    // validar quantidade devolvida, expandir kits, ajustar estoque dos
+    // componentes reais, lançar caixa, creditar cliente e criar o registro
+    // da devolução) agora é UMA chamada atômica no servidor — ver
+    // POST /api/sales/:id/return. Substitui as até 4 chamadas HTTP
+    // separadas de antes, que não expandiam kit e não tinham proteção real
+    // contra duplo clique/retry.
     if (!returnSale || !returnResolution) return;
 
     type SelEntry = { selected: boolean; qty: number; reason: string };
@@ -159,63 +188,14 @@ export default function Sales() {
     const exchangeTotal = returnExchangeItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const balance = returnedTotal - exchangeTotal;
 
-    // 1. Restore stock for returned items — ajuste atômico por delta no
-    // servidor (nunca escreve um valor absoluto calculado no cache local).
-    const returnProductIds = new Set([
-      ...selectedList.map(si => si.item.productId).filter(Boolean),
-      ...returnExchangeItems.map(ei => ei.productId).filter(Boolean),
-    ]);
-    const stockChanges = Array.from(returnProductIds).map(productId => {
-      const toReturn = selectedList.filter(si => si.item.productId === productId).reduce((s, si) => s + si.qty, 0);
-      const toDeduct = returnExchangeItems.filter(ei => ei.productId === productId).reduce((s, ei) => s + ei.quantity, 0);
-      return { productId: productId as string, delta: toReturn - toDeduct, type: 'return' as const, referenceId: returnSale.id };
-    }).filter(c => c.delta !== 0);
+    // Id gerado uma única vez por tentativa (ver returnIdRef acima) — um
+    // retry ou duplo clique reenvia o MESMO id, que o servidor reconhece
+    // como a mesma operação e não reaplica nenhum efeito colateral.
+    if (!returnIdRef.current) returnIdRef.current = generateId();
+    const returnId = returnIdRef.current;
 
-    if (stockChanges.length > 0) {
-      const stockResult = await adjustProductStock(stockChanges, getCurrentRegister()?.id);
-      if (!stockResult.ok) {
-        toast.error(stockResult.error || 'Erro ao ajustar estoque da devolução.');
-        return;
-      }
-      setProducts(getProducts());
-    }
-
-    // 2. Cash flow
-    if (returnResolution !== 'credit') {
-      const activeRegister = getCurrentRegister();
-      if (activeRegister) {
-        const cashFlow = getCashFlow();
-        const entries: CashFlow[] = [];
-        if (returnResolution === 'refund') {
-          entries.push({
-            id: generateId(),
-            type: 'out',
-            amount: returnedTotal,
-            description: `Devolução Venda #${returnSale.id.slice(-6)} (${returnRefundMethod})`,
-            date: new Date().toISOString(),
-            registerId: activeRegister.id,
-          });
-        } else if (returnResolution === 'exchange' && balance !== 0) {
-          entries.push({
-            id: generateId(),
-            type: balance > 0 ? 'out' : 'in',
-            amount: Math.abs(balance),
-            description: `Troca Venda #${returnSale.id.slice(-6)} - ${balance > 0 ? 'diferença devolvida' : 'diferença cobrada'}`,
-            date: new Date().toISOString(),
-            registerId: activeRegister.id,
-          });
-        }
-        if (entries.length > 0) await saveCashFlow([...entries, ...cashFlow]);
-      }
-    }
-
-    // 3. Save return record
-    const returnRecord: ProductReturn = {
-      id: generateId(),
-      date: new Date().toISOString(),
-      originalSaleId: returnSale.id,
-      customerId: returnSale.customerId,
-      customerName: returnSale.customerName || getCustomerName(returnSale),
+    const result = await processReturn(returnSale.id, {
+      id: returnId,
       returnItems: selectedList.map(si => ({
         productId: si.item.productId,
         name: si.item.name,
@@ -224,51 +204,39 @@ export default function Sales() {
         reason: si.reason || undefined,
       })),
       exchangeItems: returnExchangeItems,
-      returnedTotal,
-      exchangeTotal,
-      balance,
       resolution: returnResolution,
       refundMethod: returnResolution === 'refund' ? returnRefundMethod : undefined,
-      registerId: getCurrentRegister()?.id,
-    };
-    // Aborta o restante do fluxo (crédito, impressão) se a devolução não foi
-    // realmente salva — antes, uma falha aqui era engolida silenciosamente:
-    // o recibo saía impresso e o cliente era creditado mesmo sem nenhum
-    // registro da devolução no banco.
-    const returnSaved = await saveReturn(returnRecord);
-    if (!returnSaved) {
-      toast.error('Erro ao salvar a devolução. Verifique sua conexão e tente novamente.');
+    });
+
+    if (!result.ok || !result.productReturn) {
+      toast.error(result.error || 'Erro ao processar devolução/troca. Verifique sua conexão e tente novamente.');
       return;
     }
 
-    // 3b. Increment customer credit when resolution is 'credit' — delta
-    // atômico no servidor, nunca cálculo absoluto a partir do cache local.
-    if (returnResolution === 'credit' && returnSale?.customerId) {
-      const creditResult = await adjustCustomerCredit(returnSale.customerId, returnedTotal);
-      if (!creditResult.ok) {
-        toast.error(creditResult.error || 'Devolução salva, mas houve erro ao creditar o cliente.');
-      }
-      setCustomers(getCustomers());
-    }
+    setProducts(getProducts());
+    if (returnResolution === 'credit') setCustomers(getCustomers());
 
-    // 4. Print
+    // Print — usa os totais recalculados pelo servidor (result.productReturn),
+    // não os calculados localmente, que podiam divergir por arredondamento.
     const settings = getCompanySettings();
+    const savedReturn = result.productReturn;
     printReturnReceipt({
       companyName: settings.name || 'GELADÃO SUL',
-      returnId: returnRecord.id.slice(-8),
+      returnId: savedReturn.id.slice(-8),
       date: new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
       originalSaleId: returnSale.id,
-      customerName: returnRecord.customerName,
-      returnItems: returnRecord.returnItems,
+      customerName: savedReturn.customerName || getCustomerName(returnSale),
+      returnItems: savedReturn.returnItems,
       exchangeItems: returnExchangeItems.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
-      returnedTotal,
-      exchangeTotal,
-      balance,
+      returnedTotal: savedReturn.returnedTotal,
+      exchangeTotal: savedReturn.exchangeTotal,
+      balance: savedReturn.balance,
       resolution: returnResolution,
       refundMethod: returnRefundMethod,
     });
 
-    // 5. Reset
+    // Reset
+    returnIdRef.current = null;
     setReturnSale(null);
     setReturnStep(1);
     setReturnSelections({});
@@ -851,13 +819,13 @@ export default function Sales() {
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 print:hidden"
             onClick={(e) => {
-              if (e.target === e.currentTarget) {
+              if (e.target === e.currentTarget && !isSavingEdit) {
                 setShowEditModal(false);
                 setEditingSale(null);
               }
             }}
           >
-            <motion.div 
+            <motion.div
               initial={{ scale: 0.95, y: 20 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 20 }}
@@ -868,7 +836,11 @@ export default function Sales() {
                   <h3 className="text-xl font-bold text-gray-900">Editar Itens da Venda</h3>
                   <p className="text-sm text-gray-500 font-mono">#{editingSale.id.slice(-6)}</p>
                 </div>
-                <button onClick={() => { setShowEditModal(false); setEditingSale(null); setEditSearch(''); }} className="text-gray-400 hover:text-gray-600">
+                <button
+                  onClick={() => { if (!isSavingEdit) { setShowEditModal(false); setEditingSale(null); setEditSearch(''); } }}
+                  disabled={isSavingEdit}
+                  className="text-gray-400 hover:text-gray-600 disabled:opacity-50"
+                >
                   <X className="w-6 h-6" />
                 </button>
               </div>
@@ -1053,84 +1025,54 @@ export default function Sales() {
               </div>
 
               <div className="flex gap-3">
-                <Button 
-                  variant="outline" 
-                  className="flex-1 h-12" 
+                <Button
+                  variant="outline"
+                  className="flex-1 h-12"
+                  disabled={isSavingEdit}
                   onClick={() => { setShowEditModal(false); setEditingSale(null); }}
                 >
                   Cancelar
                 </Button>
-                <Button 
-                  className="flex-1 h-12 bg-mr-red hover:bg-mr-red-dark text-white" 
+                <Button
+                  className="flex-1 h-12 bg-mr-red hover:bg-mr-red-dark text-white disabled:opacity-60"
+                  disabled={isSavingEdit}
                   onClick={async () => {
-                    if (!editingSale || !originalSale) return;
-
-                    // 1. Ajuste atômico de estoque por delta — devolve as quantidades
-                    // originais e desconta as novas, somadas por produto, aplicadas
-                    // sobre o estoque real do banco (não sobre o cache local).
-                    const editDeltaMap = new Map<string, number>();
-                    originalSale.items.forEach(item => {
-                      if (!item.productId) return;
-                      editDeltaMap.set(item.productId, (editDeltaMap.get(item.productId) || 0) + Number(item.quantity));
-                    });
-                    editingSale.items.forEach(item => {
-                      if (!item.productId) return;
-                      editDeltaMap.set(item.productId, (editDeltaMap.get(item.productId) || 0) - Number(item.quantity));
-                    });
-                    const editStockChanges = Array.from(editDeltaMap.entries())
-                      .filter(([, delta]) => delta !== 0)
-                      .map(([productId, delta]) => ({ productId, delta, type: 'edit_sale' as const, referenceId: editingSale.id }));
-
-                    if (editStockChanges.length > 0) {
-                      const stockResult = await adjustProductStock(editStockChanges, getCurrentRegister()?.id);
-                      if (!stockResult.ok) {
-                        toast.error(stockResult.error || 'Erro ao ajustar estoque da venda.');
+                    // F2/F6 (auditoria de estoque): a edição inteira (delta de
+                    // estoque, substituição dos itens, total recalculado e
+                    // diferença de caixa) agora é UMA chamada atômica no
+                    // servidor (ver /api/sales/:id/edit) em vez de 2-4
+                    // chamadas HTTP separadas — nunca fica estoque ajustado
+                    // com a venda ainda na versão antiga, ou vice-versa. O
+                    // `disabled={isSavingEdit}' acima é só proteção de UX
+                    // contra duplo clique; a garantia real contra duplicidade
+                    // é do servidor (delta sempre calculado contra os itens
+                    // atuais no banco, nunca contra o que esta tela lembra).
+                    if (!editingSale || isSavingEdit) return;
+                    setIsSavingEdit(true);
+                    try {
+                      const result = await editSaleAtomic(editingSale.id, editingSale.items);
+                      if (!result.ok) {
+                        toast.error(result.error || 'Erro ao salvar alterações da venda.');
                         return;
                       }
-                      setProducts(getProducts());
-                    }
-
-                    // 2. Handle Cash Flow difference
-                    const difference = editingSale.total - originalSale.total;
-                    if (difference !== 0 && editingSale.paymentMethod !== 'Pagar Depois') {
-                      const activeRegister = getCurrentRegister();
-                      if (activeRegister) {
-                        const cashFlow = getCashFlow();
-                        const entry: CashFlow = {
-                          id: generateId(),
-                          type: difference > 0 ? 'in' : 'out',
-                          amount: Math.abs(difference),
-                          description: `Ajuste Venda ${editingSale.id.slice(-6)} (${difference > 0 ? 'Adição' : 'Troca/Remoção'})`,
-                          date: new Date().toISOString(),
-                          registerId: activeRegister.id
-                        };
-                        await saveCashFlow([entry, ...cashFlow]);
-                      }
-                    }
-
-                    // 3. Se a venda editada não tiver mais itens, vamos excluí-la completamente
-                    if (editingSale.items.length === 0) {
-                      const success = await deleteSale(editingSale.id);
-                      if (success) {
+                      if (result.deleted) {
                         setSales(prev => prev.filter(s => s.id !== editingSale.id));
-                        toast.success("Venda estornada (removida) com sucesso!");
+                        toast.success('Venda estornada (removida) com sucesso!');
                       } else {
-                        toast.error("Erro ao excluir venda no servidor. Verifique sua conexão.");
-                        return; // Não fecha o modal para o usuário tentar novamente
+                        setSales(prev => prev.map(s => s.id === editingSale.id ? { ...editingSale, total: result.total ?? editingSale.total } : s));
+                        toast.success('Venda editada com sucesso!');
                       }
-                    } else {
-                      setSales(prev => prev.map(s => s.id === editingSale.id ? editingSale : s));
-                      // await the saveSale operation so we know it finished syncing
-                      await saveSale(editingSale);
+                      setProducts(getProducts());
+                      setShowEditModal(false);
+                      setEditingSale(null);
+                      setOriginalSale(null);
+                    } finally {
+                      setIsSavingEdit(false);
                     }
-
-                    setShowEditModal(false);
-                    setEditingSale(null);
-                    setOriginalSale(null);
                   }}
                 >
                   <Check className="h-4 w-4 mr-2" />
-                  Salvar Alterações
+                  {isSavingEdit ? 'Salvando...' : 'Salvar Alterações'}
                 </Button>
               </div>
             </motion.div>
@@ -1146,7 +1088,7 @@ export default function Sales() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 print:hidden"
-            onClick={e => { if (e.target === e.currentTarget) setReturnSale(null); }}
+            onClick={e => { if (e.target === e.currentTarget && !isProcessingReturn) setReturnSale(null); }}
           >
             <motion.div
               initial={{ scale: 0.95, y: 20 }}
@@ -1163,7 +1105,7 @@ export default function Sales() {
                   </h3>
                   <p className="text-sm text-gray-500 font-mono">Venda #{returnSale.id.slice(-6)}</p>
                 </div>
-                <button onClick={() => setReturnSale(null)} className="text-gray-400 hover:text-gray-600"><X className="w-6 h-6" /></button>
+                <button onClick={() => !isProcessingReturn && setReturnSale(null)} disabled={isProcessingReturn} className="text-gray-400 hover:text-gray-600 disabled:opacity-50"><X className="w-6 h-6" /></button>
               </div>
 
               {/* Step indicator */}
@@ -1430,10 +1372,10 @@ export default function Sales() {
                   </div>
 
                   <div className="flex gap-3">
-                    <Button variant="outline" className="flex-1" onClick={() => setReturnStep(2)}>← Voltar</Button>
-                    <Button className="flex-1 bg-mr-red hover:bg-mr-red-dark text-white" onClick={handleConfirmReturn}>
+                    <Button variant="outline" className="flex-1" disabled={isProcessingReturn} onClick={() => setReturnStep(2)}>← Voltar</Button>
+                    <Button className="flex-1 bg-mr-red hover:bg-mr-red-dark text-white disabled:opacity-60" disabled={isProcessingReturn} onClick={handleConfirmReturn}>
                       <Printer className="w-4 h-4 mr-2" />
-                      Confirmar e Imprimir
+                      {isProcessingReturn ? 'Processando...' : 'Confirmar e Imprimir'}
                     </Button>
                   </div>
                 </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { getOrders, saveOrders, saveOrderFast, Order, OrderPayment, getCustomers, Customer, getProducts, adjustProductStock, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -299,41 +299,22 @@ export default function Orders() {
   };
 
   const confirmCancelOrder = async () => {
+    // F9 (auditoria de estoque): cancelamento agora é uma chamada atômica
+    // única no servidor (checagem de status + devolução de estoque, kits
+    // expandidos nos componentes reais, tudo na mesma transação) — ver
+    // POST /api/presales/:id/cancel. Substitui as duas chamadas separadas
+    // (ajustar estoque + salvar pedido) que não protegiam contra duas
+    // tentativas de cancelamento simultâneas da mesma ordem.
     if (!orderToCancel || isCancelling) return;
     const idToCancel = orderToCancel;
     setOrderToCancel(null);
     setIsCancelling(true);
 
     try {
-      const allOrders = getOrders();
-      const order = allOrders.find(o => o.id === idToCancel);
-      const cancelledOrder = order ? { ...order, status: 'cancelled' as const } : null;
-
-      if (cancelledOrder) {
-        // Ajuste atômico de estoque por delta — nunca escreve um valor
-        // absoluto calculado a partir do cache local do navegador.
-        const qtyByProduct = new Map<string, number>();
-        order!.items.forEach(i => {
-          if (!i.productId) return;
-          qtyByProduct.set(i.productId, (qtyByProduct.get(i.productId) || 0) + i.quantity);
-        });
-        const stockChanges = Array.from(qtyByProduct.entries()).map(([productId, delta]) => ({
-          productId, delta, type: 'cancel_order' as const, referenceId: idToCancel,
-        }));
-
-        try {
-          const [stockResult] = await Promise.all([
-            adjustProductStock(stockChanges, (order as any)?.registerId),
-            saveOrderFast(cancelledOrder),
-          ]);
-          if (!stockResult.ok) {
-            toast.error(stockResult.error || 'Erro ao estornar estoque do pedido.');
-            return;
-          }
-        } catch {
-          toast.error('Erro ao cancelar pedido. Verifique a conexão e tente novamente.');
-          return;
-        }
+      const result = await cancelPresale(idToCancel);
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao cancelar pedido. Verifique a conexão e tente novamente.');
+        return;
       }
 
       setOrders(prev => prev.filter(o => isPending(o.status) && o.id !== idToCancel));

@@ -3,6 +3,7 @@ import { createStockMovement } from './stock.js';
 import { assertOverridesAuthorized } from './priceAuth.js';
 import { paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
+import { expandItemsToStockDelta } from './kits.js';
 
 // Corpo da transação de troca (Sprint 1 da auditoria do PDV) — chamado de
 // dentro de `prisma.$transaction(tx => runTradeTransaction(tx, ...))` em
@@ -16,10 +17,14 @@ import { safeParseFloat } from '../utils/parsing.js';
 // qualquer chamada em `tx` lançar erro, a exceção sobe e o Prisma desfaz
 // tudo automaticamente — nada aqui precisa (nem deve) engolir erro num
 // try/catch silencioso.
-export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntries, session, consumeToken }) {
+// `stockChanges` continua aceito no parâmetro por compatibilidade com quem
+// ainda chama esta função (checkout.routes.js repassa o que vier no
+// payload), mas NUNCA é usado para decidir a movimentação de estoque — ver
+// bloco "1." abaixo (F14 estendido à troca).
+export async function runTradeTransaction(tx, { sale, cashFlowEntries, session, consumeToken }) {
   const id = sale.id.toString();
 
-  const existingSale = await tx.sale.findUnique({ where: { id }, select: { id: true } });
+  const existingSale = await tx.sale.findUnique({ where: { id }, include: { items: true } });
   if (!existingSale) throw new Error('Venda original não encontrada — não é possível concluir a troca.');
 
   // 0.5. Sprint 1 da auditoria do PDV — Correção 3: mesma checagem de
@@ -50,15 +55,35 @@ export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntr
     consumeToken,
   });
 
-  // 1. Ajuste de estoque por delta assinado (positivo = devolve ao
-  // estoque, negativo = retira) — mesmo padrão de stock-adjust,
-  // dentro da mesma transação da venda em vez de uma chamada à parte.
-  for (const { productId, delta } of stockChanges) {
+  // 1. Deriva o ajuste de estoque a partir dos ITENS REAIS — itens
+  // ORIGINAIS da venda (lidos agora, dentro desta transação) vs itens NOVOS
+  // da requisição — NUNCA do `stockChanges` calculado pelo cliente (F14
+  // estendido à troca). Expande kits nos componentes reais dos dois lados
+  // (server/services/kits.js — mesma regra já usada em checkout/
+  // cancelamento/edição); produto por peso, caixa/fardo, atacado e
+  // atacarejo já chegam com `quantity` na unidade real de estoque.
+  const { items: saleItems = [], ...saleData } = sale;
+  const [oldExpanded, newExpanded] = await Promise.all([
+    expandItemsToStockDelta(tx, existingSale.items),
+    expandItemsToStockDelta(tx, saleItems),
+  ]);
+  const derivedDelta = new Map();
+  for (const [productId, qty] of oldExpanded) derivedDelta.set(productId, (derivedDelta.get(productId) || 0) + qty);
+  for (const [productId, qty] of newExpanded) derivedDelta.set(productId, (derivedDelta.get(productId) || 0) - qty);
+  // delta > 0 → item removido/reduzido na troca → devolve ao estoque
+  // delta < 0 → item novo/aumentado na troca → retira do estoque
+
+  const stockChangesApplied = [];
+  for (const [productId, delta] of derivedDelta) {
+    if (!delta) continue;
     const product = await tx.product.findUnique({
       where: { id: productId },
       select: { id: true, name: true, stock: true },
     });
     if (!product) continue; // produto excluído — segue sem ajustar este item
+    if (delta < 0 && product.stock < Math.abs(delta)) {
+      throw new Error(`Estoque insuficiente para entregar "${product.name}" na troca.`);
+    }
 
     const previousStock = product.stock;
     const rows = await tx.$queryRawUnsafe(
@@ -82,10 +107,10 @@ export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntr
         referenceId: id,
       });
     }
+    stockChangesApplied.push({ productId, newStock });
   }
 
   // 2. Upsert da venda atualizada (mesmo id da venda original)
-  const { items: saleItems = [], ...saleData } = sale;
   const cleanSale = {
     total:         safeParseFloat(saleData.total),
     subtotal:      safeParseFloat(saleData.subtotal),
@@ -167,5 +192,5 @@ export async function runTradeTransaction(tx, { sale, stockChanges, cashFlowEntr
     });
   }
 
-  return { id, total: cleanSale.total, appliedOverrides };
+  return { id, total: cleanSale.total, appliedOverrides, stockChangesApplied };
 }

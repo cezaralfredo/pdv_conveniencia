@@ -26,7 +26,12 @@ function makeFakeTx({ failAt, stockOnHand = 10 } = {}) {
       findUnique: async (args) => {
         calls.push('sale.findUnique');
         maybeFail('sale.findUnique');
-        return { id: args.where.id };
+        // items: [] — venda original sem nenhum item sobreposto ao "p1" dos
+        // testes; o delta de estoque agora é DERIVADO (original vs novo,
+        // ver F14 estendido à troca) em vez de vir de `stockChanges`, então
+        // isso reproduz o mesmo delta líquido (-2 em p1) que os testes
+        // antigos esperavam.
+        return { id: args.where.id, items: [] };
       },
       update: async (args) => {
         calls.push('sale.update');

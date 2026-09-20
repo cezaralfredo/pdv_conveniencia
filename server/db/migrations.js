@@ -418,6 +418,67 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "idx_receivable_customerId" ON "Receivable"("customerId")`);
     console.log('✅ Contas a Pagar / Contas a Receber: tabelas e índices aplicados.');
 
+    // ── Auditoria de estoque (F3): chave de idempotência em StockMovement ────
+    // Coluna nova e nullable — todo registro histórico fica com
+    // idempotencyKey = NULL, que o índice único PARCIAL abaixo ignora de
+    // propósito (a unicidade só vale quando o chamador de fato informa uma
+    // chave). Aditivo e compatível com os dados existentes; rollback: basta
+    // ignorar a coluna/índice, nunca dropar.
+    // (O índice NÃO-único comum já vem do `@@index([idempotencyKey])` em
+    // schema.prisma, aplicado via `prisma db push` — só o índice ÚNICO
+    // PARCIAL abaixo precisa de SQL cru, porque o Prisma não tem sintaxe de
+    // schema para índice único com WHERE.)
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "StockMovement" ADD COLUMN IF NOT EXISTS "idempotencyKey" TEXT
+    `).catch(() => {});
+
+    // Confere duplicidade histórica ANTES de criar o índice único — mesma
+    // cautela usada na constraint stock >= 0 acima. Como a coluna é nova,
+    // o esperado é zero duplicidades, mas confirma antes de garantir no
+    // banco (nunca aplica uma constraint às cegas).
+    try {
+      const dupIdempotencyKeys = await prisma.$queryRawUnsafe(`
+        SELECT "idempotencyKey", COUNT(*) AS count
+        FROM "StockMovement"
+        WHERE "idempotencyKey" IS NOT NULL
+        GROUP BY "idempotencyKey"
+        HAVING COUNT(*) > 1
+      `);
+      if (dupIdempotencyKeys.length > 0) {
+        console.warn(
+          `⚠️ ${dupIdempotencyKeys.length} idempotencyKey(s) duplicada(s) em StockMovement — índice único NÃO aplicado. Investigar antes de tentar novamente:`,
+          dupIdempotencyKeys
+        );
+      } else {
+        await prisma.$executeRawUnsafe(`
+          CREATE UNIQUE INDEX IF NOT EXISTS "StockMovement_idempotencyKey_key"
+          ON "StockMovement"("idempotencyKey")
+          WHERE "idempotencyKey" IS NOT NULL
+        `);
+        console.log('✅ StockMovement.idempotencyKey: coluna e índice único parcial aplicados.');
+      }
+    } catch (e) {
+      console.warn('⚠️ StockMovement.idempotencyKey migration:', e.message);
+    }
+
+    // ── F14 (auditoria de estoque): receita de kits (KitItem) ────────────────
+    // Kits sempre tiveram isKit/kitPrice no Product, mas a composição
+    // (kitItems no frontend) nunca foi persistida — vivia só no estado do
+    // navegador que editou o produto por último, então o servidor nunca teve
+    // como dar baixa correta nos componentes reais de um kit vendido. Tabela
+    // nova, aditiva; nenhum dado existente é alterado.
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "KitItem" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "kitProductId" TEXT NOT NULL,
+        "componentProductId" TEXT NOT NULL,
+        "quantity" DOUBLE PRECISION NOT NULL,
+        CONSTRAINT "KitItem_kitProductId_fkey" FOREIGN KEY ("kitProductId") REFERENCES "Product"("id") ON DELETE CASCADE,
+        CONSTRAINT "KitItem_componentProductId_fkey" FOREIGN KEY ("componentProductId") REFERENCES "Product"("id") ON DELETE CASCADE
+      )
+    `).catch(err => console.warn('⚠️ KitItem table:', err.message));
+    console.log('✅ KitItem: tabela de composição de kits aplicada.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

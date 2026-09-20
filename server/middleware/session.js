@@ -99,4 +99,10 @@ export const cleanExpiredSessions = async () => {
   } catch { /* migration pendente */ }
 };
 
-setInterval(cleanExpiredSessions, 30 * 60 * 1000);
+// .unref() — não impede o processo de terminar sozinho quando este timer é o
+// único "handle" pendente. No servidor real isso nunca importa (o listener
+// HTTP já mantém o processo vivo); em testes que importam este módulo,
+// evita que a suíte fique pendurada para sempre depois de todos os testes
+// já terem passado (detectado ao adicionar testes de integração para F1/F3/
+// F5/F6 — auditoria de estoque).
+setInterval(cleanExpiredSessions, 30 * 60 * 1000).unref();
