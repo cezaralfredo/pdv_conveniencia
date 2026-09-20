@@ -6,7 +6,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, Receipt, Calendar, User as UserIcon, CreditCard, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
+import { Search, Receipt, Calendar, User as UserIcon, CreditCard, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet, TrendingUp } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
@@ -45,7 +45,9 @@ export default function Sales() {
     return `${y}-${m}-${day}`;
   };
   const todayStr = () => toLocalDateStr(new Date());
-  const [selectedDate, setSelectedDate] = useState<string>('');
+  // Sempre abre já filtrado em "Hoje" — o operador quer ver o resumo do dia
+  // corrente por padrão, não o histórico completo.
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayStr());
 
   // Return/exchange modal state
   // F11 (auditoria de estoque): id gerado UMA vez por tentativa de devolução
@@ -268,6 +270,28 @@ export default function Sales() {
     setVisibleCount(SALES_PAGE_SIZE);
   }, [search, selectedDate, sales.length]);
 
+  // Resumo do filtro atual (por padrão, o dia de hoje). Vendas canceladas
+  // ficam de fora — não representam faturamento nem lucro real, mesmo
+  // continuando visíveis (riscadas) na lista abaixo.
+  const salesSummary = useMemo(() => {
+    const productMap = new Map(products.map(p => [p.id, p]));
+    let total = 0;
+    let cardFees = 0;
+    let profit = 0;
+    filteredSales.forEach(sale => {
+      if (sale.status === 'cancelled') return;
+      total += sale.total;
+      cardFees += Number((sale as any).cardFee) || 0;
+      sale.items.forEach(rawItem => {
+        const item = resolveItemData(rawItem);
+        const product = productMap.get(item.productId);
+        const buyPrice = Number((item as any).buyPriceAtSale ?? product?.buyPrice ?? 0);
+        profit += (item.price - buyPrice) * item.quantity;
+      });
+    });
+    return { total, netReal: total - cardFees, profit };
+  }, [filteredSales, products]);
+
   const visibleSales = useMemo(
     () => filteredSales.slice(0, visibleCount),
     [filteredSales, visibleCount]
@@ -319,6 +343,36 @@ export default function Sales() {
           </Button>
         </div>
       )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-blue-50 to-indigo-50 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 shrink-0">
+            <DollarSign className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-blue-800 uppercase tracking-wider">Valor Total</p>
+            <p className="text-xl font-bold text-blue-700">{formatCurrency(salesSummary.total)}</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-emerald-50 to-teal-50 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
+            <Wallet className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Valor Líquido Real</p>
+            <p className="text-xl font-bold text-emerald-700">{formatCurrency(salesSummary.netReal)}</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-purple-50 to-fuchsia-50 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 shrink-0">
+            <TrendingUp className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-purple-800 uppercase tracking-wider">Lucro</p>
+            <p className="text-xl font-bold text-purple-700">{formatCurrency(salesSummary.profit)}</p>
+          </div>
+        </div>
+      </div>
 
       <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
