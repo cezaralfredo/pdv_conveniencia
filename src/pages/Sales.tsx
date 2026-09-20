@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays } from '@/store/data';
+import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -270,6 +270,10 @@ export default function Sales() {
     setVisibleCount(SALES_PAGE_SIZE);
   }, [search, selectedDate, sales.length]);
 
+  // Resumo financeiro (total/líquido/lucro) só é visível para admin/gerente
+  // — vendedores não devem ver margem/lucro da loja.
+  const isManagerialUser = isManagerialRole(currentUser?.roleId || '');
+
   // Resumo do filtro atual (por padrão, o dia de hoje). Vendas canceladas
   // ficam de fora — não representam faturamento nem lucro real, mesmo
   // continuando visíveis (riscadas) na lista abaixo.
@@ -344,35 +348,37 @@ export default function Sales() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-blue-50 to-indigo-50 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-            <DollarSign className="w-5 h-5" />
+      {isManagerialUser && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-blue-50 to-indigo-50 p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 shrink-0">
+              <DollarSign className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-blue-800 uppercase tracking-wider">Valor Total</p>
+              <p className="text-xl font-bold text-blue-700">{formatCurrency(salesSummary.total)}</p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-semibold text-blue-800 uppercase tracking-wider">Valor Total</p>
-            <p className="text-xl font-bold text-blue-700">{formatCurrency(salesSummary.total)}</p>
+          <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-emerald-50 to-teal-50 p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Valor Líquido Real</p>
+              <p className="text-xl font-bold text-emerald-700">{formatCurrency(salesSummary.netReal)}</p>
+            </div>
+          </div>
+          <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-purple-50 to-fuchsia-50 p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-purple-800 uppercase tracking-wider">Lucro</p>
+              <p className="text-xl font-bold text-purple-700">{formatCurrency(salesSummary.profit)}</p>
+            </div>
           </div>
         </div>
-        <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-emerald-50 to-teal-50 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
-            <Wallet className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Valor Líquido Real</p>
-            <p className="text-xl font-bold text-emerald-700">{formatCurrency(salesSummary.netReal)}</p>
-          </div>
-        </div>
-        <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-purple-50 to-fuchsia-50 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 shrink-0">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-purple-800 uppercase tracking-wider">Lucro</p>
-            <p className="text-xl font-bold text-purple-700">{formatCurrency(salesSummary.profit)}</p>
-          </div>
-        </div>
-      </div>
+      )}
 
       <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
