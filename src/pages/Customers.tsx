@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { Plus, Search, Edit, Trash2, Users, Phone, MessageCircle, MapPin, User as UserIcon, History, ShoppingBag, X, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatCurrencyInput, formatPhone, parseCurrency } from '@/lib/utils';
 
 export default function Customers() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -17,6 +17,7 @@ export default function Customers() {
   const [customerToDelete, setCustomerToDelete] = useState<string | null>(null);
   const [pendingAuthCustomerId, setPendingAuthCustomerId] = useState<string | null>(null);
   const [currentCustomer, setCurrentCustomer] = useState<Partial<Customer>>({});
+  const [creditInput, setCreditInput] = useState('');
   const [viewingHistory, setViewingHistory] = useState<Customer | null>(null);
 
   useEffect(() => {
@@ -33,16 +34,18 @@ export default function Customers() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const customerData = { ...currentCustomer, credit: parseCurrency(creditInput) };
     let newCustomers;
-    if (currentCustomer.id) {
-      newCustomers = customers.map(c => c.id === currentCustomer.id ? { ...c, ...currentCustomer } as Customer : c);
+    if (customerData.id) {
+      newCustomers = customers.map(c => c.id === customerData.id ? { ...c, ...customerData } as Customer : c);
     } else {
-      newCustomers = [...customers, { ...currentCustomer, id: Date.now().toString(), purchases: 0, history: [] } as Customer];
+      newCustomers = [...customers, { ...customerData, id: Date.now().toString(), purchases: 0, history: [] } as Customer];
     }
     setCustomers(newCustomers);
     saveCustomers(newCustomers);
     setIsEditing(false);
     setCurrentCustomer({});
+    setCreditInput('');
   };
 
   const handleDelete = (id: string) => {
@@ -92,7 +95,7 @@ export default function Customers() {
           <p className="text-gray-500 text-sm mt-1">Gerencie sua base de clientes e contatos.</p>
         </div>
         <Button 
-          onClick={() => { setIsEditing(true); setCurrentCustomer({}); }} 
+          onClick={() => { setIsEditing(true); setCurrentCustomer({}); setCreditInput(''); }}
           className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm w-full sm:w-auto h-12 px-6"
         >
           <Plus className="mr-2 h-5 w-5" /> Novo Cliente
@@ -123,7 +126,7 @@ export default function Customers() {
                     </div>
                     <div className="space-y-2">
                       <label className="text-sm font-semibold text-gray-700">Telefone / WhatsApp *</label>
-                      <Input required className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={currentCustomer.phone || ''} onChange={e => setCurrentCustomer({...currentCustomer, phone: e.target.value})} placeholder="(00) 00000-0000" />
+                      <Input required inputMode="tel" className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={currentCustomer.phone || ''} onChange={e => setCurrentCustomer({...currentCustomer, phone: formatPhone(e.target.value)})} placeholder="(00) 00000-0000" maxLength={15} />
                     </div>
                     <div className="space-y-2 md:col-span-2">
                       <label className="text-sm font-semibold text-gray-700">Endereço</label>
@@ -145,24 +148,23 @@ export default function Customers() {
                     <label className="text-sm font-semibold text-gray-700">Saldo de Crédito (R$)</label>
                     <div className="flex gap-3 items-start">
                       <div className="flex-1">
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
-                          value={currentCustomer.credit != null ? String(currentCustomer.credit).replace('.', ',') : '0'}
-                          onChange={e => {
-                            const raw = e.target.value.replace(',', '.');
-                            const n = parseFloat(raw);
-                            setCurrentCustomer({ ...currentCustomer, credit: isNaN(n) ? 0 : Math.max(0, n) });
-                          }}
-                          placeholder="0,00"
-                        />
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                          <Input
+                            type="text"
+                            inputMode="numeric"
+                            className="h-12 pl-9 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                            value={creditInput}
+                            onChange={e => setCreditInput(formatCurrencyInput(e.target.value))}
+                            placeholder="0,00"
+                          />
+                        </div>
                         <p className="text-[10px] text-gray-400 mt-1">Crédito acumulado — será aplicado automaticamente no PDV</p>
                       </div>
-                      {(currentCustomer.credit || 0) > 0 && (
+                      {parseCurrency(creditInput) > 0 && (
                         <button
                           type="button"
-                          onClick={() => setCurrentCustomer({ ...currentCustomer, credit: 0 })}
+                          onClick={() => setCreditInput('')}
                           className="mt-3 text-xs text-red-500 hover:text-red-700 underline whitespace-nowrap"
                         >Zerar</button>
                       )}
@@ -236,7 +238,7 @@ export default function Customers() {
                     <div
                       key={customer.id}
                       className={`group flex flex-col md:grid md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-center gap-3 md:gap-4 px-5 py-4 hover:bg-gray-50 transition-colors cursor-pointer${idx !== 0 ? ' border-t border-gray-100' : ''}`}
-                      onClick={() => { setCurrentCustomer(customer); setIsEditing(true); }}
+                      onClick={() => { setCurrentCustomer(customer); setCreditInput(customer.credit ? String(customer.credit).replace('.', ',') : ''); setIsEditing(true); }}
                     >
                       {/* nome + telefone + endereço */}
                       <div className="flex items-center gap-3 min-w-0">
@@ -295,7 +297,7 @@ export default function Customers() {
                         <Button size="icon" className="h-8 w-8 rounded-lg bg-[#25D366] hover:bg-[#128C7E] text-white border-0 shadow-none" title="WhatsApp" onClick={() => openWhatsApp(customer.phone)}>
                           <MessageCircle className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50" title="Editar" onClick={() => { setCurrentCustomer(customer); setIsEditing(true); }}>
+                        <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50" title="Editar" onClick={() => { setCurrentCustomer(customer); setCreditInput(customer.credit ? String(customer.credit).replace('.', ',') : ''); setIsEditing(true); }}>
                           <Edit className="h-3.5 w-3.5" />
                         </Button>
                         <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg border-red-200 text-red-500 hover:bg-red-50" title="Excluir" onClick={() => handleDelete(customer.id)}>
