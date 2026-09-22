@@ -3283,7 +3283,7 @@ export default function POS() {
             antes ficavam dentro do próprio card da Lista da Venda e numa
             faixa preta no rodapé da tela; agora moram na coluna lateral
             própria, igual à referência que o usuário trouxe. */}
-        <div className="pos-side-panel hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm overflow-hidden">
+        <div className={`pos-side-panel hidden xl:flex xl:min-w-0 flex-col bg-blue-900 border border-blue-700 rounded-xl shadow-sm ${isClienteSectionOpen && showCustomerDropdown && filteredCustomers.length > 0 ? 'overflow-visible' : 'overflow-hidden'}`}>
 
           {/* Cliente / Entrega / Desconto — 3 seções próprias (cada uma
               expande/recolhe sozinha), em vez de um acordeão único
@@ -3306,8 +3306,10 @@ export default function POS() {
               </button>
               <AnimatePresence initial={false}>
                 {isClienteSectionOpen && (
-                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                  <motion.div initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+                    exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
+                    transition={{ duration: 0.18 }} className="overflow-hidden">
                     <div className="px-4 pb-3 pt-2 bg-blue-900 border-t border-blue-800">
                       <div className="relative">
                         <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
