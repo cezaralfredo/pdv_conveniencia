@@ -26,7 +26,7 @@ const isPrivateIp = (ip) => {
   );
 };
 
-const assertSafeUrl = async (rawUrl) => {
+export const assertSafeUrl = async (rawUrl) => {
   let parsed;
   try { parsed = new URL(rawUrl); } catch { throw new Error('URL inválida'); }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Protocolo não permitido');

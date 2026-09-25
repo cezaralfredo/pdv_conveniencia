@@ -147,7 +147,7 @@ registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
 registerSettingsRoutes(app, { prisma, emitPush, io });
 
 registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache });
-registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache });
+registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache, uploadsDir, warmImages: true });
 
 registerAuthRoutes(app, { prisma, auditLog });
 registerManagerAuthRoutes(app, { prisma });

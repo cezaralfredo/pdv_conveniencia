@@ -1,4 +1,6 @@
 import { getSyncCache, setSyncCache } from '../middleware/cache.js';
+import { getKitComponentsMap } from './kits.js';
+import { publicProductImageUrl } from './productImages.js';
 
 // Catálogo público — payload compartilhado por /catalogo e /atacado.
 // A logoUrl (base64 ~2 MB) NUNCA entra neste payload: é servida por /api/company/logo,
@@ -31,13 +33,38 @@ export async function buildPublicCatalogPayload(prisma) {
       },
     }),
   ]);
+  // Componentes dos kits: o estoque de um kit é o dos componentes (o kit em
+  // si não tem estoque próprio) — sem isso o catálogo mostrava kit esgotado
+  // ou com estoque errado.
+  const kitComponentsMap = await getKitComponentsMap(prisma, products.filter(p => p.isKit).map(p => p.id));
+
+  // SÓ o que os catálogos (/catalogo e /atacado) exibem. Antes ia o registro
+  // inteiro — preço de custo, comissão do iFood, código de barras, estoque
+  // mínimo… — para qualquer visitante. A foto vem pela rota otimizada
+  // (/api/public/product-image), nunca a URL original.
   const formattedProducts = products.map(p => ({
-    ...p,
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    description: p.description,
     category: p.category?.name || '',
     unit: p.unit?.abbreviation || '',
+    sellPrice: p.sellPrice,
     promoPrice: p.promoPrice || 0,
     promoActive: !!p.promoActive,
     superPromo: !!p.superPromo,
+    wholesalePrice: p.wholesalePrice,
+    wholesaleMinQty: p.wholesaleMinQty,
+    wholesaleBoxPrice: p.wholesaleBoxPrice,
+    boxPrice: p.boxPrice,
+    boxQuantity: p.boxQuantity,
+    boxType: p.boxType,
+    packagesConfig: p.packagesConfig,
+    stock: p.stock,
+    isActive: p.isActive !== false,
+    isKit: !!p.isKit,
+    kitItems: p.isKit ? (kitComponentsMap.get(p.id) || []) : undefined,
+    imageUrl: publicProductImageUrl(p),
   }));
   return { products: formattedProducts, settings: settings || {} };
 }

@@ -1,4 +1,7 @@
+import path from 'path';
 import { getPublicCatalog } from '../services/publicCatalog.js';
+import { getOptimizedProductImage, productImageVersion, snapWidth, warmProductImages } from '../services/productImages.js';
+import { assertSafeUrl } from './media.routes.js';
 
 // Endpoints públicos são cacheáveis: o middleware global aplica no-store em tudo,
 // então removemos esses headers aqui para o browser e o Cloudflare poderem cachear.
@@ -40,7 +43,15 @@ const allowCustomerLookup = makeRateLimiter(20, 10 * 60_000);
 const MAX_ORDER_ITEMS = 100;
 const MAX_ITEM_QTY = 10_000;
 
-export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache }) {
+export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache, uploadsDir = path.resolve('uploads'), warmImages = false }) {
+  if (warmImages) {
+    // Depois do boot (sem disputar com o aquecimento dos caches principais)
+    setTimeout(() => {
+      warmProductImages({ prisma, uploadsDir, assertSafeUrl })
+        .catch(err => console.warn('⚠️ Pré-geração das fotos do catálogo (não crítico):', err.message));
+    }, 20_000).unref();
+  }
+
 
   // Endpoint público — nome/subtítulo para a tela de login (sem autenticação).
   // logoUrl NÃO vem aqui (~2 MB base64): o frontend busca via /api/company/logo (cache 1h).
@@ -131,6 +142,37 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
     } catch (error) {
       console.error('[PUBLIC ORDER]', error);
       res.status(500).json({ error: 'Erro ao registrar pedido.' });
+    }
+  });
+
+  // Foto otimizada de um produto (WebP no tamanho pedido, cache em disco e de
+  // 1 ano no navegador — a URL leva a versão da foto). Ver services/productImages.js.
+  app.get('/api/public/product-image/:id', async (req, res) => {
+    const id = String(req.params.id);
+    const width = snapWidth(req.query.w);
+    let product;
+    try {
+      product = await prisma.product.findUnique({ where: { id }, select: { id: true, imageUrl: true } });
+    } catch {
+      return res.status(500).end();
+    }
+    if (!product?.imageUrl) return res.status(404).end();
+    try {
+      const { buffer } = await getOptimizedProductImage({
+        productId: product.id, imageUrl: product.imageUrl, width, uploadsDir, assertSafeUrl,
+      });
+      const versionMatches = req.query.v === productImageVersion(product.imageUrl);
+      res.removeHeader('Surrogate-Control');
+      res.removeHeader('Pragma');
+      res.removeHeader('Expires');
+      res.set('Cache-Control', versionMatches ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+      res.type('image/webp').send(buffer);
+    } catch (err) {
+      // Não deu pra otimizar (site de origem fora, formato estranho): cai pra
+      // foto original, se for um link externo — melhor lenta do que sumida.
+      console.warn(`[PRODUCT IMAGE] ${id}: ${err.message}`);
+      if (/^https?:\/\//i.test(product.imageUrl)) return res.redirect(302, product.imageUrl);
+      res.status(404).end();
     }
   });
 
