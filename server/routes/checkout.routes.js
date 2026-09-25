@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { presaleReservesStock } from '../services/presaleStock.js';
 import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
@@ -194,12 +195,17 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // banco (dentro desta mesma transação), nunca do stockChanges que o
         // cliente montou comparando com o cache local dele (que podia estar
         // desatualizado ou nem ter carregado o pedido ainda).
+        // Só desconta a reserva se o pedido REALMENTE reservou (criado no
+        // PDV). Pedido do catálogo/atacado nunca baixou estoque: descontar
+        // a "reserva" dele fazia a venda não baixar nada.
+        let presaleReserved = false;
         if (presaleIdForGuard) {
           const presaleForDelta = await tx.presale.findUnique({
             where: { id: presaleIdForGuard },
             include: { items: true },
           });
-          if (presaleForDelta) {
+          if (presaleForDelta && presaleReservesStock(presaleForDelta)) {
+            presaleReserved = true;
             const alreadyReserved = await expandItemsToStockDelta(tx, presaleForDelta.items);
             for (const [productId, qty] of alreadyReserved) {
               derivedDelta.set(productId, (derivedDelta.get(productId) || 0) - qty);
@@ -209,11 +215,44 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
 
         const stockChangesApplied = [];
         for (const [productId, delta] of derivedDelta) {
-          // <= 0 significa que o pedido original já reservou o que essa
-          // venda precisa (ou mais, se a edição reduziu a quantidade) —
-          // nada a baixar agora; uma eventual sobra fica só reservada
-          // (não é devolvida aqui — isso é papel do cancelamento do pedido).
-          if (!(delta > 0)) continue;
+          if (delta === 0) continue;
+
+          // < 0: o pedido reservou mais do que está sendo vendido (item
+          // retirado ou quantidade reduzida no PDV antes de finalizar). A
+          // sobra volta pro estoque aqui — antes ficava "reservada" pra
+          // sempre, porque o pedido é concluído e nunca mais cancelado.
+          if (delta < 0) {
+            if (!presaleReserved) continue;
+            const giveBack = Math.round(-delta * 1000) / 1000;
+            const product = await tx.product.findUnique({
+              where: { id: productId },
+              select: { id: true, name: true, stock: true },
+            });
+            if (!product) continue; // produto excluído — nada a devolver
+            const previousStock = product.stock;
+            const newStock = Math.round((previousStock + giveBack) * 1000) / 1000;
+            await tx.product.update({
+              where: { id: productId },
+              data: { stock: { increment: giveBack } },
+            });
+            await createStockMovement(tx, {
+              productId,
+              productName:  product.name,
+              operatorId:   session?.userId   || null,
+              operatorName: session?.username || null,
+              registerId:   sale.registerId   || null,
+              type:        'cancel_order',
+              quantity:    giveBack,
+              previousStock,
+              newStock,
+              unitCost:    null,
+              totalCost:   null,
+              reason:      'Item retirado do pedido ao finalizar',
+              referenceId: sale.id?.toString() || null,
+            });
+            stockChangesApplied.push({ productId, delta: -giveBack, newStock });
+            continue;
+          }
 
           const product = await tx.product.findUnique({
             where: { id: productId },
@@ -831,7 +870,11 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // (decrementado) na criação/edição do pedido já expandindo kits
         // (ver POS2.tsx confirmSaveOrder), então a devolução precisa da
         // mesma expansão para devolver aos componentes certos.
-        const qtyByProduct = await expandItemsToStockDelta(tx, presale.items);
+        // Pedido que nunca reservou (catálogo/atacado/integrações) não tem
+        // o que devolver — antes o cancelamento inflava o estoque.
+        const qtyByProduct = presaleReservesStock(presale)
+          ? await expandItemsToStockDelta(tx, presale.items)
+          : new Map();
 
         const restoredStock = [];
         for (const [productId, qty] of qtyByProduct) {

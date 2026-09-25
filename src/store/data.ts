@@ -177,8 +177,11 @@ export type Order = {
   cardFee?: number;       // taxa de cartão embutida no total do pedido
   paymentMethod?: string; // forma de pagamento combinada ao salvar o pedido
   status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched' | 'awaiting_confirmation';
-  source?: 'local' | 'ifood' | 'ze' | 'catalog';
+  source?: 'local' | 'ifood' | 'ze' | 'catalog' | 'atacado';
   externalId?: string;
+  // Estoque dos itens já baixado ao salvar (só pedido salvo pelo PDV).
+  // null/ausente = pedido antigo: vale a origem (ver orderReservesStock)
+  stockReserved?: boolean | null;
   payments?: OrderPayment[];
   // Pré-finalização (troco/maquininha pendente de confirmação) — dados para
   // reconstruir a Sale completa quando o operador confirmar em /pedidos
@@ -191,6 +194,15 @@ export type Order = {
   registerId?: string;
   operatorId?: string;
   createdBy?: string;
+};
+
+// Mesma regra do servidor (server/services/presaleStock.js): o pedido já
+// baixou o estoque dos itens? Só o PDV reserva; catálogo, atacado e
+// integrações gravam o pedido sem mexer no estoque.
+export const orderReservesStock = (order: Pick<Order, 'source' | 'stockReserved'> | null | undefined): boolean => {
+  if (!order) return false;
+  if (order.stockReserved === true || order.stockReserved === false) return order.stockReserved;
+  return !order.source || order.source === 'local' || (order.source as string) === 'pos';
 };
 
 export type IntegrationSettings = {
@@ -879,10 +891,44 @@ const MODEL_REFRESH: Record<string, { key: string; url: string }> = {
 
 const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
 
+// Estoque atual de todos os produtos (só id+stock, poucos KB). Atualiza o
+// estado local e avisa as telas só se algo mudou.
+let _stockLevelsInFlight: Promise<void> | null = null;
+export const refreshStockLevels = (): Promise<void> => {
+  if (!currentSessionId) return Promise.resolve();
+  if (_stockLevelsInFlight) return _stockLevelsInFlight;
+  _stockLevelsInFlight = (async () => {
+    try {
+      const res = await apiFetch('/api/products/stock-levels', { timeoutMs: 10000 });
+      if (!res.ok) return;
+      const rows = await res.json().catch(() => null) as { id: string; stock: number }[] | null;
+      if (!Array.isArray(rows)) return;
+      const byId = new Map(rows.map(r => [r.id, Number(r.stock)]));
+      let changed = false;
+      const next = state.products.map(p => {
+        const stock = byId.get(p.id);
+        if (stock === undefined || stock === p.stock) return p;
+        changed = true;
+        return { ...p, stock };
+      });
+      if (changed) {
+        state.products = next;
+        window.dispatchEvent(new Event('productsUpdated'));
+      }
+    } catch { /* o polling de backup recupera */ } finally {
+      _stockLevelsInFlight = null;
+    }
+  })();
+  return _stockLevelsInFlight;
+};
+
 const refreshSingleModel = async (model: string) => {
-  // productStock: emitido pelo checkout — cache já foi atualizado no servidor, só re-sincroniza
+  // productStock: venda/ajuste/recebimento em outro terminal ou aba. O sync
+  // leve (applyFastSync) NÃO traz produtos — sem refreshStockLevels o PDV
+  // aberto ficava com o estoque antigo por até 5 min.
   if (model === 'productStock') {
     void applyFastSync();
+    void refreshStockLevels();
     return;
   }
   // Modelos lazy: atualiza só se já carregado; senão marca como sujo para próxima abertura da tela
@@ -1048,9 +1094,11 @@ export const initializeDataPolling = async () => {
   if (!removeRealtimeRefreshListeners && typeof window !== 'undefined') {
     const handleRealtimeRefresh = () => {
       if (document.visibilityState === 'visible') {
-        // Ao voltar o foco para a aba (operador voltou ao terminal), re-sincroniza
-        // se passaram 10s desde o último sync — pega qualquer mudança feita em
-        // outro terminal enquanto esta aba estava em segundo plano.
+        // Ao voltar para a aba (ex.: acertou o estoque em outra aba e voltou
+        // pro PDV), o estoque é conferido NA HORA — aba em segundo plano tem
+        // os timers atrasados pelo navegador e o aviso do socket podia ficar
+        // parado. O resto re-sincroniza se passaram 10s desde o último sync.
+        void refreshStockLevels();
         if (Date.now() - _lastFullSync > 10_000) {
           void refreshAllData();
         }

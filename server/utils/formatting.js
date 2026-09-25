@@ -52,6 +52,9 @@ export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
   if (cleanItem.payments !== undefined) {
     cleanItem.payments = Array.isArray(cleanItem.payments) ? cleanItem.payments : null;
   }
+  if (cleanItem.stockReserved !== undefined) {
+    cleanItem.stockReserved = cleanItem.stockReserved == null ? null : !!cleanItem.stockReserved;
+  }
   return cleanItem;
 };
 

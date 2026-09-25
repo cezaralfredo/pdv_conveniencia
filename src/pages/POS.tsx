@@ -1,7 +1,7 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -87,6 +87,9 @@ export default function POS() {
   const [orderPreviouslyPaid, setOrderPreviouslyPaid] = useState(0);
   const [orderPreviousPaymentsLabel, setOrderPreviousPaymentsLabel] = useState('');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  // Itens do pedido aberto como estavam ao abrir: o estoque deles já está
+  // reservado (baixado) no banco desde que o pedido foi salvo.
+  const [editingOrderItems, setEditingOrderItems] = useState<SaleItem[]>([]);
   const [tradeFromSaleId, setTradeFromSaleId] = useState<string | null>(null);
   // Aprovação do gerente dada na tela Vendas ("Abrir no PDV para troca") — o
   // servidor a exige em /api/checkout/trade quando o operador não é admin/gerente.
@@ -427,6 +430,8 @@ export default function POS() {
     if (location.state?.editOrder) {
       const order = location.state.editOrder as Order;
       setCart(cloneCartItemsWithFreshIds(order.items));
+      // Pedido do catálogo/atacado não reservou nada — não há o que somar
+      setEditingOrderItems(orderReservesStock(order) ? (order.items || []) : []);
       setSelectedCustomer(order.customerId || '');
       setCustomerName(order.customerName || '');
       setDeliveryFee(order.deliveryFee != null ? Number(order.deliveryFee).toFixed(2).replace('.', ',') : '');
@@ -705,13 +710,13 @@ export default function POS() {
     // + / =: Incrementa último item do carrinho
     if ((e.key === '+' || e.key === '=') && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
       e.preventDefault();
-      if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, 1, last.price); }
+      if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last, 1); }
     }
 
     // -: Decrementa último item do carrinho
     if (e.key === '-' && !selectedProductForAdd && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
       e.preventDefault();
-      if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last.productId, -1, last.price); }
+      if (cart.length > 0) { const last = cart[cart.length - 1]; updateQuantity(last, -1); }
     }
   };
 
@@ -928,11 +933,31 @@ export default function POS() {
 
   const deferredSearch = useDeferredValue(search);
 
+  // Quanto do estoque de cada produto o pedido aberto já reservou (kits
+  // expandidos nos componentes, como o servidor faz). Esse estoque é DESTE
+  // pedido: sem somá-lo de volta, o produto cuja última unidade estava no
+  // próprio pedido aparecia "sem estoque" e não deixava aumentar a quantidade.
+  const reservedByOpenOrder = useMemo(() => {
+    const reserved = new Map<string, number>();
+    if (!editingOrderId) return reserved;
+    const add = (id: string, qty: number) => reserved.set(id, (reserved.get(id) || 0) + qty);
+    for (const item of editingOrderItems) {
+      const product = products.find(p => p.id === item.productId);
+      if (product?.isKit && product.kitItems?.length) {
+        product.kitItems.forEach(ki => add(ki.productId, ki.quantity * Number(item.quantity || 0)));
+      } else {
+        add(item.productId, Number(item.quantity || 0));
+      }
+    }
+    return reserved;
+  }, [editingOrderId, editingOrderItems, products]);
+
   const getEffectiveStock = (product: Product): number => {
-    if (!product.isKit || !product.kitItems?.length) return product.stock;
+    const available = (id: string, stock: number) => Number(stock || 0) + (reservedByOpenOrder.get(id) || 0);
+    if (!product.isKit || !product.kitItems?.length) return available(product.id, product.stock);
     const quantities = product.kitItems.map(ki => {
       const comp = products.find(p => p.id === ki.productId);
-      return comp ? Math.floor(comp.stock / ki.quantity) : 0;
+      return comp ? Math.floor(available(comp.id, comp.stock) / ki.quantity) : 0;
     });
     if (quantities.length === 0) return 0;
     return Math.floor(Math.min(...quantities));
@@ -1286,7 +1311,7 @@ export default function POS() {
   const activeItemUnitPrice = selectedProductForAdd ? parseCurrency(addPrice) : 0;
   const activeItemSubtotal = (() => {
     if (!selectedProductForAdd) return 0;
-    if (!selectedProductForAdd.isWeighted) return activeItemUnitPrice * (parseFloat(addQuantity) || 0);
+    if (!selectedProductForAdd.isWeighted) return activeItemUnitPrice * (parseFloat(addQuantity) || 1);
     try {
       return resolveWeightedSale({
         mode: weightInputMode,
@@ -1301,13 +1326,11 @@ export default function POS() {
     }
   })();
 
-  // Dropdown de busca — produto simples soma direto e fecha (busca limpa);
-  // produto complexo abre o Produto Ativo e mantém o nome na busca (mesmo
-  // padrão visual da referência), sem duplicar a lógica de addToCart.
+  // Dropdown de busca — todo produto abre a faixa de quantidade/preço
+  // (Confirmar) e mantém o nome na busca.
   const handleSearchResultClick = (product: Product) => {
-    const wasSimple = isSimpleProduct(product);
     addToCart(product);
-    setSearch(wasSimple ? '' : product.name);
+    setSearch(product.name);
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1328,7 +1351,7 @@ export default function POS() {
     } else if (e.key === 'Enter' && search.trim().length > 0 && filteredProducts.length > 0) {
       e.preventDefault();
       const selectedProduct = filteredProducts[selectedIndex];
-      if (selectedProduct && selectedProduct.stock > 0) {
+      if (selectedProduct && getEffectiveStock(selectedProduct) > 0) {
         handleSearchResultClick(selectedProduct);
       }
     } else if (e.key === 'Escape') {
@@ -1336,20 +1359,12 @@ export default function POS() {
     }
   };
 
-  // Sprint 2 (UX/UI) — Fase 1: produto simples (ver isSimpleProduct em
-  // utils.ts) soma direto no carrinho via performAddToCart (mesma lógica de
-  // preço/estoque/merge do modal — nada paralelo). Produto complexo mantém
-  // o modal atual, sem nenhuma mudança de comportamento.
+  // Todo produto — inclusive o que só tem preço de varejo — abre a faixa
+  // de quantidade/preço com Confirmar (antes o "simples" entrava direto no
+  // carrinho sem mostrar nada, diferente dos outros). Enter com a
+  // quantidade vazia confirma 1 unidade, então leitor de código de barras
+  // continua rápido: bipa, Enter.
   const addToCart = (product: Product) => {
-    if (isSimpleProduct(product)) {
-      const price = getDefaultPrice(product);
-      performAddToCart(undefined, { product, price });
-      setFlashedProductId(product.id);
-      window.setTimeout(() => {
-        setFlashedProductId(current => (current === product.id ? null : current));
-      }, 350);
-      return;
-    }
     handleSelectProduct(product);
   };
 
@@ -1461,15 +1476,20 @@ export default function POS() {
     if (e.key === 'Enter') { e.preventDefault(); handleSaveProductEdit(); }
   };
 
-  const requestRemoveItem = (productId: string, price: number) => {
-    removeFromCart(productId, price);
+  // Linha do carrinho identificada pelo id próprio. Antes era produto+preço:
+  // duas linhas iguais (ex.: dois pesáveis do mesmo produto, ou unidade e
+  // fardo com o mesmo preço unitário) eram removidas/alteradas juntas.
+  const isSameLine = (a: SaleItem, b: SaleItem) =>
+    a.id && b.id ? a.id === b.id : a.productId === b.productId && a.price === b.price;
+
+  const requestRemoveItem = (line: SaleItem) => {
+    removeFromCart(line);
   };
 
-  const updateQuantity = (productId: string, delta: number, price: number) => {
+  const updateQuantity = (line: SaleItem, delta: number) => {
+    const productId = line.productId;
     const product = products.find(p => p.id === productId);
-    if (!product) return;
-
-    const cartItem = cart.find(item => item.productId === productId && item.price === price);
+    const cartItem = cart.find(item => isSameLine(item, line));
     if (!cartItem) return;
 
     let actualDelta = delta;
@@ -1482,13 +1502,21 @@ export default function POS() {
     const newQuantity = cartItem.quantity + actualDelta;
 
     if (newQuantity <= 0) {
-      requestRemoveItem(productId, price);
+      requestRemoveItem(cartItem);
       return;
     }
+    // Produto que sumiu da lista (excluído/inativado) ainda pode ser
+    // diminuído ou removido — só não dá pra aumentar
+    if (!product && delta > 0) return;
+
+    // Estoque vale pro produto inteiro: soma as outras linhas dele no carrinho
+    const otherLinesQty = cart
+      .filter(item => item.productId === productId && !isSameLine(item, cartItem))
+      .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
     let nextCart = cart.map(item => {
-      if (item.productId === productId && item.price === price) {
-        if (newQuantity > getEffectiveStock(product)) {
+      if (isSameLine(item, cartItem)) {
+        if (delta > 0 && product && newQuantity + otherLinesQty > getEffectiveStock(product)) {
           showAlert('Quantidade máxima em estoque atingida!');
           return item;
         }
@@ -1505,9 +1533,8 @@ export default function POS() {
     setCart(nextCart);
   };
 
-  const removeFromCart = (productId: string, price: number) => {
-    const nextCart = cart.filter(item => !(item.productId === productId && item.price === price));
-    setCart(nextCart);
+  const removeFromCart = (line: SaleItem) => {
+    setCart(prev => prev.filter(item => !isSameLine(item, line)));
   };
 
   // Validação dos valores informados no pagamento + método/troco efetivos.
@@ -1616,7 +1643,7 @@ export default function POS() {
     });
 
     // Subtract changes from old order (if editing)
-    if (oldOrder) {
+    if (oldOrder && orderReservesStock(oldOrder)) {
       oldOrder.items.forEach(item => {
         const product = currentProducts.find(p => p.id === item.productId);
         if (product?.isKit && product.kitItems && product.kitItems.length > 0) {
@@ -1877,7 +1904,7 @@ export default function POS() {
         stockChanges[item.productId] = (stockChanges[item.productId] || 0) + item.quantity;
       }
     });
-    if (oldOrder) {
+    if (oldOrder && orderReservesStock(oldOrder)) {
       oldOrder.items.forEach(item => {
         const product = currentProducts.find(p => p.id === item.productId);
         if (product?.isKit && product.kitItems && product.kitItems.length > 0) {
@@ -1929,6 +1956,7 @@ export default function POS() {
         changeAsCredit: addChangeAsCredit,
         registerId: activeRegister?.id,
         status: 'awaiting_confirmation',
+        stockReserved: true,
         ...(isSplitPayment ? (() => {
           // Mesma convenção da Sale: se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
           const amt1 = parseCurrency(splitAmount1);
@@ -1999,7 +2027,7 @@ export default function POS() {
     });
 
     // Subtract changes from old order (if editing)
-    if (oldOrder) {
+    if (oldOrder && orderReservesStock(oldOrder)) {
       oldOrder.items.forEach(item => {
         const product = currentProducts.find(p => p.id === item.productId);
         if (product?.isKit && product.kitItems && product.kitItems.length > 0) {
@@ -2042,7 +2070,8 @@ export default function POS() {
       ...(orderCardFee > 0 ? { cardFee: orderCardFee } : {}),
       ...(orderPayMethod ? { paymentMethod: orderPayMethod } : {}),
       ...(orderPayMethod === 'Dinheiro' && cashAmount != null ? { amountReceived: cashAmount } : {}),
-      status: 'pending'
+      status: 'pending',
+      stockReserved: true,
     };
 
     if (selectedCustomer) {
@@ -2338,7 +2367,7 @@ export default function POS() {
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Delete' || e.key === 'Backspace') {
-                    requestRemoveItem(item.productId, item.price);
+                    requestRemoveItem(item);
                     setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
                   } else if (e.key === 'ArrowDown') {
                     e.preventDefault();
@@ -2375,17 +2404,17 @@ export default function POS() {
                   </p>
                 </div>
                 <div className="flex items-center gap-1 bg-blue-950 rounded-lg p-1">
-                  <button className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-blue-800 text-blue-200" onClick={() => updateQuantity(item.productId, -1, item.price)}>
+                  <button className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-blue-800 text-blue-200" onClick={() => updateQuantity(item, -1)}>
                     <Minus className="h-4 w-4" />
                   </button>
                   <span className={`text-center font-semibold text-sm text-white ${item.isWeighted ? 'w-16' : 'w-6'}`}>{getItemQuantityLabel(item)}</span>
-                  <button className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-blue-800 text-blue-200" onClick={() => updateQuantity(item.productId, 1, item.price)}>
+                  <button className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-blue-800 text-blue-200" onClick={() => updateQuantity(item, 1)}>
                     <Plus className="h-4 w-4" />
                   </button>
                   <div className="w-px h-6 bg-blue-800 mx-1"></div>
                   <button
                     className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-red-900/50 text-blue-400 hover:text-red-300 transition-colors"
-                    onClick={() => requestRemoveItem(item.productId, item.price)}
+                    onClick={() => requestRemoveItem(item)}
                     title="Remover (Delete)"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -3238,7 +3267,7 @@ export default function POS() {
                     data-cart-item="true"
                     tabIndex={0}
                     onKeyDown={(e) => {
-                      if (e.key === 'Delete' || e.key === 'Backspace') requestRemoveItem(item.productId, item.price);
+                      if (e.key === 'Delete' || e.key === 'Backspace') requestRemoveItem(item);
                       else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
                       else if (e.key === 'ArrowUp') { e.preventDefault(); const prev = e.currentTarget.previousElementSibling as HTMLElement; if (prev) prev.focus(); else document.getElementById('pos-search-input')?.focus(); }
                     }}
@@ -3248,12 +3277,12 @@ export default function POS() {
                     <div className="flex items-center gap-0.5">
                       <button
                         className="w-8 h-8 flex items-center justify-center rounded-lg bg-blue-800 hover:bg-red-900/50 hover:text-red-300 text-blue-200 transition-colors"
-                        onClick={() => updateQuantity(item.productId, -1, item.price)}
+                        onClick={() => updateQuantity(item, -1)}
                       ><Minus className="w-3.5 h-3.5" /></button>
                       <span className={`font-bold text-center tabular-nums text-white ${item.isWeighted ? 'min-w-[3rem] text-xs' : 'min-w-[4.5rem] text-sm'}`}>{getItemQuantityLabel(item)}</span>
                       <button
                         className="w-8 h-8 flex items-center justify-center rounded-lg bg-blue-800 hover:bg-green-900/50 hover:text-green-300 text-blue-200 transition-colors"
-                        onClick={() => updateQuantity(item.productId, 1, item.price)}
+                        onClick={() => updateQuantity(item, 1)}
                       ><Plus className="w-3.5 h-3.5" /></button>
                     </div>
                     <div className="min-w-0">
@@ -3276,7 +3305,7 @@ export default function POS() {
                     <p className="text-sm font-bold text-amber-300 text-right tabular-nums">{formatCurrency(getItemLineTotal(item))}</p>
                     <button
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-900/50 text-blue-400 hover:text-red-300 transition-colors"
-                      onClick={() => requestRemoveItem(item.productId, item.price)}
+                      onClick={() => requestRemoveItem(item)}
                     ><Trash2 className="w-3.5 h-3.5" /></button>
                   </motion.div>
                 ))

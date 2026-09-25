@@ -322,6 +322,7 @@ export default function POS2() {
         total: totalLiquido,
         discount: discountValue || 0,
         status: 'pending',
+        stockReserved: true,
         ...(customerId ? { customerId } : {}),
         ...(orderCustomerName.trim() ? { customerName: orderCustomerName.trim() } : {}),
         ...(orderCustomerPhone.trim() ? { customerPhone: orderCustomerPhone.trim() } : {}),

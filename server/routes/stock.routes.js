@@ -54,6 +54,18 @@ export function registerStockRoutes(app, { prisma, io, getSyncCache }) {
   // parcial em StockMovement.idempotencyKey (ver migrations.js) é a segunda
   // camada de defesa, independente do nível de isolamento da transação.
   // ============================================================
+  // Só id + estoque de todos os produtos (poucos KB). O aviso 'productStock'
+  // (venda, ajuste, recebimento em outro terminal/aba) usava o sync leve, que
+  // NÃO traz produtos — o PDV aberto ficava até 5 min com o estoque antigo.
+  app.get('/api/products/stock-levels', requireAuth, async (req, res) => {
+    try {
+      const rows = await prisma.product.findMany({ select: { id: true, stock: true } });
+      res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post('/api/products/stock-adjust', requireAuth, async (req, res) => {
     const parsed = StockAdjustSchema.safeParse(req.body);
     if (!parsed.success) {
