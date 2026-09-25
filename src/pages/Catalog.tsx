@@ -797,8 +797,25 @@ export default function Catalog() {
               ) : <Package className="h-5 w-5 text-stone-300" />}
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-[13px] font-bold leading-tight text-zinc-900">{compact ? `${item.quantity}× ` : ''}{item.name}</span>
+              <span className="text-[13px] font-bold leading-tight text-zinc-900">{item.name}</span>
               <span className="whitespace-nowrap text-[13px] font-extrabold text-zinc-900">{formatCurrency(item.price * item.quantity)}</span>
+              {compact && (
+                // Carrinho lateral (computador): quantidade e remover sem abrir a gaveta
+                <div className="mt-1 flex items-center gap-1.5">
+                  <div className="flex h-8 items-center rounded-[10px] border border-stone-200 bg-stone-50 text-zinc-900">
+                    <button type="button" onClick={() => updateQuantity(item.productId, -1)} aria-label={`Remover um ${item.name}`} className="flex h-8 w-8 items-center justify-center rounded-[10px] hover:bg-stone-100">
+                      <Minus className="h-3.5 w-3.5" strokeWidth={2.6} />
+                    </button>
+                    <span className="min-w-[22px] text-center text-[13px] font-extrabold tabular-nums">{item.quantity}</span>
+                    <button type="button" onClick={() => updateQuantity(item.productId, 1)} disabled={maxReached} aria-label={`Adicionar mais um ${item.name}`} className="flex h-8 w-8 items-center justify-center rounded-[10px] hover:bg-stone-100 disabled:opacity-30">
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2.6} />
+                    </button>
+                  </div>
+                  <button type="button" onClick={() => removeFromCart(item.productId)} aria-label={`Excluir ${item.name} do carrinho`} title="Excluir do carrinho" className="flex h-8 w-8 items-center justify-center rounded-[10px] text-stone-400 hover:bg-red-50 hover:text-red-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
             {!compact && (
               <>
@@ -998,7 +1015,13 @@ export default function Catalog() {
                   <button type="button" onClick={() => { setIsCartOpen(true); setIsCheckout(true); }} className="h-[54px] rounded-2xl bg-amber-500 text-[15px] font-extrabold text-zinc-900 hover:bg-amber-400 active:scale-[0.99]">
                     Finalizar pedido
                   </button>
-                  <button type="button" onClick={() => setIsCartOpen(true)} className="text-xs font-bold text-stone-600 underline-offset-4 hover:underline">Editar quantidades</button>
+                  <button
+                    type="button"
+                    onClick={() => { if (window.confirm('Tirar todos os itens do carrinho?')) setCart([]); }}
+                    className="text-xs font-bold text-stone-500 underline-offset-4 hover:text-red-600 hover:underline"
+                  >
+                    Esvaziar carrinho
+                  </button>
                 </>
               )}
             </>
