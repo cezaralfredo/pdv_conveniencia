@@ -36,7 +36,8 @@ export default function Catalog() {
 
   const lookupCustomerByPhone = async (phone: string) => {
     const digits = phone.replace(/\D/g, '');
-    if (digits.length < 8) return;
+    // O servidor só responde com o telefone completo (DDD + número).
+    if (digits.length < 10) return;
     try {
       const res = await fetch(`/api/public/customer-lookup?phone=${digits}`);
       if (!res.ok) return;

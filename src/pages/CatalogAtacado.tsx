@@ -275,7 +275,7 @@ export default function CatalogAtacado() {
 
     // Registra pedido no sistema (tempo real para todos os operadores)
     try {
-      await fetch('/api/public/order', {
+      const res = await fetch('/api/public/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -293,6 +293,11 @@ export default function CatalogAtacado() {
           total: cartTotal,
         }),
       });
+      // O pedido segue pelo WhatsApp mesmo assim — só avisa que não entrou no sistema.
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        toast.warning(body.error || 'Não foi possível registrar o pedido no sistema; ele segue pelo WhatsApp.');
+      }
     } catch {}
 
     // Abre WhatsApp com resumo do pedido

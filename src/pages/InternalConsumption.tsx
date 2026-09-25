@@ -9,7 +9,7 @@ import { Search, Plus, Minus, Trash2, CheckCircle2, Package, X, Coffee, History,
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { formatCurrency, formatProductDisplay, getDisplayPrice, generateId } from '@/lib/utils';
-import { saveCashFlow, getCashFlow, getCurrentRegister, CashRegister } from '@/store/data';
+import { addCashFlowEntry, getCurrentRegister, CashRegister } from '@/store/data';
 import { CreditCard, Wallet, Banknote, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -200,7 +200,6 @@ export default function InternalConsumptionPage() {
 
     // If paid, create cash flow entry
     if (paymentMethod !== 'Pendente') {
-      const currentFlow = getCashFlow();
       const newCashEntry = {
         id: generateId(),
         date: new Date().toISOString(),
@@ -209,7 +208,8 @@ export default function InternalConsumptionPage() {
         description: `Consumo Interno (${paymentMethod}): ${reason}`,
         registerId: currentRegister?.id || 'retroactive'
       };
-      saveCashFlow([newCashEntry, ...currentFlow]);
+      // Envia só o lançamento novo (antes reenviava a lista inteira do caixa).
+      void addCashFlowEntry(newCashEntry);
     }
 
     setIsCompleted(true);

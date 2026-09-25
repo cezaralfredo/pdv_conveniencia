@@ -9,5 +9,8 @@ PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
 cmds = ["npm run build"]
 
 [start]
-# prisma generate já roda no build (npm run build) — não repetir no boot
-cmd = "npx prisma db push --accept-data-loss && node server.js"
+# prisma generate já roda no build (npm run build) — não repetir no boot.
+# Sem --accept-data-loss: se um dia o schema for apagar coluna/tabela com
+# dados, o deploy para com erro em vez de apagar em produção. Remoção de
+# índice (o que acontece hoje a cada deploy) não precisa do flag.
+cmd = "npx prisma db push && node server.js"

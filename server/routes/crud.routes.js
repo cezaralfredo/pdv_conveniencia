@@ -5,7 +5,7 @@ import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem, wit
 import { reportCashierPerfDebug } from '../utils/debug.js';
 import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
-import { hashPassword } from '../utils/crypto.js';
+import { hashPassword, looksHashed } from '../utils/crypto.js';
 import {
   models,
   ISOLATED_MODELS,
@@ -184,6 +184,24 @@ models.forEach(modelName => {
       for (const item of items) {
         if (!item.id && modelName !== 'companySettings') continue;
         let id = item.id ? item.id.toString() : 'company';
+
+        // Livro-caixa imutável também pelo sync: o navegador reenvia a lista
+        // inteira de lançamentos a cada novo — um lançamento que já existe
+        // NUNCA é regravado (antes, um terminal com dado velho "desanulava"
+        // um estorno feito em outro terminal, e dava pra alterar valores
+        // antigos pela API). Saída nova só pela rota com aprovação
+        // (/api/cashFlow/manual) ou por admin/gerente.
+        if (modelName === 'cashFlow') {
+          if (await prisma.cashFlow.findUnique({ where: { id }, select: { id: true } })) continue;
+          if (item.type === 'out' && !(await getAccessScope(req)).canViewAll) {
+            auditLog({
+              userId: req.sessionData?.userId, username: req.sessionData?.username,
+              action: 'CASHFLOW_OUT_BLOCKED', entityType: 'cashFlow', entityId: id,
+              meta: { amount: item.amount, description: item.description, via: 'sync' }, ip: req.ip,
+            });
+            continue;
+          }
+        }
 
         // Sprint 1 da auditoria do PDV — Correção 3 (extensão pro sync em
         // lote): sobreposições (desconto/preço manual) aplicadas com sucesso
@@ -555,6 +573,17 @@ models.forEach(modelName => {
     try {
       const id = req.params.id;
       const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
+
+      // Livro-caixa: PUT só cria (mesma regra do sync acima) — nunca altera
+      // um lançamento existente; saída nova só por admin/gerente ou /api/cashFlow/manual.
+      if (modelName === 'cashFlow') {
+        if (await prisma.cashFlow.findUnique({ where: { id }, select: { id: true } })) {
+          return res.json({ success: true, alreadyExists: true });
+        }
+        if (cleanItem.type === 'out' && !(await getAccessScope(req)).canViewAll) {
+          return res.status(403).json({ error: 'Saída de caixa exige autorização do gerente.' });
+        }
+      }
       // Sprint 1 — Correção 3: sobreposições (desconto/preço manual) aplicadas
       // com sucesso nesta edição de venda — só viram AuditLog depois que o
       // upsert/sub-itens forem persistidos com sucesso (ver bloco de auditoria
@@ -573,7 +602,7 @@ models.forEach(modelName => {
       if (modelName === 'companySettings') {
         // Mesma regra de POST /api/companySettings/sync: vazio mantém, valor novo vai com hash.
         if (!cleanItem.managerPassword) delete cleanItem.managerPassword;
-        else if (!/^[0-9a-f]{64}$/.test(cleanItem.managerPassword)) cleanItem.managerPassword = hashPassword(cleanItem.managerPassword);
+        else if (!looksHashed(cleanItem.managerPassword)) cleanItem.managerPassword = hashPassword(cleanItem.managerPassword);
       }
       if (modelName === 'customer') { delete cleanItem.history; delete cleanItem.active; delete cleanItem.status; }
       else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }

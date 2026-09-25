@@ -63,14 +63,16 @@ export default function Customers() {
   };
 
   const deferredSearch = useDeferredValue(search);
-  const filteredCustomers = useMemo(() =>
-    customers
+  const filteredCustomers = useMemo(() => {
+    // Telefone comparado só pelos dígitos (o cadastro salva com máscara).
+    const searchDigits = deferredSearch.replace(/\D/g, '');
+    return customers
       .filter(c =>
         (c.name || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
-        (c.phone || '').includes(deferredSearch)
+        (searchDigits.length >= 3 && (c.phone || '').replace(/\D/g, '').includes(searchDigits))
       )
-      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' })),
-  [customers, deferredSearch]);
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' }));
+  }, [customers, deferredSearch]);
 
   const salesByCustomer = useMemo(() => {
     const m = new Map<string, Sale[]>();

@@ -82,6 +82,13 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     const { sale, cashFlowEntries } = parsed.data;
     const session = req.sessionData;
 
+    // Venda só gera ENTRADA no caixa. Uma "saída" junto com a venda baixaria o
+    // dinheiro esperado na gaveta sem aprovação nenhuma (o PDV nunca manda saída
+    // aqui — devolução ao cliente vem da troca, que exige aprovação do gerente).
+    if (cashFlowEntries.some(e => e.type === 'out')) {
+      return res.status(400).json({ error: 'A venda não pode lançar saída de caixa.' });
+    }
+
     // Valida posse do caixa ANTES da transação (evita rollback desnecessário)
     if (sale.registerId) {
       try {
@@ -1163,30 +1170,72 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
   // valor real do banco numa única UPDATE relativa. Usado por: troco
   // convertido em crédito (venda/troca) e devolução com resolução "crédito".
   // ============================================================
+  //
+  // Crédito POSITIVO por quem não é admin/gerente: antes qualquer operador
+  // dava qualquer valor a qualquer cliente, sem venda e sem rastro. Agora
+  // precisa vir de uma venda (troco virando crédito) do MESMO cliente, feita
+  // ou alterada (troca) nos últimos 30 min, uma única vez por venda. O valor
+  // em si não tem como ser conferido (depende do dinheiro que o cliente
+  // entregou), mas todo ajuste fica no AuditLog com operador e venda.
+  const CREDIT_SALE_WINDOW_MS = 30 * 60_000;
+  const creditError = (message, status) => Object.assign(new Error(message), { status });
+
   app.post('/api/customers/:id/adjust-credit', requireAuth, async (req, res) => {
     const id = req.params.id.toString();
     const delta = safeParseFloat(req.body?.delta);
+    const saleId = req.body?.saleId ? String(req.body.saleId) : null;
+    const session = req.sessionData;
     if (!delta) return res.status(400).json({ error: 'delta obrigatório e diferente de zero.' });
 
     try {
-      const result = await prisma.$transaction(async (tx) => {
+      const scope = await getAccessScope(req);
+      const result = await withSerializableRetry(() => prisma.$transaction(async (tx) => {
         const customer = await tx.customer.findUnique({ where: { id }, select: { credit: true } });
         if (!customer) throw new Error('Cliente não encontrado.');
         if (delta < 0 && (customer.credit || 0) + delta < -0.01) {
           throw new Error('Crédito insuficiente.');
         }
+
+        if (delta > 0 && !scope.canViewAll) {
+          if (!saleId) throw creditError('Crédito para cliente só pode vir do troco de uma venda (ou ser lançado por um gerente).', 403);
+          const sale = await tx.sale.findUnique({ where: { id: saleId }, select: { customerId: true, createdAt: true, updatedAt: true } });
+          const lastTouched = sale ? Math.max(sale.createdAt?.getTime() || 0, sale.updatedAt?.getTime() || 0) : 0;
+          if (!sale || sale.customerId !== id || Date.now() - lastTouched > CREDIT_SALE_WINDOW_MS) {
+            throw creditError('Crédito não corresponde a uma venda recente deste cliente.', 403);
+          }
+          const already = await tx.$queryRawUnsafe(
+            `SELECT 1 FROM "AuditLog" WHERE "action" = 'CUSTOMER_CREDIT_ADJUSTED' AND "entityId" = $1
+               AND "meta"->>'saleId' = $2 AND ("meta"->>'delta')::float > 0 LIMIT 1`,
+            id, saleId
+          );
+          if (already.length > 0) throw creditError('O crédito desta venda já foi lançado.', 409);
+        }
+
         const rows = await tx.$queryRawUnsafe(
           `UPDATE "Customer" SET credit = GREATEST(0, credit + $1) WHERE id = $2 RETURNING credit`,
           delta, id
         );
-        return { newCredit: rows[0]?.credit ?? customer.credit };
-      }, { isolationLevel: 'Serializable', timeout: 15000 });
+        const newCredit = rows[0]?.credit ?? customer.credit;
+
+        // Gravado na MESMA transação: é por ele que o "uma vez por venda" acima é conferido.
+        await tx.$executeRawUnsafe(
+          `INSERT INTO "AuditLog" ("id","userId","username","action","entityType","entityId","oldValue","newValue","meta","ip")
+           VALUES ($1,$2,$3,'CUSTOMER_CREDIT_ADJUSTED','customer',$4,$5::jsonb,$6::jsonb,$7::jsonb,$8)`,
+          `credit_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+          session?.userId || null, session?.username || null, id,
+          JSON.stringify({ credit: customer.credit || 0 }),
+          JSON.stringify({ credit: newCredit }),
+          JSON.stringify({ delta, saleId }),
+          req.ip || null
+        );
+        return { newCredit };
+      }, { isolationLevel: 'Serializable', timeout: 15000 }));
 
       io.emit('data:changed', { model: 'customer' });
       res.json({ success: true, credit: result.newCredit });
     } catch (error) {
       console.error('[ADJUST CREDIT]', error.message);
-      res.status(400).json({ error: error.message });
+      res.status(error.status || 400).json({ error: error.message });
     }
   });
 

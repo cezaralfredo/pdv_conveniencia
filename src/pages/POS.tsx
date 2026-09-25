@@ -740,9 +740,12 @@ export default function POS() {
     if (selectedCustomer) return [];
     const q = customerName.trim().toLowerCase();
     if (!q) return customers.slice(0, 10);
+    // Telefone comparado só pelos dígitos: o cadastro salva com máscara
+    // "(85) 98109-0421", então digitar "8598109" não achava ninguém.
+    const digits = q.replace(/\D/g, '');
     return customers.filter(c =>
-      c.name.toLowerCase().includes(q) ||
-      c.phone.includes(customerName.trim())
+      (c.name || '').toLowerCase().includes(q) ||
+      (digits.length >= 3 && (c.phone || '').replace(/\D/g, '').includes(digits))
     ).slice(0, 10);
   }, [customers, customerName, selectedCustomer]);
 
@@ -1717,7 +1720,7 @@ export default function POS() {
         // venda inconsistentes entre si, só o troco não vira crédito.
         const creditDelta = roundCurrency(previousUsedCredit - usedCredit + creditToAdd);
         if (creditDelta !== 0) {
-          const creditResult = await adjustCustomerCredit(selectedCustomer, creditDelta);
+          const creditResult = await adjustCustomerCredit(selectedCustomer, creditDelta, tradeFromSaleId ?? undefined);
           if (!creditResult.ok) {
             showAlert(creditResult.error || 'Erro ao ajustar crédito do cliente.');
           }
@@ -1817,7 +1820,7 @@ export default function POS() {
       const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
       if (creditToAdd > 0) {
-        const creditResult = await adjustCustomerCredit(selectedCustomer, creditToAdd);
+        const creditResult = await adjustCustomerCredit(selectedCustomer, creditToAdd, newSale.id);
         if (!creditResult.ok) toast.error(creditResult.error || 'Erro ao creditar troco ao cliente.');
       }
       const customer = getCustomers().find(c => c.id === selectedCustomer);

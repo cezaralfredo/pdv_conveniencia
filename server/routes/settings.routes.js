@@ -1,6 +1,6 @@
 import { purgeCatalog } from '../utils/cloudflare.js';
 import { requireAuth, getPermissionInfo } from '../middleware/auth.js';
-import { hashPassword } from '../utils/crypto.js';
+import { hashPassword, looksHashed } from '../utils/crypto.js';
 import { withoutSettingsSecrets } from '../utils/formatting.js';
 
 // Push de settings sem a logo (~2 MB base64) — o frontend preserva a logo em memória
@@ -22,8 +22,6 @@ const allowedSettingsFields = (info) => {
   if (info.permissions.includes('taxas_cartao')) fields.push(...CARD_FEE_FIELDS);
   return fields;
 };
-
-const HASH_RE = /^[0-9a-f]{64}$/;
 
 // Embalagens globais são salvas pela tela Produtos — libera quem tem
 // 'configuracoes' ou 'produtos' (antes: qualquer usuário logado).
@@ -101,7 +99,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
       const incomingManagerPassword = typeof body.managerPassword === 'string' ? body.managerPassword.trim() : '';
       const managerPassword = !incomingManagerPassword
         ? (existing.managerPassword ?? null)
-        : HASH_RE.test(incomingManagerPassword) ? incomingManagerPassword : hashPassword(incomingManagerPassword);
+        : looksHashed(incomingManagerPassword) ? incomingManagerPassword : hashPassword(incomingManagerPassword);
 
       // Função auxiliar: usa o valor do body se vier preenchido, senão mantém o que já está no banco
       const keep = (field, fallback = null) => body[field] != null && body[field] !== '' ? body[field] : (existing[field] ?? fallback);

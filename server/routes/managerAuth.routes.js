@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
-import { verifyPassword } from '../utils/crypto.js';
+import { verifyPassword, needsRehash, hashPassword } from '../utils/crypto.js';
 import { zodError } from '../utils/formatting.js';
 import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '../middleware/rateLimit.js';
 import { issueOverrideToken } from '../services/overrideAuth.js';
@@ -53,6 +53,10 @@ export function registerManagerAuthRoutes(app, { prisma }) {
       authorized = true;
       authorizerName = 'Senha Gerencial';
       method = 'manager_password';
+      // Senha gerencial ainda em texto puro / SHA-256 antigo → regrava no formato novo (scrypt).
+      if (needsRehash(settings.managerPassword)) {
+        await prisma.companySettings.update({ where: { id: 'company' }, data: { managerPassword: hashPassword(password) } }).catch(() => {});
+      }
     } else {
       // 2. Senha de algum usuário ativo com papel gerencial (admin/gerente)
       const users = await prisma.user.findMany({
@@ -156,6 +160,10 @@ export function registerManagerAuthRoutes(app, { prisma }) {
       authorized = true;
       authorizerName = 'Senha Gerencial';
       method = 'manager_password';
+      // Senha gerencial ainda em texto puro / SHA-256 antigo → regrava no formato novo (scrypt).
+      if (needsRehash(settings.managerPassword)) {
+        await prisma.companySettings.update({ where: { id: 'company' }, data: { managerPassword: hashPassword(password) } }).catch(() => {});
+      }
     } else {
       const users = await prisma.user.findMany({
         where: { active: true },

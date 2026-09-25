@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { zodError } from '../utils/formatting.js';
 import { getSyncCache } from '../middleware/cache.js';
@@ -114,9 +114,18 @@ export function registerReturnsRoutes(app, { prisma, io }) {
     }
   });
 
+  // Rota legada: apagar o registro de uma devolução some com o histórico —
+  // só admin/gerente, e fica no AuditLog.
   app.delete('/api/returns/:id', requireAuth, async (req, res) => {
     try {
+      if (!(await getAccessScope(req)).canViewAll) {
+        return res.status(403).json({ error: 'Você não tem permissão para esta ação.' });
+      }
       await prisma.productReturn.delete({ where: { id: req.params.id } });
+      auditLog({
+        userId: req.sessionData?.userId, username: req.sessionData?.username,
+        action: 'RETURN_DELETED', entityType: 'productReturn', entityId: req.params.id, ip: req.ip,
+      });
       io.emit('data:changed', { model: 'productReturn' });
       res.json({ success: true });
     } catch (error) {

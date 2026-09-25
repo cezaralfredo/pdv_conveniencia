@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, getCashFlow, saveCashFlow, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -478,7 +478,6 @@ export default function Orders() {
     if (changedOrder) saveOrderFast(changedOrder);
 
     const orderNum = `#${paymentOrderId.slice(-6).toUpperCase()}`;
-    const cashFlow = getCashFlow();
     const newEntry = {
       id: crypto.randomUUID(),
       type: 'in' as const,
@@ -489,7 +488,8 @@ export default function Orders() {
       paymentMethod,
       orderId: paymentOrderId,
     };
-    saveCashFlow([newEntry, ...cashFlow]);
+    // Envia só o lançamento novo (antes reenviava a lista inteira do caixa).
+    void addCashFlowEntry(newEntry);
 
     setOrders(updatedOrders.filter(o => isPending(o.status)));
     setPaymentOrderId(null);
@@ -562,7 +562,7 @@ export default function Orders() {
           ? (order.amountReceived || 0) - amountDueNow
           : 0;
         if (order.changeAsCredit && troco > 0) {
-          const creditResult = await adjustCustomerCredit(order.customerId, troco);
+          const creditResult = await adjustCustomerCredit(order.customerId, troco, order.id);
           if (!creditResult.ok) toast.error(creditResult.error || 'Erro ao creditar troco ao cliente.');
         }
       }

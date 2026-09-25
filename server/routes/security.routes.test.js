@@ -13,7 +13,7 @@ import { hashPassword } from '../utils/crypto.js';
 import { setupSocketEmitters } from '../socket.js';
 import {
   api, startTestServer, stopTestServer, testId, pushedEvents,
-  createTestProduct, cleanupProduct, cleanupSale, checkoutTestSale,
+  createTestProduct, cleanupProduct, cleanupSale, checkoutTestSale, withSettingsLock,
 } from './_testHarness.js';
 
 const MANAGER_PASSWORD = 'gerente-teste-4321';
@@ -108,7 +108,7 @@ test('senha gerencial nunca sai do servidor (GET /api/companySettings)', async (
   assert.equal('managerPassword' in res.json[0], false);
 });
 
-test('vendedor só abre/fecha a loja: não troca senha gerencial nem outros campos', async () => {
+test('vendedor só abre/fecha a loja: não troca senha gerencial nem outros campos', () => withSettingsLock(async () => {
   const current = await prisma.companySettings.findUnique({ where: { id: 'company' } });
   const res = await asSeller('POST', '/api/companySettings/sync', {
     name: 'NOME HACKEADO', managerPassword: 'senha-do-vendedor', catalogOnline: !current.catalogOnline,
@@ -119,13 +119,14 @@ test('vendedor só abre/fecha a loja: não troca senha gerencial nem outros camp
   assert.equal(after.managerPassword, current.managerPassword, 'senha gerencial não muda');
   assert.equal(after.catalogOnline, !current.catalogOnline, 'abrir/fechar a loja continua permitido');
   assert.ok(!pushedEvents.some(e => e.model === 'companySettings' && 'managerPassword' in (e.record || {})), 'push sem a senha');
-});
+  await prisma.companySettings.update({ where: { id: 'company' }, data: { catalogOnline: current.catalogOnline } });
+}));
 
 test('admin troca a senha gerencial: gravada com hash e passa a valer', async () => {
   const res = await api('POST', '/api/companySettings/sync', { managerPassword: 'nova-senha-5678' });
   assert.equal(res.status, 200, JSON.stringify(res.json));
   const stored = (await prisma.companySettings.findUnique({ where: { id: 'company' } })).managerPassword;
-  assert.match(stored, /^[0-9a-f]{64}$/, 'nunca em texto puro');
+  assert.match(stored, /^scrypt\$[0-9a-f]+\$[0-9a-f]+$/, 'scrypt com sal, nunca em texto puro');
   const ok = await asSeller('POST', '/api/manager-auth/verify-basic', { password: 'nova-senha-5678' });
   assert.equal(ok.status, 200);
   // campo vazio = mantém a atual

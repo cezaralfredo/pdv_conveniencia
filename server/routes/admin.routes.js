@@ -1,5 +1,6 @@
-import { requireAuth, requirePermission, getAccessScope, getPermissionInfo } from '../middleware/auth.js';
+import { requireAuth, requirePermission, getPermissionInfo } from '../middleware/auth.js';
 import { getRequestSessionId } from '../middleware/session.js';
+import { auditLog } from '../services/audit.js';
 
 export function registerAdminRoutes(app, { prisma, io }) {
 
@@ -25,6 +26,24 @@ export function registerAdminRoutes(app, { prisma, io }) {
       return res.status(401).json({ error: 'Não autorizado.' });
     }
     try {
+      // Tabelas que antes ficavam de fora do backup (um restore perdia Contas a
+      // Pagar/Receber, movimentação de estoque, kits, pedidos de compra,
+      // funcionários/vales e o registro de estornos do caixa).
+      const [
+        payables, receivables, stockMovements, kitItems, purchaseOrders,
+        employees, employeeAdvances, employeeSettlements, cashFlowVoids,
+      ] = await Promise.all([
+        prisma.payable.findMany(),
+        prisma.receivable.findMany(),
+        prisma.stockMovement.findMany(),
+        prisma.kitItem.findMany(),
+        prisma.purchaseOrder.findMany({ include: { items: true } }),
+        prisma.employee.findMany(),
+        prisma.employeeAdvance.findMany(),
+        prisma.employeeSettlement.findMany(),
+        prisma.cashFlowVoid.findMany(),
+      ]);
+
       const [
         products, customers, sales, registers, cashflows,
         users, settings, categories, units, returns,
@@ -73,6 +92,15 @@ export function registerAdminRoutes(app, { prisma, io }) {
           presales,
           roles,
           managerAuthLogs: authLogs,
+          payables,
+          receivables,
+          stockMovements,
+          kitItems,
+          purchaseOrders,
+          employees,
+          employeeAdvances,
+          employeeSettlements,
+          cashFlowVoids,
         },
       };
 
@@ -91,22 +119,34 @@ export function registerAdminRoutes(app, { prisma, io }) {
   // ---------- ZERAR DADOS TRANSACIONAIS ----------
   app.delete('/api/transaction-data', requireAuth, async (req, res) => {
     try {
-      const scope = await getAccessScope(req);
-      if (!scope.canViewAll) {
+      // Só ADMIN (antes gerente também podia): apaga todo o histórico
+      // financeiro de uma vez.
+      const session = req.sessionData;
+      const user = await prisma.user.findUnique({ where: { id: session.userId }, include: { role: true } });
+      const isAdminRole = (user?.roleId || '').toLowerCase() === 'admin' || (user?.role?.name || '').toLowerCase().includes('admin');
+      if (!isAdminRole) {
         return res.status(403).json({ error: 'Apenas administradores podem zerar dados transacionais.' });
       }
-      // Delete children before parents to respect FK constraints
-      await prisma.cashFlow.deleteMany({});
-      await prisma.cashRegister.deleteMany({});
-      await prisma.returnItem.deleteMany({});
-      await prisma.exchangeItem.deleteMany({});
-      await prisma.productReturn.deleteMany({});
-      await prisma.saleItem.deleteMany({});
-      await prisma.sale.deleteMany({});
-      await prisma.presaleItem.deleteMany({});
-      await prisma.presale.deleteMany({});
-      await prisma.consumptionItem.deleteMany({});
-      await prisma.internalConsumption.deleteMany({});
+      const counts = { sales: await prisma.sale.count(), cashFlows: await prisma.cashFlow.count(), registers: await prisma.cashRegister.count() };
+      // Tudo ou nada — antes eram deletes soltos: uma falha no meio deixava
+      // metade do histórico apagado. Filhos antes dos pais (FKs).
+      await prisma.$transaction([
+        prisma.cashFlow.deleteMany({}),
+        prisma.cashRegister.deleteMany({}),
+        prisma.returnItem.deleteMany({}),
+        prisma.exchangeItem.deleteMany({}),
+        prisma.productReturn.deleteMany({}),
+        prisma.saleItem.deleteMany({}),
+        prisma.sale.deleteMany({}),
+        prisma.presaleItem.deleteMany({}),
+        prisma.presale.deleteMany({}),
+        prisma.consumptionItem.deleteMany({}),
+        prisma.internalConsumption.deleteMany({}),
+      ]);
+      auditLog({
+        userId: session.userId, username: session.username,
+        action: 'TRANSACTION_DATA_WIPED', meta: counts, ip: req.ip,
+      });
       io.emit('data:changed');
       res.json({ success: true });
     } catch (error) {

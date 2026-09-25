@@ -20,12 +20,24 @@ import { registerEmployeeRoutes } from './employees.routes.js';
 import { registerSettingsRoutes } from './settings.routes.js';
 import { registerManagerAuthRoutes } from './managerAuth.routes.js';
 import { registerAdminRoutes } from './admin.routes.js';
+import { registerCashFlowRoutes } from './cashFlow.routes.js';
+import { registerAuthRoutes } from './auth.routes.js';
+import { registerPublicRoutes } from './public.routes.js';
+import { auditLog } from '../services/audit.js';
 
 // Tudo que as rotas mandariam por data:push — pra conferir que nenhum envio
 // leva senha (hash de usuário ou senha gerencial).
 export const pushedEvents = [];
 
 let cached = null;
+
+// Os arquivos de teste rodam em paralelo (processos separados) e alguns mexem
+// na MESMA linha de CompanySettings (ex.: catalogOnline). Trava de transação
+// do Postgres = mutex entre processos enquanto `fn` roda.
+export const withSettingsLock = (fn) => prisma.$transaction(async (tx) => {
+  await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(7361001)::text');
+  return fn();
+}, { timeout: 60_000, maxWait: 60_000 });
 
 export async function startTestServer() {
   if (cached) return cached;
@@ -41,6 +53,9 @@ export async function startTestServer() {
   registerSettingsRoutes(app, { prisma, emitPush, io });
   registerManagerAuthRoutes(app, { prisma });
   registerAdminRoutes(app, { prisma, io });
+  registerCashFlowRoutes(app, { prisma, io });
+  registerAuthRoutes(app, { prisma, auditLog });
+  registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache: () => {} });
   registerCheckoutRoutes(app, { prisma, io, getSyncCache });
   registerStockRoutes(app, { prisma, io, getSyncCache });
   registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });

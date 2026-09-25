@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { zodError } from '../utils/formatting.js';
 import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '../middleware/rateLimit.js';
 import { activeSessions, createSession, destroySession, getRequestSessionId, setSessionCookie, clearSessionCookie } from '../middleware/session.js';
-import { verifyPassword, hashPassword } from '../utils/crypto.js';
+import { verifyPassword, hashPassword, needsRehash } from '../utils/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const LoginSchema = z.object({
@@ -69,8 +69,9 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
         return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
       }
 
-      // Migração silenciosa: se a senha ainda está em plaintext, converte para hash
-      if (user.password === password) {
+      // Migração silenciosa: senha em texto puro ou no SHA-256 antigo é
+      // regravada no formato novo (scrypt com sal) no primeiro login que dá certo.
+      if (needsRehash(user.password)) {
         await prisma.user.update({ where: { id: user.id }, data: { password: hashPassword(password) } });
       }
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, saveCashFlow, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
+import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -396,7 +396,7 @@ export default function Cashier() {
     setPendingCashEntryAuth(true);
   };
 
-  const executeAddEntry = () => {
+  const executeAddEntry = async (managerApprovalToken?: string) => {
     if (!description || !amount || !currentRegister) return;
 
     const _pmMap: Record<string, string> = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outros' };
@@ -410,9 +410,14 @@ export default function Cashier() {
       paymentMethod: _pmMap[entryCashType] ?? 'Dinheiro',
     } as CashFlow;
 
-    const newCashFlow = [newEntry, ...cashFlow];
-    setCashFlow(newCashFlow);
-    saveCashFlow(newCashFlow);
+    // Servidor confere a aprovação do gerente e grava (/api/cashFlow/manual) —
+    // só entra na tela depois de confirmado.
+    const result = await createManualCashEntry(newEntry, managerApprovalToken);
+    if (!result.ok) {
+      toast.error(result.error || 'Não foi possível registrar o lançamento.');
+      return;
+    }
+    setCashFlow(getCashFlow());
     setDescription('');
     setAmount('');
     setEntryCashType('cash');
@@ -2058,9 +2063,9 @@ export default function Cashier() {
       <AdminAuthModal
         isOpen={pendingCashEntryAuth}
         onClose={() => setPendingCashEntryAuth(false)}
-        onSuccess={() => {
+        onSuccess={async (auth) => {
           setPendingCashEntryAuth(false);
-          executeAddEntry();
+          await executeAddEntry(auth.approvalToken);
         }}
         title={type === 'in' ? 'Entrada de Caixa' : 'Saída de Caixa (Retirada/Sangria)'}
         message="Para registrar um lançamento manual no caixa, informe a senha gerencial ou a senha de um administrador/gerente."

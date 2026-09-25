@@ -1700,14 +1700,17 @@ export const saveCustomerFast = (customer: Customer): Promise<boolean> => {
 // mudanças). positivo = credita; negativo = debita (com validação de saldo).
 export const adjustCustomerCredit = async (
   customerId: string,
-  delta: number
+  delta: number,
+  // Venda de onde vem o crédito (troco) — o servidor exige pra crédito
+  // positivo de quem não é admin/gerente.
+  saleId?: string
 ): Promise<{ ok: boolean; error?: string; credit?: number }> => {
   if (!delta) return { ok: true, credit: state.customers.find(c => c.id === customerId)?.credit };
   try {
     const res = await apiFetch(`/api/customers/${customerId}/adjust-credit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ delta }),
+      body: JSON.stringify({ delta, saleId }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
@@ -2161,6 +2164,30 @@ export const saveCashFlow = (flow: CashFlow[]) => {
   const promise = syncWithPrisma('cashFlow', flow);
   window.dispatchEvent(new Event('cashflowUpdated'));
   return promise;
+};
+
+// Lançamento manual do Caixa (reforço/retirada/sangria) — o servidor confere a
+// aprovação do gerente e grava; só atualiza o estado local se der certo.
+export const createManualCashEntry = async (
+  entry: CashFlow,
+  managerApprovalToken?: string
+): Promise<{ ok: boolean; error?: string }> => {
+  try {
+    const res = await apiFetch('/api/cashFlow/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...entry, managerApprovalToken }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || 'Erro ao registrar lançamento' };
+    const saved = (body.entry || entry) as CashFlow;
+    state.cashflow = [saved, ...state.cashflow.filter(c => c.id !== saved.id)];
+    window.dispatchEvent(new Event('cashflowUpdated'));
+    return { ok: true };
+  } catch (err) {
+    console.error('createManualCashEntry:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
 };
 
 // Fast single cash flow entry — only sends the new entry via PUT (no bulk sync)
