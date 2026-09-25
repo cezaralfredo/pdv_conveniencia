@@ -148,9 +148,13 @@ export default function Layout() {
   // Flat list for mobile menu and topbar title — excludes coming-soon items
   const allNavItems = useMemo(() =>
     SIDEBAR_GROUPS.flatMap(g =>
-      g.items.filter(item => !item.comingSoon && hasPermission(item.permission)),
+      g.items.filter(item =>
+        !item.comingSoon && hasPermission(item.permission) &&
+        // PDV 2 pode ser desligado em Configurações → Sistema
+        (item.id !== 'pdv2' || companySettings?.pdv2Enabled !== false),
+      ),
     ),
-  [currentUser]);
+  [currentUser, companySettings?.pdv2Enabled]);
 
   const pageTitle = useMemo(() =>
     allNavItems.find(item =>

@@ -1,7 +1,7 @@
 import type React from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { hasPermission } from '@/store/data';
+import { hasPermission, getCompanySettings } from '@/store/data';
 import { SidebarItem } from './SidebarItem';
 import type { NavGroup } from './sidebar.config';
 
@@ -15,7 +15,11 @@ type Props = {
 };
 
 export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle, badges }: Props) {
-  const visibleItems = group.items.filter(item => hasPermission(item.permission));
+  // PDV 2 pode ser desligado em Configurações → Sistema.
+  const pdv2Enabled = getCompanySettings().pdv2Enabled !== false;
+  const visibleItems = group.items.filter(item =>
+    hasPermission(item.permission) && (item.id !== 'pdv2' || pdv2Enabled)
+  );
   if (visibleItems.length === 0) return null;
 
   const isCollapsible = group.collapsible !== false;

@@ -357,6 +357,7 @@ export type CompanySettings = {
   wholesalePriceLabel?: string;
   atacarejoPriceLabel?: string;
   atacarejoEnabled?: boolean; // false = esconde o campo Atacarejo no cadastro de produto
+  pdv2Enabled?: boolean; // false = esconde o PDV 2 do menu lateral
   repricePriceLabel?: string;
   debitoFeeType?: 'percent' | 'fixed';
   debitoFeeValue?: number;
@@ -470,6 +471,7 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   wholesalePriceLabel: 'Preço Unitário Atacado',
   atacarejoPriceLabel: 'Preço Atacarejo',
   atacarejoEnabled: true,
+  pdv2Enabled: true,
   repricePriceLabel: 'Repreço',
   debitoFeeType: 'percent',
   debitoFeeValue: 0,

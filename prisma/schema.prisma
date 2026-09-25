@@ -386,6 +386,7 @@ model CompanySettings {
   wholesalePriceLabel        String?
   atacarejoPriceLabel        String?
   atacarejoEnabled           Boolean? @default(true)
+  pdv2Enabled                Boolean? @default(true) // false = esconde o PDV 2 do menu
   repricePriceLabel          String?
   debitoFeeType              String?  @default("percent")
   debitoFeeValue             Float?   @default(0)

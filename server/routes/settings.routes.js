@@ -119,6 +119,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         wholesalePriceLabel:   keep('wholesalePriceLabel'),
         atacarejoPriceLabel:   keep('atacarejoPriceLabel'),
         atacarejoEnabled:      body.atacarejoEnabled ?? existing.atacarejoEnabled ?? true,
+        pdv2Enabled:           body.pdv2Enabled ?? existing.pdv2Enabled ?? true,
         repricePriceLabel:     keep('repricePriceLabel'),
         debitoFeeType:         body.debitoFeeType  || existing.debitoFeeType  || 'percent',
         debitoFeeValue:        body.debitoFeeValue  != null ? body.debitoFeeValue  : (existing.debitoFeeValue  ?? 0),
