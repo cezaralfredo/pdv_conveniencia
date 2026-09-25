@@ -55,6 +55,21 @@ export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
   return cleanItem;
 };
 
+// Campos que nunca saem do servidor, em nenhuma resposta nem push de socket.
+// A senha gerencial é verificada só no servidor (managerAuth.routes.js) — o
+// navegador não precisa dela pra nada.
+export const withoutSettingsSecrets = (cfg) => {
+  if (!cfg) return cfg;
+  const { managerPassword: _secret, ...rest } = cfg;
+  return rest;
+};
+
+export const withoutUserSecrets = (user) => {
+  if (!user) return user;
+  const { password: _secret, ...rest } = user;
+  return rest;
+};
+
 // Formata erros Zod em mensagem legível (Zod v4 usa .issues; v3 usava .errors)
 export const zodError = (err) => (err.issues ?? err.errors ?? []).map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
 

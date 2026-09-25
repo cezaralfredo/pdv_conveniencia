@@ -33,7 +33,7 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
             prisma.unit.findMany(),
             prisma.customer.findMany({ select: CUSTOMER_SYNC_SELECT }),
             // omit logoUrl: evita transferir ~2 MB do banco a cada rebuild do cache
-            prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true } }),
+            prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true, managerPassword: true } }),
             prisma.user.findMany({ select: { id: true, name: true, username: true, active: true, roleId: true } }),
             prisma.role.findMany(),
           ]);
@@ -177,12 +177,13 @@ export function registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache }) 
         prisma.cashRegister.findMany({ where: { ...registerWhere, openedAt: { gte: since90 } }, orderBy: { openedAt: 'desc' } }),
         prisma.cashFlow.findMany({ where: { ...cashFlowWhere, date: { gte: since90 } }, orderBy: { date: 'desc' } }),
         prisma.internalConsumption.findMany({ where: { date: { gte: since90 } }, include: { items: true }, orderBy: { date: 'desc' } }),
+        // omit password: o hash nunca vai pro navegador (nem pro admin)
         scope.canViewAll
-          ? prisma.user.findMany({ include: { settings: true } })
-          : prisma.user.findMany({ where: { id: scope.userId }, include: { settings: true } }),
+          ? prisma.user.findMany({ include: { settings: true }, omit: { password: true } })
+          : prisma.user.findMany({ where: { id: scope.userId }, include: { settings: true }, omit: { password: true } }),
         prisma.role.findMany(),
         // omit logoUrl: evita transferir ~2 MB do banco a cada rebuild do cache
-        prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true } }),
+        prisma.companySettings.findUnique({ where: { id: 'company' }, omit: { logoUrl: true, managerPassword: true } }),
         // Logs: reduzido de 500 para 100
         scope.canViewAll
           ? prisma.managerAuthLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 })

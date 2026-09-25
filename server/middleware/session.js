@@ -68,10 +68,14 @@ export const clearSessionCookie = (req, res) => {
 // ─── SESSÕES PERSISTENTES ────────────────────────────────────────────────────
 // TTL de 30 dias — sliding window: expiresAt renova a cada uso em requireAuth
 
-export const createSession = async (userId, username, ip) => {
+// `ttlMs` + `persist: false`: sessão curta só em memória (sessão elevada da
+// autorização de gerente) — não vai pro banco, então o fallback do
+// requireAuth nunca a encontra nem a renova por mais 30 dias.
+export const createSession = async (userId, username, ip, { ttlMs, persist = true } = {}) => {
   const sessionId = `${Date.now().toString(36)}_${crypto.randomBytes(12).toString('hex')}`;
-  const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
+  const expiresAt = new Date(Date.now() + (ttlMs || SESSION_TTL_HOURS * 3600 * 1000));
   activeSessions.set(sessionId, { userId, username, expiresAt: expiresAt.getTime() });
+  if (!persist) return sessionId;
   try {
     await prisma.$executeRawUnsafe(
       `INSERT INTO "Session" ("id","userId","username","expiresAt","ip") VALUES ($1,$2,$3,$4,$5)`,

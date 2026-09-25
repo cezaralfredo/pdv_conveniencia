@@ -1,12 +1,36 @@
 import { purgeCatalog } from '../utils/cloudflare.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, getPermissionInfo } from '../middleware/auth.js';
+import { hashPassword } from '../utils/crypto.js';
+import { withoutSettingsSecrets } from '../utils/formatting.js';
 
 // Push de settings sem a logo (~2 MB base64) — o frontend preserva a logo em memória
-// e a re-busca via /api/company/logo quando necessário.
+// e a re-busca via /api/company/logo quando necessário. Nunca leva a senha gerencial.
 const stripLogo = (cfg) => {
   if (!cfg) return cfg;
-  const { logoUrl: _logo, ...lean } = cfg;
+  const { logoUrl: _logo, ...lean } = withoutSettingsSecrets(cfg);
   return lean;
+};
+
+// Quem não tem 'configuracoes' só pode mexer no que a própria tela dele edita:
+// abrir/fechar a loja (botão do topo, visível pra todos) e, com 'taxas_cartao',
+// as taxas de cartão. Todo o resto — inclusive a senha gerencial — é ignorado.
+const CARD_FEE_FIELDS = ['debitoFeeType', 'debitoFeeValue', 'creditoFeeType', 'creditoFeeValue', 'parceladoFeeType', 'parceladoFeeValue'];
+
+const allowedSettingsFields = (info) => {
+  if (info.isAdmin || info.permissions.includes('configuracoes')) return null; // tudo
+  const fields = ['catalogOnline'];
+  if (info.permissions.includes('taxas_cartao')) fields.push(...CARD_FEE_FIELDS);
+  return fields;
+};
+
+const HASH_RE = /^[0-9a-f]{64}$/;
+
+// Embalagens globais são salvas pela tela Produtos — libera quem tem
+// 'configuracoes' ou 'produtos' (antes: qualquer usuário logado).
+const requireConfigOrProducts = async (req, res, next) => {
+  const info = await getPermissionInfo(req.sessionData?.userId);
+  if (info.isAdmin || info.permissions.includes('configuracoes') || info.permissions.includes('produtos')) return next();
+  return res.status(403).json({ error: 'Você não tem permissão para esta ação.' });
 };
 
 export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
@@ -53,7 +77,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
     try {
       const settings = await prisma.companySettings.findUnique({ where: { id: 'company' } });
       if (settings) {
-        res.json([settings]);
+        res.json([withoutSettingsSecrets(settings)]);
       } else {
         res.json([]);
       }
@@ -62,10 +86,22 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
 
   app.post('/api/companySettings/sync', requireAuth, async (req, res) => {
     try {
-      const body = Array.isArray(req.body) ? req.body[0] : req.body;
+      const rawBody = (Array.isArray(req.body) ? req.body[0] : req.body) || {};
+      const allowed = allowedSettingsFields(await getPermissionInfo(req.sessionData.userId));
+      const body = allowed
+        ? Object.fromEntries(Object.entries(rawBody).filter(([k]) => allowed.includes(k)))
+        : rawBody;
 
       // Lê valores existentes para não sobrescrever dados reais com vazios/nulos acidentais
       const existing = await prisma.companySettings.findUnique({ where: { id: 'company' } }) || {};
+
+      // Senha gerencial: o navegador não recebe mais a senha salva, então campo
+      // vazio = manter a atual. Valor novo é gravado com hash (antes ia em texto
+      // puro). verifyPassword aceita hash e o texto legado, então nada quebra.
+      const incomingManagerPassword = typeof body.managerPassword === 'string' ? body.managerPassword.trim() : '';
+      const managerPassword = !incomingManagerPassword
+        ? (existing.managerPassword ?? null)
+        : HASH_RE.test(incomingManagerPassword) ? incomingManagerPassword : hashPassword(incomingManagerPassword);
 
       // Função auxiliar: usa o valor do body se vier preenchido, senão mantém o que já está no banco
       const keep = (field, fallback = null) => body[field] != null && body[field] !== '' ? body[field] : (existing[field] ?? fallback);
@@ -77,7 +113,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         phone:                 keep('phone'),
         address:               keep('address'),
         logoUrl:               keep('logoUrl'),
-        managerPassword:       keep('managerPassword'),
+        managerPassword,
         retailSectionLabel:    keep('retailSectionLabel'),
         wholesaleSectionLabel: keep('wholesaleSectionLabel'),
         costPriceLabel:        keep('costPriceLabel'),
@@ -126,7 +162,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
   });
 
   // Atualiza apenas packagesGlobalConfig — evita sobrescrever outros campos das configurações
-  app.patch('/api/companySettings/packagesGlobalConfig', requireAuth, async (req, res) => {
+  app.patch('/api/companySettings/packagesGlobalConfig', requireAuth, requireConfigOrProducts, async (req, res) => {
     try {
       const { packagesGlobalConfig } = req.body;
       await prisma.companySettings.upsert({
@@ -141,7 +177,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 
-  app.patch('/api/companySettings/priceFieldsConfig', requireAuth, async (req, res) => {
+  app.patch('/api/companySettings/priceFieldsConfig', requireAuth, requireConfigOrProducts, async (req, res) => {
     try {
       const { priceFieldsConfig } = req.body;
       await prisma.companySettings.upsert({

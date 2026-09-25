@@ -56,6 +56,10 @@ export default function Sales() {
   // clique tornaria um duplo clique genuíno indistinguível de duas
   // devoluções diferentes para o servidor.
   const returnIdRef = useRef<string | null>(null);
+  // Aprovação do gerente (uso único) devolvida pela senha no AdminAuthModal —
+  // o servidor a exige pra cancelar/editar/devolver/trocar quando o usuário
+  // logado não é admin/gerente.
+  const approvalTokenRef = useRef<string | undefined>(undefined);
   const [returnSale, setReturnSale] = useState<Sale | null>(null);
   const [returnStep, setReturnStep] = useState<1 | 2 | 3>(1);
   const [returnSelections, setReturnSelections] = useState<Record<number, { selected: boolean; qty: number; reason: string }>>({});
@@ -119,7 +123,7 @@ export default function Sales() {
       // Nota: NÃO criamos entrada de estorno no fluxo de caixa.
       // O Caixa já exclui vendas canceladas do ENTRADAS automaticamente,
       // então criar um lançamento 'out' causaria dupla contagem negativa.
-      const result = await cancelSale(sale.id);
+      const result = await cancelSale(sale.id, approvalTokenRef.current);
       if (result.ok) {
         setSales(prev => prev.map(s => s.id === sale.id ? { ...s, status: 'cancelled' } : s));
         setCustomers(getCustomers());
@@ -208,6 +212,7 @@ export default function Sales() {
       exchangeItems: returnExchangeItems,
       resolution: returnResolution,
       refundMethod: returnResolution === 'refund' ? returnRefundMethod : undefined,
+      managerApprovalToken: approvalTokenRef.current,
     });
 
     if (!result.ok || !result.productReturn) {
@@ -1110,7 +1115,7 @@ export default function Sales() {
                     if (!editingSale || isSavingEdit) return;
                     setIsSavingEdit(true);
                     try {
-                      const result = await editSaleAtomic(editingSale.id, editingSale.items);
+                      const result = await editSaleAtomic(editingSale.id, editingSale.items, undefined, approvalTokenRef.current);
                       if (!result.ok) {
                         toast.error(result.error || 'Erro ao salvar alterações da venda.');
                         return;
@@ -1448,8 +1453,9 @@ export default function Sales() {
       <AdminAuthModal
         isOpen={!!pendingAuthAction}
         onClose={() => setPendingAuthAction(null)}
-        onSuccess={() => {
+        onSuccess={(auth) => {
           if (!pendingAuthAction) return;
+          approvalTokenRef.current = auth.approvalToken;
           if (pendingAuthAction.type === 'edit') {
             setEditingSale(pendingAuthAction.sale);
             setOriginalSale(JSON.parse(JSON.stringify(pendingAuthAction.sale)));
@@ -1459,7 +1465,7 @@ export default function Sales() {
           } else if (pendingAuthAction.type === 'return') {
             openReturnModal(pendingAuthAction.sale);
           } else if (pendingAuthAction.type === 'pdv-trade') {
-            navigate('/painel/pdv', { state: { tradeFromSale: pendingAuthAction.sale } });
+            navigate('/painel/pdv', { state: { tradeFromSale: pendingAuthAction.sale, managerApprovalToken: auth.approvalToken } });
           }
           setPendingAuthAction(null);
         }}

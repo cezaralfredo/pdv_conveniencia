@@ -88,6 +88,9 @@ export default function POS() {
   const [orderPreviousPaymentsLabel, setOrderPreviousPaymentsLabel] = useState('');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [tradeFromSaleId, setTradeFromSaleId] = useState<string | null>(null);
+  // Aprovação do gerente dada na tela Vendas ("Abrir no PDV para troca") — o
+  // servidor a exige em /api/checkout/trade quando o operador não é admin/gerente.
+  const [tradeApprovalToken, setTradeApprovalToken] = useState<string | undefined>(undefined);
   const [tradeOriginalTotal, setTradeOriginalTotal] = useState<number>(0);
   const [alertMessage, setAlertMessage] = useState('');
   const [pendingAuthAction, setPendingAuthAction] = useState<{ type: 'cancel' } | null>(null);
@@ -474,6 +477,7 @@ export default function POS() {
       const sale = location.state.tradeFromSale as Sale;
       setCart(cloneCartItemsWithFreshIds(sale.items));
       setTradeFromSaleId(sale.id);
+      setTradeApprovalToken(location.state.managerApprovalToken);
       setTradeOriginalTotal(sale.total);
       if (sale.customerId) setSelectedCustomer(sale.customerId);
       const tradeName = (sale as any).customerName || '';
@@ -1690,7 +1694,7 @@ export default function POS() {
       setIsCheckoutProcessing(true);
       let tradeResult: Awaited<ReturnType<typeof submitTradeCheckout>>;
       try {
-        tradeResult = await submitTradeCheckout(updatedSale as Sale, tradeStockChanges, tradeCashFlowEntries);
+        tradeResult = await submitTradeCheckout(updatedSale as Sale, tradeStockChanges, tradeCashFlowEntries, tradeApprovalToken);
       } finally {
         setIsCheckoutProcessing(false);
       }

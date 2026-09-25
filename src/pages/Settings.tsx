@@ -264,14 +264,15 @@ export default function Settings() {
     e.preventDefault();
     setIsUploading(true); // Reuse as a general loading state for save
     try {
-      const previousManagerPassword = getCompanySettings().managerPassword || '';
-      const nextManagerPassword = settings.managerPassword || '';
-      const managerPasswordChanged = previousManagerPassword !== nextManagerPassword;
-      
+      // O servidor não devolve mais a senha gerencial: campo preenchido = trocar,
+      // vazio = manter a atual.
+      const managerPasswordChanged = !!(settings.managerPassword || '').trim();
+
       const success = await saveCompanySettings(settings);
       if (!success) {
         throw new Error('Falha ao salvar no servidor');
       }
+      if (managerPasswordChanged) setSettings(prev => ({ ...prev, managerPassword: '' }));
       
       // Force UI updates for layout and other components that depend on these labels
       window.dispatchEvent(new Event('companySettingsUpdated'));
@@ -710,7 +711,7 @@ export default function Settings() {
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-amber-900">Senha Gerencial</h3>
-                    <p className="text-xs text-amber-700">Exigida para fechar o caixa, cancelar venda/item e excluir ou zerar dados sensíveis. Deixe em branco para desativar a senha fixa da empresa.</p>
+                    <p className="text-xs text-amber-700">Exigida para fechar o caixa, cancelar venda/item e excluir ou zerar dados sensíveis. Por segurança a senha atual não é exibida — digite uma nova só se quiser trocá-la; em branco mantém a atual.</p>
                   </div>
                 </div>
                 <div className="max-w-xs">
@@ -718,7 +719,8 @@ export default function Settings() {
                     type="password"
                     value={settings.managerPassword || ''}
                     onChange={e => handleInputChange('managerPassword', e.target.value)}
-                    placeholder="Digite a senha gerencial..."
+                    placeholder="Nova senha gerencial (opcional)"
+                    autoComplete="new-password"
                     className="h-12 rounded-xl bg-white border-amber-200 focus:ring-amber-400 focus:border-amber-400"
                   />
                   {managerPasswordSaved && (

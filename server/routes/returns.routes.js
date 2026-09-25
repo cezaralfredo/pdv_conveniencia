@@ -7,6 +7,7 @@ import { createStockMovement } from '../services/stock.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 import { auditLog } from '../services/audit.js';
+import { requireManagerApproval } from '../services/managerApproval.js';
 
 const ReturnItemSchema = z.object({
   productId: z.string().min(1).optional().nullable(),
@@ -29,6 +30,7 @@ const ProcessReturnSchema = z.object({
   exchangeItems: z.array(ExchangeItemSchema).default([]),
   resolution: z.enum(['refund', 'credit', 'exchange']),
   refundMethod: z.string().optional().nullable(),
+  managerApprovalToken: z.string().max(200).optional(),
 });
 
 export function registerReturnsRoutes(app, { prisma, io }) {
@@ -163,6 +165,9 @@ export function registerReturnsRoutes(app, { prisma, io }) {
         if (existingReturn) {
           return { alreadyProcessed: true, productReturn: existingReturn, stockChangesApplied: [], cashFlowEntryId: null, creditApplied: 0 };
         }
+        // Devolução pode tirar dinheiro do caixa ou dar crédito: aprovação do
+        // gerente conferida aqui, não só na tela.
+        await requireManagerApproval(tx, { userId: session?.userId, token: parsed.data.managerApprovalToken, entityId: returnId });
 
         // 1. Valida a venda original
         const sale = await tx.sale.findUnique({ where: { id: saleId }, include: { items: true } });
@@ -363,7 +368,7 @@ export function registerReturnsRoutes(app, { prisma, io }) {
         action: 'RETURN_FAILED', entityType: 'productReturn', entityId: returnId,
         meta: { error: error.message, saleId }, ip: req.ip,
       });
-      res.status(400).json({ error: error.message });
+      res.status(error.status || 400).json({ error: error.message });
     }
   });
 

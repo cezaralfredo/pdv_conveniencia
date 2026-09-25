@@ -17,6 +17,13 @@ import { registerProductRoutes } from './products.routes.js';
 import { registerCrudRoutes } from './crud.routes.js';
 import { registerReturnsRoutes } from './returns.routes.js';
 import { registerEmployeeRoutes } from './employees.routes.js';
+import { registerSettingsRoutes } from './settings.routes.js';
+import { registerManagerAuthRoutes } from './managerAuth.routes.js';
+import { registerAdminRoutes } from './admin.routes.js';
+
+// Tudo que as rotas mandariam por data:push — pra conferir que nenhum envio
+// leva senha (hash de usuário ou senha gerencial).
+export const pushedEvents = [];
 
 let cached = null;
 
@@ -27,9 +34,13 @@ export async function startTestServer() {
   app.use(express.json());
   const io = { emit: () => {} };
   const getSyncCache = () => null; // não exercita o cache fast_shared nos testes
-  const emitPush = () => {};
-  const emitPushNoInvalidate = () => {};
+  const emitPush = (model, action, record) => { pushedEvents.push({ model, action, record }); };
+  const emitPushNoInvalidate = emitPush;
 
+  // Mesma ordem do server.js: rotas dedicadas ANTES do CRUD genérico.
+  registerSettingsRoutes(app, { prisma, emitPush, io });
+  registerManagerAuthRoutes(app, { prisma });
+  registerAdminRoutes(app, { prisma, io });
   registerCheckoutRoutes(app, { prisma, io, getSyncCache });
   registerStockRoutes(app, { prisma, io, getSyncCache });
   registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });

@@ -1,4 +1,4 @@
-import { requireAuth, getAccessScope } from '../middleware/auth.js';
+import { requireAuth, requirePermission, getAccessScope, getPermissionInfo } from '../middleware/auth.js';
 import { getRequestSessionId } from '../middleware/session.js';
 
 export function registerAdminRoutes(app, { prisma, io }) {
@@ -11,10 +11,13 @@ export function registerAdminRoutes(app, { prisma, io }) {
     const sessionId = getRequestSessionId(req);
 
     const validSecret = backupSecret && providedSecret && providedSecret === backupSecret;
+    // Sessão precisa ser de admin/gerente: o backup leva todos os clientes,
+    // vendas e caixa — antes qualquer vendedor logado conseguia baixar.
     const validSession = sessionId && await (async () => {
       try {
         const s = await prisma.session.findUnique({ where: { id: sessionId } });
-        return s && new Date(s.expiresAt) > new Date();
+        if (!s || new Date(s.expiresAt) <= new Date()) return false;
+        return (await getPermissionInfo(s.userId)).isAdmin;
       } catch { return false; }
     })();
 
@@ -114,7 +117,7 @@ export function registerAdminRoutes(app, { prisma, io }) {
 
   // Salva imagens comprimidas em lote — recebe [{id, imageUrl}] já processado pelo browser (Canvas).
   // Não altera nenhum outro campo do produto. Só atualiza imageUrl.
-  app.post('/api/admin/compress-images', requireAuth, async (req, res) => {
+  app.post('/api/admin/compress-images', requireAuth, requirePermission('editar_produto'), async (req, res) => {
     try {
       const updates = req.body;
       if (!Array.isArray(updates) || updates.length === 0) {

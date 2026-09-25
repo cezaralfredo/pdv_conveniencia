@@ -1,7 +1,7 @@
-import { requireAuth, getAccessScope, invalidateRoleCache } from '../middleware/auth.js';
+import { requireAuth, requirePermission, getAccessScope, invalidateRoleCache } from '../middleware/auth.js';
 import { auditLog } from '../services/audit.js';
 import { safeParseFloat } from '../utils/parsing.js';
-import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem } from '../utils/formatting.js';
+import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem, withoutSettingsSecrets, withoutUserSecrets } from '../utils/formatting.js';
 import { reportCashierPerfDebug } from '../utils/debug.js';
 import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
@@ -11,6 +11,11 @@ import {
   ISOLATED_MODELS,
   SIMPLE_PUSH_MODELS,
 } from '../utils/constants.js';
+
+const CONFIG_MODELS = new Set(['user', 'role', 'companySettings', 'integrations', 'userSettings']);
+
+const denyImmutableWrite = (req, res) =>
+  res.status(403).json({ error: 'O log de autorizações é imutável e só é gravado pelo servidor.' });
 
 export function registerCrudRoutes(app, { prisma, io, emitPush }) {
 
@@ -23,8 +28,21 @@ export function registerCrudRoutes(app, { prisma, io, emitPush }) {
 // companySettings e outros com leitura E escrita em massa sem login —
 // POST /api/user/sync com corpo [] apagava todos os usuários, por exemplo.
 models.forEach(modelName => {
+  // Escrita (sync/PUT/DELETE) em usuários, cargos, configurações e integrações
+  // exige 'configuracoes' no servidor — antes bastava estar logado: um
+  // vendedor podia se dar roleId 'admin' via PUT /api/user/:id, trocar a
+  // senha de outro usuário ou apagar todos os cargos via POST /api/role/sync
+  // (que espelha e apaga o que não vier). O log de autorizações é gravado só
+  // pelo próprio servidor (managerAuth.routes.js) — nunca editável/apagável
+  // pela API. `integrations` guarda chaves secretas (iFood/Zé) e não é lido
+  // pelo frontend: leitura também restrita.
+  const writeGuards = CONFIG_MODELS.has(modelName)
+    ? [requirePermission('configuracoes')]
+    : modelName === 'managerAuthLog' ? [denyImmutableWrite] : [];
+  const readGuards = modelName === 'integrations' ? [requirePermission('configuracoes')] : [];
+
   // Get All — modelos isolados aplicam filtro adicional por operador (ver abaixo)
-  app.get(`/api/${modelName}`, requireAuth, async (req, res) => {
+  app.get(`/api/${modelName}`, requireAuth, ...readGuards, async (req, res) => {
     try {
       const shouldReportPerf =
         modelName === 'cashFlow' || modelName === 'cashRegister' || modelName === 'internalConsumption';
@@ -145,7 +163,7 @@ models.forEach(modelName => {
   // Sync / Upsert All
 
   // Sync / Upsert All
-  app.post(`/api/${modelName}/sync`, requireAuth, async (req, res) => {
+  app.post(`/api/${modelName}/sync`, requireAuth, ...writeGuards, async (req, res) => {
     try {
       // presale é append-only igual a sale: pedidos só são removidos por cancelamento explícito (PUT status=cancelled),
       // nunca pelo sync. Isso evita apagar pedidos quando o estado do frontend está incompleto.
@@ -533,7 +551,7 @@ models.forEach(modelName => {
   });
 
   // Fast single-record upsert (no deleteMany, much faster than bulk sync)
-  app.put(`/api/${modelName}/:id`, requireAuth, async (req, res) => {
+  app.put(`/api/${modelName}/:id`, requireAuth, ...writeGuards, async (req, res) => {
     try {
       const id = req.params.id;
       const { items: subItems, flows, purchaseHistory, ...cleanItem } = req.body;
@@ -552,6 +570,11 @@ models.forEach(modelName => {
       if (cleanItem.closedAt) cleanItem.closedAt = new Date(cleanItem.closedAt);
 
       // Model-specific cleanup (mirrors bulk sync sanitization)
+      if (modelName === 'companySettings') {
+        // Mesma regra de POST /api/companySettings/sync: vazio mantém, valor novo vai com hash.
+        if (!cleanItem.managerPassword) delete cleanItem.managerPassword;
+        else if (!/^[0-9a-f]{64}$/.test(cleanItem.managerPassword)) cleanItem.managerPassword = hashPassword(cleanItem.managerPassword);
+      }
       if (modelName === 'customer') { delete cleanItem.history; delete cleanItem.active; delete cleanItem.status; }
       else if (modelName === 'unit' || modelName === 'category') { delete cleanItem.active; }
       else if (modelName === 'user') {
@@ -732,11 +755,21 @@ models.forEach(modelName => {
         if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
       }
 
-      await prisma[modelName].upsert({
-        where: { id },
-        update: cleanItem,
-        create: { id, ...cleanItem },
-      });
+      // Usuário existente editado sem trocar a senha: a tela nunca recebe o
+      // hash (omit no GET), então o payload vem sem `password` — o upsert
+      // exigia o campo no ramo `create` e a edição falhava com 500 (não dava
+      // pra mudar nome/cargo/status sem redigitar a senha). Update direto.
+      const isUserUpdateWithoutPassword = modelName === 'user' && !cleanItem.password
+        && !!(await prisma.user.findUnique({ where: { id }, select: { id: true } }));
+      if (isUserUpdateWithoutPassword) {
+        await prisma.user.update({ where: { id }, data: cleanItem });
+      } else {
+        await prisma[modelName].upsert({
+          where: { id },
+          update: cleanItem,
+          create: { id, ...cleanItem },
+        });
+      }
 
       // Handle sub-items for sale/presale/purchaseOrder (wrapped in transaction to prevent partial deletes)
       if (subItems && Array.isArray(subItems) && (modelName === 'sale' || modelName === 'presale' || modelName === 'purchaseOrder')) {
@@ -847,10 +880,12 @@ models.forEach(modelName => {
       }
 
       if (SIMPLE_PUSH_MODELS.has(modelName)) {
-        const _pushed = await prisma[modelName].findUnique({ where: { id } }).catch(() => null);
+        let _pushed = await prisma[modelName].findUnique({ where: { id } }).catch(() => null);
         if (_pushed) {
-          // companySettings: push sem a logo (~2 MB) — clientes preservam a logo em memória
-          if (modelName === 'companySettings') delete _pushed.logoUrl;
+          // companySettings: push sem a logo (~2 MB) — clientes preservam a logo em memória.
+          // Nunca leva senha gerencial nem hash de senha de usuário.
+          if (modelName === 'companySettings') { _pushed = withoutSettingsSecrets(_pushed); delete _pushed.logoUrl; }
+          if (modelName === 'user') _pushed = withoutUserSecrets(_pushed);
           emitPush(modelName, 'update', _pushed);
         }
         else io.emit('data:changed', { model: modelName });
@@ -870,7 +905,7 @@ models.forEach(modelName => {
   });
 
   // Delete One — cashFlow e sale têm rotas específicas registradas ANTES desta
-  app.delete(`/api/${modelName}/:id`, requireAuth, async (req, res) => {
+  app.delete(`/api/${modelName}/:id`, requireAuth, ...writeGuards, async (req, res) => {
     try {
       if (modelName === 'cashRegister') {
         // Impede exclusão de caixa que já foi fechado

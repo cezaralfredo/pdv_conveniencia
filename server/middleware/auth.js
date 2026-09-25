@@ -33,6 +33,11 @@ const fetchRoleInfo = async (userId) => {
   }
 };
 
+// { isAdmin, permissions } do usuário — pra rotas que liberam parte da ação
+// por permissão (ex.: configurações: só catalogOnline sem 'configuracoes').
+export const getPermissionInfo = (userId) =>
+  userId ? fetchRoleInfo(userId) : Promise.resolve({ isAdmin: false, permissions: [] });
+
 // Retorna escopo de acesso do operador autenticado
 // isAdmin → vê tudo; !isAdmin → vê apenas seus próprios dados
 export const getAccessScope = async (req) => {

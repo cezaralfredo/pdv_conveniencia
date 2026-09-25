@@ -45,7 +45,7 @@ export async function issueOverrideToken(db, meta) {
       authorizerName: meta.authorizerName || null,
       method: meta.method || null,
       reason: meta.reason || null,
-      expiresAt: new Date(Date.now() + OVERRIDE_TOKEN_TTL_MS),
+      expiresAt: new Date(Date.now() + (meta.ttlMs || OVERRIDE_TOKEN_TTL_MS)),
     },
   });
   // Limpeza oportunista de tokens vencidos — nunca derruba a emissão.

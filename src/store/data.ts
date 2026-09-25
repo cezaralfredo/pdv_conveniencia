@@ -404,6 +404,9 @@ export type ManagerAuthValidationResult = {
   method: 'manager_password' | 'user_password' | 'unknown';
   error?: string;
   sessionId?: string;
+  // Aprovação de uso único que o servidor exige pra cancelar/editar/devolver/
+  // trocar venda quando quem pede não é admin/gerente.
+  approvalToken?: string;
 };
 
 export type UserSettings = {
@@ -976,7 +979,13 @@ const connectSocket = () => {
   if (typeof window !== 'undefined' && window !== window.parent) return; // nunca em iframe
   // Dynamic import so socket.io-client doesn't break SSR/build
   import('socket.io-client').then(({ io }) => {
-    _socket = io(API_BASE || window.location.origin, { transports: ['websocket', 'polling'] });
+    // A sessão vai no handshake: sem ela o servidor trata a conexão como
+    // pública e só manda o aviso `data:changed`, nunca o registro completo.
+    // Função (e não objeto) pra reenviar a sessão atual a cada reconexão.
+    _socket = io(API_BASE || window.location.origin, {
+      transports: ['websocket', 'polling'],
+      auth: (cb: (data: { sessionId: string | null }) => void) => cb({ sessionId: currentSessionId }),
+    });
     _socket.on('data:push', ({ model, action, record }: { model: string; action: 'create' | 'update' | 'delete'; record: any }) => {
       applyDataPush(model, action, record);
     });
@@ -1876,13 +1885,14 @@ export interface TradeStockChange {
 export const submitTradeCheckout = async (
   sale: Sale,
   stockChanges: TradeStockChange[],
-  cashFlowEntries: CashFlow[] = []
+  cashFlowEntries: CashFlow[] = [],
+  managerApprovalToken?: string
 ): Promise<{ ok: boolean; error?: string; total?: number }> => {
   try {
     const res = await apiFetch('/api/checkout/trade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sale, stockChanges, cashFlowEntries }),
+      body: JSON.stringify({ sale, stockChanges, cashFlowEntries, managerApprovalToken }),
     });
 
     if (!res.ok) {
@@ -2019,10 +2029,15 @@ export const disableAllPromotions = async (): Promise<{ ok: boolean; count?: num
 // em uma transação). O estoque é estornado com INCREMENT no banco — nunca com
 // valor absoluto calculado no cliente, que podia estar desatualizado.
 export const cancelSale = async (
-  saleId: string
+  saleId: string,
+  managerApprovalToken?: string
 ): Promise<{ ok: boolean; error?: string; creditRestored?: number; alreadyCancelled?: boolean }> => {
   try {
-    const res = await apiFetch(`/api/sales/${saleId}/cancel`, { method: 'POST' });
+    const res = await apiFetch(`/api/sales/${saleId}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ managerApprovalToken }),
+    });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       return { ok: false, error: body.error || 'Erro ao cancelar venda' };
@@ -2069,13 +2084,14 @@ export const cancelSale = async (
 export const editSaleAtomic = async (
   saleId: string,
   items: SaleItem[],
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  managerApprovalToken?: string
 ): Promise<{ ok: boolean; error?: string; total?: number; deleted?: boolean }> => {
   try {
     const res = await apiFetch(`/api/sales/${saleId}/edit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items, idempotencyKey }),
+      body: JSON.stringify({ items, idempotencyKey, managerApprovalToken }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -2194,7 +2210,9 @@ export const saveInternalConsumptions = (consumptions: InternalConsumption[]) =>
 export const getCompanySettings = (): CompanySettings => withCompanySettingsDefaults(state.settings);
 export const saveCompanySettings = (settings: CompanySettings) => {
   const normalizedSettings = withCompanySettingsDefaults(settings);
-  state.settings = normalizedSettings;
+  // A senha gerencial digitada vai só neste envio (o servidor grava com hash);
+  // não fica guardada em memória pra não ser reenviada por outras telas.
+  state.settings = { ...normalizedSettings, managerPassword: '' };
   const promise = syncWithPrisma('companySettings', normalizedSettings);
   window.dispatchEvent(new Event('settingsUpdated'));
   return promise;
@@ -2372,6 +2390,7 @@ export const validateManagerAuthorization = async (
       authorizerName: body.authorizerName,
       method: body.method,
       sessionId: body.sessionId,
+      approvalToken: body.approvalToken,
     };
   } catch {
     return {
@@ -2533,6 +2552,7 @@ export const processReturn = async (
     exchangeItems: SaleItem[];
     resolution: 'refund' | 'credit' | 'exchange';
     refundMethod?: string;
+    managerApprovalToken?: string;
   }
 ): Promise<{ ok: boolean; error?: string; productReturn?: ProductReturn }> => {
   try {

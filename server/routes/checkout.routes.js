@@ -6,6 +6,7 @@ import { auditLog } from '../services/audit.js';
 import { runTradeTransaction } from '../services/tradeTransaction.js';
 import { assertOverridesAuthorized } from '../services/priceAuth.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
+import { requireManagerApproval } from '../services/managerApproval.js';
 import { zodError, paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
@@ -45,6 +46,7 @@ const TradeCheckoutSchema = z.object({
   }).passthrough(),
   stockChanges: z.array(TradeStockChangeSchema).default([]),
   cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
+  managerApprovalToken: z.string().max(200).optional(),
 });
 
 const CheckoutSchema = z.object({
@@ -556,7 +558,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         ? 'Estoque insuficiente para finalizar a venda.'
         : error.message;
 
-      res.status(400).json({ error: clientMessage });
+      res.status(error.status || 400).json({ error: clientMessage });
     }
   });
 
@@ -606,7 +608,12 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
 
     try {
       const result = await withSerializableRetry(() => prisma.$transaction(
-        (tx) => runTradeTransaction(tx, { sale, cashFlowEntries, session, prepareTokens: prepareOverrideTokens }),
+        async (tx) => {
+          // Troca mexe numa venda já fechada (pode devolver dinheiro): exige a
+          // aprovação do gerente conferida aqui, não só na tela Vendas.
+          await requireManagerApproval(tx, { userId: session?.userId, token: parsed.data.managerApprovalToken, entityId: sale.id });
+          return runTradeTransaction(tx, { sale, cashFlowEntries, session, prepareTokens: prepareOverrideTokens });
+        },
         { isolationLevel: 'Serializable', timeout: 15000 }
       ));
 
@@ -661,7 +668,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         ? 'Estoque insuficiente para concluir a troca.'
         : error.message;
 
-      res.status(400).json({ error: clientMessage });
+      res.status(error.status || 400).json({ error: clientMessage });
     }
   });
 
@@ -688,6 +695,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         if (sale.status === 'cancelled') {
           return { alreadyCancelled: true, restoredStock: [], creditRestored: 0 };
         }
+        await requireManagerApproval(tx, { userId: session?.userId, token: req.body?.managerApprovalToken, entityId: id });
 
         // F14: expande kits nos componentes reais — cancelar uma venda com
         // um kit precisa devolver estoque aos COMPONENTES (o kit em si não
@@ -778,7 +786,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         action: 'SALE_CANCEL_FAILED', entityType: 'sale', entityId: id,
         meta: { error: error.message }, ip: req.ip
       });
-      res.status(400).json({ error: error.message });
+      res.status(error.status || 400).json({ error: error.message });
     }
   });
 
@@ -928,6 +936,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
   const SaleEditSchema = z.object({
     items: z.array(SaleEditItemSchema).default([]),
     idempotencyKey: z.string().min(1).max(200).optional(),
+    managerApprovalToken: z.string().max(200).optional(),
   });
 
   app.post('/api/sales/:id/edit', requireAuth, async (req, res) => {
@@ -935,7 +944,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     if (!parsed.success) {
       return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
     }
-    const { items: newItems, idempotencyKey } = parsed.data;
+    const { items: newItems, idempotencyKey, managerApprovalToken } = parsed.data;
     const id = req.params.id.toString();
     const session = req.sessionData;
 
@@ -951,6 +960,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
             return { id, total: existingSale.total, deleted: false, stockChangesApplied: [], cashFlowEntryId: null, deduped: true };
           }
         }
+        await requireManagerApproval(tx, { userId: session?.userId, token: managerApprovalToken, entityId: id });
 
         // 1. Delta de estoque: itens ATUAIS no banco (lidos agora, dentro
         // desta transação) vs itens NOVOS — nunca a partir do que o cliente
@@ -1142,7 +1152,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         action: 'SALE_EDIT_FAILED', entityType: 'sale', entityId: id,
         meta: { error: error.message }, ip: req.ip
       });
-      res.status(400).json({ error: error.message });
+      res.status(error.status || 400).json({ error: error.message });
     }
   });
 

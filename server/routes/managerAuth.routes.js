@@ -22,6 +22,11 @@ const VerifySchema = z.object({
   actionDetails: z.string().max(500).optional(),
 });
 
+const ELEVATED_SESSION_TTL_MS = 15 * 60_000;
+// Cobre abrir a edição/devolução/troca e concluir — o operador autoriza antes
+// de montar a alteração, que pode levar alguns minutos.
+const APPROVAL_TOKEN_TTL_MS = 30 * 60_000;
+
 export function registerManagerAuthRoutes(app, { prisma }) {
   app.post('/api/manager-auth/verify', requireAuth, async (req, res) => {
     const parsed = VerifySchema.safeParse(req.body);
@@ -165,7 +170,10 @@ export function registerManagerAuthRoutes(app, { prisma }) {
           authorizerId = user.id;
           authorizerName = user.name || user.username;
           method = 'user_password';
-          elevatedSessionId = await createSession(user.id, user.username, req.ip);
+          // Curta (15 min) e só em memória: antes era uma sessão de admin de
+          // 30 dias, com renovação automática, entregue ao navegador do
+          // operador — dava pra copiá-la e agir como admin indefinidamente.
+          elevatedSessionId = await createSession(user.id, user.username, req.ip, { ttlMs: ELEVATED_SESSION_TTL_MS, persist: false });
           break;
         }
       }
@@ -192,6 +200,19 @@ export function registerManagerAuthRoutes(app, { prisma }) {
     }
     clearLoginAttempts(rateLimitKey);
 
-    res.json({ ok: true, authorizerId, authorizerName, method, sessionId: elevatedSessionId });
+    // Token de aprovação (uso único) que as rotas de venda fechada exigem no
+    // servidor quando quem pede não é admin/gerente — ver services/managerApproval.js.
+    const approvalToken = await issueOverrideToken(prisma, {
+      type: 'approval',
+      requesterId: session.userId,
+      requesterUsername: session.username,
+      authorizerId,
+      authorizerName,
+      method,
+      reason: actionLabel,
+      ttlMs: APPROVAL_TOKEN_TTL_MS,
+    });
+
+    res.json({ ok: true, authorizerId, authorizerName, method, sessionId: elevatedSessionId, approvalToken });
   });
 }
