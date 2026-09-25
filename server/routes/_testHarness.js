@@ -16,6 +16,7 @@ import { registerStockRoutes } from './stock.routes.js';
 import { registerProductRoutes } from './products.routes.js';
 import { registerCrudRoutes } from './crud.routes.js';
 import { registerReturnsRoutes } from './returns.routes.js';
+import { registerEmployeeRoutes } from './employees.routes.js';
 
 let cached = null;
 
@@ -34,6 +35,7 @@ export async function startTestServer() {
   registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
   registerCrudRoutes(app, { prisma, io, emitPush }); // usado pelo teste de F8 (DELETE /api/sale/:id)
   registerReturnsRoutes(app, { prisma, io });
+  registerEmployeeRoutes(app, { prisma, io });
 
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -63,11 +65,11 @@ export async function stopTestServer() {
   cached = null;
 }
 
-export async function api(method, path, body) {
+export async function api(method, path, body, { sessionId: overrideSessionId } = {}) {
   const { baseUrl, sessionId } = await startTestServer();
   const res = await fetch(`${baseUrl}${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Session-Id': sessionId },
+    headers: { 'Content-Type': 'application/json', 'X-Session-Id': overrideSessionId || sessionId },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));

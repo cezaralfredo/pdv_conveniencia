@@ -54,6 +54,7 @@ const ProductForm = lazyPage(() => import('./pages/ProductForm'));
 const GoodsReceipt = lazyPage(() => import('./pages/GoodsReceipt'));
 const StockLedger = lazyPage(() => import('./pages/StockLedger'));
 const Payables = lazyPage(() => import('./pages/Payables'));
+const EmployeeAdvances = lazyPage(() => import('./pages/EmployeeAdvances'));
 const Receivables = lazyPage(() => import('./pages/Receivables'));
 const CashFlowForecast = lazyPage(() => import('./pages/CashFlowForecast'));
 const PurchaseOrder = lazyPage(() => import('./pages/PurchaseOrder'));
@@ -239,7 +240,8 @@ export default function App() {
           <Route path="caixa" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Cashier /></Suspense>)}</PrivateRoute>} />
           <Route path="contas-pagar" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Payables /></Suspense>)}</PrivateRoute>} />
           <Route path="contas-receber" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Receivables /></Suspense>)}</PrivateRoute>} />
-          <Route path="fluxo-caixa" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><CashFlowForecast /></Suspense>)}</PrivateRoute>} />
+          <Route path="vales" element={<PrivateRoute permission="vales">{wrap(<Suspense fallback={<PageLoader />}><EmployeeAdvances /></Suspense>)}</PrivateRoute>} />
+          <Route path="fluxo-caixa"element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><CashFlowForecast /></Suspense>)}</PrivateRoute>} />
           <Route path="relatorios" element={<PrivateRoute permission="relatorios">{wrap(<Suspense fallback={<PageLoader />}><Reports /></Suspense>)}</PrivateRoute>} />
           <Route path="consumo" element={<PrivateRoute permission="consumo">{wrap(<Suspense fallback={<PageLoader />}><InternalConsumption /></Suspense>)}</PrivateRoute>} />
           <Route path="vendas" element={<PrivateRoute permission="vendas">{wrap(<Suspense fallback={<PageLoader />}><Sales /></Suspense>)}</PrivateRoute>} />

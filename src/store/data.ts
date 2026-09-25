@@ -244,6 +244,49 @@ export type Payable = {
   createdAt?: string;
 };
 
+export type Employee = {
+  id: string;
+  name: string;
+  phone?: string | null;
+  jobTitle?: string | null;
+  baseSalary?: number | null;
+  userId?: string | null;
+  active: boolean;
+  createdAt?: string;
+};
+
+export type EmployeeAdvancePaymentMethod = 'Dinheiro' | 'Pix';
+export type EmployeeAdvance = {
+  id: string;
+  employeeId: string;
+  amount: number;
+  date: string;
+  paymentMethod: EmployeeAdvancePaymentMethod;
+  notes?: string | null;
+  registerId?: string | null;
+  cashFlowId?: string | null;
+  status: 'open' | 'settled' | 'voided';
+  settlementId?: string | null;
+  createdBy?: string | null;
+  authorizedBy?: string | null;
+  voidedAt?: string | null;
+  voidedBy?: string | null;
+  voidedReason?: string | null;
+};
+
+export type EmployeeSettlement = {
+  id: string;
+  employeeId: string;
+  advanceCount: number;
+  totalAdvances: number;
+  grossSalary?: number | null;
+  netAmount?: number | null;
+  payableId?: string | null;
+  notes?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+};
+
 export type ReceivableCategory = 'venda_prazo' | 'emprestimo' | 'servico' | 'outro';
 export type Receivable = {
   id: string;
@@ -385,7 +428,8 @@ export type Permission =
   | 'configuracoes'
   | 'editar_produto'
   | 'taxas_cartao'
-  | 'pedido_compra';
+  | 'pedido_compra'
+  | 'vales';
 
 export type Role = {
   id: string;
@@ -533,6 +577,9 @@ interface AppState {
   payables: Payable[];
   receivables: Receivable[];
   purchaseOrders: PurchaseOrder[];
+  employees: Employee[];
+  employeeAdvances: EmployeeAdvance[];
+  employeeSettlements: EmployeeSettlement[];
 }
 
 // --- SESSÃO EM MEMÓRIA ---
@@ -699,6 +746,9 @@ let state: AppState = {
   payables: [],
   receivables: [],
   purchaseOrders: [],
+  employees: [],
+  employeeAdvances: [],
+  employeeSettlements: [],
 };
 
 // --- API SYNC HELPERS ---
@@ -799,6 +849,7 @@ let _purchaseOrdersLoaded = false;
 let _cashflowLoaded = false;
 let _payablesLoaded = false;
 let _receivablesLoaded = false;
+let _employeesLoaded = false;
 let _logsLoaded = false;
 let _productImagesLoaded = false;
 
@@ -852,6 +903,10 @@ const refreshSingleModel = async (model: string) => {
   }
   if (model === 'managerAuthLog') {
     if (_logsLoaded) void ensureLogsLoaded(true); else _logsLoaded = false;
+    return;
+  }
+  if (model === 'employee' || model === 'employeeAdvance') {
+    if (_employeesLoaded) void ensureEmployeesLoaded(true); else _employeesLoaded = false;
     return;
   }
   // cashRegister: atualiza fast sync imediatamente + cashflow se já carregado
@@ -1330,6 +1385,31 @@ export const ensureReceivablesLoaded = async (force = false) => {
   }
 };
 
+// Funcionários, vales e fechamentos vêm juntos — a tela de Vales precisa dos
+// três pra montar saldo e extrato. Rotas restritas a admin/gerente.
+export const ensureEmployeesLoaded = async (force = false) => {
+  if (_employeesLoaded && !force) return;
+  _employeesLoaded = true;
+  try {
+    const [empRes, advRes, setRes] = await Promise.all([
+      apiFetch('/api/employees', { timeoutMs: 15000 }),
+      apiFetch('/api/employee-advances', { timeoutMs: 15000 }),
+      apiFetch('/api/employee-settlements', { timeoutMs: 15000 }),
+    ]);
+    if (!empRes.ok || !advRes.ok || !setRes.ok) {
+      _employeesLoaded = false;
+      return;
+    }
+    state.employees = await empRes.json();
+    state.employeeAdvances = await advRes.json();
+    state.employeeSettlements = await setRes.json();
+    window.dispatchEvent(new Event('employeesUpdated'));
+  } catch {
+    _employeesLoaded = false;
+  }
+};
+
+export const isEmployeesLoaded = () => _employeesLoaded;
 export const isPayablesLoaded = () => _payablesLoaded;
 export const isReceivablesLoaded = () => _receivablesLoaded;
 
@@ -2343,6 +2423,9 @@ export const hasPermission = (permission: Permission): boolean => {
   const user = getCurrentUser();
   if (!user) return false;
   if (user.roleId === 'admin') return true;
+  // Vales: admin e gerente sempre (igual ao requirePermission do servidor,
+  // que trata os dois como admin) — sem depender de 'vales' gravado no papel.
+  if (permission === 'vales' && isManagerialRole(user.roleId)) return true;
 
   const roles = getRoles();
   // Roles not loaded yet — user is authenticated, allow access until data is ready
@@ -2521,6 +2604,84 @@ export const payBill = async (
     console.error('payBill:', err);
     return { ok: false, error: 'Erro de conexão com o servidor' };
   }
+};
+
+// ─── Funcionários e Vales ────────────────────────────────────────────────────
+export const getEmployees = (): Employee[] => state.employees;
+export const getEmployeeAdvances = (): EmployeeAdvance[] => state.employeeAdvances;
+export const getEmployeeSettlements = (): EmployeeSettlement[] => state.employeeSettlements;
+
+const postJson = async <T,>(url: string, payload: unknown, fallbackError: string): Promise<{ ok: true; body: T } | { ok: false; error: string }> => {
+  try {
+    const res = await apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || fallbackError };
+    return { ok: true, body: body as T };
+  } catch (err) {
+    console.error(url, err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
+export const saveEmployee = async (employee: Partial<Employee> & { name: string }): Promise<{ ok: boolean; error?: string }> => {
+  const r = await postJson<{ employee: Employee }>('/api/employees', employee, 'Erro ao salvar funcionário');
+  if (!r.ok) return r;
+  const saved = r.body.employee;
+  state.employees = state.employees.some(e => e.id === saved.id)
+    ? state.employees.map(e => e.id === saved.id ? saved : e)
+    : [...state.employees, saved].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  window.dispatchEvent(new Event('employeesUpdated'));
+  return { ok: true };
+};
+
+// Vale + saída de caixa numa única transação no servidor. `id` deve ser gerado
+// UMA vez por tentativa: um retry/duplo clique com o mesmo id não duplica nada.
+export const createEmployeeAdvance = async (payload: {
+  id: string;
+  employeeId: string;
+  amount: number;
+  paymentMethod: EmployeeAdvancePaymentMethod;
+  notes?: string;
+  registerId?: string | null;
+  authorizedBy?: string;
+}): Promise<{ ok: boolean; error?: string; advance?: EmployeeAdvance }> => {
+  const r = await postJson<{ advance: EmployeeAdvance }>('/api/employee-advances', payload, 'Erro ao registrar vale');
+  if (!r.ok) return r;
+  const advance = r.body.advance;
+  state.employeeAdvances = [advance, ...state.employeeAdvances.filter(a => a.id !== advance.id)];
+  window.dispatchEvent(new Event('employeesUpdated'));
+  void ensureCashFlowLoaded(true);
+  return { ok: true, advance };
+};
+
+export const voidEmployeeAdvance = async (id: string, reason: string): Promise<{ ok: boolean; error?: string }> => {
+  const r = await postJson<{ advance: EmployeeAdvance }>(`/api/employee-advances/${id}/void`, { reason }, 'Erro ao anular vale');
+  if (!r.ok) return r;
+  const advance = r.body.advance;
+  state.employeeAdvances = state.employeeAdvances.map(a => a.id === id ? advance : a);
+  window.dispatchEvent(new Event('employeesUpdated'));
+  void ensureCashFlowLoaded(true);
+  return { ok: true };
+};
+
+export const settleEmployee = async (employeeId: string, payload: {
+  id: string;
+  grossSalary?: number | null;
+  createPayable?: boolean;
+  dueDate?: string;
+  notes?: string;
+}): Promise<{ ok: boolean; error?: string; settlement?: EmployeeSettlement; payable?: Payable | null }> => {
+  const r = await postJson<{ settlement: EmployeeSettlement; payable: Payable | null }>(
+    `/api/employees/${employeeId}/settle`, payload, 'Erro ao fechar período'
+  );
+  if (!r.ok) return r;
+  await ensureEmployeesLoaded(true);
+  if (r.body.payable) void ensurePayablesLoaded(true);
+  return { ok: true, settlement: r.body.settlement, payable: r.body.payable };
 };
 
 // ─── Contas a Receber ────────────────────────────────────────────────────────

@@ -624,6 +624,57 @@ export const printReturnReceipt = (data: {
     </html>`);
 };
 
+export const printEmployeeAdvanceReceipt = (data: {
+  companyName: string;
+  advanceId: string;
+  date: string;
+  employeeName: string;
+  amount: number;
+  paymentMethod: string;
+  notes?: string | null;
+  authorizedBy?: string | null;
+  openBalance: number;
+}) => {
+  const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  runPrintInWindow(`<!DOCTYPE html>
+    <html>
+      <head>
+        <title>Comprovante de Vale</title>
+        <style>
+          @page { size: 80mm auto; margin: 4mm; }
+          body { font-family: Arial, sans-serif; font-size: 11px; color: #000; margin: 0; padding: 0; }
+          .center { text-align: center; }
+          .sep { border-top: 1px dashed #000; margin: 6px 0; }
+          .row { display: flex; justify-content: space-between; margin: 2px 0; }
+        </style>
+      </head>
+      <body>
+        <div class="center" style="font-size:14px;font-weight:900;margin-bottom:2px">${escapeHtml(data.companyName)}</div>
+        <div class="center" style="font-size:10px;font-weight:bold;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px">
+          COMPROVANTE DE VALE (ADIANTAMENTO)
+        </div>
+        <div style="font-size:10px">
+          <div>Nº: ${escapeHtml(data.advanceId)}</div>
+          <div>Data: ${escapeHtml(data.date)}</div>
+          <div>Funcionário: <b>${escapeHtml(data.employeeName)}</b></div>
+          <div>Forma: ${escapeHtml(data.paymentMethod)}</div>
+          ${data.notes ? `<div>Obs.: ${escapeHtml(data.notes)}</div>` : ''}
+          ${data.authorizedBy ? `<div>Autorizado por: ${escapeHtml(data.authorizedBy)}</div>` : ''}
+        </div>
+        <div class="sep"></div>
+        <div class="center" style="font-size:16px;font-weight:900;margin:6px 0">${fmt(data.amount)}</div>
+        <div class="row" style="font-size:10px"><span>Saldo de vales em aberto:</span><b>${fmt(data.openBalance)}</b></div>
+        <div class="sep"></div>
+        <div style="font-size:9px;margin:4px 0">
+          Declaro ter recebido o valor acima como adiantamento salarial,
+          a ser descontado no próximo pagamento.
+        </div>
+        <div class="center" style="margin-top:26px">______________________________</div>
+        <div class="center" style="font-size:10px">${escapeHtml(data.employeeName)}</div>
+      </body>
+    </html>`);
+};
+
 export const printReceipt = (elementId: string) => {
   const element = document.getElementById(elementId);
   if (!element) {

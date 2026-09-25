@@ -116,7 +116,12 @@ test('F6 — edição de venda: remover todos os itens ainda lança a diferença
     assert.equal(res.status, 200, JSON.stringify(res.json));
     assert.equal(res.json.deleted, true);
 
-    const flows = await prisma.cashFlow.findMany({ where: { registerId } });
+    // Filtra pela venda: outros arquivos de teste rodam em paralelo com o mesmo
+    // usuário e lançam no "caixa aberto do operador" — que, durante este
+    // teste, é este caixa.
+    const flows = await prisma.cashFlow.findMany({
+      where: { registerId, description: { startsWith: `Ajuste Venda ${saleId.slice(-6)}` } },
+    });
     assert.equal(flows.length, 1, 'lança um único ajuste de caixa para a venda removida');
     assert.equal(flows[0].type, 'out', 'saída, já que o valor total é devolvido ao cliente');
     assert.equal(flows[0].amount, 20);

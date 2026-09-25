@@ -624,3 +624,66 @@ model Receivable {
   @@index([dueDate])
   @@index([customerId])
 }
+
+// ─── Funcionários e Vales ──────────────────────────────────────────────────
+// Funcionário não é necessariamente usuário do sistema (entregador, ajudante)
+// — userId é só um vínculo opcional. Nunca é apagado, só desativado.
+model Employee {
+  id         String   @id @default(uuid())
+  name       String
+  phone      String?
+  jobTitle   String?
+  baseSalary Float?
+  userId     String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  advances    EmployeeAdvance[]
+  settlements EmployeeSettlement[]
+}
+
+// Vale é imutável como o CashFlow: nunca apagado, só anulado (status voided)
+// — e o lançamento de caixa gerado junto é estornado, não deletado.
+model EmployeeAdvance {
+  id            String    @id
+  employeeId    String
+  amount        Float
+  date          DateTime  @default(now())
+  paymentMethod String // Dinheiro | Pix | Outro
+  notes         String?
+  registerId    String? // caixa de onde o dinheiro saiu (null = pago fora do caixa)
+  cashFlowId    String?
+  status        String    @default("open") // open | settled | voided
+  settlementId  String?
+  createdBy     String?
+  authorizedBy  String?
+  voidedAt      DateTime?
+  voidedBy      String?
+  voidedReason  String?
+  createdAt     DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId])
+  @@index([status])
+}
+
+// Fechamento de período (dia do pagamento): soma os vales em aberto e,
+// opcionalmente, gera a Conta a Pagar do salário líquido.
+model EmployeeSettlement {
+  id            String   @id
+  employeeId    String
+  advanceCount  Int
+  totalAdvances Float
+  grossSalary   Float?
+  netAmount     Float?
+  payableId     String?
+  notes         String?
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId])
+}

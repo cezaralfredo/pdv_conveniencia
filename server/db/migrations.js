@@ -479,6 +479,63 @@ export async function applyMigrations(prisma) {
     `).catch(err => console.warn('⚠️ KitItem table:', err.message));
     console.log('✅ KitItem: tabela de composição de kits aplicada.');
 
+    // ── Funcionários e Vales ────────────────────────────────────────────────
+    // Tabelas novas, aditivas. Nomes de FK/índice iguais aos que o Prisma
+    // gera, pra `prisma db push` não criar duplicatas.
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Employee" (
+        "id"         TEXT NOT NULL PRIMARY KEY,
+        "name"       TEXT NOT NULL,
+        "phone"      TEXT,
+        "jobTitle"   TEXT,
+        "baseSalary" DOUBLE PRECISION,
+        "userId"     TEXT,
+        "active"     BOOLEAN NOT NULL DEFAULT true,
+        "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(err => console.warn('⚠️ Employee table:', err.message));
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "EmployeeAdvance" (
+        "id"            TEXT NOT NULL PRIMARY KEY,
+        "employeeId"    TEXT NOT NULL,
+        "amount"        DOUBLE PRECISION NOT NULL,
+        "date"          TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "paymentMethod" TEXT NOT NULL,
+        "notes"         TEXT,
+        "registerId"    TEXT,
+        "cashFlowId"    TEXT,
+        "status"        TEXT NOT NULL DEFAULT 'open',
+        "settlementId"  TEXT,
+        "createdBy"     TEXT,
+        "authorizedBy"  TEXT,
+        "voidedAt"      TIMESTAMP(3),
+        "voidedBy"      TEXT,
+        "voidedReason"  TEXT,
+        "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EmployeeAdvance_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+      )
+    `).catch(err => console.warn('⚠️ EmployeeAdvance table:', err.message));
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmployeeAdvance_employeeId_idx" ON "EmployeeAdvance"("employeeId")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmployeeAdvance_status_idx" ON "EmployeeAdvance"("status")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "EmployeeSettlement" (
+        "id"            TEXT NOT NULL PRIMARY KEY,
+        "employeeId"    TEXT NOT NULL,
+        "advanceCount"  INTEGER NOT NULL,
+        "totalAdvances" DOUBLE PRECISION NOT NULL,
+        "grossSalary"   DOUBLE PRECISION,
+        "netAmount"     DOUBLE PRECISION,
+        "payableId"     TEXT,
+        "notes"         TEXT,
+        "createdBy"     TEXT,
+        "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EmployeeSettlement_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+      )
+    `).catch(err => console.warn('⚠️ EmployeeSettlement table:', err.message));
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmployeeSettlement_employeeId_idx" ON "EmployeeSettlement"("employeeId")`).catch(() => {});
+    console.log('✅ Funcionários/Vales: tabelas aplicadas.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }
