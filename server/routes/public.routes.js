@@ -177,7 +177,11 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
   });
 
   app.get('/api/public/catalog', async (req, res) => {
-    setPublicCache(res, 60);
+    // Sem cache no navegador: produto editado aparece no próximo carregamento.
+    // O cache que alivia o banco é o do servidor (getPublicCatalog), limpo a
+    // cada edição; o payload é pequeno (só campos públicos, gzip).
+    setPublicCache(res, 0, 0);
+    res.set('Cache-Control', 'no-cache');
     try {
       res.json(await getPublicCatalog(prisma));
     } catch (error) {

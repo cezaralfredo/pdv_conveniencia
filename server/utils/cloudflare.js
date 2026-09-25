@@ -1,4 +1,4 @@
-import { deleteSyncCache } from '../middleware/cache.js';
+import { invalidatePublicCatalog } from '../services/publicCatalog.js';
 import { clearLogoCache } from '../routes/sync.routes.js';
 
 /**
@@ -12,7 +12,7 @@ import { clearLogoCache } from '../routes/sync.routes.js';
  *   APP_URL              — URL pública da app, ex: https://mrbebidas.rsetbrasil.com.br
  */
 export function purgeCatalog() {
-  deleteSyncCache('public_catalog');
+  invalidatePublicCatalog();
   clearLogoCache();
 
   const zoneId = process.env.CLOUDFLARE_ZONE_ID;

@@ -288,14 +288,28 @@ export default function Catalog() {
     return getEffectiveStock(product) <= 0 || effectivePrice <= 0;
   };
 
-  const hasPromos = useMemo(() => products.some(p => p.promoActive && p.promoPrice && p.promoPrice > 0), [products]);
-  const hasKits = useMemo(() => products.some(p => p.isKit), [products]);
+  // Só o que dá pra comprar aparece: esgotado (ou sem preço) e inativo saem
+  // da grade, das categorias e das contagens. productMap continua com tudo —
+  // o estoque de um kit vem dos componentes.
+  const visibleProducts = useMemo(
+    () => products.filter(p => p.isActive !== false && !isOutOfStock(p)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [products, productMap]
+  );
+
+  const hasPromos = useMemo(() => visibleProducts.some(p => p.promoActive && p.promoPrice && p.promoPrice > 0), [visibleProducts]);
+  const hasKits = useMemo(() => visibleProducts.some(p => p.isKit), [visibleProducts]);
   const categories = useMemo(() => [
     'Todos',
     ...(hasPromos ? ['Ofertas'] : []),
     ...(hasKits ? ['Kit'] : []),
-    ...Array.from(new Set(products.map(p => p.category).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b)))
-  ], [products, hasPromos, hasKits]);
+    ...Array.from(new Set(visibleProducts.map(p => p.category).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b)))
+  ], [visibleProducts, hasPromos, hasKits]);
+
+  // Categoria escolhida ficou sem nada disponível (último item esgotou): volta pra Todos
+  useEffect(() => {
+    if (dataLoaded && !categories.includes(selectedCategory)) setSelectedCategory('Todos');
+  }, [categories, selectedCategory, dataLoaded]);
 
   // Hash estável por sessão pré-computado uma vez por lista de produtos
   const productRandMap = useMemo(() => {
@@ -311,9 +325,8 @@ export default function Catalog() {
 
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
-    return products
+    return visibleProducts
       .filter(p => {
-        if (p.isActive === false) return false;
         const matchesSearch = !q ||
           (p.name || '').toLowerCase().includes(q) ||
           (p.category || '').toLowerCase().includes(q) ||
@@ -340,7 +353,7 @@ export default function Catalog() {
         // Ordem aleatória estável por sessão — valor pré-computado, sem recalcular por comparação
         return (productRandMap.get(a.id) ?? 0) - (productRandMap.get(b.id) ?? 0);
       });
-  }, [products, deferredSearch, selectedCategory, productRandMap]);
+  }, [visibleProducts, deferredSearch, selectedCategory, productRandMap]);
 
   const openModal = (product: Product) => {
     setSelectedProduct(product);
@@ -744,7 +757,7 @@ export default function Catalog() {
       <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div className="flex flex-col gap-2">
           <span className="self-start rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-zinc-900">
-            SUPER OFERTA{discountPct(product) > 0 ? ` · -${discountPct(product)}%` : ''}
+            OFERTA{discountPct(product) > 0 ? ` · -${discountPct(product)}%` : ''}
           </span>
           <h3 className="line-clamp-2 text-[15px] font-extrabold leading-tight lg:text-lg">{product.name}</h3>
         </div>
@@ -885,10 +898,10 @@ export default function Catalog() {
           <span className="px-3 pb-2 text-xs font-extrabold tracking-[0.08em] text-stone-600">CATEGORIAS</span>
           {categories.map(category => {
             const active = selectedCategory === category;
-            const count = category === 'Todos' ? products.filter(p => p.isActive !== false).length
-              : category === 'Ofertas' ? products.filter(promoOf).length
-              : category === 'Kit' ? products.filter(p => p.isKit).length
-              : products.filter(p => p.category === category).length;
+            const count = category === 'Todos' ? visibleProducts.length
+              : category === 'Ofertas' ? visibleProducts.filter(promoOf).length
+              : category === 'Kit' ? visibleProducts.filter(p => p.isKit).length
+              : visibleProducts.filter(p => p.category === category).length;
             return (
               <button
                 key={category}
@@ -922,7 +935,7 @@ export default function Catalog() {
           {superDeals.length > 0 && (
             <section className="pt-3.5 lg:pt-0">
               <div className="flex items-baseline justify-between px-4 pb-3 lg:px-0">
-                <h2 className="cat-display text-[22px] font-extrabold lg:text-[26px]">Super ofertas</h2>
+                <h2 className="cat-display text-[22px] font-extrabold lg:text-[26px]">Ofertas</h2>
                 {selectedCategory !== 'Ofertas' && (
                   <button type="button" onClick={() => setSelectedCategory('Ofertas')} className="text-[13px] font-bold text-zinc-900 underline-offset-4 hover:underline">Ver todas</button>
                 )}

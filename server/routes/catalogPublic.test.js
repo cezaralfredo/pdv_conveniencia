@@ -8,6 +8,8 @@ import prisma from '../db/client.js';
 import { startTestServer, stopTestServer, api, testId, createTestProduct, createKitProduct, cleanupProduct } from './_testHarness.js';
 import { productImageVersion } from '../services/productImages.js';
 import { deleteSyncCache } from '../middleware/cache.js';
+import { getPublicCatalog } from '../services/publicCatalog.js';
+import { purgeCatalog } from '../utils/cloudflare.js';
 
 const uploadsDir = path.resolve('uploads');
 const createdFiles = [];
@@ -182,6 +184,32 @@ test('upload que não é imagem é recusado e nada é gravado', async () => {
 test('/uploads com nome inválido ou inexistente responde 404', async () => {
   assert.equal((await get('/uploads/nao-existe-123.jpg')).status, 404);
   assert.equal((await get('/uploads/..%2F..%2Fpackage.json')).status, 404);
+});
+
+test('catálogo não fica guardado no navegador (F5 logo depois de editar mostra o novo)', async () => {
+  const res = await get('/api/public/catalog');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-cache');
+});
+
+test('foto trocada aparece no catálogo logo após a edição, mesmo com montagem antiga em andamento', async () => {
+  const product = await createTestProduct({ name: 'Troca de foto', imageUrl: 'https://example.com/antiga.png' });
+  try {
+    deleteSyncCache('public_catalog');
+    // Montagem começa com a foto antiga…
+    const slowBuild = getPublicCatalog(prisma);
+    // …a edição acontece no meio dela (mesma ordem da rota: grava e limpa)
+    await prisma.product.update({ where: { id: product.id }, data: { imageUrl: 'https://example.com/nova.png' } });
+    purgeCatalog();
+    await slowBuild;
+
+    const { baseUrl } = await startTestServer();
+    const body = await (await fetch(`${baseUrl}/api/public/catalog`)).json();
+    const p = body.products.find(x => x.id === product.id);
+    assert.equal(p.imageUrl, `/api/public/product-image/${product.id}?v=${productImageVersion('https://example.com/nova.png')}`, 'montagem antiga não voltou pro cache');
+  } finally {
+    await cleanupProduct(product.id);
+  }
 });
 
 test('produto sem foto responde 404', async () => {

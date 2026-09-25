@@ -1,4 +1,4 @@
-import { getSyncCache, setSyncCache } from '../middleware/cache.js';
+import { getSyncCache, setSyncCache, deleteSyncCache } from '../middleware/cache.js';
 import { getKitComponentsMap } from './kits.js';
 import { publicProductImageUrl } from './productImages.js';
 
@@ -12,6 +12,16 @@ const CATALOG_TTL_MS = 300_000; // 5 min — purgeCatalog() invalida antes quand
 // Single-flight: várias requisições simultâneas com cache frio compartilham a mesma build,
 // em vez de disparar N queries idênticas no banco.
 let _building = null;
+// Sobe a cada edição de produto/configuração. Uma montagem que começou ANTES
+// da edição não entra no cache (senão gravava por 5 min o catálogo antigo
+// logo depois da limpeza) — e quem pedir depois da edição não reaproveita ela.
+let _generation = 0;
+
+export function invalidatePublicCatalog() {
+  _generation++;
+  _building = null;
+  deleteSyncCache(CATALOG_CACHE_KEY);
+}
 
 export async function buildPublicCatalogPayload(prisma) {
   const [products, settings] = await Promise.all([
@@ -73,12 +83,14 @@ export async function getPublicCatalog(prisma) {
   const cached = getSyncCache(CATALOG_CACHE_KEY);
   if (cached) return cached;
   if (!_building) {
-    _building = buildPublicCatalogPayload(prisma)
+    const generation = _generation;
+    const building = buildPublicCatalogPayload(prisma)
       .then(payload => {
-        setSyncCache(CATALOG_CACHE_KEY, payload, CATALOG_TTL_MS);
+        if (generation === _generation) setSyncCache(CATALOG_CACHE_KEY, payload, CATALOG_TTL_MS);
         return payload;
       })
-      .finally(() => { _building = null; });
+      .finally(() => { if (_building === building) _building = null; });
+    _building = building;
   }
   return _building;
 }

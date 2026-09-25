@@ -16,7 +16,9 @@
       // Catálogo público: dispara a busca dos dados em paralelo com o download do JS.
       // Sem isso, o fetch só começaria depois que todo o bundle carrega e o React monta.
       if (location.pathname.indexOf('/catalogo') === 0 || location.pathname.indexOf('/atacado') === 0) {
-        window.__catalogPreload = fetch('/api/public/catalog')
+        // no-store: sem ele o navegador reaproveitava a resposta anterior e o
+        // F5 logo depois de editar um produto mostrava foto/preço antigos.
+        window.__catalogPreload = fetch('/api/public/catalog', { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; });
       }
