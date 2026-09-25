@@ -159,7 +159,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
     if (!product?.imageUrl) return res.status(404).end();
     try {
       const { buffer } = await getOptimizedProductImage({
-        productId: product.id, imageUrl: product.imageUrl, width, uploadsDir, assertSafeUrl,
+        prisma, productId: product.id, imageUrl: product.imageUrl, width, uploadsDir, assertSafeUrl,
       });
       const versionMatches = req.query.v === productImageVersion(product.imageUrl);
       res.removeHeader('Surrogate-Control');

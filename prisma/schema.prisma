@@ -647,6 +647,16 @@ model OverrideToken {
   @@index([expiresAt])
 }
 
+// Fotos enviadas pelo sistema (/uploads/...). O disco do container é
+// recriado a cada deploy; o banco é a cópia oficial (ver services/uploadStore.js).
+model UploadedFile {
+  filename  String   @id
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
 // ─── Funcionários e Vales ──────────────────────────────────────────────────
 // Funcionário não é necessariamente usuário do sistema (entregador, ajudante)
 // — userId é só um vínculo opcional. Nunca é apagado, só desativado.

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { readUpload } from './uploadStore.js';
 
 // Fotos do catálogo público otimizadas no servidor.
 //
@@ -58,12 +59,15 @@ const readRemote = async (startUrl, assertSafeUrl) => {
   return buf;
 };
 
-const readSource = async (imageUrl, { uploadsDir, assertSafeUrl }) => {
+const readSource = async (imageUrl, { prisma, uploadsDir, assertSafeUrl }) => {
   const dataMatch = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/s.exec(imageUrl);
   if (dataMatch) return Buffer.from(dataMatch[1], 'base64');
   if (imageUrl.startsWith('/uploads/')) {
-    // basename: nunca sai da pasta de uploads, mesmo com "../" no valor salvo
-    return fs.promises.readFile(path.join(uploadsDir, path.basename(imageUrl)));
+    // Disco ou banco (uploadStore); o nome nunca sai da pasta de uploads,
+    // mesmo com "../" no valor salvo
+    const found = await readUpload(prisma, uploadsDir, imageUrl.slice('/uploads/'.length));
+    if (!found) throw Object.assign(new Error('foto enviada não encontrada'), { code: 'ENOENT' });
+    return found.data;
   }
   if (/^https?:\/\//i.test(imageUrl)) return readRemote(imageUrl, assertSafeUrl);
   throw new Error('origem de imagem não suportada');
@@ -83,7 +87,7 @@ export async function warmProductImages({ prisma, uploadsDir, assertSafeUrl, wid
     if (!p.imageUrl) continue;
     for (const width of widths) {
       try {
-        const { fromCache } = await getOptimizedProductImage({ productId: p.id, imageUrl: p.imageUrl, width, uploadsDir, assertSafeUrl });
+        const { fromCache } = await getOptimizedProductImage({ prisma, productId: p.id, imageUrl: p.imageUrl, width, uploadsDir, assertSafeUrl });
         if (!fromCache) generated++;
       } catch {
         failed++;
@@ -97,7 +101,7 @@ export async function warmProductImages({ prisma, uploadsDir, assertSafeUrl, wid
 // foto nova ao mesmo tempo esperam a mesma conversão).
 const inFlight = new Map();
 
-export async function getOptimizedProductImage({ productId, imageUrl, width, uploadsDir, assertSafeUrl }) {
+export async function getOptimizedProductImage({ prisma, productId, imageUrl, width, uploadsDir, assertSafeUrl }) {
   const cacheDir = path.join(uploadsDir, '.img-cache');
   const safeId = String(productId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
   const file = path.join(cacheDir, `${safeId}-${width}-${productImageVersion(imageUrl)}.webp`);
@@ -108,7 +112,7 @@ export async function getOptimizedProductImage({ productId, imageUrl, width, upl
 
   if (!inFlight.has(file)) {
     inFlight.set(file, (async () => {
-      const source = await readSource(imageUrl, { uploadsDir, assertSafeUrl });
+      const source = await readSource(imageUrl, { prisma, uploadsDir, assertSafeUrl });
       const { default: sharp } = await import('sharp');
       const out = await sharp(source)
         .rotate()

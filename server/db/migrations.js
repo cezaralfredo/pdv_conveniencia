@@ -556,6 +556,18 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OverrideToken_expiresAt_idx" ON "OverrideToken"("expiresAt")`).catch(() => {});
     console.log('✅ OverrideToken: tabela aplicada.');
 
+    // ── Fotos enviadas guardadas no banco (o disco some a cada deploy) ──────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "UploadedFile" (
+        "filename"  TEXT NOT NULL PRIMARY KEY,
+        "mimeType"  TEXT NOT NULL,
+        "size"      INTEGER NOT NULL,
+        "data"      BYTEA NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(err => console.warn('⚠️ UploadedFile table:', err.message));
+    console.log('✅ UploadedFile: tabela aplicada.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

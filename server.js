@@ -207,7 +207,7 @@ app.use('/releases', express.static(releasesDir));
 // ---------- UPLOAD DE IMAGENS ----------
 app.use('/uploads', express.static(uploadsDir));
 
-registerMediaRoutes(app, { uploadsDir });
+registerMediaRoutes(app, { prisma, uploadsDir });
 
 // ---------- MODO PRODUÇÃO ----------
 // Assets com hash no nome (ex: POS-BGP0huFO.js) são imutáveis enquanto o hash for o mesmo.

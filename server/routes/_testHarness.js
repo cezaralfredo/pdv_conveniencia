@@ -9,6 +9,8 @@
 // NUNCA aponte DATABASE_URL para o banco de produção ao rodar estes testes —
 // eles criam e apagam Product/Sale/StockMovement/etc. livremente.
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import prisma from '../db/client.js';
 import { createSession } from '../middleware/session.js';
 import { registerCheckoutRoutes } from './checkout.routes.js';
@@ -23,6 +25,7 @@ import { registerAdminRoutes } from './admin.routes.js';
 import { registerCashFlowRoutes } from './cashFlow.routes.js';
 import { registerAuthRoutes } from './auth.routes.js';
 import { registerPublicRoutes } from './public.routes.js';
+import { registerMediaRoutes } from './media.routes.js';
 import { auditLog } from '../services/audit.js';
 
 // Tudo que as rotas mandariam por data:push — pra conferir que nenhum envio
@@ -43,7 +46,10 @@ export async function startTestServer() {
   if (cached) return cached;
 
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '20mb' }));
+  const uploadsDir = path.resolve('uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  app.use('/uploads', express.static(uploadsDir));
   const io = { emit: () => {} };
   const getSyncCache = () => null; // não exercita o cache fast_shared nos testes
   const emitPush = (model, action, record) => { pushedEvents.push({ model, action, record }); };
@@ -62,6 +68,7 @@ export async function startTestServer() {
   registerCrudRoutes(app, { prisma, io, emitPush }); // usado pelo teste de F8 (DELETE /api/sale/:id)
   registerReturnsRoutes(app, { prisma, io });
   registerEmployeeRoutes(app, { prisma, io });
+  registerMediaRoutes(app, { prisma, uploadsDir });
 
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));

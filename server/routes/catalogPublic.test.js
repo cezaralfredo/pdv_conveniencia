@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../db/client.js';
-import { startTestServer, stopTestServer, testId, createTestProduct, createKitProduct, cleanupProduct } from './_testHarness.js';
+import { startTestServer, stopTestServer, api, testId, createTestProduct, createKitProduct, cleanupProduct } from './_testHarness.js';
 import { productImageVersion } from '../services/productImages.js';
 import { deleteSyncCache } from '../middleware/cache.js';
 
@@ -135,6 +135,53 @@ test('foto: link para rede interna não é buscado pelo servidor (cai pro link o
   } finally {
     await cleanupProduct(product.id);
   }
+});
+
+test('foto enviada sobrevive a um deploy (disco apagado): vem do banco, no painel e no catálogo', async () => {
+  const png = await makePng(2400, 1800);
+  const up = await api('POST', '/api/upload-image', { image: `data:image/png;base64,${png.toString('base64')}` });
+  assert.equal(up.status, 200);
+  const imageUrl = up.json.url;
+  assert.match(imageUrl, /^\/uploads\/[\w-]+\.jpg$/);
+  const filename = imageUrl.slice('/uploads/'.length);
+  const row = await prisma.uploadedFile.findUnique({ where: { filename } });
+  assert.ok(row, 'foto guardada no banco');
+  const { default: sharp } = await import('sharp');
+  const stored = await sharp(Buffer.from(row.data)).metadata();
+  assert.ok(stored.width <= 1600 && stored.height <= 1600, 'foto gigante reduzida antes de guardar');
+
+  // Simula o container novo do deploy: nada no disco
+  fs.rmSync(path.join(uploadsDir, filename), { force: true });
+  const product = await createTestProduct({ name: 'Foto pós-deploy', imageUrl });
+  try {
+    const direct = await get(imageUrl);
+    assert.equal(direct.status, 200, '/uploads/... responde mesmo sem o arquivo no disco');
+    assert.ok(Buffer.from(await direct.arrayBuffer()).length > 0);
+    assert.ok(fs.existsSync(path.join(uploadsDir, filename)), 'cache em disco refeito');
+
+    fs.rmSync(path.join(uploadsDir, filename), { force: true });
+    const res = await get(`/api/public/product-image/${product.id}?w=320&v=${productImageVersion(imageUrl)}`);
+    assert.equal(res.status, 200, 'catálogo gera a foto otimizada a partir do banco');
+    assert.equal(res.headers.get('content-type'), 'image/webp');
+    fs.readdirSync(path.join(uploadsDir, '.img-cache')).filter(f => f.startsWith(product.id))
+      .forEach(f => createdFiles.push(path.join(uploadsDir, '.img-cache', f)));
+  } finally {
+    createdFiles.push(path.join(uploadsDir, filename));
+    await prisma.uploadedFile.delete({ where: { filename } }).catch(() => {});
+    await cleanupProduct(product.id);
+  }
+});
+
+test('upload que não é imagem é recusado e nada é gravado', async () => {
+  const before = await prisma.uploadedFile.count();
+  const up = await api('POST', '/api/upload-image', { image: `data:image/png;base64,${Buffer.from('não sou uma imagem').toString('base64')}` });
+  assert.notEqual(up.status, 200);
+  assert.equal(await prisma.uploadedFile.count(), before);
+});
+
+test('/uploads com nome inválido ou inexistente responde 404', async () => {
+  assert.equal((await get('/uploads/nao-existe-123.jpg')).status, 404);
+  assert.equal((await get('/uploads/..%2F..%2Fpackage.json')).status, 404);
 });
 
 test('produto sem foto responde 404', async () => {
