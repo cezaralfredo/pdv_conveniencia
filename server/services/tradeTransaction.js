@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { createStockMovement } from './stock.js';
 import { assertOverridesAuthorized } from './priceAuth.js';
+import { collectOverrideTokens } from './overrideAuth.js';
 import { paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { expandItemsToStockDelta } from './kits.js';
@@ -21,7 +22,10 @@ import { expandItemsToStockDelta } from './kits.js';
 // ainda chama esta função (checkout.routes.js repassa o que vier no
 // payload), mas NUNCA é usado para decidir a movimentação de estoque — ver
 // bloco "1." abaixo (F14 estendido à troca).
-export async function runTradeTransaction(tx, { sale, cashFlowEntries, session, consumeToken }) {
+// `prepareTokens` (produção): lê e consome as autorizações de gerente dentro
+// deste `tx` — ver server/services/overrideAuth.js. `consumeToken` direto
+// continua aceito pros testes com `tx` simulado.
+export async function runTradeTransaction(tx, { sale, cashFlowEntries, session, consumeToken, prepareTokens }) {
   const id = sale.id.toString();
 
   const existingSale = await tx.sale.findUnique({ where: { id }, include: { items: true } });
@@ -47,13 +51,17 @@ export async function runTradeTransaction(tx, { sale, cashFlowEntries, session, 
         },
       })
     : [];
+  const overrideTokens = prepareTokens
+    ? await prepareTokens(tx, collectOverrideTokens(sale, saleItemsForAuth))
+    : null;
   const appliedOverrides = assertOverridesAuthorized({
     sale: { ...sale, id, discount: safeParseFloat(sale.discount) },
     saleItems: saleItemsForAuth,
     productsById: new Map(overrideProducts.map(p => [p.id, p])),
     settings: settingsForAuth,
-    consumeToken,
+    consumeToken: overrideTokens ? overrideTokens.consume : consumeToken,
   });
+  if (overrideTokens) await overrideTokens.commit(id);
 
   // 1. Deriva o ajuste de estoque a partir dos ITENS REAIS — itens
   // ORIGINAIS da venda (lidos agora, dentro desta transação) vs itens NOVOS

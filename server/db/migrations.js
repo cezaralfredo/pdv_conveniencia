@@ -536,6 +536,26 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmployeeSettlement_employeeId_idx" ON "EmployeeSettlement"("employeeId")`).catch(() => {});
     console.log('✅ Funcionários/Vales: tabelas aplicadas.');
 
+    // ── Autorização de gerente persistida (antes: Map em memória, 5 min) ────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "OverrideToken" (
+        "tokenHash"         TEXT NOT NULL PRIMARY KEY,
+        "type"              TEXT NOT NULL,
+        "requesterId"       TEXT,
+        "requesterUsername" TEXT,
+        "authorizerId"      TEXT,
+        "authorizerName"    TEXT,
+        "method"            TEXT,
+        "reason"            TEXT,
+        "expiresAt"         TIMESTAMP(3) NOT NULL,
+        "usedAt"            TIMESTAMP(3),
+        "usedBySaleId"      TEXT,
+        "createdAt"         TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(err => console.warn('⚠️ OverrideToken table:', err.message));
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OverrideToken_expiresAt_idx" ON "OverrideToken"("expiresAt")`).catch(() => {});
+    console.log('✅ OverrideToken: tabela aplicada.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

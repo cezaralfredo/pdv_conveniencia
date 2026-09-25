@@ -4,7 +4,7 @@ import { safeParseFloat } from '../utils/parsing.js';
 import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem } from '../utils/formatting.js';
 import { reportCashierPerfDebug } from '../utils/debug.js';
 import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
-import { consumeOverrideToken } from '../services/overrideAuth.js';
+import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { hashPassword } from '../utils/crypto.js';
 import {
   models,
@@ -352,6 +352,7 @@ models.forEach(modelName => {
           });
 
           try {
+            const syncTokens = await prepareOverrideTokens(prisma, collectOverrideTokens(item, rawItemsForSyncAuth));
             saleSyncOverrides = resolveSaleEditAuthorization({
               id,
               cleanDiscount: cleanItem.discount,
@@ -362,8 +363,9 @@ models.forEach(modelName => {
               existingItemsById: existingSyncItemsById,
               productsById: syncAuthProductsById,
               settings: syncAuthSettings,
-              consumeToken: consumeOverrideToken,
+              consumeToken: syncTokens.consume,
             });
+            await syncTokens.commit(id);
           } catch (authError) {
             return res.status(403).json({ error: authError.message });
           }
@@ -682,6 +684,9 @@ models.forEach(modelName => {
         });
 
         try {
+          const editTokens = await prepareOverrideTokens(
+            prisma, collectOverrideTokens({ discountOverrideToken: req.body.discountOverrideToken }, rawItemsForAuth)
+          );
           saleEditOverrides = resolveSaleEditAuthorization({
             id,
             cleanDiscount: cleanItem.discount,
@@ -692,8 +697,9 @@ models.forEach(modelName => {
             existingItemsById,
             productsById: saleAuthProductsById,
             settings: saleAuthSettings,
-            consumeToken: consumeOverrideToken,
+            consumeToken: editTokens.consume,
           });
+          await editTokens.commit(id);
         } catch (authError) {
           return res.status(403).json({ error: authError.message });
         }

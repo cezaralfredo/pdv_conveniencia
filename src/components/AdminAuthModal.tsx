@@ -18,8 +18,7 @@ interface AdminAuthModalProps {
   actionLocation?: string;
   /**
    * Sprint 1 da auditoria do PDV — Correção 3. Quando definido, a senha é
-   * verificada NO SERVIDOR (POST /api/manager-auth/verify) em vez do fluxo
-   * legado client-only, o modal pede um motivo, e o sucesso devolve um
+   * verificada via POST /api/manager-auth/verify e o sucesso devolve um
    * token de uso único que o checkout exige — ver requestOverrideAuthorization.
    * Deixe undefined para preservar o comportamento existente (ex.: F9/Cancelar Venda).
    */
@@ -38,14 +37,12 @@ export function AdminAuthModal({
   authType
 }: AdminAuthModalProps) {
   const [password, setPassword] = useState('');
-  const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
   // Reset state when opening
   useEffect(() => {
     if (isOpen) {
       setPassword('');
-      setReason('');
       setError('');
     }
   }, [isOpen]);
@@ -59,13 +56,9 @@ export function AdminAuthModal({
     }
 
     if (authType) {
-      if (!reason.trim()) {
-        setError('Informe o motivo desta autorização.');
-        return;
-      }
-      // ManagerAuthLog é gravado pelo próprio servidor nesse fluxo (aprovado
-      // ou negado) — não duplicar aqui, ver managerAuth.routes.js.
-      const result = await requestOverrideAuthorization(password, authType, reason.trim(), actionLabel, actionDetails || message);
+      // Sem campo de motivo: o servidor já registra quem pediu, quem autorizou,
+      // o produto e o preço (ManagerAuthLog + AuditLog) — ver managerAuth.routes.js.
+      const result = await requestOverrideAuthorization(password, authType, '', actionLabel, actionDetails || message);
       if (result.ok) {
         setError('');
         await onSuccess({ ok: true, authorizerName: result.authorizerName, method: 'unknown', token: result.token });
@@ -159,20 +152,6 @@ export function AdminAuthModal({
                     </p>
                   )}
                 </div>
-
-                {authType && (
-                  <div>
-                    <Input
-                      id="admin-auth-reason-input"
-                      type="text"
-                      placeholder="Motivo (obrigatório)"
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      className="h-11 text-sm"
-                    />
-                  </div>
-                )}
 
                 <div className="flex gap-3 pt-2">
                   <Button 

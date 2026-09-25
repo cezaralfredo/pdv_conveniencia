@@ -5,7 +5,7 @@ import { createStockMovement } from '../services/stock.js';
 import { auditLog } from '../services/audit.js';
 import { runTradeTransaction } from '../services/tradeTransaction.js';
 import { assertOverridesAuthorized } from '../services/priceAuth.js';
-import { consumeOverrideToken } from '../services/overrideAuth.js';
+import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { zodError, paymentToCashType } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
@@ -113,8 +113,8 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // Uma checagem ingênua só em volta do decremento de estoque não
         // bastaria: esta mesma transação também consome crédito do cliente,
         // consome um TOKEN DE AUTORIZAÇÃO DE USO ÚNICO (desconto/preço
-        // manual — ver server/services/overrideAuth.js, que apaga o token
-        // no primeiro consumo) e estorna sinal de pedido já recebido. Um
+        // manual — ver server/services/overrideAuth.js, que o marca como
+        // usado nesta mesma transação) e estorna sinal de pedido já recebido. Um
         // reenvio que rodasse de novo qualquer um desses passos criaria um
         // efeito colateral novo (crédito debitado de novo, token já usado
         // rejeitando uma venda legítima, sinal estornado de novo) mesmo que
@@ -319,6 +319,10 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
             })
           : [];
         const productsById = new Map(overrideProducts.map(p => [p.id, p]));
+        // Tokens lidos e marcados como usados DENTRO desta transação — se a
+        // venda falhar ou for refeita (withSerializableRetry), o consumo é
+        // desfeito junto e a autorização continua valendo.
+        const overrideTokens = await prepareOverrideTokens(tx, collectOverrideTokens(sale, saleItems));
         const appliedOverrides = assertOverridesAuthorized({
           // cleanSale filtra pra só os campos conhecidos da tabela — não
           // carrega discountOverrideToken, então precisa vir do `sale`
@@ -329,8 +333,9 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           saleItems,
           productsById,
           settings: settingsForAuth,
-          consumeToken: consumeOverrideToken,
+          consumeToken: overrideTokens.consume,
         });
+        await overrideTokens.commit(id);
 
         // 2.5. Consome crédito do cliente atomicamente — valida saldo real do
         // banco (não o que o frontend acha que tem) e decrementa na mesma
@@ -601,7 +606,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
 
     try {
       const result = await withSerializableRetry(() => prisma.$transaction(
-        (tx) => runTradeTransaction(tx, { sale, cashFlowEntries, session, consumeToken: consumeOverrideToken }),
+        (tx) => runTradeTransaction(tx, { sale, cashFlowEntries, session, prepareTokens: prepareOverrideTokens }),
         { isolationLevel: 'Serializable', timeout: 15000 }
       ));
 

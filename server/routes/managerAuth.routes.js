@@ -91,7 +91,7 @@ export function registerManagerAuthRoutes(app, { prisma }) {
     }
     clearLoginAttempts(rateLimitKey);
 
-    const token = issueOverrideToken({
+    const token = await issueOverrideToken(prisma, {
       type,
       requesterId: session.userId,
       requesterUsername: session.username,

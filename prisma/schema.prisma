@@ -625,6 +625,27 @@ model Receivable {
   @@index([customerId])
 }
 
+// ─── Autorização de gerente (preço manual / desconto acima do limite) ──────
+// Uso único. Guardada no banco (só o hash) pra sobreviver a restart/deploy, e
+// consumida dentro da transação da venda: se a venda falhar, o consumo é
+// desfeito junto e a mesma autorização continua valendo na nova tentativa.
+model OverrideToken {
+  tokenHash         String    @id
+  type              String // discount | manualPrice
+  requesterId       String?
+  requesterUsername String?
+  authorizerId      String?
+  authorizerName    String?
+  method            String?
+  reason            String?
+  expiresAt         DateTime
+  usedAt            DateTime?
+  usedBySaleId      String?
+  createdAt         DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
 // ─── Funcionários e Vales ──────────────────────────────────────────────────
 // Funcionário não é necessariamente usuário do sistema (entregador, ajudante)
 // — userId é só um vínculo opcional. Nunca é apagado, só desativado.
