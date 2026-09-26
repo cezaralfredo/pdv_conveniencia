@@ -715,40 +715,41 @@ export default function Cashier() {
   if (!currentRegister) {
     return (
       <div className="space-y-8 animate-in fade-in duration-500 pb-20">
-        <div className="flex flex-col items-center justify-center bg-white rounded-3xl border border-gray-100 shadow-xl p-6 sm:p-12 text-center max-w-lg mx-auto relative overflow-hidden">
+        <div className="flex flex-col items-center justify-center bg-white rounded-[24px] border border-[#e7e5df] p-6 sm:p-10 text-center max-w-lg mx-auto relative overflow-hidden">
           <div className="absolute top-4 right-4">
-            <Button 
-              variant="ghost" 
-              size="sm" 
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setShowHistory(true)}
-              className="text-gray-400 hover:text-mr-red font-bold flex items-center gap-2"
+              className="text-stone-600 font-extrabold"
             >
               <Clock className="w-4 h-4" /> Histórico
             </Button>
           </div>
-          <div className="w-20 h-20 bg-gray-50 rounded-3xl flex items-center justify-center mb-6 shadow-inner">
-            <Lock className="w-10 h-10 text-gray-400" />
+          <div className="w-16 h-16 bg-[#f4f3ef] rounded-2xl flex items-center justify-center mb-5">
+            <Lock className="w-7 h-7 text-stone-500" />
           </div>
-          <h2 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Caixa Fechado</h2>
-          <p className="text-gray-500 mb-8 leading-relaxed">Abra o caixa para começar a registrar vendas e movimentações.</p>
-          
-          <div className="w-full space-y-4">
+          <h1 className="text-[30px] leading-none font-extrabold text-zinc-900 mb-2">Caixa fechado</h1>
+          <p className="text-sm font-semibold text-stone-600 mb-7">Abra o caixa para começar a registrar vendas e movimentações.</p>
+
+          <div className="w-full space-y-3">
             <div className="text-left">
-              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 mb-1 block">Troco Inicial (R$)</label>
+              <label className="text-xs font-extrabold text-zinc-700 mb-1.5 block">Troco inicial (R$)</label>
               <Input
                 type="text"
                 inputMode="numeric"
-                className="h-16 text-center text-2xl font-black rounded-2xl border-2 border-gray-100 focus:border-mr-red focus:ring-4 focus:ring-mr-red/10 transition-all"
+                aria-label="Troco inicial em reais"
+                className="h-16 text-center text-[26px] font-extrabold tabular-nums rounded-2xl"
                 value={openingBalance}
                 onChange={(e) => setOpeningBalance(formatCurrencyInput(e.target.value))}
                 placeholder="0,00"
               />
             </div>
-            <Button 
+            <Button
               onClick={handleOpenRegister}
-              className="w-full h-16 text-lg font-black rounded-2xl bg-green-600 hover:bg-green-700 text-white shadow-lg shadow-green-600/20 transition-all active:scale-[0.98]"
+              className="w-full h-14 text-base font-extrabold rounded-2xl"
             >
-              <Plus className="w-6 h-6 mr-2" /> Abrir Caixa
+              <Unlock className="w-5 h-5 text-amber-400" /> Abrir caixa
             </Button>
           </div>
         </div>
@@ -763,9 +764,9 @@ export default function Cashier() {
           return (
             <div className="max-w-lg mx-auto w-full">
               <div className="flex items-center gap-2 mb-3">
-                <Users className="w-4 h-4 text-gray-400" />
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                  Outros Caixas Abertos ({otherOpen.length})
+                <Users className="w-4 h-4 text-stone-500" />
+                <p className="text-[11px] font-extrabold text-stone-600 uppercase tracking-wider">
+                  Outros caixas abertos ({otherOpen.length})
                 </p>
               </div>
               <div className="space-y-3">
@@ -779,7 +780,7 @@ export default function Cashier() {
                       key={reg.id}
                       type="button"
                       onClick={() => setViewingRegister(reg)}
-                      className="w-full flex items-center justify-between bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:border-blue-200 hover:shadow-md transition-all text-left"
+                      className="w-full flex items-center justify-between bg-white rounded-[18px] border border-[#e7e5df] p-4 hover:border-[#d6d3cc] transition-colors text-left"
                     >
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center shrink-0">
@@ -814,60 +815,64 @@ export default function Cashier() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-500 max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Caixa Aberto</h2>
-          <p className="text-gray-500 text-xs sm:text-sm mt-1">
-            Aberto em {format(new Date(currentRegister.openedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+    <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-500 max-w-5xl mx-auto">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[28px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Caixa</h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-xs font-extrabold text-green-800">
+              <span className="h-[7px] w-[7px] rounded-full bg-green-600" /> Aberto
+            </span>
+          </div>
+          <p className="text-sm font-semibold text-stone-600">
+            Desde {format(new Date(currentRegister.openedAt), "dd/MM 'às' HH:mm", { locale: ptBR })}
             {currentRegister.operatorName && (
-              <> · <span className="font-semibold">{currentRegister.operatorName}</span></>
+              <> · <span className="font-extrabold text-zinc-800">{currentRegister.operatorName}</span></>
             )}
           </p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
+        <div className="flex gap-1.5 w-full lg:w-auto flex-wrap lg:flex-nowrap">
           <Button
             onClick={() => setShowHistory(true)}
             variant="outline"
-            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
           >
-            <Clock className="mr-1.5 h-4 w-4" /> Histórico
+            <Clock className="h-4 w-4" /> Histórico
           </Button>
           <Button
             onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}
             variant="outline"
-            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
           >
-            <FileText className="mr-1.5 h-4 w-4" /> Resumo do caixa
+            <FileText className="h-4 w-4" /> Resumo
           </Button>
           <Button
             onClick={() => handlePrintClosedRegister(currentRegister, 'sales')}
             variant="outline"
-            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
           >
-            <FileText className="mr-1.5 h-4 w-4 text-blue-500" /> Lista de vendas
+            <FileText className="h-4 w-4" /> Lista de vendas
           </Button>
           <Button
             onClick={() => handlePrintClosedRegister(currentRegister, 'both')}
             variant="outline"
-            className="font-bold rounded-xl border-gray-200 h-11 px-4 flex-1 sm:flex-none text-sm"
+            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
           >
-            <Printer className="mr-1.5 h-4 w-4" /> Resumo + Vendas
+            <Printer className="h-4 w-4" /> Resumo + vendas
           </Button>
           <Button
             onClick={() => setIsClosing(true)}
-            variant="destructive"
-            className="font-bold rounded-xl shadow-sm h-11 px-4 flex-1 sm:flex-none text-sm"
+            className="h-10 px-4 flex-1 sm:flex-none text-[13px] font-extrabold bg-red-600 text-white hover:bg-red-700"
           >
-            <Lock className="mr-1.5 h-4 w-4" /> Fechar Caixa
+            <Lock className="h-4 w-4" /> Fechar caixa
           </Button>
         </div>
       </div>
 
       {otherOpenRegisters.length > 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 sm:p-4">
-          <p className="text-xs font-black text-amber-700 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-            <Unlock className="w-3.5 h-3.5" /> Outros Caixas Abertos
+        <div className="rounded-[20px] border border-amber-200 bg-amber-50/60 p-3 sm:p-4">
+          <p className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+            <Unlock className="w-3.5 h-3.5" /> Outros caixas abertos
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {otherOpenRegisters.map(reg => {
@@ -952,10 +957,10 @@ export default function Cashier() {
                       </div>
                     )}
                   </div>
-                  <div className="col-span-2 md:col-span-1 bg-red-600 p-2 md:p-4 rounded-xl text-white shadow-md">
-                    <p className="text-[10px] text-red-100 uppercase font-bold leading-tight">Total Geral</p>
-                    <p className="text-base sm:text-xl font-bold mt-1">{formatCurrency(expectedTotal)}</p>
-                    {totalPagarDepois > 0 && <p className="text-[9px] text-red-200 mt-1">+ {formatCurrency(totalPagarDepois)} pagar depois</p>}
+                  <div className="col-span-2 md:col-span-1 bg-zinc-900 p-2 md:p-4 rounded-xl text-stone-50">
+                    <p className="text-[10px] text-zinc-400 uppercase font-extrabold leading-tight">Total geral</p>
+                    <p className="font-display text-base sm:text-xl font-extrabold tabular-nums text-amber-400 mt-1">{formatCurrency(expectedTotal)}</p>
+                    {totalPagarDepois > 0 && <p className="text-[10px] font-semibold text-zinc-400 mt-1">+ {formatCurrency(totalPagarDepois)} pagar depois</p>}
                   </div>
                 </div>
 
@@ -1002,48 +1007,31 @@ export default function Cashier() {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-green-50 to-emerald-50 overflow-hidden">
-            <CardContent className="p-3 sm:p-6">
-              <div className="flex items-center gap-2 mb-2 sm:mb-4">
-                <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-green-100 flex items-center justify-center text-green-600 shrink-0">
-                  <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <h3 className="text-[10px] sm:text-sm font-semibold text-green-800 uppercase tracking-wider leading-tight">Entradas</h3>
-              </div>
-              <p className="text-lg sm:text-3xl font-bold text-green-700">{formatCurrency(totalIn)}</p>
-            </CardContent>
-          </Card>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-3.5">
+        <motion.div className="col-span-2 sm:col-span-1"initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+          <div className="h-full rounded-[20px] bg-zinc-900 text-stone-50 px-5 py-4 flex flex-col gap-2">
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-zinc-400">Total no caixa</span>
+            <span className={`font-display text-[32px] sm:text-[34px] leading-none font-extrabold tabular-nums ${expectedTotal >= 0 ? 'text-amber-400' : 'text-red-400'}`}>{formatCurrency(expectedTotal)}</span>
+            <span className="text-xs font-bold text-zinc-400">Troco inicial {formatCurrency(currentRegister.openingBalance)}</span>
+          </div>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-red-50 to-rose-50 overflow-hidden">
-            <CardContent className="p-3 sm:p-6">
-              <div className="flex items-center gap-2 mb-2 sm:mb-4">
-                <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
-                  <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <h3 className="text-[10px] sm:text-sm font-semibold text-red-800 uppercase tracking-wider leading-tight">Saídas</h3>
-              </div>
-              <p className="text-lg sm:text-3xl font-bold text-red-700">{formatCurrency(totalOut)}</p>
-            </CardContent>
-          </Card>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <div className="h-full rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider uppercase text-stone-600">
+              <TrendingUp className="w-3.5 h-3.5 text-green-600" /> Entradas
+            </span>
+            <span className="font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums text-green-700">{formatCurrency(totalIn)}</span>
+          </div>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-          <Card className={`border-0 shadow-sm rounded-2xl overflow-hidden ${expectedTotal >= 0 ? 'bg-gradient-to-br from-blue-50 to-indigo-50' : 'bg-gradient-to-br from-orange-50 to-red-50'}`}>
-            <CardContent className="p-3 sm:p-6">
-              <div className="flex items-center gap-2 mb-2 sm:mb-4">
-                <div className={`w-7 h-7 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 ${expectedTotal >= 0 ? 'bg-blue-100 text-blue-600' : 'bg-orange-100 text-orange-600'}`}>
-                  <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <h3 className={`text-[10px] sm:text-sm font-semibold uppercase tracking-wider leading-tight ${expectedTotal >= 0 ? 'text-blue-800' : 'text-orange-800'}`}>Total Caixa</h3>
-              </div>
-              <p className={`text-lg sm:text-3xl font-bold ${expectedTotal >= 0 ? 'text-blue-700' : 'text-orange-700'}`}>{formatCurrency(expectedTotal)}</p>
-              <p className={`text-[9px] sm:text-xs mt-1 ${expectedTotal >= 0 ? 'text-blue-600/70' : 'text-orange-600/70'}`}>Troco: {formatCurrency(currentRegister.openingBalance)}</p>
-            </CardContent>
-          </Card>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+          <div className="h-full rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider uppercase text-stone-600">
+              <TrendingDown className="w-3.5 h-3.5 text-red-600" /> Saídas
+            </span>
+            <span className="font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums text-red-700">{formatCurrency(totalOut)}</span>
+          </div>
         </motion.div>
       </div>
 
@@ -1061,47 +1049,47 @@ export default function Cashier() {
       {/* Formas de Pagamento */}
       {(totalPix > 0 || totalCartao > 0 || totalDinheiroIn > 0 || totalPagarDepois > 0) && (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <Card className="rounded-[20px]">
             <CardContent className="p-4 sm:p-5">
-              <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-3 flex items-center gap-1.5">
-                <ArrowRightLeft className="w-3 h-3" /> Formas de Pagamento
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-600 mb-3">
+                Formas de pagamento
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
                 {/* Dinheiro */}
-                <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                  <p className="text-[10px] text-gray-500 uppercase font-bold">Dinheiro / Outros</p>
-                  <p className="text-base font-black text-gray-900 mt-1">{formatCurrency(totalDinheiroIn)}</p>
+                <div className="bg-[#f4f3ef] rounded-[14px] p-3">
+                  <p className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-700"><span className="h-[7px] w-[7px] rounded-full bg-green-600" />Dinheiro / outros</p>
+                  <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalDinheiroIn)}</p>
                 </div>
                 {/* Pix */}
                 {totalPix > 0 && (
-                  <div className="bg-blue-50 rounded-xl p-3 border border-blue-100">
-                    <p className="text-[10px] text-blue-600 uppercase font-bold">Pix</p>
-                    <p className="text-base font-black text-blue-700 mt-1">{formatCurrency(totalPix)}</p>
+                  <div className="bg-[#f4f3ef] rounded-[14px] p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-700"><span className="h-[7px] w-[7px] rounded-full bg-teal-600" />Pix</p>
+                    <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalPix)}</p>
                   </div>
                 )}
                 {/* Cartão */}
                 {totalCartao > 0 && (
-                  <div className="bg-purple-50 rounded-xl p-3 border border-purple-100">
-                    <p className="text-[10px] text-purple-600 uppercase font-bold">Cartão</p>
-                    <p className="text-base font-black text-purple-700 mt-1">{formatCurrency(totalCartao)}</p>
+                  <div className="bg-[#f4f3ef] rounded-[14px] p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-700"><span className="h-[7px] w-[7px] rounded-full bg-violet-600" />Cartão</p>
+                    <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalCartao)}</p>
                     {(totalDebito > 0 || totalCredito > 0 || totalParcelado > 0) && (
-                      <div className="mt-2 pt-2 border-t border-purple-200 space-y-1">
+                      <div className="mt-2 pt-2 border-t border-[#e7e5df] space-y-1">
                         {totalDebito > 0 && (
                           <div className="flex justify-between items-center">
-                            <span className="text-[10px] text-purple-500">Débito</span>
-                            <span className="text-[10px] font-bold text-purple-700">{formatCurrency(totalDebito)}</span>
+                            <span className="text-[11px] font-semibold text-zinc-500">Débito</span>
+                            <span className="text-[11px] font-extrabold tabular-nums text-zinc-800">{formatCurrency(totalDebito)}</span>
                           </div>
                         )}
                         {totalCredito > 0 && (
                           <div className="flex justify-between items-center">
-                            <span className="text-[10px] text-purple-500">Crédito</span>
-                            <span className="text-[10px] font-bold text-purple-700">{formatCurrency(totalCredito)}</span>
+                            <span className="text-[11px] font-semibold text-zinc-500">Crédito</span>
+                            <span className="text-[11px] font-extrabold tabular-nums text-zinc-800">{formatCurrency(totalCredito)}</span>
                           </div>
                         )}
                         {totalParcelado > 0 && (
                           <div className="flex justify-between items-center">
-                            <span className="text-[10px] text-purple-500">Parcelado</span>
-                            <span className="text-[10px] font-bold text-purple-700">{formatCurrency(totalParcelado)}</span>
+                            <span className="text-[11px] font-semibold text-zinc-500">Parcelado</span>
+                            <span className="text-[11px] font-extrabold tabular-nums text-zinc-800">{formatCurrency(totalParcelado)}</span>
                           </div>
                         )}
                       </div>
@@ -1110,20 +1098,20 @@ export default function Cashier() {
                 )}
                 {/* Pagar Depois */}
                 {totalPagarDepois > 0 && (
-                  <div className="bg-orange-50 rounded-xl p-3 border border-orange-200">
-                    <p className="text-[10px] text-orange-600 uppercase font-bold">Pagar Depois</p>
-                    <p className="text-base font-black text-orange-700 mt-1">{formatCurrency(totalPagarDepois)}</p>
-                    <p className="text-[9px] text-orange-500 mt-0.5">a receber</p>
+                  <div className="bg-amber-50 border border-amber-200 rounded-[14px] p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900"><span className="h-[7px] w-[7px] rounded-full bg-amber-600" />Pagar depois</p>
+                    <p className="text-lg font-extrabold tabular-nums text-amber-900 mt-1">{formatCurrency(totalPagarDepois)}</p>
+                    <p className="text-[11px] font-semibold text-amber-800 mt-0.5">a receber</p>
                   </div>
                 )}
                 {/* Taxa Cartão */}
                 {totalCardFees > 0 && (
-                  <div className="bg-orange-50 rounded-xl p-3 border border-orange-200">
-                    <p className="text-[10px] text-orange-600 uppercase font-bold flex items-center gap-1">
-                      <CreditCard className="w-3 h-3" /> Taxa Cartão
+                  <div className="bg-[#f4f3ef] rounded-[14px] p-3">
+                    <p className="text-xs font-extrabold text-zinc-700 flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5 text-stone-500" /> Taxa de cartão
                     </p>
-                    <p className="text-base font-black text-orange-700 mt-1">{formatCurrency(totalCardFees)}</p>
-                    <p className="text-[9px] text-orange-500 mt-0.5">cobrada do cliente</p>
+                    <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalCardFees)}</p>
+                    <p className="text-[11px] font-semibold text-zinc-500 mt-0.5">cobrada do cliente</p>
                   </div>
                 )}
               </div>
@@ -1134,79 +1122,76 @@ export default function Cashier() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         <div className="lg:col-span-1">
-          <Card className="border-0 shadow-sm rounded-2xl bg-white lg:sticky lg:top-24">
-            <CardHeader className="border-b border-gray-100 pb-3 sm:pb-4 px-4 sm:px-6 pt-4 sm:pt-6">
-              <CardTitle className="text-base sm:text-lg flex items-center gap-2">
-                <ArrowRightLeft className="w-4 h-4 sm:w-5 sm:h-5 text-mr-red" />
-                Novo Lançamento
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 sm:p-6">
-              <form onSubmit={handleAddEntry} className="space-y-5">
-                <div className="grid grid-cols-2 gap-2">
-                  <Button 
-                    type="button" 
-                    variant={type === 'in' ? 'default' : 'outline'}
-                    className={`h-12 rounded-xl border-2 ${type === 'in' ? 'bg-green-500 hover:bg-green-600 text-white border-green-500 shadow-md shadow-green-500/20' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+          <Card className="rounded-[20px] lg:sticky lg:top-24">
+            <div className="border-b border-[#f0eee9] px-4 sm:px-5 py-3.5">
+              <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Novo lançamento</h2>
+            </div>
+            <CardContent className="p-4 sm:p-5">
+              <form onSubmit={handleAddEntry} className="space-y-4">
+                <div role="group" aria-label="Tipo de lançamento" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f4f3ef] p-1">
+                  <button
+                    type="button"
+                    aria-pressed={type === 'in'}
+                    className={`h-11 rounded-[10px] text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${type === 'in' ? 'bg-green-600 text-white' : 'text-zinc-700 hover:bg-white'}`}
                     onClick={() => setType('in')}
                   >
-                    <Plus className="w-4 h-4 mr-2" /> Entrada
-                  </Button>
-                  <Button 
-                    type="button" 
-                    variant={type === 'out' ? 'default' : 'outline'}
-                    className={`h-12 rounded-xl border-2 ${type === 'out' ? 'bg-red-500 hover:bg-red-600 text-white border-red-500 shadow-md shadow-red-500/20' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                    <Plus className="w-4 h-4" /> Entrada
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={type === 'out'}
+                    className={`h-11 rounded-[10px] text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${type === 'out' ? 'bg-red-600 text-white' : 'text-zinc-700 hover:bg-white'}`}
                     onClick={() => setType('out')}
                   >
-                    <Minus className="w-4 h-4 mr-2" /> Saída
-                  </Button>
+                    <Minus className="w-4 h-4" /> Saída
+                  </button>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Forma de pagamento</label>
-                  <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-zinc-700">Forma de pagamento</label>
+                  <div className="flex flex-wrap gap-1.5">
                     {([
                       { key: 'cash',   label: 'Dinheiro' },
-                      { key: 'pix',    label: 'PIX' },
+                      { key: 'pix',    label: 'Pix' },
                       { key: 'debit',  label: 'Débito' },
                       { key: 'credit', label: 'Crédito' },
                       { key: 'other',  label: 'Outros' },
                     ] as const).map(opt => (
-                      <Button
+                      <button
                         key={opt.key}
                         type="button"
-                        variant={entryCashType === opt.key ? 'default' : 'outline'}
-                        className={`h-9 rounded-xl text-xs font-medium ${entryCashType === opt.key ? 'bg-mr-red text-white border-mr-red hover:bg-mr-red-dark' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                        aria-pressed={entryCashType === opt.key}
+                        className={`h-9 px-3.5 rounded-full border text-[13px] font-extrabold transition-colors ${entryCashType === opt.key ? 'bg-zinc-900 text-stone-50 border-zinc-900' : 'bg-white text-zinc-800 border-[#e7e5df] hover:bg-[#f4f3ef]'}`}
                         onClick={() => setEntryCashType(opt.key)}
                       >
                         {opt.label}
-                      </Button>
+                      </button>
                     ))}
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Descrição</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-zinc-700">Descrição</label>
                   <Input
                     required
-                    placeholder="Ex: Pagamento Fornecedor"
+                    placeholder="Ex: Pagamento fornecedor"
                     value={description}
                     onChange={e => setDescription(e.target.value)}
-                    className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                    className="h-11"
                   />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Valor (R$)</label>
-                  <Input 
-                    type="text" 
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-zinc-700">Valor (R$)</label>
+                  <Input
+                    type="text"
                     inputMode="numeric"
-                    required 
-                    placeholder="0,00" 
-                    value={amount} 
+                    required
+                    placeholder="0,00"
+                    value={amount}
                     onChange={e => setAmount(formatCurrencyInput(e.target.value))}
-                    className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors text-lg font-semibold"
+                    className="h-12 text-lg font-extrabold tabular-nums"
                   />
                 </div>
-                <Button type="submit" className="w-full h-12 rounded-xl bg-mr-red hover:bg-mr-red-dark text-white font-bold shadow-md shadow-gray-900/20 mt-2">
-                  Registrar Lançamento
+                <Button type="submit" className="w-full h-12 text-[15px] font-extrabold">
+                  Registrar lançamento
                 </Button>
               </form>
             </CardContent>
@@ -1214,16 +1199,14 @@ export default function Cashier() {
         </div>
 
         <div className="lg:col-span-2">
-          <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
-            <CardHeader className="border-b border-gray-100 pb-4 flex flex-row items-center justify-between">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Clock className="w-5 h-5 text-gray-400" />
-                Movimentações do Caixa
-              </CardTitle>
-            </CardHeader>
+          <Card className="rounded-[20px] h-full overflow-hidden">
+            <div className="border-b border-[#f0eee9] px-4 sm:px-5 py-3.5 flex items-center justify-between">
+              <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Movimentações</h2>
+              {currentFlow.length > 0 && <span className="text-[13px] font-bold text-zinc-500">{currentFlow.length}</span>}
+            </div>
             <CardContent className="p-0">
               {currentFlow.length > 0 ? (
-                <div className="divide-y divide-gray-50">
+                <div className="divide-y divide-[#f0eee9]">
                   {currentFlow.map((item, index) => {
                     const isCancelledSale = cancelledFlowIds.has(item.id);
                     const isVoided = !!(item as any).voided;
@@ -1234,25 +1217,25 @@ export default function Cashier() {
                       key={item.id}
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.05 }}
-                      className={`flex items-center justify-between p-4 hover:bg-gray-50/50 transition-colors ${isCancelledSale || isVoided ? 'bg-red-50/40' : ''}`}
+                      transition={{ delay: Math.min(index, 12) * 0.03 }}
+                      className={`flex items-center justify-between px-4 sm:px-5 py-3 hover:bg-[#faf9f6] transition-colors ${isCancelledSale || isVoided ? 'bg-red-50/40' : ''}`}
                     >
-                      <div className="flex items-center gap-4 min-w-0 flex-1">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCancelledSale || isVoided ? 'bg-red-100 text-red-300' : item.type === 'in' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-                          {item.type === 'in' ? <Plus className="w-5 h-5" /> : <Minus className="w-5 h-5" />}
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isCancelledSale || isVoided ? 'bg-[#f4f3ef] text-zinc-400' : item.type === 'in' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                          {item.type === 'in' ? <Plus className="w-4 h-4" /> : <Minus className="w-4 h-4" />}
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <p className={`font-semibold ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{item.description}</p>
-                            {isCancelledSale && <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-100 text-red-600 rounded uppercase tracking-wide">Cancelada</span>}
-                            {isVoided && <span className="text-[10px] font-bold px-1.5 py-0.5 bg-orange-100 text-orange-600 rounded uppercase tracking-wide">Estornado</span>}
-                            {isReversal && <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-100 text-blue-600 rounded uppercase tracking-wide">Estorno</span>}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className={`text-sm font-bold ${isCancelledSale || isVoided ? 'text-zinc-400 line-through' : 'text-zinc-900'}`}>{item.description}</p>
+                            {isCancelledSale && <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-red-100 text-red-800 rounded-md uppercase">Cancelada</span>}
+                            {isVoided && <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-orange-100 text-orange-800 rounded-md uppercase">Estornado</span>}
+                            {isReversal && <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-blue-100 text-blue-800 rounded-md uppercase">Estorno</span>}
                             {(item as any).paymentMethod && !isVoided && !isCancelledSale && (
-                              <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-gray-500 rounded">{(item as any).paymentMethod}</span>
+                              <span className="text-[11px] font-extrabold px-1.5 py-0.5 bg-[#f4f3ef] text-zinc-700 rounded-md">{(item as any).paymentMethod}</span>
                             )}
                           </div>
                           <div className="flex items-center gap-3 mt-0.5">
-                            <p className="text-xs text-gray-400">{format(new Date(item.date), 'HH:mm')}</p>
+                            <p className="text-xs font-semibold tabular-nums text-zinc-500">{format(new Date(item.date), 'HH:mm')}</p>
                             {isManual && !isVoided && (
                               <button
                                 onClick={async () => {
@@ -1268,7 +1251,7 @@ export default function Cashier() {
                           </div>
                         </div>
                       </div>
-                      <span className={`font-bold text-lg shrink-0 ml-2 ${isCancelledSale || isVoided ? 'text-gray-400 line-through' : item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>
+                      <span className={`text-[15px] font-extrabold tabular-nums shrink-0 ml-2 ${isCancelledSale || isVoided ? 'text-zinc-400 line-through' : item.type === 'in' ? 'text-green-700' : 'text-red-700'}`}>
                         {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
                       </span>
                     </motion.div>

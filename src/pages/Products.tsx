@@ -97,25 +97,26 @@ const ProductAvatar = React.memo(({ product, size = 'md' }: { product: Product; 
 
 const StockBadge = React.memo(({ product, productById }: { product: Product, productById: Map<string, Product> }) => {
   const badge = useMemo(() => {
-    const baseClasses = "px-1.5 py-0.5 rounded-full text-[9px] font-black border uppercase whitespace-nowrap inline-flex items-center justify-center min-w-[75px]";
+    const baseClasses = "px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap inline-flex items-center";
     if (product.isKit) {
       if (!product.kitItems || product.kitItems.length === 0)
-        return <span className={`${baseClasses} bg-gray-100 text-gray-500 border-gray-200`}>Vazio</span>;
-      
+        return <span className={`${baseClasses} bg-[#f4f3ef] text-zinc-600`}>Vazio</span>;
+
       let minStock = Infinity;
       for (const ki of product.kitItems) {
         const p = productById.get(ki.productId);
         const avail = p ? Math.floor(p.stock / ki.quantity) : 0;
         if (avail < minStock) minStock = avail;
       }
-      
-      if (minStock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-700 border-red-200`}>Indisp.</span>;
-      return <span className={`${baseClasses} bg-purple-100 text-purple-700 border-purple-200`}>{minStock} Kits</span>;
+
+      if (minStock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-800`}>Indisponível</span>;
+      return <span className={`${baseClasses} bg-purple-100 text-purple-800`}>{minStock} kits</span>;
     }
     const stock = product.stock;
-    if (stock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-700 border-red-200`}>Esgotado: 0</span>;
-    if (stock < 10) return <span className={`${baseClasses} bg-orange-100 text-orange-700 border-orange-200`}>Baixo: {formatStockDisplay(stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '')}</span>;
-    return <span className={`${baseClasses} bg-green-100 text-green-700 border-green-200`}>{formatStockDisplay(stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '')}</span>;
+    const label = formatStockDisplay(stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '').toLowerCase();
+    if (stock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-800`}>Esgotado</span>;
+    if (stock < 10) return <span className={`${baseClasses} bg-orange-100 text-orange-800`}>Baixo · {label}</span>;
+    return <span className={`${baseClasses} bg-green-100 text-green-800`}>{label}</span>;
   }, [product, productById]);
 
   return badge;
@@ -140,57 +141,60 @@ const ProductRowMobile = React.memo(({
 }) => {
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
-    <div className="px-3 py-3 flex items-start gap-3 border-b border-gray-200" onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} style={style}>
-      <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
+    <div className="px-3 py-3 flex items-start gap-3 border-b border-[#f0eee9]" onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} style={style}>
+      <div className="w-12 h-12 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden">
         <ProductAvatar product={product} size="md" />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1 flex-wrap">
-              {product.code && <span className="text-[10px] font-black text-mr-red bg-mr-red/5 px-1.5 py-0.5 rounded shrink-0">{product.code}</span>}
-              <span className="font-bold text-gray-900 text-sm truncate">{product.name}</span>
+              {product.code && <span className="text-[10px] font-extrabold text-zinc-500 bg-[#f4f3ef] px-1.5 py-0.5 rounded shrink-0">{product.code}</span>}
+              <span className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</span>
               {product.isKit && (
-                <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase shrink-0">Kit</span>
+                <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-              <span className="text-[10px] text-gray-400">{product.category}</span>
-              {product.unit && <span className="text-[10px] px-1 bg-gray-100 text-gray-500 rounded">{product.unit}</span>}
+              <span className="text-[11px] font-semibold text-zinc-500">{product.category}</span>
+              {product.unit && <span className="text-[10px] px-1 bg-[#f4f3ef] text-zinc-600 font-bold rounded">{product.unit}</span>}
             </div>
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               <StockBadge product={product} productById={productById} />
             </div>
           </div>
           <div className="shrink-0 text-right">
-            <p className="font-bold text-gray-900 text-sm whitespace-nowrap">{formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}</p>
+            <p className="font-extrabold text-zinc-900 text-[15px] tabular-nums whitespace-nowrap">{formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}</p>
             {product.promoActive && product.promoPrice > 0 && (
-              <span className="text-[9px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase whitespace-nowrap">
-                PROMO {formatCurrency(product.promoPrice)}
+              <span className="text-[11px] px-1.5 py-0.5 bg-amber-500 text-zinc-900 rounded-md font-extrabold whitespace-nowrap">
+                Promo {formatCurrency(product.promoPrice)}
               </span>
             )}
-            <p className="text-xs text-gray-600 font-semibold mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
-            <div className="flex gap-1 mt-1 justify-end flex-wrap">
-              {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
-              {product.boxPrice > 0 && <span className="text-[8px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
-              {product.ifoodPrice > 0 && <span className="text-[8px] px-1 bg-red-50 text-red-600 rounded border border-red-100 font-bold uppercase">iFood</span>}
-            </div>
+            <p className="text-xs text-stone-600 font-semibold mt-0.5">Custo: {formatCurrency(product.buyPrice)}</p>
+            {(() => {
+              const tiers = [
+                product.wholesalePrice > 0 && 'Atacado',
+                product.boxPrice > 0 && 'Caixa',
+                product.ifoodPrice > 0 && 'iFood',
+              ].filter(Boolean);
+              return tiers.length > 0 && <p className="text-[11px] font-bold text-zinc-500 mt-0.5">{tiers.join(' · ')}</p>;
+            })()}
           </div>
         </div>
         <div className="flex gap-1.5 mt-2 justify-end">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-9 w-9 rounded-lg border-green-200 text-green-600 hover:bg-green-50"
+          <button
+            type="button"
+            className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 active:bg-[#e7e5df]"
             onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
-            title="Cartaz de Oferta A4"
+            title="Cartaz de oferta A4"
+            aria-label="Cartaz de oferta A4"
           >
             <ImageIcon className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-9 w-9 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50"
+          </button>
+          <button
+            type="button"
+            className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 active:bg-[#e7e5df]"
+            aria-label="Editar produto"
             onClick={(e) => {
               e.stopPropagation();
               const user = getCurrentUser();
@@ -206,11 +210,11 @@ const ProductRowMobile = React.memo(({
             }}
           >
             <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-9 w-9 rounded-lg border-red-200 text-red-600 hover:bg-red-50"
+          </button>
+          <button
+            type="button"
+            className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-red-50 text-red-700 active:bg-red-100"
+            aria-label="Excluir produto"
             onClick={(e) => {
               e.stopPropagation();
               const user = getCurrentUser();
@@ -226,7 +230,7 @@ const ProductRowMobile = React.memo(({
             }}
           >
             <Trash2 className="h-4 w-4" />
-          </Button>
+          </button>
         </div>
       </div>
     </div>
@@ -253,34 +257,34 @@ const ProductRowDesktop = React.memo(({
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
     <div
-      className="grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[0.6fr_2.5fr_1.2fr_0.9fr_2fr_1fr_1fr_128px] gap-3 items-center px-3 lg:px-5 py-2 hover:bg-gray-50/50 transition-colors group cursor-pointer border-b border-gray-50"
+      className="grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-3 items-center px-3 lg:px-5 py-2.5 hover:bg-[#faf9f6] transition-colors group cursor-pointer border-b border-[#f0eee9]"
       onClick={() => onEditModal ? onEditModal(product) : onEdit(product)}
       style={style}
     >
       {/* CÓD */}
       <div>
-        <span className="text-xs font-black text-mr-red bg-mr-red/5 px-2 py-1 rounded-lg">
+        <span className="text-[13px] font-bold tabular-nums text-zinc-500">
           {product.code || '-'}
         </span>
       </div>
 
       {/* PRODUTO */}
-      <div>
+      <div className="min-w-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden">
+          <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden">
             <ProductAvatar product={product} size="sm" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <p className="font-semibold text-gray-900 text-sm truncate">{product.name}</p>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <p className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</p>
               {product.isKit && (
-                <span className="text-[9px] px-1.5 py-0.5 bg-purple-100 text-purple-600 rounded-full font-black uppercase shrink-0">Kit</span>
+                <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
             </div>
             {/* Categoria + Unidade inline (hidden on lg, shown on compact) */}
             <div className="lg:hidden flex items-center gap-1.5 mt-0.5 flex-wrap">
-              {product.category && <span className="text-[11px] text-gray-400 truncate">{product.category}</span>}
-              {product.unit && <span className="text-[10px] px-1.5 bg-gray-100 text-gray-600 rounded">{product.unit}</span>}
+              {product.category && <span className="text-[11px] font-semibold text-zinc-500 truncate">{product.category}</span>}
+              {product.unit && <span className="text-[10px] px-1.5 bg-[#f4f3ef] text-zinc-600 font-bold rounded">{product.unit}</span>}
             </div>
             {/* Stock inline (hidden on lg) */}
             <div className="lg:hidden mt-1">
@@ -292,20 +296,16 @@ const ProductRowDesktop = React.memo(({
 
       {/* CATEGORIA (lg only) */}
       <div className="hidden lg:block min-w-0">
-        <p className="text-sm text-gray-600 truncate">{product.category || '-'}</p>
+        <p className="text-[13px] font-semibold text-zinc-700 truncate">{product.category || '-'}</p>
       </div>
 
       {/* EMBALAGEM (lg only) */}
       <div className="hidden lg:flex items-center">
-        {product.boxQuantity && product.boxQuantity > 1 ? (
-          <span className="text-[10px] px-2 py-1 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg font-black uppercase whitespace-nowrap">
-            {product.boxType ? product.boxType.replace(/\s*\d+\s*$/g, '').trim().toUpperCase() : 'CX'} {product.boxQuantity}
-          </span>
-        ) : (
-          <span className="text-[10px] px-2 py-1 bg-gray-100 text-gray-500 border border-gray-200 rounded-lg font-black uppercase">
-            UN
-          </span>
-        )}
+        <span className="text-xs px-2 py-0.5 bg-[#f4f3ef] text-zinc-700 rounded-[7px] font-extrabold whitespace-nowrap">
+          {product.boxQuantity && product.boxQuantity > 1
+            ? `${(() => { const t = product.boxType ? product.boxType.replace(/\s*\d+\s*$/g, '').trim().toLowerCase() : 'cx'; return t.charAt(0).toUpperCase() + t.slice(1); })()} ${product.boxQuantity}`
+            : 'UN'}
+        </span>
       </div>
 
       {/* ESTOQUE (lg only) */}
@@ -315,52 +315,56 @@ const ProductRowDesktop = React.memo(({
 
       {/* CUSTO */}
       <div className="hidden lg:block">
-        <span className="text-sm text-gray-600 font-semibold whitespace-nowrap">{formatCurrency(product.buyPrice)}</span>
+        <span className="text-[13px] text-stone-600 font-bold tabular-nums whitespace-nowrap">{formatCurrency(product.buyPrice)}</span>
       </div>
 
       {/* PREÇO */}
-      <div>
-        <div className="flex flex-col">
+      <div className="min-w-0">
+        <div className="flex flex-col gap-0.5">
           {/* Em telas menores (sm–lg) não tem coluna Custo separada, então mostra aqui */}
-          <p className="lg:hidden text-xs text-gray-600 font-semibold">Custo: {formatCurrency(product.buyPrice)}</p>
-          <span className="font-bold text-gray-900 text-sm whitespace-nowrap">
-            {formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}
-          </span>
-          {product.promoActive && product.promoPrice > 0 && (
-            <span className="text-[9px] px-1.5 py-0.5 bg-orange-500 text-white rounded font-black uppercase mt-0.5 self-start">
-              PROMO {formatCurrency(product.promoPrice)}
+          <p className="lg:hidden text-xs text-stone-600 font-semibold">Custo: {formatCurrency(product.buyPrice)}</p>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-extrabold text-zinc-900 text-[15px] tabular-nums whitespace-nowrap">
+              {formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}
             </span>
-          )}
-          <div className="flex gap-1 mt-0.5 flex-wrap">
-            {product.wholesalePrice > 0 && <span className="text-[8px] px-1 bg-blue-50 text-blue-600 rounded border border-blue-100 font-bold uppercase">Atac</span>}
-            {product.atacarejoPrice > 0 && <span className="text-[8px] px-1 bg-cyan-50 text-cyan-700 rounded border border-cyan-100 font-bold uppercase">Atcj</span>}
-            {product.boxPrice > 0 && <span className="text-[8px] px-1 bg-green-50 text-green-600 rounded border border-green-100 font-bold uppercase">Caixa</span>}
-            {product.ifoodPrice > 0 && (
-              <span className="text-[8px] px-1 bg-red-50 text-red-600 rounded border border-red-100 font-bold uppercase">
-                iFood: {formatCurrency(product.ifoodPrice)}
+            {product.promoActive && product.promoPrice > 0 && (
+              <span className="text-[11px] px-1.5 py-0.5 bg-amber-500 text-zinc-900 rounded-md font-extrabold whitespace-nowrap">
+                Promo {formatCurrency(product.promoPrice)}
               </span>
             )}
           </div>
+          {(() => {
+            const tiers = [
+              product.wholesalePrice > 0 && 'Atacado',
+              product.atacarejoPrice > 0 && 'Atacarejo',
+              product.boxPrice > 0 && 'Caixa',
+              product.ifoodPrice > 0 && `iFood ${formatCurrency(product.ifoodPrice)}`,
+            ].filter(Boolean);
+            return tiers.length > 0 && (
+              <span className="text-[11px] font-bold text-zinc-500 truncate">{tiers.join(' · ')}</span>
+            );
+          })()}
         </div>
       </div>
 
       {/* AÇÕES — Cartaz de Oferta some abaixo de lg: coluna de ações
           nessa faixa (grid compacto, 72px→84px) já fica no limite só com
           Editar/Excluir; 3 botões de 36px não cabiam de jeito nenhum. */}
-      <div className="flex justify-end gap-1.5">
-        <Button
-          variant="outline"
-          size="icon"
-          className="hidden lg:inline-flex h-9 w-9 rounded-lg border-green-200 text-green-600 hover:bg-green-50 hover:border-green-300"
+      <div className="flex justify-end gap-1">
+        <button
+          type="button"
+          className="hidden lg:flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors"
           onClick={(e) => { e.stopPropagation(); onPrintA4(product); }}
-          title="Cartaz de Oferta A4"
+          title="Cartaz de oferta A4"
+          aria-label="Cartaz de oferta A4"
         >
           <ImageIcon className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-9 w-9 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300"
+        </button>
+        <button
+          type="button"
+          className="flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors"
+          title="Editar produto"
+          aria-label="Editar produto"
           onClick={(e) => {
             e.stopPropagation();
             const user = getCurrentUser();
@@ -376,11 +380,12 @@ const ProductRowDesktop = React.memo(({
           }}
         >
           <Edit className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-9 w-9 rounded-lg border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
+        </button>
+        <button
+          type="button"
+          className="flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-red-50 text-red-700 hover:bg-red-100 transition-colors"
+          title="Excluir produto"
+          aria-label="Excluir produto"
           onClick={(e) => {
             e.stopPropagation();
             const user = getCurrentUser();
@@ -396,7 +401,7 @@ const ProductRowDesktop = React.memo(({
           }}
         >
           <Trash2 className="h-4 w-4" />
-        </Button>
+        </button>
       </div>
     </div>
   );
@@ -976,6 +981,8 @@ export default function Products() {
   };
 
   const activePromoCount = useMemo(() => products.filter(p => p.promoActive).length, [products]);
+  // Mesmo corte do selo "Baixo"/"Esgotado" da lista (kits ficam de fora).
+  const lowStockCount = useMemo(() => products.filter(p => !p.isKit && p.stock < 10).length, [products]);
 
   const handleDisableAllPromotions = async () => {
     if (isDisablingPromotions) return;
@@ -1471,11 +1478,19 @@ export default function Products() {
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex justify-between items-center gap-3">
-        <div className="min-w-0">
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 truncate">Produtos</h2>
-          <p className="text-gray-500 text-sm mt-0.5 hidden sm:block">Gerencie seu catálogo de bebidas e itens.</p>
+    <div className="space-y-4 animate-in fade-in duration-500">
+      <div className="flex justify-between items-end gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-[28px] sm:text-[34px] leading-none font-extrabold text-zinc-900 truncate">Produtos</h1>
+          {products.length > 0 && (
+            <p className="text-sm font-semibold text-stone-600 hidden sm:block">
+              {[
+                `${products.length} produtos`,
+                lowStockCount > 0 && `${lowStockCount} com estoque baixo`,
+                activePromoCount > 0 && `${activePromoCount} em promoção`,
+              ].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {uncompressedCount > 0 && (() => { const u = getCurrentUser(); return u?.roleId === 'admin' || u?.roleId === 'gerente'; })() && (
@@ -1506,9 +1521,9 @@ export default function Products() {
               }
               navigate('/painel/produtos/novo');
             }}
-            className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-10 px-3 sm:px-6"
+            className="h-11 px-3 sm:px-5 rounded-[14px] text-[15px] font-extrabold"
           >
-            <Plus className="h-4 w-4 sm:mr-2" /> <span className="hidden sm:inline">Novo Produto</span>
+            <Plus className="h-[18px] w-[18px] text-amber-400" strokeWidth={2.6} /> <span className="hidden sm:inline">Novo produto</span>
           </Button>
         </div>
       </div>
@@ -2834,95 +2849,104 @@ export default function Products() {
       </AnimatePresence>
 
       <div key="list" className="animate-in fade-in duration-300">
-        <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
-          <div className="px-3 sm:p-4 pt-3 border-b border-gray-100 bg-gray-50/50">
-                <div className="flex overflow-x-auto gap-1.5 sm:gap-2 pb-1 no-scrollbar">
-                  {([
-                    { id: 'produtos', label: 'PRODUTOS' },
-                    { id: 'categorias', label: 'CATEGORIAS' },
-                    { id: 'unidades', label: 'UNIDADES' },
-                    { id: 'embalagens', label: 'EMBALAGENS' },
-                  ] as const).map(t => (
-                    <button
-                      key={t.id}
-                      onClick={() => changeTab(t.id)}
-                      className={`flex-shrink-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap ${
-                        activeTab === t.id
-                          ? 'bg-mr-red text-white border-mr-red shadow-sm'
-                          : 'bg-white text-gray-600 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
-                      }`}
-                    >{t.label}</button>
-                  ))}
-                  <button
-                    onClick={() => navigate('/painel/estoque')}
-                    className="flex-shrink-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
-                  >ESTOQUE</button>
-                </div>
-
-                {activeTab === 'produtos' && (
-                  <>
-                    <div className="relative w-full sm:max-w-md mt-3 sm:mt-4">
-                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                      <Input 
-                        placeholder="Buscar por nome, categoria ou código..." 
-                        className="pl-12 h-12 rounded-xl border-gray-200 bg-white shadow-sm focus-visible:ring-mr-red"
-                        value={search || ''}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </div>
-                    
-                    <div className="mt-4 flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                      <button
-                        onClick={() => setSelectedCategory('Todos')}
-                        className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border ${
-                          selectedCategory === 'Todos'
-                            ? 'bg-mr-red text-white border-mr-red shadow-sm'
-                            : 'bg-white text-gray-500 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
-                        }`}
-                      >
-                        TODOS
-                      </button>
-                      <button
-                        onClick={() => setFilterPromo(v => !v)}
-                        className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border ${
-                          filterPromo
-                            ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
-                            : 'bg-white text-orange-500 border-orange-200 hover:border-orange-400 hover:bg-orange-50'
-                        }`}
-                      >
-                        🏷️ PROMOÇÃO
-                      </button>
+        <div role="tablist" aria-label="Seções" className="mb-4 inline-flex max-w-full overflow-x-auto no-scrollbar gap-1 rounded-[14px] bg-[#e7e5df] p-1">
+          {([
+            { id: 'produtos', label: 'Produtos' },
+            { id: 'categorias', label: 'Categorias' },
+            { id: 'unidades', label: 'Unidades' },
+            { id: 'embalagens', label: 'Embalagens' },
+          ] as const).map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
+              onClick={() => changeTab(t.id)}
+              className={`flex-shrink-0 h-[38px] px-4 rounded-[10px] text-sm whitespace-nowrap transition-colors ${
+                activeTab === t.id
+                  ? 'bg-white text-zinc-900 font-extrabold shadow-sm'
+                  : 'text-stone-600 font-bold hover:text-zinc-900'
+              }`}
+            >{t.label}</button>
+          ))}
+          <button
+            type="button"
+            onClick={() => navigate('/painel/estoque')}
+            className="flex-shrink-0 h-[38px] px-4 rounded-[10px] text-sm font-bold whitespace-nowrap text-stone-600 hover:text-zinc-900 transition-colors"
+          >Estoque</button>
+        </div>
+        <Card className="rounded-[22px] overflow-hidden">
+          {activeTab === 'produtos' && (
+          <div className="px-3 sm:px-[18px] py-3.5 border-b border-[#f0eee9] space-y-3">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
+                      <div className="relative w-full sm:max-w-[440px]">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
+                        <Input
+                          aria-label="Buscar produtos"
+                          placeholder="Buscar por nome, categoria ou código"
+                          className="pl-11 h-11 border-transparent bg-[#f4f3ef] focus-visible:bg-white"
+                          value={search || ''}
+                          onChange={(e) => setSearch(e.target.value)}
+                        />
+                      </div>
                       {activePromoCount > 0 && (
                         <button
+                          type="button"
                           onClick={handleDisableAllPromotions}
                           disabled={isDisablingPromotions}
-                          className="px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border bg-white text-red-500 border-red-200 hover:border-red-400 hover:bg-red-50 disabled:opacity-50"
+                          className="self-start sm:self-auto sm:ml-auto shrink-0 h-[38px] px-3.5 rounded-[10px] border border-red-200 bg-white text-[13px] font-extrabold text-red-700 hover:bg-red-50 transition-colors disabled:opacity-50 whitespace-nowrap"
                           title="Desativa a promoção de todos os produtos de uma vez"
                         >
-                          {isDisablingPromotions ? 'DESATIVANDO...' : `✖ DESATIVAR TODAS (${activePromoCount})`}
+                          {isDisablingPromotions ? 'Desativando...' : `Desativar promoções (${activePromoCount})`}
                         </button>
                       )}
-                      {categories.map(cat => (
+                    </div>
+
+                    <div className="flex overflow-x-auto gap-1.5 pb-0.5 no-scrollbar">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategory('Todos')}
+                        className={`shrink-0 h-[34px] px-3.5 rounded-full text-[13px] font-extrabold transition-colors whitespace-nowrap border ${
+                          selectedCategory === 'Todos'
+                            ? 'bg-zinc-900 text-stone-50 border-zinc-900'
+                            : 'bg-white text-zinc-900 border-[#e7e5df] hover:bg-[#f4f3ef]'
+                        }`}
+                      >
+                        Todos
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={filterPromo}
+                        onClick={() => setFilterPromo(v => !v)}
+                        className={`shrink-0 h-[34px] px-3.5 rounded-full text-[13px] font-extrabold transition-colors whitespace-nowrap border ${
+                          filterPromo
+                            ? 'bg-amber-500 text-zinc-900 border-amber-500'
+                            : 'bg-amber-50 text-zinc-900 border-amber-300 hover:bg-amber-100'
+                        }`}
+                      >
+                        Promoção
+                      </button>
+                      {categories.filter(cat => cat.name?.trim()).map(cat => (
                         <button
+                          type="button"
                           key={cat.id}
                           onClick={() => setSelectedCategory(cat.name)}
-                          className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap border uppercase ${
+                          className={`shrink-0 h-[34px] px-3.5 rounded-full text-[13px] font-extrabold transition-colors whitespace-nowrap border ${
                             selectedCategory === cat.name
-                              ? 'bg-mr-red text-white border-mr-red shadow-sm'
-                              : 'bg-white text-gray-500 border-gray-200 hover:border-mr-red/30 hover:bg-red-50/30'
+                              ? 'bg-zinc-900 text-stone-50 border-zinc-900'
+                              : 'bg-white text-zinc-900 border-[#e7e5df] hover:bg-[#f4f3ef]'
                           }`}
                         >
                           {cat.name}
                         </button>
                       ))}
                     </div>
-                  </>
-                )}
               </div>
+              )}
               {activeTab === 'produtos' && (
                 <>
                 {/* Headers and List Container */}
-                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[0.6fr_2.5fr_1.2fr_0.9fr_2fr_1fr_1fr_128px] gap-3 px-3 lg:px-5 py-3 text-xs text-gray-500 uppercase bg-gray-50/80 font-bold border-b border-gray-100">
+                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-3 px-3 lg:px-5 py-2.5 text-[11px] font-extrabold tracking-wider text-stone-600 uppercase bg-[#f4f3ef]">
                   <div>Cód</div>
                   <div>Produto</div>
                   <div className="hidden lg:block">Categoria</div>

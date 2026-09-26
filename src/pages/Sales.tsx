@@ -6,7 +6,7 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, Receipt, Calendar, User as UserIcon, CreditCard, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet, TrendingUp } from 'lucide-react';
+import { Search, Receipt, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
@@ -15,6 +15,26 @@ import { toast } from 'sonner';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 
 const SALES_PAGE_SIZE = 50;
+
+// Cor do pontinho por forma de pagamento (pagamento misto usa a da primeira).
+const PAYMENT_DOTS: [RegExp, string][] = [
+  [/pix/i, '#0d9488'],
+  [/dinheiro/i, '#16a34a'],
+  [/d[ée]bito/i, '#2563eb'],
+  [/cr[ée]dito|cart[ãa]o/i, '#7c3aed'],
+  [/fiado|depois|prazo/i, '#d97706'],
+];
+
+function PaymentChip({ method }: { method?: string }) {
+  const label = method || '—';
+  const dot = PAYMENT_DOTS.find(([re]) => re.test(label))?.[1] ?? '#71717a';
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#f4f3ef] px-2.5 py-1 text-xs font-extrabold text-zinc-800">
+      <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: dot }} />
+      {label}
+    </span>
+  );
+}
 
 export default function Sales() {
   const [sales, setSales] = useState<Sale[]>(() => getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
@@ -321,145 +341,138 @@ export default function Sales() {
   const exchangeTotal = returnExchangeItems.reduce((sum: number, i: SaleItem) => sum + i.price * i.quantity, 0);
   const returnBalance = returnedTotal - exchangeTotal;
 
+  const yesterdayStr = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return toLocalDateStr(d); })();
+  const periodLabel = !selectedDate ? 'Todo o período'
+    : selectedDate === todayStr() ? 'Hoje'
+    : selectedDate === yesterdayStr ? 'Ontem'
+    : selectedDate.split('-').reverse().join('/');
+  const salesCountLabel = `${filteredSales.length} ${filteredSales.length === 1 ? 'venda' : 'vendas'}`;
+  const cardFees = salesSummary.total - salesSummary.netReal;
+  const margin = salesSummary.total > 0 ? (salesSummary.profit / salesSummary.total) * 100 : 0;
+  const periodBtn = (active: boolean) =>
+    `h-9 px-3.5 rounded-[9px] text-[13px] font-extrabold transition-colors ${active ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`;
+  const actionBtn = 'h-[34px] w-[34px] rounded-[9px] flex items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors';
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 pb-safe">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-3xl font-bold text-mr-red flex items-center gap-3">
-            <Receipt className="w-8 h-8" />
-            Vendas Realizadas
-          </h2>
-          <p className="text-gray-500 text-sm mt-1">Historico completo de todas as vendas do sistema.</p>
+    <div className="space-y-5 animate-in fade-in duration-500 pb-safe">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3">
+        <div className="space-y-1">
+          <h1 className="text-[34px] leading-none font-extrabold text-zinc-900">Vendas</h1>
+          <p className="text-sm font-semibold text-stone-600">Todas as vendas finalizadas no PDV e nos pedidos.</p>
         </div>
+        {!dataLoading && salesWindowDays > 0 && salesWindowDays < 90 && (
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-900">
+            <span>Mostrando os últimos {salesWindowDays} dias</span>
+            <button
+              type="button"
+              disabled={loadingFull}
+              onClick={async () => {
+                setLoadingFull(true);
+                await loadFullSalesHistory();
+                setSalesWindowDays(getSalesWindowDays());
+                setLoadingFull(false);
+              }}
+              className="font-extrabold text-zinc-900 underline underline-offset-2 disabled:opacity-60"
+            >
+              {loadingFull ? 'Carregando...' : 'Ver 90 dias'}
+            </button>
+          </div>
+        )}
       </div>
 
-      {!dataLoading && salesWindowDays > 0 && salesWindowDays < 90 && (
-        <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-          <span>Mostrando os últimos {salesWindowDays} dias. Vendas mais antigas não estão incluídas.</span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loadingFull}
-            onClick={async () => {
-              setLoadingFull(true);
-              await loadFullSalesHistory();
-              setSalesWindowDays(getSalesWindowDays());
-              setLoadingFull(false);
-            }}
-            className="border-amber-300 text-amber-800 hover:bg-amber-100 h-7 text-xs ml-4 shrink-0"
-          >
-            {loadingFull ? 'Carregando...' : 'Ver 90 dias'}
-          </Button>
-        </div>
-      )}
-
       {isManagerialUser && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-blue-50 to-indigo-50 p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-              <DollarSign className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-blue-800 uppercase tracking-wider">Valor Total</p>
-              <p className="text-xl font-bold text-blue-700">{formatCurrency(salesSummary.total)}</p>
-            </div>
+        <section aria-label="Resumo" className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-3.5">
+          <div className="col-span-2 sm:col-span-1 rounded-[20px] bg-zinc-900 text-stone-50 px-5 py-4 flex flex-col gap-2">
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-zinc-400">Valor total · {periodLabel}</span>
+            <span className="font-display text-[34px] leading-none font-extrabold tabular-nums text-amber-400">{formatCurrency(salesSummary.total)}</span>
+            <span className="text-xs font-bold text-zinc-400">{salesCountLabel}</span>
           </div>
-          <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-emerald-50 to-teal-50 p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
-              <Wallet className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Valor Líquido Real</p>
-              <p className="text-xl font-bold text-emerald-700">{formatCurrency(salesSummary.netReal)}</p>
-            </div>
+          <div className="rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-stone-600">Valor líquido real</span>
+            <span className="font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums text-zinc-900">{formatCurrency(salesSummary.netReal)}</span>
+            <span className="self-start rounded-[7px] bg-[#f4f3ef] px-2 py-0.5 text-xs font-extrabold text-zinc-700">
+              {cardFees > 0.004 ? `− ${formatCurrency(cardFees)} de taxa de cartão` : 'Sem taxa de cartão'}
+            </span>
           </div>
-          <div className="rounded-2xl border-0 shadow-sm bg-gradient-to-br from-purple-50 to-fuchsia-50 p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 shrink-0">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-purple-800 uppercase tracking-wider">Lucro</p>
-              <p className="text-xl font-bold text-purple-700">{formatCurrency(salesSummary.profit)}</p>
-            </div>
+          <div className="rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-stone-600">Lucro</span>
+            <span className={`font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums ${salesSummary.profit < 0 ? 'text-red-700' : 'text-green-700'}`}>{formatCurrency(salesSummary.profit)}</span>
+            <span className={`self-start rounded-[7px] px-2 py-0.5 text-xs font-extrabold ${salesSummary.profit < 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+              Margem {margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
+            </span>
           </div>
-        </div>
+        </section>
       )}
 
-      <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
-        <div className="p-4 border-b border-gray-100 bg-gray-50/50">
+      <Card className="rounded-[22px] overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-[#f0eee9]">
           <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-            <div className="relative w-full sm:flex-1 sm:max-w-md">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <div className="relative w-full sm:flex-1 sm:max-w-[440px]">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
               <Input
-                placeholder="Buscar por cliente, produto ou pagamento..."
-                className="pl-12 h-12 rounded-xl border-gray-200 bg-white shadow-sm focus-visible:ring-mr-red"
+                aria-label="Buscar vendas"
+                placeholder="Buscar por cliente, produto ou pagamento"
+                className="pl-11 h-11 border-transparent bg-[#f4f3ef] focus-visible:bg-white"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => setSelectedDate(todayStr())}
-                className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === todayStr() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
-              >
+            <div role="group" aria-label="Período" className="flex items-center gap-1 max-w-full overflow-x-auto no-scrollbar rounded-xl bg-[#f4f3ef] p-1 [&>*]:shrink-0">
+              <button type="button" onClick={() => setSelectedDate(todayStr())} className={periodBtn(selectedDate === todayStr())}>
                 Hoje
               </button>
-              <button
-                onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); setSelectedDate(toLocalDateStr(d)); }}
-                className={`h-12 px-4 rounded-xl border font-semibold text-sm transition-all ${selectedDate === (() => { const d = new Date(); d.setDate(d.getDate() - 1); return toLocalDateStr(d); })() ? 'bg-mr-red border-mr-red text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-mr-red hover:text-mr-red'}`}
-              >
+              <button type="button" onClick={() => setSelectedDate(yesterdayStr)} className={periodBtn(selectedDate === yesterdayStr)}>
                 Ontem
+              </button>
+              <button type="button" onClick={() => setSelectedDate('')} className={periodBtn(!selectedDate)}>
+                Todos
               </button>
               <input
                 type="date"
+                aria-label="Escolher data"
                 value={selectedDate}
                 onChange={e => setSelectedDate(e.target.value)}
-                className="h-12 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-mr-red"
+                className={`${periodBtn(!!selectedDate && selectedDate !== todayStr() && selectedDate !== yesterdayStr)} outline-none focus-visible:ring-2 focus-visible:ring-amber-500 [color-scheme:light]`}
               />
-              {selectedDate && (
-                <button
-                  onClick={() => setSelectedDate('')}
-                  className="h-12 px-3 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-mr-red hover:border-mr-red text-sm font-semibold transition-all"
-                  title="Ver todos"
-                >
-                  Todos
-                </button>
-              )}
             </div>
-            <div className="text-sm text-gray-500 sm:ml-auto">
-              Mostrando {visibleSales.length} de {filteredSales.length} vendas
+            <div className="text-[13px] font-bold text-zinc-500 sm:ml-auto">
+              {visibleSales.length < filteredSales.length ? `${visibleSales.length} de ${salesCountLabel}` : salesCountLabel}
             </div>
           </div>
         </div>
         
         {/* Mobile cards */}
-        <div className="sm:hidden divide-y divide-gray-100">
+        <div className="sm:hidden divide-y divide-[#f0eee9]">
           {visibleSales.map((sale, index) => (
-            <motion.div key={sale.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }} className="p-4 space-y-2">
-              <div className="flex items-start justify-between">
+            <motion.div key={sale.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 12) * 0.03 }} className={`p-4 space-y-2 ${sale.status === 'cancelled' ? 'bg-red-50/50' : ''}`}>
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-gray-900">{getCustomerName(sale)}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{new Date(sale.date).toLocaleString('pt-BR')}</p>
+                  <p className="font-bold text-zinc-900">{getCustomerName(sale)}</p>
+                  <p className="text-xs font-semibold text-zinc-500 mt-0.5">{new Date(sale.date).toLocaleString('pt-BR')}</p>
                 </div>
-                <span className="font-bold text-mr-red text-base">{formatCurrency(sale.total)}</span>
+                <span className={`font-extrabold tabular-nums text-base ${sale.status === 'cancelled' ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
               </div>
               <div className="flex flex-wrap gap-1">
-                {sale.items.map((rawItem, idx) => { const item = resolveItemData(rawItem); return <span key={idx} className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full">{item.quantity}x {item.name}</span>; })}
+                {sale.items.map((rawItem, idx) => { const item = resolveItemData(rawItem); return <span key={idx} className="text-xs font-semibold bg-[#f4f3ef] text-zinc-700 px-2 py-0.5 rounded-md">{item.quantity}× {item.name}</span>; })}
               </div>
               <div className="flex items-center justify-between pt-1">
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">{sale.paymentMethod}</span>
-                <div className="flex gap-1.5">
-                  <Button variant="outline" size="icon" className="h-8 w-8 text-blue-600 hover:bg-blue-50 border-blue-200" onClick={() => setSelectedSale(sale)}><Eye className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" className="h-8 w-8 text-gray-600 hover:bg-gray-100 border-gray-200" onClick={() => { setPrintSale(sale); setTimeout(() => { printReceipt('printable-receipt'); setTimeout(() => setPrintSale(null), 1000); }, 200); }}><Printer className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" className="h-8 w-8 text-amber-600 hover:bg-amber-50 border-amber-200" onClick={() => { const d = JSON.parse(JSON.stringify(sale)); setPendingAuthAction({ type: 'edit', sale: d }); }}><Edit2 className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" className="h-8 w-8 text-green-600 hover:bg-green-50 border-green-200" onClick={() => setPendingAuthAction({ type: 'pdv-trade', sale })} title="Abrir no PDV para Troca"><ArrowLeftRight className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" className="h-8 w-8 text-red-600 hover:bg-red-50 border-red-200" onClick={() => setPendingAuthAction({ type: 'delete', sale })}><Trash2 className="h-4 w-4" /></Button>
+                {sale.status === 'cancelled'
+                  ? <span className="inline-flex items-center rounded-lg bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-800">Cancelada</span>
+                  : <PaymentChip method={sale.paymentMethod} />}
+                <div className="flex gap-1">
+                  <button type="button" className={actionBtn} onClick={() => setSelectedSale(sale)} aria-label="Ver venda"><Eye className="h-4 w-4" /></button>
+                  <button type="button" className={actionBtn} onClick={() => { setPrintSale(sale); setTimeout(() => { printReceipt('printable-receipt'); setTimeout(() => setPrintSale(null), 1000); }, 200); }} aria-label="Imprimir recibo"><Printer className="h-4 w-4" /></button>
+                  {sale.status !== 'cancelled' && (<>
+                  <button type="button" className={actionBtn} onClick={() => { const d = JSON.parse(JSON.stringify(sale)); setPendingAuthAction({ type: 'edit', sale: d }); }} aria-label="Editar itens"><Edit2 className="h-4 w-4" /></button>
+                  <button type="button" className={actionBtn} onClick={() => setPendingAuthAction({ type: 'pdv-trade', sale })} aria-label="Abrir no PDV para troca"><ArrowLeftRight className="h-4 w-4" /></button>
+                  <button type="button" className="h-[34px] w-[34px] rounded-[9px] flex items-center justify-center bg-red-50 text-red-700 hover:bg-red-100" onClick={() => setPendingAuthAction({ type: 'delete', sale })} aria-label="Cancelar venda"><Trash2 className="h-4 w-4" /></button>
+                  </>)}
                 </div>
               </div>
             </motion.div>
           ))}
-          {dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Carregando vendas...</p></div>}
-          {!dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-gray-400"><p>Nenhuma venda encontrada.</p></div>}
+          {dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-zinc-400 font-semibold"><p>Carregando vendas...</p></div>}
+          {!dataLoading && filteredSales.length === 0 && <div className="py-16 text-center text-zinc-400 font-semibold"><p>Nenhuma venda encontrada.</p></div>}
           {!dataLoading && hasMoreSales && (
             <div className="p-4">
               <Button
@@ -476,134 +489,124 @@ export default function Sales() {
         {/* Desktop table */}
         <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="text-xs text-gray-500 uppercase bg-gray-50/80 border-b border-gray-100">
+            <thead>
               <tr>
-                <th className="px-6 py-4 font-semibold">Data/Hora</th>
-                <th className="px-6 py-4 font-semibold">Cliente</th>
-                <th className="px-6 py-4 font-semibold">Itens</th>
-                <th className="px-6 py-4 font-semibold">Pagamento</th>
-                <th className="px-6 py-4 font-semibold text-right">Total</th>
-                <th className="px-6 py-4 font-semibold text-center">Ações</th>
+                <th className="px-5 py-2.5">Horário</th>
+                <th className="px-3 py-2.5">Cliente</th>
+                <th className="px-3 py-2.5">Itens</th>
+                <th className="px-3 py-2.5">Pagamento</th>
+                <th className="px-3 py-2.5 text-right">Total</th>
+                <th className="px-5 py-2.5 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
-              {visibleSales.map((sale, index) => (
+            <tbody>
+              {visibleSales.map((sale, index) => {
+                const d = new Date(sale.date);
+                const cancelled = sale.status === 'cancelled';
+                return (
                 <motion.tr
                   key={sale.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  className={`transition-colors ${sale.status === 'cancelled' ? 'bg-red-50/40 opacity-70' : 'hover:bg-gray-50/50'}`}
+                  transition={{ delay: Math.min(index, 12) * 0.03 }}
+                  className={`border-b border-[#f0eee9] align-top transition-colors ${cancelled ? 'bg-red-50/50' : 'hover:bg-[#faf9f6]'}`}
                 >
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2 text-gray-600">
-                      <Calendar className="w-4 h-4" />
-                      <span>{new Date(sale.date).toLocaleString('pt-BR')}</span>
+                  <td className="px-5 py-3 whitespace-nowrap">
+                    <div className="flex flex-col">
+                      <span className={`text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-zinc-400' : 'text-zinc-900'}`}>
+                        {d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      <span className="text-xs font-semibold text-zinc-500">{d.toLocaleDateString('pt-BR')}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <UserIcon className="w-4 h-4 text-gray-400" />
-                      <span className="font-medium text-gray-900">{getCustomerName(sale)}</span>
-                    </div>
+                  <td className="px-3 py-3">
+                    <span className="text-sm font-bold text-zinc-700">{getCustomerName(sale)}</span>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex flex-col gap-1">
+                  <td className="px-3 py-3">
+                    <div className="flex flex-col gap-0.5">
                       {sale.items.map((rawItem, idx) => {
                         const item = resolveItemData(rawItem);
                         return (
-                          <div key={idx} className="text-gray-600 text-xs">
-                            {item.quantity}x {formatProductDisplay(item.name, item.unit, item.boxQuantity)}
+                          <div key={idx} className="text-[13px] font-semibold text-zinc-700">
+                            {item.quantity}× {formatProductDisplay(item.name, item.unit, item.boxQuantity)}
                           </div>
                         );
                       })}
                       {sale.deliveryFee ? (
-                        <div className="text-gray-500 text-xs mt-1 pt-1 border-t border-gray-100">
-                          Taxa de Entrega: {formatCurrency(sale.deliveryFee)}
+                        <div className="text-xs font-semibold text-zinc-500 mt-1 pt-1 border-t border-[#f0eee9]">
+                          Taxa de entrega: {formatCurrency(sale.deliveryFee)}
                         </div>
                       ) : null}
                     </div>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {sale.status === 'cancelled' ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700 border border-red-200">
-                          CANCELADA
-                        </span>
-                      ) : (
-                        <>
-                          <CreditCard className="w-4 h-4 text-gray-400" />
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                            {sale.paymentMethod}
-                          </span>
-                        </>
-                      )}
-                    </div>
+                  <td className="px-3 py-3">
+                    {cancelled ? (
+                      <span className="inline-flex items-center rounded-lg bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-800">
+                        Cancelada
+                      </span>
+                    ) : (
+                      <PaymentChip method={sale.paymentMethod} />
+                    )}
                   </td>
-                  <td className="px-6 py-4 text-right">
-                    <span className={`font-bold ${sale.status === 'cancelled' ? 'text-red-400 line-through' : 'text-mr-red'}`}>{formatCurrency(sale.total)}</span>
+                  <td className="px-3 py-3 text-right whitespace-nowrap">
+                    <span className={`text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
                   </td>
-                  <td className="px-6 py-4 text-center">
-                    <div className="flex items-center justify-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200"
-                        onClick={() => setSelectedSale(sale)}
-                        title="Ver Venda"
-                      >
+                  <td className="px-5 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button type="button" className={actionBtn} onClick={() => setSelectedSale(sale)} title="Ver venda" aria-label="Ver venda">
                         <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8 text-gray-600 hover:text-gray-900 hover:bg-gray-100 border-gray-200"
+                      </button>
+                      <button
+                        type="button"
+                        className={actionBtn}
                         onClick={() => {
                           setPrintSale(sale);
                           setTimeout(() => { printReceipt('printable-receipt'); setTimeout(() => setPrintSale(null), 1000); }, 200);
                         }}
-                        title="Imprimir Recibo"
+                        title="Imprimir recibo"
+                        aria-label="Imprimir recibo"
                       >
                         <Printer className="h-4 w-4" />
-                      </Button>
-                      {sale.status !== 'cancelled' && (<>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8 text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200"
+                      </button>
+                      {!cancelled && (<>
+                      <button
+                        type="button"
+                        className={actionBtn}
                         onClick={() => {
                           const deepCopy = JSON.parse(JSON.stringify(sale));
                           setPendingAuthAction({ type: 'edit', sale: deepCopy });
                         }}
-                        title="Editar Itens"
+                        title="Editar itens"
+                        aria-label="Editar itens"
                       >
                         <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200"
+                      </button>
+                      <button
+                        type="button"
+                        className={actionBtn}
                         onClick={() => setPendingAuthAction({ type: 'pdv-trade', sale })}
-                        title="Abrir no PDV para Troca"
+                        title="Abrir no PDV para troca"
+                        aria-label="Abrir no PDV para troca"
                       >
                         <ArrowLeftRight className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                      </button>
+                      <button
+                        type="button"
+                        className="h-[34px] w-[34px] rounded-[9px] flex items-center justify-center bg-red-50 text-red-700 hover:bg-red-100 transition-colors"
                         onClick={() => {
                           setPendingAuthAction({ type: 'delete', sale });
                         }}
-                        title="Cancelar Venda"
+                        title="Cancelar venda"
+                        aria-label="Cancelar venda"
                       >
                         <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </button>
                       </>)}
                     </div>
                   </td>
                 </motion.tr>
-              ))}
+                );
+              })}
               {dataLoading && filteredSales.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
@@ -614,8 +617,8 @@ export default function Sales() {
               {!dataLoading && filteredSales.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
-                    <Receipt className="w-12 h-12 mx-auto mb-3 text-mr-red opacity-50" />
-                    <p className="text-lg">Nenhuma venda encontrada.</p>
+                    <Receipt className="w-12 h-12 mx-auto mb-3 text-zinc-300" />
+                    <p className="text-base font-bold text-zinc-500">Nenhuma venda encontrada.</p>
                   </td>
                 </tr>
               )}

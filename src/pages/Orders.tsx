@@ -4,11 +4,11 @@ import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPaymen
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2
+  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
@@ -599,43 +599,53 @@ export default function Orders() {
     toast.success('Pagamento removido — pedido voltou para pendente.');
   };
 
+  // Botões de ação do cartão: secundários neutros, Cancelar em vermelho
+  // suave e a ação principal (Finalizar/Confirmar/Despachar) em grafite.
+  const orderBtn = 'flex-1 lg:flex-none h-10 px-3.5 rounded-xl bg-[#f4f3ef] text-zinc-800 text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-[#e7e5df] transition-colors disabled:opacity-50';
+  const orderMainBtn = 'flex-1 lg:flex-none h-10 px-5 rounded-xl bg-zinc-900 text-stone-50 text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition-colors disabled:opacity-50';
+
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Pedidos</h1>
-          <p className="text-gray-500">Gerencie e finalize pedidos pendentes</p>
+    <div className="space-y-5">
+      <div className="flex justify-between items-end gap-3">
+        <div className="space-y-1">
+          <h1 className="text-[34px] leading-none font-extrabold text-zinc-900">Pedidos</h1>
+          <p className="text-sm font-semibold text-stone-600">
+            {!dataLoading && filteredOrders.length > 0
+              ? `${filteredOrders.length} ${filteredOrders.length === 1 ? 'pedido em aberto' : 'pedidos em aberto'} · finalize, receba ou despache`
+              : 'Pedidos salvos no PDV e recebidos do iFood, Zé e catálogo.'}
+          </p>
         </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-mr-red" />
-              Pedidos Pendentes
-            </CardTitle>
-            <div className="relative w-full md:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input 
-                placeholder="Buscar por cliente ou ID..." 
-                className="pl-9"
+      <Card className="rounded-[22px] overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#f0eee9]">
+          <div className="flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
+            <h2 className="flex items-center gap-2 font-display text-[19px] font-extrabold text-zinc-900">
+              <Clock className="w-5 h-5 text-amber-500" />
+              Em aberto
+            </h2>
+            <div className="relative w-full md:w-80">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
+              <Input
+                aria-label="Buscar pedidos"
+                placeholder="Buscar por cliente ou número"
+                className="pl-11 h-11 border-transparent bg-[#f4f3ef] focus-visible:bg-white"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
+        </div>
+        <div className="p-3 sm:p-4">
           {dataLoading ? (
-            <div className="text-center py-12 text-gray-500">
-              <p className="text-lg font-medium">Carregando pedidos...</p>
+            <div className="text-center py-12 text-zinc-500">
+              <p className="text-base font-bold">Carregando pedidos...</p>
             </div>
           ) : filteredOrders.length === 0 ? (
-            <div className="text-center py-12 text-gray-500">
-              <ShoppingBag className="w-12 h-12 mx-auto mb-4 opacity-20" />
-              <p className="text-lg font-medium">Nenhum pedido pendente</p>
-              <p className="text-sm">Os pedidos salvos no PDV aparecerão aqui.</p>
+            <div className="text-center py-12">
+              <ShoppingBag className="w-12 h-12 mx-auto mb-3 text-zinc-300" />
+              <p className="text-base font-extrabold text-zinc-700">Nenhum pedido em aberto</p>
+              <p className="text-sm font-semibold text-zinc-500">Os pedidos salvos no PDV aparecerão aqui.</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -643,16 +653,16 @@ export default function Orders() {
                 const customer = customerMap.get(order.customerId || '');
                 const displayName = order.customerName || (customer ? customer.name : 'Cliente Padrão');
                 return (
-                  <div key={order.id} className="bg-white border rounded-xl p-4 flex flex-col gap-3 hover:shadow-md transition-shadow">
+                  <div key={order.id} className="bg-white border border-[#e7e5df] rounded-[18px] p-4 flex flex-col gap-3 hover:border-[#d6d3cc] transition-colors">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-mono text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">#{order.id.slice(-6)}</span>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs font-extrabold tabular-nums text-zinc-600 bg-[#f4f3ef] px-1.5 py-0.5 rounded-md">#{order.id.slice(-6)}</span>
+                        <span className="text-xs font-semibold text-zinc-500 tabular-nums">
                           {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <h3 className="font-bold text-gray-900 text-lg truncate">{displayName}</h3>
+                      <h3 className="font-extrabold text-zinc-900 text-lg truncate">{displayName}</h3>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 items-center">
                         {order.source && (
                           <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter shadow-sm border ${
@@ -686,135 +696,113 @@ export default function Orders() {
                           </div>
                         )}
                         {order.customerPhone && (
-                          <p className="text-xs text-gray-500 flex items-center">
-                            <span className="mr-1">📞</span> {order.customerPhone}
+                          <p className="text-xs font-semibold text-zinc-500 flex items-center gap-1">
+                            <Phone className="w-3.5 h-3.5" /> {order.customerPhone}
                           </p>
                         )}
-                        <p className="text-xs text-gray-500 flex items-center">
-                          <span className="mr-1">📦</span> {order.items.length} {order.items.length === 1 ? 'item' : 'itens'}
+                        <p className="text-xs font-semibold text-zinc-500 flex items-center gap-1">
+                          <Package className="w-3.5 h-3.5" /> {order.items.length} {order.items.length === 1 ? 'item' : 'itens'}
                         </p>
                       </div>
                     </div>
-                    
-                    <div className="flex flex-col items-start lg:items-end justify-center px-0 lg:px-4 border-l-0 lg:border-l border-gray-100">
-                      <span className="text-xl font-black text-mr-red">{formatCurrency(order.total)}</span>
+
+                    <div className="flex flex-col items-start lg:items-end justify-center px-0 lg:px-4 border-l-0 lg:border-l border-[#f0eee9]">
+                      <span className="font-display text-[26px] leading-none font-extrabold tabular-nums text-zinc-900">{formatCurrency(order.total)}</span>
                       {(() => {
                         const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
                         const remaining = order.total - paidSoFar;
                         if (paidSoFar > 0) return (
-                          <div className="flex flex-col items-end gap-0.5 mt-1">
-                            <span className="text-[10px] text-green-600 font-bold">Pago: {formatCurrency(paidSoFar)}</span>
-                            {remaining > 0.009 && <span className="text-[10px] text-orange-500 font-bold">Restante: {formatCurrency(remaining)}</span>}
-                            {remaining <= 0.009 && <span className="text-[10px] text-green-700 font-bold uppercase">Quitado</span>}
+                          <div className="flex flex-col items-start lg:items-end gap-0.5 mt-1.5">
+                            <span className="text-[11px] text-green-700 font-extrabold">Pago: {formatCurrency(paidSoFar)}</span>
+                            {remaining > 0.009 && <span className="text-[11px] text-orange-700 font-extrabold">Restante: {formatCurrency(remaining)}</span>}
+                            {remaining <= 0.009 && <span className="text-[11px] text-green-800 font-extrabold uppercase">Quitado</span>}
                           </div>
                         );
-                        return <span className="text-[10px] uppercase font-bold text-gray-400">Total do Pedido</span>;
+                        return <span className="text-[11px] uppercase tracking-wider font-extrabold text-stone-500 mt-1.5">Total do pedido</span>;
                       })()}
                     </div>
                   </div>
 
-                    <div className="flex flex-wrap gap-2 lg:justify-end pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 lg:flex-none text-green-700 border-green-200 hover:bg-green-50 h-10 px-4 rounded-lg font-bold"
-                        onClick={() => openPaymentModal(order)}
-                      >
-                        <DollarSign className="w-4 h-4 mr-1" />
+                    <div className="flex flex-wrap gap-1.5 lg:justify-end pt-3 lg:pt-0 border-t lg:border-t-0 border-[#f0eee9]">
+                      <button type="button" className={orderBtn} onClick={() => openPaymentModal(order)}>
+                        <DollarSign className="w-4 h-4 text-green-700" />
                         Receber
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
-                        onClick={() => setViewingOrder(order)}
-                      >
-                        <Search className="w-4 h-4 mr-2" />
+                      </button>
+                      <button type="button" className={orderBtn} onClick={() => setViewingOrder(order)}>
+                        <Eye className="w-4 h-4" />
                         Ver
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
-                        onClick={() => handlePrint(order)}
-                      >
-                        <Printer className="w-4 h-4 mr-2" />
+                      </button>
+                      <button type="button" className={orderBtn} onClick={() => handlePrint(order)}>
+                        <Printer className="w-4 h-4" />
                         Imprimir
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 lg:flex-none text-gray-600 h-10 px-4 rounded-lg"
+                      </button>
+                      <button
+                        type="button"
+                        className={orderBtn}
                         disabled={sharingOrderId === order.id}
                         onClick={() => handleShare(order)}
                       >
-                        <Share2 className="w-4 h-4 mr-2" />
+                        <Share2 className="w-4 h-4" />
                         {sharingOrderId === order.id ? 'Gerando...' : 'Compartilhar'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 lg:flex-none text-blue-600 h-10 px-4 rounded-lg"
-                        onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}
-                      >
-                        <Edit className="w-4 h-4 mr-2" />
+                      </button>
+                      <button type="button" className={orderBtn} onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
+                        <Edit className="w-4 h-4" />
                         Editar
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 lg:flex-none text-red-600 h-10 px-4 rounded-lg"
+                      </button>
+                      <button
+                        type="button"
+                        className="flex-1 lg:flex-none h-10 px-3.5 rounded-xl bg-red-50 text-red-700 text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-red-100 transition-colors"
                         onClick={() => handleCancelOrder(order.id)}
                       >
-                        <Trash2 className="w-4 h-4 mr-2" />
+                        <Trash2 className="w-4 h-4" />
                         Cancelar
-                      </Button>
+                      </button>
                       {order.status === 'confirming' && (
-                        <Button 
-                          size="sm"
-                          className="flex-1 lg:flex-none bg-blue-600 hover:bg-blue-700 text-white h-10 px-6 rounded-lg font-bold"
+                        <button
+                          type="button"
+                          className={orderMainBtn}
                           onClick={() => {
                             saveOrderFast({ ...order, status: 'preparing' });
                             if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'CONFIRM');
                           }}
                         >
-                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          <CheckCircle2 className="w-4 h-4 text-amber-400" />
                           Confirmar
-                        </Button>
+                        </button>
                       )}
                       {order.status === 'preparing' && (
-                        <Button 
-                          size="sm"
-                          className="flex-1 lg:flex-none bg-orange-600 hover:bg-orange-700 text-white h-10 px-6 rounded-lg font-bold"
+                        <button
+                          type="button"
+                          className={orderMainBtn}
                           onClick={() => {
                             saveOrderFast({ ...order, status: 'dispatched' });
                             if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'DISPATCH');
                           }}
                         >
-                          <Truck className="w-4 h-4 mr-2" />
+                          <Truck className="w-4 h-4 text-amber-400" />
                           Despachar
-                        </Button>
+                        </button>
                       )}
                       {(order.status === 'pending' || order.status === 'dispatched') && (
-                        <Button
-                          size="sm"
-                          className="flex-1 lg:flex-none bg-green-600 hover:bg-green-700 text-white h-10 px-6 rounded-lg font-bold"
+                        <button
+                          type="button"
+                          className={orderMainBtn}
                           onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}
                         >
-                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          <CheckCircle2 className="w-4 h-4 text-amber-400" />
                           {order.status === 'dispatched' ? 'Entregue' : 'Finalizar'}
-                        </Button>
+                        </button>
                       )}
                       {order.status === 'awaiting_confirmation' && (
-                        <Button
-                          size="sm"
-                          className="flex-1 lg:flex-none bg-amber-600 hover:bg-amber-700 text-white h-10 px-6 rounded-lg font-bold"
+                        <button
+                          type="button"
+                          className={orderMainBtn}
                           disabled={confirmingOrderId === order.id}
                           onClick={() => confirmPreFinalizedOrder(order)}
                         >
-                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          <CheckCircle2 className="w-4 h-4 text-amber-400" />
                           {confirmingOrderId === order.id ? 'Confirmando...' : 'Confirmar'}
-                        </Button>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -822,7 +810,7 @@ export default function Orders() {
               })}
             </div>
           )}
-        </CardContent>
+        </div>
       </Card>
 
       {/* Partial Payment Modal */}
