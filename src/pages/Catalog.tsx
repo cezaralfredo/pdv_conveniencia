@@ -828,7 +828,7 @@ export default function Catalog() {
       <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div className="flex flex-col gap-2">
           <span className="self-start rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-zinc-900">
-            OFERTA{discountPct(product) > 0 ? ` · -${discountPct(product)}%` : ''}
+            OFERTA
           </span>
           <h3 className="line-clamp-2 text-[15px] font-extrabold leading-tight lg:text-lg">{product.name}</h3>
         </div>
