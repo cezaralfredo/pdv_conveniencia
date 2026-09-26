@@ -84,7 +84,23 @@ export default function Dashboard() {
   }, [isEstoquista]);
 
   const currentRegister = useMemo(() => getCurrentRegister() || null, [registers]);
-  const shouldLoadHistoricalMetrics = !showStockDashboard && Boolean(currentRegister);
+
+  // Admin/gerente: tudo que foi faturado nos caixas ABERTOS do dia (todos os
+  // operadores). Demais perfis: só o próprio caixa.
+  const isManagerUser = useMemo(
+    () => isManagerialRole(String(currentUser?.roleId || '')),
+    // roles na dependência: isManagerialRole também compara pelo NOME do perfil
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentUser?.roleId, roles]
+  );
+  const openRegisters = useMemo(() => registers.filter(r => r.status === 'open'), [registers]);
+  const scopeRegisters = useMemo(
+    () => (isManagerUser ? openRegisters : currentRegister ? [currentRegister] : []),
+    [isManagerUser, openRegisters, currentRegister]
+  );
+  const scopeRegisterIds = useMemo(() => new Set(scopeRegisters.map(r => r.id)), [scopeRegisters]);
+
+  const shouldLoadHistoricalMetrics = !showStockDashboard && (isManagerUser || scopeRegisters.length > 0);
 
   useEffect(() => {
     if (!shouldLoadHistoricalMetrics) {
@@ -111,9 +127,34 @@ export default function Dashboard() {
   }, [shouldLoadHistoricalMetrics, currentRegister?.id, showStockDashboard]);
 
   const registerSales = useMemo(() => {
-    if (!currentRegister) return [];
-    return filterSalesForRegister(sales, currentRegister).filter((s: any) => s && s.status !== 'cancelled');
-  }, [sales, currentRegister]);
+    if (scopeRegisters.length === 0) return [];
+    const seen = new Set<string>();
+    const out: Sale[] = [];
+    for (const reg of scopeRegisters) {
+      for (const s of filterSalesForRegister(sales, reg)) {
+        if (!s || (s as any).status === 'cancelled' || seen.has(s.id)) continue;
+        seen.add(s.id);
+        out.push(s);
+      }
+    }
+    return out;
+  }, [sales, scopeRegisters]);
+
+  // Por caixa aberto (cartão "Caixa" do admin/gerente): operador, vendas e gaveta
+  const perRegister = useMemo(() => scopeRegisters.map(reg => {
+    const regSales = filterSalesForRegister(sales, reg).filter((s: any) => s && s.status !== 'cancelled');
+    const flow = cashFlow.filter((f: any) => f?.registerId === reg.id);
+    const inflow = flow.filter((f: any) => f.type === 'in').reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
+    const outflow = flow.filter((f: any) => f.type === 'out').reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
+    return {
+      id: reg.id,
+      operator: reg.operatorName || 'Caixa',
+      openedAt: reg.openedAt,
+      sales: regSales.reduce((sum, s) => sum + getSaleCashNet(s as any), 0),
+      count: regSales.length,
+      drawer: (Number(reg.openingBalance) || 0) + inflow - outflow,
+    };
+  }), [scopeRegisters, sales, cashFlow]);
 
   // Vendas do caixa SEM a taxa de cartão (a taxa vai para a operadora, não é
   // receita da loja) — usado nas métricas gerais (ontem, gráfico por hora)
@@ -142,12 +183,7 @@ export default function Dashboard() {
 
   // Lucro é informação restrita: apenas admin/gerente (quem fecha o caixa).
   // Operadores veem "Itens Vendidos" no lugar do card de lucro.
-  const canSeeProfit = useMemo(
-    () => isManagerialRole(String(currentUser?.roleId || '')),
-    // roles na dependência: isManagerialRole também compara pelo NOME do perfil,
-    // que só fica disponível depois que os roles sincronizam
-    [currentUser?.roleId, roles]
-  );
+  const canSeeProfit = isManagerUser;
 
   const itemsSoldToday = useMemo(() =>
     registerSales.reduce((sum, s) =>
@@ -190,9 +226,9 @@ export default function Dashboard() {
   };
 
   const registerFlow = useMemo(() => {
-    if (!currentRegister) return [];
-    return cashFlow.filter(item => (item as any)?.registerId === currentRegister.id);
-  }, [cashFlow, currentRegister]);
+    if (scopeRegisterIds.size === 0) return [];
+    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId));
+  }, [cashFlow, scopeRegisterIds]);
 
   const totalIn = useMemo(() =>
     registerFlow.filter(i => (i as any)?.type === 'in').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
@@ -395,7 +431,8 @@ export default function Dashboard() {
   // "Saldo atual" aqui é o total esperado na gaveta (abertura + movimento),
   // diferente do card "Caixa (Aberto)" acima (totalIn - totalOut), que mede
   // só o fluxo do dia — mantido como já era pra não mudar esse número.
-  const cashOpeningBalance = currentRegister?.openingBalance || 0;
+  const cashOpeningBalance = scopeRegisters.reduce((sum, r) => sum + (Number(r.openingBalance) || 0), 0);
+  const hasOpenScope = scopeRegisters.length > 0;
   const cashCurrentBalance = cashOpeningBalance + totalIn - totalOut;
 
   // ── Financeiro (contas a pagar/receber em aberto) ──
@@ -421,10 +458,14 @@ export default function Dashboard() {
   };
 
   // ── Visual "balcão" (mesmo do PDV e do catálogo) ──
-  // Números de dinheiro (vendas, lucro, ticket, caixa, a pagar/receber) só
-  // para admin e gerente. Os demais perfis veem a situação do caixa,
-  // atalhos e o estoque — sem nenhum valor em R$.
-  const showFinance = canSeeProfit && !isEstoquista;
+  // Admin/gerente: todos os caixas abertos do dia + lucro, financeiro e
+  // períodos anteriores. Operador: só o próprio caixa (sem lucro, sem
+  // financeiro e só "Hoje" — os outros períodos somariam a loja toda).
+  // Estoquista (ou perfil só de produtos): visão de estoque.
+  const showSalesView = !isEstoquista && !showStockDashboard;
+  useEffect(() => {
+    if (!isManagerUser && period !== 'hoje') setPeriod('hoje');
+  }, [isManagerUser, period]);
 
   useEffect(() => {
     if (document.getElementById('pos-fonts')) return;
@@ -439,10 +480,10 @@ export default function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
   const periodSalesLabel = period === 'hoje' ? 'VENDAS HOJE' : period === 'ontem' ? 'VENDAS ONTEM' : `VENDAS · ${periodLabels[period].toUpperCase()}`;
-  const salesDelta = period === 'hoje' && yesterdayStats.total > 0
+  const salesDelta = isManagerUser && period === 'hoje' && yesterdayStats.total > 0
     ? Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)
     : null;
-  const ticketDelta = period === 'hoje' && yesterdayStats.ticket > 0
+  const ticketDelta = isManagerUser && period === 'hoje' && yesterdayStats.ticket > 0
     ? Math.round(((averageTicket - yesterdayStats.ticket) / yesterdayStats.ticket) * 100)
     : null;
   const chartMax = Math.max(1, ...periodChartData.map(d => Number(d.total) || 0));
@@ -466,22 +507,24 @@ export default function Dashboard() {
     </span>
   );
 
-  const registerPill = currentRegister ? (
+  const registerPill = hasOpenScope ? (
     <span className="flex h-9 items-center gap-2 rounded-full bg-zinc-800 px-3.5 text-[13px] font-bold text-stone-100">
       <span className="h-2 w-2 rounded-full bg-green-400" />
-      Caixa aberto{showFinance ? ` · ${formatCurrency(cashCurrentBalance)} na gaveta` : ''}
+      {isManagerUser
+        ? `${scopeRegisters.length} ${scopeRegisters.length === 1 ? 'caixa aberto' : 'caixas abertos'}${showSalesView ? ` · ${formatCurrency(cashCurrentBalance)} ${scopeRegisters.length === 1 ? 'na gaveta' : 'nas gavetas'}` : ''}`
+        : `Seu caixa aberto${showSalesView ? ` · ${formatCurrency(cashCurrentBalance)} na gaveta` : ''}`}
     </span>
   ) : (
     <span className="flex h-9 items-center gap-2 rounded-full bg-red-950 px-3.5 text-[13px] font-bold text-red-200">
       <span className="h-2 w-2 rounded-full bg-red-400" />
-      Caixa fechado
+      {isManagerUser ? 'Nenhum caixa aberto' : 'Seu caixa está fechado'}
     </span>
   );
 
   const heroButtons = (
     <div className="flex flex-wrap items-center gap-2">
       {registerPill}
-      {!currentRegister && hasPermission('caixa') && (
+      {!currentRegister && !hasOpenScope && hasPermission('caixa') && (
         <button type="button" onClick={() => navigate('/painel/caixa')} className="flex h-9 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-[13px] font-extrabold text-zinc-900 hover:bg-amber-400">
           <Unlock className="h-3.5 w-3.5" /> Abrir caixa
         </button>
@@ -538,7 +581,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col gap-5 text-zinc-900" style={{ fontFamily: 'Manrope, system-ui, -apple-system, sans-serif' }}>
-      {showFinance ? (
+      {showSalesView ? (
         <>
           {/* Faixa principal: vendas do período + gráfico */}
           <section aria-label="Resumo" className="grid gap-6 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)]">
@@ -558,7 +601,9 @@ export default function Dashboard() {
                   </span>
                 )}
                 <span className="text-[13px] font-semibold text-zinc-400">
-                  {period === 'hoje' && yesterdayStats.total > 0 ? `Ontem: ${formatCurrency(yesterdayStats.total)}` : `${periodOrders} ${periodOrders === 1 ? 'venda' : 'vendas'} no período`}
+                  {isManagerUser && period === 'hoje' && yesterdayStats.total > 0
+                    ? `Ontem: ${formatCurrency(yesterdayStats.total)}`
+                    : `${periodOrders} ${periodOrders === 1 ? 'venda' : 'vendas'}${isManagerUser ? (scopeRegisters.length > 1 ? ` em ${scopeRegisters.length} caixas` : ' no período') : ' no seu caixa'}`}
                 </span>
               </div>
               <div className="mt-1">{heroButtons}</div>
@@ -569,7 +614,7 @@ export default function Dashboard() {
                 <button type="button" onClick={refreshDashboard} title="Atualizar agora" className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-200">
                   <RefreshCw className="h-3.5 w-3.5" /> {format(lastUpdated, 'HH:mm')}
                 </button>
-                <div role="group" aria-label="Período" className="flex gap-1 rounded-xl bg-zinc-800 p-1">
+                {isManagerUser && <div role="group" aria-label="Período" className="flex gap-1 rounded-xl bg-zinc-800 p-1">
                   {(['hoje', 'ontem', '7dias', '30dias'] as const).map(p => (
                     <button
                       key={p}
@@ -581,7 +626,7 @@ export default function Dashboard() {
                       {periodLabels[p]}
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
               {chartEmpty ? (
                 <div className="flex h-[168px] flex-col items-center justify-center rounded-2xl bg-zinc-800/60 text-zinc-500">
@@ -613,10 +658,13 @@ export default function Dashboard() {
           {/* Números */}
           <section aria-label="Números" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
             {[
-              {
+              isManagerUser ? {
                 label: 'LUCRO BRUTO', value: formatCurrency(periodProfit),
                 note: `Margem ${periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1).replace('.', ',') : '0,0'}%`,
                 tone: 'neutral', to: hasPermission('relatorios') ? '/painel/relatorios' : null,
+              } : {
+                label: 'ITENS VENDIDOS', value: String(itemsSoldToday),
+                note: 'No seu caixa', tone: 'neutral', to: null,
               },
               {
                 label: 'PEDIDOS', value: String(periodOrders),
@@ -629,8 +677,8 @@ export default function Dashboard() {
                 tone: ticketDelta === null ? 'neutral' : ticketDelta >= 0 ? 'up' : 'down', to: hasPermission('vendas') ? '/painel/vendas' : null,
               },
               {
-                label: 'CAIXA ATUAL', value: currentRegister ? formatCurrency(cashCurrentBalance) : '—',
-                note: currentRegister ? `Inicial ${formatCurrency(cashOpeningBalance)}` : 'Caixa fechado',
+                label: isManagerUser && scopeRegisters.length > 1 ? 'NAS GAVETAS' : 'CAIXA ATUAL', value: hasOpenScope ? formatCurrency(cashCurrentBalance) : '—',
+                note: hasOpenScope ? (isManagerUser && scopeRegisters.length > 1 ? `${scopeRegisters.length} caixas abertos` : `Inicial ${formatCurrency(cashOpeningBalance)}`) : 'Caixa fechado',
                 tone: 'neutral', to: hasPermission('caixa') ? '/painel/caixa' : null,
               },
             ].map(stat => (
@@ -681,7 +729,7 @@ export default function Dashboard() {
             {criticalList}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={`grid gap-4 ${isManagerUser ? 'lg:grid-cols-2' : ''}`}>
             {/* Caixa */}
             <section aria-label="Caixa" className={`${cardCls} flex flex-col gap-4 p-5`}>
               <div className="flex items-baseline justify-between">
@@ -692,7 +740,8 @@ export default function Dashboard() {
                   </button>
                 )}
               </div>
-              {currentRegister ? (
+              {hasOpenScope ? (
+                <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {[
                     { label: 'SALDO INICIAL', value: cashOpeningBalance, cls: 'text-zinc-900' },
@@ -706,16 +755,35 @@ export default function Dashboard() {
                     </div>
                   ))}
                 </div>
+                {isManagerUser && perRegister.length > 0 && (
+                  // Um caixa por linha: quem está operando, quanto vendeu e quanto tem na gaveta
+                  <div className="flex flex-col">
+                    {perRegister.map(r => (
+                      <div key={r.id} className="flex items-center gap-3 border-b border-[#f0eee9] py-2.5 last:border-0">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-[13px] font-extrabold text-amber-400">{(r.operator || '?').trim().charAt(0).toUpperCase()}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-extrabold">{r.operator}</p>
+                          <p className="text-xs font-semibold text-stone-500">Aberto às {format(new Date(r.openedAt), 'HH:mm')} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-extrabold tabular-nums">{formatCurrency(r.sales)}</p>
+                          <p className="text-xs font-semibold tabular-nums text-stone-500">Gaveta {formatCurrency(r.drawer)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                </>
               ) : (
                 <div className="flex flex-col items-center justify-center py-6 text-stone-400">
                   <Wallet className="mb-2 h-9 w-9 opacity-40" />
-                  <p className="text-sm font-semibold">Caixa fechado no momento.</p>
+                  <p className="text-sm font-semibold">{isManagerUser ? 'Nenhum caixa aberto no momento.' : 'Seu caixa está fechado.'}</p>
                 </div>
               )}
             </section>
 
-            {/* Financeiro */}
-            <section aria-label="Financeiro" className={`${cardCls} flex flex-col gap-4 p-5`}>
+            {/* Financeiro (só admin/gerente) */}
+            {isManagerUser && <section aria-label="Financeiro" className={`${cardCls} flex flex-col gap-4 p-5`}>
               <div className="flex items-baseline justify-between">
                 <h2 className="m-0 text-xl font-extrabold" style={display}>Financeiro</h2>
                 {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/fluxo-caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver fluxo de caixa</button>}
@@ -737,7 +805,7 @@ export default function Dashboard() {
                   <span className={`text-xs font-extrabold ${projectedFlow >= 0 ? 'text-green-700' : 'text-red-600'}`}>{projectedFlow >= 0 ? 'Positivo' : 'Negativo'}</span>
                 </div>
               </div>
-            </section>
+            </section>}
           </div>
         </>
       ) : (
