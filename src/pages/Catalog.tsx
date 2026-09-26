@@ -39,8 +39,19 @@ const prettyCategory = (c: string) => {
 
 const promoOf = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const priceOf = (p: Product) => (promoOf(p) ? p.promoPrice! : p.sellPrice);
-const discountPct = (p: Product) =>
-  promoOf(p) && p.sellPrice > 0 ? Math.round((1 - p.promoPrice! / p.sellPrice) * 100) : 0;
+// Como o produto é vendido: KIT, ou a unidade cadastrada (UN, CX, KG…); sem unidade = UN.
+const UNIT_ALIASES: Record<string, string> = { UND: 'UN', UNID: 'UN', UNIDADE: 'UN', CAIXA: 'CX' };
+const saleUnitOf = (p: Product) => {
+  // Kits cadastrados só pela categoria "Kit" (sem marcar isKit) também contam
+  if (p.isKit || String(p.category || '').trim().toUpperCase() === 'KIT') return 'KIT';
+  const u = String(p.unit || '').trim().toUpperCase().replace(/\.$/, '');
+  return UNIT_ALIASES[u] || u || 'UN';
+};
+const UnitTag = ({ product, dark = false }: { product: Product; dark?: boolean }) => (
+  <span className={`inline-block shrink-0 rounded-md px-1.5 py-1 text-[10px] font-extrabold leading-none tracking-wide ${dark ? 'bg-white/10 text-stone-300' : 'bg-white text-zinc-700 shadow-[0_1px_2px_rgba(24,24,27,0.08)]'}`}>
+    {saleUnitOf(product)}
+  </span>
+);
 
 export default function Catalog() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -770,7 +781,7 @@ export default function Catalog() {
   const renderProductCard = (product: Product) => {
     const cartItem = cart.find(item => item.productId === product.id);
     const outOfStock = isOutOfStock(product);
-    const pct = discountPct(product);
+    const onPromo = promoOf(product);
     const effStock = getEffectiveStock(product);
     return (
       <article key={product.id} className="cat-card flex flex-col gap-2 rounded-[20px] bg-white p-2 pb-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.06)]">
@@ -798,9 +809,10 @@ export default function Catalog() {
           )}
           {outOfStock ? (
             <span className="absolute left-2 top-2 rounded-[7px] bg-zinc-800 px-2 py-0.5 text-[11px] font-extrabold uppercase text-white">Esgotado</span>
-          ) : pct > 0 ? (
-            <span className="absolute left-2 top-2 rounded-[7px] bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-zinc-900">-{pct}%</span>
+          ) : onPromo ? (
+            <span className="absolute left-2 top-2 rounded-[7px] bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold uppercase text-zinc-900">Oferta</span>
           ) : null}
+          <span className="absolute right-2 top-2"><UnitTag product={product} /></span>
         </button>
         <h3 className="line-clamp-2 h-[34px] px-1 text-[13px] font-bold leading-[1.3] text-zinc-900 sm:h-9 sm:text-sm">{product.name}</h3>
         <div className="flex h-[22px] items-baseline px-1">{renderPrice(product)}</div>
@@ -833,7 +845,10 @@ export default function Catalog() {
           <h3 className="line-clamp-2 text-[15px] font-extrabold leading-tight lg:text-lg">{product.name}</h3>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className="whitespace-nowrap text-xs font-semibold text-stone-400 line-through">{formatCurrency(product.sellPrice)}</span>
+          <span className="flex items-center gap-2">
+            <span className="whitespace-nowrap text-xs font-semibold text-stone-400 line-through">{formatCurrency(product.sellPrice)}</span>
+            <UnitTag product={product} dark />
+          </span>
           <span className="cat-display whitespace-nowrap text-[28px] font-extrabold leading-none text-amber-400 lg:text-[34px]">{formatCurrency(priceOf(product))}</span>
         </div>
       </div>
@@ -1442,7 +1457,8 @@ export default function Catalog() {
               <div className="flex flex-1 flex-col gap-3 p-5">
                 <div className="flex flex-wrap items-center gap-2">
                   {selectedProduct.category && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-700">{prettyCategory(selectedProduct.category)}</span>}
-                  {discountPct(selectedProduct) > 0 && <span className="rounded-full bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-zinc-900">-{discountPct(selectedProduct)}%</span>}
+                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-extrabold text-zinc-700">{saleUnitOf(selectedProduct)}</span>
+                  {promoOf(selectedProduct) && <span className="rounded-full bg-amber-500 px-2.5 py-1 text-xs font-extrabold uppercase text-zinc-900">Oferta</span>}
                   {isOutOfStock(selectedProduct) && <span className="rounded-full bg-zinc-800 px-2.5 py-1 text-xs font-extrabold text-white">Esgotado</span>}
                 </div>
                 <h2 className="cat-display text-2xl font-extrabold leading-tight">{selectedProduct.name}</h2>
