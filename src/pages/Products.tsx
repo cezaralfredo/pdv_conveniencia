@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
+import { CategoryOrderCard } from '@/components/CategoryOrderCard';
 import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2 } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
@@ -3057,6 +3058,9 @@ export default function Products() {
                         )}
                       </div>
                     </div>
+                  </div>
+                  <div className="md:col-span-3">
+                    <CategoryOrderCard categories={categories} />
                   </div>
                 </div>
               )}

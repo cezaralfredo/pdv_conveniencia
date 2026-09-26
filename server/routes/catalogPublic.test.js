@@ -212,6 +212,27 @@ test('foto trocada aparece no catálogo logo após a edição, mesmo com montage
   }
 });
 
+test('ordem das categorias: catálogo segue sortOrder e muda na hora ao reordenar', async () => {
+  const a = await prisma.category.create({ data: { id: testId('cat'), name: `Zeta ${testId('n')}`, sortOrder: 1 } });
+  const b = await prisma.category.create({ data: { id: testId('cat'), name: `Alfa ${testId('n')}`, sortOrder: 2 } });
+  const semOrdem = await prisma.category.create({ data: { id: testId('cat'), name: `Beta ${testId('n')}` } });
+  try {
+    const body = await (await get('/api/public/catalog')).json();
+    const pos = (n) => body.categoryOrder.indexOf(n);
+    assert.ok(pos(a.name) >= 0 && pos(a.name) < pos(b.name), 'Zeta (1) antes de Alfa (2), mesmo fora da ordem alfabética');
+    assert.ok(pos(b.name) < pos(semOrdem.name), 'categoria sem ordem vai depois das ordenadas');
+
+    // Reordena pela rota do sistema (a mesma que a tela usa): Alfa primeiro
+    const upd = await api('PUT', `/api/category/${b.id}`, { name: b.name, sortOrder: 0 });
+    assert.equal(upd.status, 200, JSON.stringify(upd.json));
+    const { baseUrl } = await startTestServer();
+    const after = await (await fetch(`${baseUrl}/api/public/catalog`)).json(); // sem limpar cache à mão
+    assert.ok(after.categoryOrder.indexOf(b.name) < after.categoryOrder.indexOf(a.name), 'catálogo atualizou sem esperar o cache');
+  } finally {
+    await prisma.category.deleteMany({ where: { id: { in: [a.id, b.id, semOrdem.id] } } });
+  }
+});
+
 test('produto sem foto responde 404', async () => {
   const product = await createTestProduct({ name: 'Sem foto', imageUrl: null });
   try {

@@ -29,6 +29,7 @@ export type Category = {
   id: string;
   name: string;
   description?: string;
+  sortOrder?: number | null; // posição do bloco no catálogo (1 = primeiro)
 };
 
 export type Unit = {

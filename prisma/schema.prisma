@@ -12,6 +12,9 @@ model Category {
   id          String    @id @default(uuid())
   name        String    @unique
   description String?
+  // Posição do bloco da categoria no catálogo público (1 = primeiro).
+  // null = depois das ordenadas, em ordem alfabética.
+  sortOrder   Int?
   products    Product[]
 }
 

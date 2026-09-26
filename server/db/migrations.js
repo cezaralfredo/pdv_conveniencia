@@ -568,6 +568,10 @@ export async function applyMigrations(prisma) {
     `).catch(err => console.warn('⚠️ UploadedFile table:', err.message));
     console.log('✅ UploadedFile: tabela aplicada.');
 
+    // ── Categoria: ordem dos blocos no catálogo ────────────────────────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Category" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER`)
+      .catch(err => console.warn('⚠️ Category.sortOrder:', err.message));
+
     // ── Pedido: estoque já reservado? (null = regra antiga pela origem) ─────
     await prisma.$executeRawUnsafe(`ALTER TABLE "Presale" ADD COLUMN IF NOT EXISTS "stockReserved" BOOLEAN`)
       .catch(err => console.warn('⚠️ Presale.stockReserved:', err.message));

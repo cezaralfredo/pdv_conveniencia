@@ -34,6 +34,8 @@ export default function Catalog() {
   const [shuffleSeed] = useState(() => Math.random());
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
+  // Ordem dos blocos definida em Produtos → Categorias (nomes, na ordem)
+  const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckout, setIsCheckout] = useState(false);
@@ -100,7 +102,7 @@ export default function Catalog() {
         // Primeira carga: usa os dados pré-buscados pelo script inline do index.html
         // (fetch disparado em paralelo com o download do JS) — consumidos uma única vez
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const pre = (window as any).__catalogPreload as Promise<{ products?: Product[]; settings?: CompanySettings } | null> | undefined;
+        const pre = (window as any).__catalogPreload as Promise<{ products?: Product[]; settings?: CompanySettings; categoryOrder?: string[] } | null> | undefined;
         if (pre) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (window as any).__catalogPreload = undefined;
@@ -108,6 +110,7 @@ export default function Catalog() {
           if (data) {
             setProducts(data.products || []);
             setSettings(data.settings || null);
+            setCategoryOrder(Array.isArray(data.categoryOrder) ? data.categoryOrder : []);
             setDataLoaded(true);
             return;
           }
@@ -120,6 +123,7 @@ export default function Catalog() {
           const data = await res.json();
           setProducts(data.products || []);
           setSettings(data.settings || null);
+          setCategoryOrder(Array.isArray(data.categoryOrder) ? data.categoryOrder : []);
           setDataLoaded(true);
         }
       } catch {}
@@ -303,8 +307,13 @@ export default function Catalog() {
     'Todos',
     ...(hasPromos ? ['Ofertas'] : []),
     ...(hasKits ? ['Kit'] : []),
-    ...Array.from(new Set(visibleProducts.map(p => p.category).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b)))
-  ], [visibleProducts, hasPromos, hasKits]);
+    ...Array.from(new Set(visibleProducts.map(p => p.category).filter(Boolean))).sort((a, b) => {
+      const ra = categoryOrder.indexOf(String(a));
+      const rb = categoryOrder.indexOf(String(b));
+      if (ra !== rb) return (ra < 0 ? Number.MAX_SAFE_INTEGER : ra) - (rb < 0 ? Number.MAX_SAFE_INTEGER : rb);
+      return String(a).localeCompare(String(b), 'pt-BR');
+    })
+  ], [visibleProducts, hasPromos, hasKits, categoryOrder]);
 
   // Categoria escolhida ficou sem nada disponível (último item esgotou): volta pra Todos
   useEffect(() => {
@@ -605,10 +614,13 @@ export default function Catalog() {
   const blocks = useMemo(() => {
     if (isSearching) return [] as { key: string; title: string; products: Product[]; deals: Product[] }[];
     const list: { key: string; title: string; products: Product[]; deals: Product[] }[] = [];
+    // Ofertas: até 4 cards grandes (fecham a grade 2×2 no computador),
+    // super ofertas primeiro. As demais promoções continuam aparecendo no
+    // bloco da categoria delas, com o selo de desconto.
     const promos = filteredProducts.filter(p => promoOf(p));
     if (promos.length > 0) {
-      const deals = promos.filter(p => p.superPromo);
-      list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: promos.filter(p => !p.superPromo) });
+      const deals = [...promos.filter(p => p.superPromo), ...promos.filter(p => !p.superPromo)].slice(0, 4);
+      list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: [] });
     }
     const kits = filteredProducts.filter(p => p.isKit);
     if (kits.length > 0 && categories.includes('Kit')) list.push({ key: 'Kit', title: 'Kits', deals: [], products: kits });

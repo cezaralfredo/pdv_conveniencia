@@ -6,6 +6,7 @@ import { reportCashierPerfDebug } from '../utils/debug.js';
 import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { hashPassword, looksHashed } from '../utils/crypto.js';
+import { purgeCatalog } from '../utils/cloudflare.js';
 import {
   models,
   ISOLATED_MODELS,
@@ -552,6 +553,8 @@ models.forEach(modelName => {
         }
       }
       io.emit('data:changed', { model: modelName });
+      // Categoria mudou (nome/ordem): catálogo público atualiza na hora
+      if (modelName === 'category') purgeCatalog();
       res.json({ success: true });
     } catch (error) {
       if (isOpenRegisterConflict(error)) {
@@ -921,6 +924,7 @@ models.forEach(modelName => {
       } else {
         io.emit('data:changed', { model: modelName });
       }
+      if (modelName === 'category') purgeCatalog();
       res.json({ success: true });
     } catch (error) {
       if (isOpenRegisterConflict(error)) {
@@ -1000,6 +1004,7 @@ models.forEach(modelName => {
 
       if (SIMPLE_PUSH_MODELS.has(modelName)) emitPush(modelName, 'delete', { id: req.params.id });
       else io.emit('data:changed', { model: modelName });
+      if (modelName === 'category') purgeCatalog();
       res.json({ success: true });
     } catch (error) {
       console.error(`Erro ao deletar ${modelName} ${req.params.id}:`, error);

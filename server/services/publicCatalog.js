@@ -24,7 +24,7 @@ export function invalidatePublicCatalog() {
 }
 
 export async function buildPublicCatalogPayload(prisma) {
-  const [products, settings] = await Promise.all([
+  const [products, settings, categoryRows] = await Promise.all([
     prisma.product.findMany({
       where: { isActive: { not: false } },
       include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
@@ -42,7 +42,18 @@ export async function buildPublicCatalogPayload(prisma) {
         creditoFeeType: true, creditoFeeValue: true,
       },
     }),
+    prisma.category.findMany({ select: { name: true, sortOrder: true } }),
   ]);
+  // Ordem dos blocos do catálogo, escolhida em Produtos → Categorias
+  // (arrastando). Sem ordem definida: depois das ordenadas, alfabética.
+  const categoryOrder = categoryRows
+    .slice()
+    .sort((a, b) => {
+      const ra = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+      const rb = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+      return ra !== rb ? ra - rb : a.name.localeCompare(b.name, 'pt-BR');
+    })
+    .map(c => c.name);
   // Componentes dos kits: o estoque de um kit é o dos componentes (o kit em
   // si não tem estoque próprio) — sem isso o catálogo mostrava kit esgotado
   // ou com estoque errado.
@@ -76,7 +87,7 @@ export async function buildPublicCatalogPayload(prisma) {
     kitItems: p.isKit ? (kitComponentsMap.get(p.id) || []) : undefined,
     imageUrl: publicProductImageUrl(p),
   }));
-  return { products: formattedProducts, settings: settings || {} };
+  return { products: formattedProducts, settings: settings || {}, categoryOrder };
 }
 
 export async function getPublicCatalog(prisma) {
