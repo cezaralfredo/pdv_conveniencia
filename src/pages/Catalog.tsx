@@ -332,12 +332,7 @@ export default function Catalog() {
           (p.category || '').toLowerCase().includes(q) ||
           String(p.code || '').includes(q) ||
           (p.barcode || '').includes(q);
-        const matchesCategory =
-          selectedCategory === 'Todos' ||
-          (selectedCategory === 'Ofertas' ? !!(p.promoActive && p.promoPrice && p.promoPrice > 0) :
-           selectedCategory === 'Kit' ? !!p.isKit :
-           p.category === selectedCategory);
-        return matchesSearch && matchesCategory;
+        return matchesSearch;
       })
       .sort((a, b) => {
         // Quando pesquisando: ordem alfabética para facilitar encontrar
@@ -353,7 +348,7 @@ export default function Catalog() {
         // Ordem aleatória estável por sessão — valor pré-computado, sem recalcular por comparação
         return (productRandMap.get(a.id) ?? 0) - (productRandMap.get(b.id) ?? 0);
       });
-  }, [visibleProducts, deferredSearch, selectedCategory, productRandMap]);
+  }, [visibleProducts, deferredSearch, productRandMap]);
 
   const openModal = (product: Product) => {
     setSelectedProduct(product);
@@ -603,19 +598,67 @@ export default function Catalog() {
     setIsCheckout(false);
   };
 
-  // Super ofertas em destaque (carrossel) — só na vitrine inicial/Ofertas, sem busca
-  const showSuperDeals = !deferredSearch.trim() && (selectedCategory === 'Todos' || selectedCategory === 'Ofertas');
-  const superDeals = useMemo(
-    () => (showSuperDeals ? filteredProducts.filter(p => promoOf(p) && p.superPromo && !isOutOfStock(p)) : []),
+  // Vitrine em BLOCOS (como no iFood): Ofertas, Kits e um bloco por
+  // categoria, um embaixo do outro. As categorias da lateral/topo são
+  // atalhos que rolam até o bloco. Com busca, vira uma lista única.
+  const isSearching = !!deferredSearch.trim();
+  const blocks = useMemo(() => {
+    if (isSearching) return [] as { key: string; title: string; products: Product[]; deals: Product[] }[];
+    const list: { key: string; title: string; products: Product[]; deals: Product[] }[] = [];
+    const promos = filteredProducts.filter(p => promoOf(p));
+    if (promos.length > 0) {
+      const deals = promos.filter(p => p.superPromo);
+      list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: promos.filter(p => !p.superPromo) });
+    }
+    const kits = filteredProducts.filter(p => p.isKit);
+    if (kits.length > 0 && categories.includes('Kit')) list.push({ key: 'Kit', title: 'Kits', deals: [], products: kits });
+    for (const category of categories) {
+      if (category === 'Todos' || category === 'Ofertas' || category === 'Kit') continue;
+      const items = filteredProducts.filter(p => p.category === category);
+      if (items.length > 0) list.push({ key: category, title: prettyCategory(category), deals: [], products: items });
+    }
+    return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filteredProducts, showSuperDeals]
-  );
-  const superDealIds = useMemo(() => new Set(superDeals.map(p => p.id)), [superDeals]);
-  const gridProducts = useMemo(
-    () => (superDeals.length > 0 ? filteredProducts.filter(p => !superDealIds.has(p.id)) : filteredProducts),
-    [filteredProducts, superDeals, superDealIds]
-  );
+  }, [filteredProducts, categories, isSearching]);
   const productCount = filteredProducts.length;
+
+  const blockId = (key: string) => `bloco-${key.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}`;
+  const spyLockUntil = useRef(0);
+  const chipRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  // Clique na categoria: rola até o bloco dela (Todos = topo)
+  const goToCategory = (category: string) => {
+    setSelectedCategory(category);
+    spyLockUntil.current = Date.now() + 900;
+    if (isSearching) setSearch('');
+    requestAnimationFrame(() => {
+      if (category === 'Todos') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      document.getElementById(blockId(category))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  // Destaca a categoria do bloco que está no topo da tela enquanto rola
+  useEffect(() => {
+    if (isSearching || blocks.length === 0) return;
+    const onScroll = () => {
+      if (Date.now() < spyLockUntil.current) return;
+      if (window.scrollY < 120) { setSelectedCategory('Todos'); return; }
+      let current = 'Todos';
+      for (const b of blocks) {
+        const el = document.getElementById(blockId(b.key));
+        if (el && el.getBoundingClientRect().top <= 140) current = b.key;
+      }
+      setSelectedCategory(prev => (prev === current ? prev : current));
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocks, isSearching]);
+
+  // Celular: a pílula da categoria ativa fica visível na faixa do topo
+  useEffect(() => {
+    chipRefs.current.get(selectedCategory)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [selectedCategory]);
 
   const firstDeliveryTier = useMemo(
     () => (deliveryEnabled ? [...deliveryTiers].sort((a, b) => a.maxKm - b.maxKm)[0] : null),
@@ -623,9 +666,7 @@ export default function Catalog() {
   );
   const whatsappHref = settings?.phone ? `https://wa.me/55${settings.phone.replace(/\D/g, '')}` : null;
   const hasStoreInfo = !!(settings?.businessHours || settings?.acceptedPayments || settings?.businessDescription || settings?.address || settings?.phone);
-  const gridTitle = deferredSearch.trim()
-    ? `Resultados para "${deferredSearch.trim()}"`
-    : selectedCategory === 'Todos' ? 'Todos os produtos' : prettyCategory(selectedCategory);
+  const gridTitle = `Resultados para "${deferredSearch.trim()}"`;
 
   const handleAddClick = (product: Product) => {
     if (isOrderingBlocked) { offlineToast(); return; }
@@ -898,8 +939,9 @@ export default function Catalog() {
           {categories.map(category => (
             <button
               key={category}
+              ref={el => { if (el) chipRefs.current.set(category, el); else chipRefs.current.delete(category); }}
               type="button"
-              onClick={() => setSelectedCategory(category)}
+              onClick={() => goToCategory(category)}
               aria-pressed={selectedCategory === category}
               className={`h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[13px] font-bold transition ${categoryChipClass(category)}`}
             >
@@ -915,20 +957,15 @@ export default function Catalog() {
           <span className="px-3 pb-2 text-xs font-extrabold tracking-[0.08em] text-stone-600">CATEGORIAS</span>
           {categories.map(category => {
             const active = selectedCategory === category;
-            const count = category === 'Todos' ? visibleProducts.length
-              : category === 'Ofertas' ? visibleProducts.filter(promoOf).length
-              : category === 'Kit' ? visibleProducts.filter(p => p.isKit).length
-              : visibleProducts.filter(p => p.category === category).length;
             return (
               <button
                 key={category}
                 type="button"
-                onClick={() => setSelectedCategory(category)}
+                onClick={() => goToCategory(category)}
                 aria-pressed={active}
                 className={`flex h-[42px] items-center justify-between rounded-xl px-3 text-left text-sm transition ${active ? 'bg-white font-extrabold shadow-[0_1px_2px_rgba(24,24,27,0.06)]' : 'font-semibold hover:bg-white/60'}`}
               >
                 <span className="truncate">{category === 'Kit' ? 'Kits' : category === 'Todos' || category === 'Ofertas' ? category : prettyCategory(category)}</span>
-                <span className="text-xs font-bold text-stone-500">{count}</span>
               </button>
             );
           })}
@@ -948,46 +985,62 @@ export default function Catalog() {
             </div>
           )}
 
-          {/* Super ofertas */}
-          {superDeals.length > 0 && (
-            <section className="pt-3.5 lg:pt-0">
-              <div className="flex items-baseline justify-between px-4 pb-3 lg:px-0">
-                <h2 className="cat-display text-[22px] font-extrabold lg:text-[26px]">Ofertas</h2>
-                {selectedCategory !== 'Ofertas' && (
-                  <button type="button" onClick={() => setSelectedCategory('Ofertas')} className="text-[13px] font-bold text-zinc-900 underline-offset-4 hover:underline">Ver todas</button>
-                )}
+          {isSearching ? (
+            /* Busca: lista única de resultados */
+            <section className="px-4 pt-6 lg:px-0 lg:pt-0">
+              <div className="flex items-baseline justify-between gap-3 pb-3">
+                <h2 className="cat-display truncate text-[22px] font-extrabold lg:text-[26px]">{gridTitle}</h2>
+                <span className="shrink-0 text-[13px] font-semibold text-stone-600">{productCount} {productCount === 1 ? 'produto' : 'produtos'}</span>
               </div>
-              <div className="cat-scroll flex gap-3 overflow-x-auto px-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:overflow-visible lg:px-0">
-                {superDeals.map(renderSuperDeal)}
-              </div>
+              {filteredProducts.length > 0 ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 xl:gap-4">
+                  {filteredProducts.map(renderProductCard)}
+                </div>
+              ) : (
+                <div className="py-20 text-center">
+                  <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
+                  <p className="text-sm font-bold text-stone-600">Nenhum produto encontrado</p>
+                  <p className="mt-1 text-xs font-semibold text-stone-500">Tente buscar por outro termo</p>
+                </div>
+              )}
             </section>
-          )}
-
-          {/* Grade de produtos */}
-          <section className="px-4 pt-6 lg:px-0 lg:pt-7">
-            <div className="flex items-baseline justify-between gap-3 pb-3">
-              <h2 className="cat-display truncate text-[22px] font-extrabold lg:text-[26px]">{gridTitle}</h2>
-              <span className="shrink-0 text-[13px] font-semibold text-stone-600">{productCount} {productCount === 1 ? 'produto' : 'produtos'}</span>
-            </div>
-
-            {gridProducts.length > 0 ? (
+          ) : !dataLoaded ? (
+            <section className="px-4 pt-6 lg:px-0 lg:pt-0" aria-hidden="true">
+              <div className="mb-4 h-7 w-40 animate-pulse rounded-lg bg-stone-200/70" />
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 xl:gap-4">
-                {gridProducts.map(renderProductCard)}
-              </div>
-            ) : !dataLoaded ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 xl:gap-4" aria-hidden="true">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div key={i} className="h-[268px] animate-pulse rounded-[20px] bg-stone-200/70" />
                 ))}
               </div>
-            ) : superDeals.length === 0 ? (
-              <div className="py-20 text-center">
-                <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
-                <p className="text-sm font-bold text-stone-600">Nenhum produto encontrado</p>
-                <p className="mt-1 text-xs font-semibold text-stone-500">Tente buscar por outro termo</p>
-              </div>
-            ) : null}
-          </section>
+            </section>
+          ) : blocks.length === 0 ? (
+            <div className="py-20 text-center">
+              <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
+              <p className="text-sm font-bold text-stone-600">Nenhum produto disponível no momento</p>
+            </div>
+          ) : (
+            /* Vitrine: um bloco por categoria */
+            blocks.map((block, i) => (
+              <section
+                key={block.key}
+                id={blockId(block.key)}
+                aria-label={block.title}
+                className={`scroll-mt-[72px] lg:scroll-mt-6 ${i === 0 ? 'pt-3.5 lg:pt-0' : 'pt-8 lg:pt-10'}`}
+              >
+                <h2 className="cat-display px-4 pb-3 text-[22px] font-extrabold lg:px-0 lg:text-[26px]">{block.title}</h2>
+                {block.deals.length > 0 && (
+                  <div className="cat-scroll flex gap-3 overflow-x-auto px-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:overflow-visible lg:px-0">
+                    {block.deals.map(renderSuperDeal)}
+                  </div>
+                )}
+                {block.products.length > 0 && (
+                  <div className={`grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-0 xl:grid-cols-4 xl:gap-4 ${block.deals.length > 0 ? 'mt-4' : ''}`}>
+                    {block.products.map(renderProductCard)}
+                  </div>
+                )}
+              </section>
+            ))
+          )}
         </main>
 
         {/* ── Pedido (computador): sempre visível à direita ── */}
