@@ -1,7 +1,7 @@
 import dns from 'dns';
 import net from 'net';
 import { requireAuth } from '../middleware/auth.js';
-import { saveUpload, readUpload } from '../services/uploadStore.js';
+import { saveUpload, readUpload, recompressStoredUploads } from '../services/uploadStore.js';
 
 // Bloqueia SSRF: recusa URLs que resolvem para loopback, rede privada (RFC1918),
 // link-local (inclui 169.254.169.254 — metadados de nuvem AWS/GCP/Azure) ou
@@ -36,17 +36,24 @@ export const assertSafeUrl = async (rawUrl) => {
   if (addresses.some(a => isPrivateIp(a.address))) throw new Error('Host não permitido');
 };
 
-export function registerMediaRoutes(app, { prisma, uploadsDir }) {
+export function registerMediaRoutes(app, { prisma, uploadsDir, recompressOnBoot = false }) {
+  if (recompressOnBoot) {
+    // Fotos enviadas antes da compactação viram WebP (uma vez, em segundo plano)
+    setTimeout(() => {
+      recompressStoredUploads(prisma, uploadsDir)
+        .catch(err => console.warn('⚠️ Recompactação das fotos enviadas (não crítico):', err.message));
+    }, 15_000).unref();
+  }
 
-  // Foto enviada que não está no disco (container novo após deploy): vem do
-  // banco. Registrada depois do express.static, então só roda quando o
-  // arquivo não existe em disco.
+  // Foto enviada: do disco (cache) ou, em container novo após deploy, do
+  // banco — sempre com o tipo real do arquivo (fotos antigas recompactadas
+  // em WebP mantêm o nome .jpg).
   app.get('/uploads/:file', async (req, res) => {
     try {
       const found = await readUpload(prisma, uploadsDir, req.params.file);
       if (!found) return res.status(404).end();
       res.set('Cache-Control', 'public, max-age=86400');
-      res.type(found.mimeType || 'image/jpeg').send(found.data);
+      res.type(found.mimeType || 'application/octet-stream').send(found.data);
     } catch (err) {
       console.warn('[UPLOADS]', err.message);
       res.status(500).end();

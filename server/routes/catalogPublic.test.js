@@ -7,6 +7,7 @@ import path from 'path';
 import prisma from '../db/client.js';
 import { startTestServer, stopTestServer, api, testId, createTestProduct, createKitProduct, cleanupProduct } from './_testHarness.js';
 import { productImageVersion } from '../services/productImages.js';
+import { recompressStoredUploads } from '../services/uploadStore.js';
 import { deleteSyncCache } from '../middleware/cache.js';
 import { getPublicCatalog } from '../services/publicCatalog.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
@@ -144,10 +145,12 @@ test('foto enviada sobrevive a um deploy (disco apagado): vem do banco, no paine
   const up = await api('POST', '/api/upload-image', { image: `data:image/png;base64,${png.toString('base64')}` });
   assert.equal(up.status, 200);
   const imageUrl = up.json.url;
-  assert.match(imageUrl, /^\/uploads\/[\w-]+\.jpg$/);
+  assert.match(imageUrl, /^\/uploads\/[\w-]+\.webp$/, 'foto nova é guardada compactada em WebP');
   const filename = imageUrl.slice('/uploads/'.length);
   const row = await prisma.uploadedFile.findUnique({ where: { filename } });
   assert.ok(row, 'foto guardada no banco');
+  assert.equal(row.mimeType, 'image/webp');
+  assert.ok(row.size < png.length, 'guardada menor que a original');
   const { default: sharp } = await import('sharp');
   const stored = await sharp(Buffer.from(row.data)).metadata();
   assert.ok(stored.width <= 1600 && stored.height <= 1600, 'foto gigante reduzida antes de guardar');
@@ -158,6 +161,7 @@ test('foto enviada sobrevive a um deploy (disco apagado): vem do banco, no paine
   try {
     const direct = await get(imageUrl);
     assert.equal(direct.status, 200, '/uploads/... responde mesmo sem o arquivo no disco');
+    assert.equal(direct.headers.get('content-type'), 'image/webp');
     assert.ok(Buffer.from(await direct.arrayBuffer()).length > 0);
     assert.ok(fs.existsSync(path.join(uploadsDir, filename)), 'cache em disco refeito');
 
@@ -171,6 +175,29 @@ test('foto enviada sobrevive a um deploy (disco apagado): vem do banco, no paine
     createdFiles.push(path.join(uploadsDir, filename));
     await prisma.uploadedFile.delete({ where: { filename } }).catch(() => {});
     await cleanupProduct(product.id);
+  }
+});
+
+test('foto antiga em JPEG é recompactada em WebP mantendo o mesmo endereço', async () => {
+  const { default: sharp } = await import('sharp');
+  // Foto "de celular" com textura (compacta de verdade, diferente de cor chapada)
+  const noise = Buffer.alloc(1200 * 900 * 3);
+  for (let i = 0; i < noise.length; i++) noise[i] = (i * 7919) % 251;
+  const jpeg = await sharp(noise, { raw: { width: 1200, height: 900, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+  const filename = `${testId('old')}.jpg`;
+  await prisma.uploadedFile.create({ data: { filename, mimeType: 'image/jpeg', size: jpeg.length, data: jpeg } });
+  fs.writeFileSync(path.join(uploadsDir, filename), jpeg);
+  createdFiles.push(path.join(uploadsDir, filename));
+  try {
+    await recompressStoredUploads(prisma, uploadsDir);
+    const row = await prisma.uploadedFile.findUnique({ where: { filename } });
+    assert.equal(row.mimeType, 'image/webp');
+    assert.ok(row.size < jpeg.length, `ficou menor (${jpeg.length} → ${row.size} bytes)`);
+    const res = await get(`/uploads/${filename}`);
+    assert.equal(res.status, 200, 'mesmo endereço .jpg continua funcionando');
+    assert.equal(res.headers.get('content-type'), 'image/webp', 'servida com o tipo real');
+  } finally {
+    await prisma.uploadedFile.delete({ where: { filename } }).catch(() => {});
   }
 });
 

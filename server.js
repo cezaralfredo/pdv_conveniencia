@@ -205,9 +205,10 @@ app.get('/api/app-version', (req, res) => {
 app.use('/releases', express.static(releasesDir));
 
 // ---------- UPLOAD DE IMAGENS ----------
-app.use('/uploads', express.static(uploadsDir));
+// /uploads é servido por registerMediaRoutes (disco primeiro, banco se o
+// container for novo), com o tipo real da foto (recompactadas viram WebP)
 
-registerMediaRoutes(app, { prisma, uploadsDir });
+registerMediaRoutes(app, { prisma, uploadsDir, recompressOnBoot: true });
 
 // ---------- MODO PRODUÇÃO ----------
 // Assets com hash no nome (ex: POS-BGP0huFO.js) são imutáveis enquanto o hash for o mesmo.

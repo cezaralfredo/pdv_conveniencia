@@ -49,7 +49,6 @@ export async function startTestServer() {
   app.use(express.json({ limit: '20mb' }));
   const uploadsDir = path.resolve('uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
-  app.use('/uploads', express.static(uploadsDir));
   const io = { emit: () => {} };
   const getSyncCache = () => null; // não exercita o cache fast_shared nos testes
   const emitPush = (model, action, record) => { pushedEvents.push({ model, action, record }); };
