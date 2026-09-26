@@ -14,6 +14,20 @@ const withWidth = (url: string | undefined | null, w: number) =>
   url && url.startsWith('/api/public/product-image/') ? `${url}&w=${w}` : (url || '');
 const imgSrcSet = (url: string | undefined | null) =>
   url && url.startsWith('/api/public/product-image/') ? `${url}&w=320 320w, ${url}&w=480 480w` : undefined;
+// Mesmo "sizes" do card em todo lugar que mostra a foto pequena: o navegador
+// escolhe o MESMO arquivo e reaproveita o que já baixou (abre na hora)
+const CARD_IMG_SIZES = '(min-width: 1024px) 180px, 45vw';
+// Foto grande (800px) do detalhe: começa a baixar quando o dedo/mouse
+// encosta no produto, antes mesmo do clique terminar
+const prefetchedBig = new Set<string>();
+const prefetchBigImage = (url: string | undefined | null) => {
+  const big = withWidth(url, 800);
+  if (!big || prefetchedBig.has(big)) return;
+  prefetchedBig.add(big);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = big;
+};
 // Link de foto quebrado no cadastro: esconde o ícone de imagem quebrada do navegador
 const hideBrokenImg = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.visibility = 'hidden'; };
 
@@ -34,6 +48,8 @@ export default function Catalog() {
   const [shuffleSeed] = useState(() => Math.random());
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
+  // Foto grande do detalhe já carregou (id do produto) — até lá fica a do card
+  const [bigImageReady, setBigImageReady] = useState<string | null>(null);
   // Ordem dos blocos definida em Produtos → Categorias (nomes, na ordem)
   const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   const [cart, setCart] = useState<SaleItem[]>([]);
@@ -761,6 +777,8 @@ export default function Catalog() {
         <button
           type="button"
           onClick={() => !outOfStock && openModal(product)}
+          onPointerEnter={() => !outOfStock && prefetchBigImage(product.imageUrl)}
+          onPointerDown={() => !outOfStock && prefetchBigImage(product.imageUrl)}
           aria-label={`Ver detalhes de ${product.name}`}
           className="relative flex h-[138px] items-center justify-center overflow-hidden rounded-[14px] bg-[#f4f3ef] sm:h-[150px]"
         >
@@ -768,7 +786,7 @@ export default function Catalog() {
             <img
               src={withWidth(product.imageUrl, 320)}
               srcSet={imgSrcSet(product.imageUrl)}
-              sizes="(min-width: 1024px) 180px, 45vw"
+              sizes={CARD_IMG_SIZES}
               alt={product.name}
               loading="lazy"
               decoding="async"
@@ -822,7 +840,7 @@ export default function Catalog() {
       <div className="relative w-[104px] shrink-0 rounded-2xl bg-stone-50 lg:w-[130px]">
         <button type="button" onClick={() => openModal(product)} aria-label={`Ver detalhes de ${product.name}`} className="flex h-full w-full items-center justify-center rounded-2xl">
           {product.imageUrl && (
-            <img src={withWidth(product.imageUrl, 320)} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[130px] w-[88px] object-contain mix-blend-multiply lg:h-[140px] lg:w-[104px]" />
+            <img src={withWidth(product.imageUrl, 320)} srcSet={imgSrcSet(product.imageUrl)} sizes={CARD_IMG_SIZES} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[130px] w-[88px] object-contain mix-blend-multiply lg:h-[140px] lg:w-[104px]" />
           )}
         </button>
         <button
@@ -1397,7 +1415,28 @@ export default function Catalog() {
             <div className="flex flex-col overflow-auto md:flex-row">
               <div className="flex h-60 w-full items-center justify-center bg-[#f4f3ef] p-4 md:h-auto md:min-h-[300px] md:w-64 md:shrink-0">
                 {selectedProduct.imageUrl ? (
-                  <img src={withWidth(selectedProduct.imageUrl, 800)} alt={selectedProduct.name} onError={hideBrokenImg} className={`h-full max-h-[260px] w-full object-contain mix-blend-multiply ${isOutOfStock(selectedProduct) ? 'opacity-60 grayscale' : ''}`} />
+                  // Foto do card (já baixada) aparece na hora; a versão grande
+                  // entra por cima assim que chega — sem tela carregando
+                  <div className={`relative h-[208px] w-full md:h-[260px] ${isOutOfStock(selectedProduct) ? 'opacity-60 grayscale' : ''}`}>
+                    <img
+                      src={withWidth(selectedProduct.imageUrl, 320)}
+                      srcSet={imgSrcSet(selectedProduct.imageUrl)}
+                      sizes={CARD_IMG_SIZES}
+                      alt=""
+                      aria-hidden="true"
+                      onError={hideBrokenImg}
+                      className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
+                    />
+                    <img
+                      key={selectedProduct.id}
+                      src={withWidth(selectedProduct.imageUrl, 800)}
+                      alt={selectedProduct.name}
+                      decoding="async"
+                      onLoad={() => setBigImageReady(selectedProduct.id)}
+                      onError={hideBrokenImg}
+                      className={`absolute inset-0 h-full w-full object-contain mix-blend-multiply transition-opacity duration-200 ${bigImageReady === selectedProduct.id ? 'opacity-100' : 'opacity-0'}`}
+                    />
+                  </div>
                 ) : <Package className="h-16 w-16 text-stone-300" />}
               </div>
               <div className="flex flex-1 flex-col gap-3 p-5">

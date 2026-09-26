@@ -76,7 +76,7 @@ const readSource = async (imageUrl, { prisma, uploadsDir, assertSafeUrl }) => {
 // Pré-gera as fotos dos produtos ativos nos tamanhos que o catálogo usa, em
 // segundo plano e uma por vez (sem pico de CPU), pra nenhum cliente esperar a
 // primeira conversão (~1-2 s baixando a original). Fotos já no disco são puladas.
-export async function warmProductImages({ prisma, uploadsDir, assertSafeUrl, widths = [320, 480] }) {
+export async function warmProductImages({ prisma, uploadsDir, assertSafeUrl, widths = [320, 480, 800] }) {
   const products = await prisma.product.findMany({
     where: { isActive: { not: false }, imageUrl: { not: null } },
     select: { id: true, imageUrl: true },
