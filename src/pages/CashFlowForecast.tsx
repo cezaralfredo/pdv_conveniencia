@@ -86,16 +86,15 @@ export default function CashFlowForecast() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
-        <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-          <Activity className="w-8 h-8 text-blue-500" />
+        <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900 flex items-center gap-3">
           Fluxo de Caixa
         </h2>
-        <p className="text-gray-500 text-sm mt-1">O que já aconteceu no caixa e o que ainda está por vir.</p>
+        <p className="text-sm font-semibold text-stone-600 mt-1.5">O que já aconteceu no caixa e o que ainda está por vir.</p>
       </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardContent className="p-5">
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Saldo do Caixa</p>
@@ -105,7 +104,7 @@ export default function CashFlowForecast() {
             <p className="text-[11px] text-gray-400 mt-0.5">Entradas − saídas registradas</p>
           </CardContent>
         </Card>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardContent className="p-5">
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">A Receber</p>
@@ -115,7 +114,7 @@ export default function CashFlowForecast() {
             <p className="text-[11px] text-gray-400 mt-0.5">{pendingReceivables.length} conta(s) pendente(s)</p>
           </CardContent>
         </Card>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardContent className="p-5">
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">A Pagar</p>
@@ -125,7 +124,7 @@ export default function CashFlowForecast() {
             <p className="text-[11px] text-gray-400 mt-0.5">{pendingPayables.length} conta(s) pendente(s)</p>
           </CardContent>
         </Card>
-        <Card className="border-0 shadow-sm rounded-2xl bg-gray-900">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-gray-900">
           <CardContent className="p-5">
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs font-bold text-white/50 uppercase tracking-wide">Saldo Projetado</p>
@@ -139,7 +138,7 @@ export default function CashFlowForecast() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Gráfico de fluxo diário */}
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardHeader className="border-b border-gray-100 pb-4">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <Activity className="w-5 h-5 text-mr-red" />
@@ -164,7 +163,7 @@ export default function CashFlowForecast() {
         </Card>
 
         {/* Próximos vencimentos */}
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardHeader className="border-b border-gray-100 pb-4">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <CalendarClock className="w-5 h-5 text-mr-red" />

@@ -323,35 +323,35 @@ export default function Reports() {
     <div className="space-y-6 animate-in fade-in duration-500 max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Relatórios</h2>
-          <p className="text-gray-500 text-sm mt-1">Análise de desempenho e métricas do negócio.</p>
+          <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Relatórios</h2>
+          <p className="text-sm font-semibold text-stone-600 mt-1.5">Análise de desempenho e métricas do negócio.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <Button 
             onClick={() => setShowDetailedSales(true)} 
             variant="outline"
-            className="border-gray-200 font-bold rounded-xl shadow-sm h-12 px-6"
+            className="h-11 px-4"
           >
-            <FileText className="mr-2 h-5 w-5" /> Ver Vendas
+            <FileText className="h-4 w-4" /> Ver vendas
           </Button>
           <Button
             onClick={() => printA4Section('reports-lucro-real-print')}
             variant="outline"
-            className="border-gray-200 font-bold rounded-xl shadow-sm h-12 px-6"
+            className="h-11 px-4"
           >
-            <Printer className="mr-2 h-5 w-5" /> Imprimir Lucro Real
+            <Printer className="h-4 w-4" /> Imprimir lucro real
           </Button>
           <Button
             onClick={handleExportPDF}
-            className="bg-gray-900 hover:bg-gray-800 text-white font-bold rounded-xl shadow-sm h-12 px-6"
+            className="h-11 px-4 font-extrabold"
           >
-            <Download className="mr-2 h-5 w-5" /> Exportar PDF
+            <Download className="h-4 w-4 text-amber-400" /> Exportar PDF
           </Button>
         </div>
       </div>
 
       {/* Filters Section */}
-      <Card className="border-0 shadow-sm rounded-2xl bg-white p-4">
+      <Card className="rounded-[20px] border border-[#e7e5df] bg-white p-4">
         <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center">
           <div className="flex flex-wrap gap-2">
             {currentRegister && (
@@ -442,63 +442,45 @@ export default function Reports() {
       )}
 
       <div ref={reportRef} className={`space-y-6 bg-mr-bg p-2 rounded-xl${dataLoading ? ' hidden' : ''}`}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 overflow-hidden relative">
-            <div className="absolute top-0 right-0 p-4 opacity-10">
-              <DollarSign className="w-24 h-24 text-blue-600" />
-            </div>
-            <CardContent className="p-6 relative z-10">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                  <DollarSign className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-semibold text-blue-800 uppercase tracking-wider">Faturamento Bruto</h3>
-              </div>
-              <p className="text-3xl font-bold text-blue-700">{formatCurrency(totalRevenue)}</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+          <Card className="h-full rounded-[20px]">
+            <CardContent className="px-5 py-4 flex flex-col gap-2">
+              <h3 className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-stone-600">
+                <DollarSign className="w-3.5 h-3.5" /> Faturamento bruto
+              </h3>
+              <p className="font-display text-[30px] leading-none font-extrabold tabular-nums text-zinc-900">{formatCurrency(totalRevenue)}</p>
             </CardContent>
           </Card>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-green-50 to-emerald-50 overflow-hidden relative">
-            <div className="absolute top-0 right-0 p-4 opacity-10">
-              <TrendingUp className="w-24 h-24 text-green-600" />
-            </div>
-            <CardContent className="p-6 relative z-10">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center text-green-600">
-                  <TrendingUp className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-semibold text-green-800 uppercase tracking-wider">Lucro Bruto (produto)</h3>
-              </div>
-              <p className="text-3xl font-bold text-green-700">{formatCurrency(estimatedProfit)}</p>
-              <p className="text-xs text-green-700/60 mt-1 font-medium">Faturamento − custo dos produtos. Ainda não desconta taxas e despesas.</p>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <Card className="h-full rounded-[20px]">
+            <CardContent className="px-5 py-4 flex flex-col gap-2">
+              <h3 className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-stone-600">
+                <TrendingUp className="w-3.5 h-3.5 text-green-600" /> Lucro bruto (produto)
+              </h3>
+              <p className="font-display text-[30px] leading-none font-extrabold tabular-nums text-green-700">{formatCurrency(estimatedProfit)}</p>
+              <p className="text-xs font-semibold text-stone-500">Faturamento − custo dos produtos. Ainda não desconta taxas e despesas.</p>
             </CardContent>
           </Card>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-gradient-to-br from-purple-50 to-fuchsia-50 overflow-hidden relative">
-            <div className="absolute top-0 right-0 p-4 opacity-10">
-              <Percent className="w-24 h-24 text-purple-600" />
-            </div>
-            <CardContent className="p-6 relative z-10">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600">
-                  <Percent className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-semibold text-purple-800 uppercase tracking-wider">Margem Bruta</h3>
-              </div>
-              <p className="text-3xl font-bold text-purple-700">{profitMargin.toFixed(1)}%</p>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+          <Card className="h-full rounded-[20px]">
+            <CardContent className="px-5 py-4 flex flex-col gap-2">
+              <h3 className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-stone-600">
+                <Percent className="w-3.5 h-3.5" /> Margem bruta
+              </h3>
+              <p className="font-display text-[30px] leading-none font-extrabold tabular-nums text-zinc-900">{profitMargin.toFixed(1).replace('.', ',')}%</p>
             </CardContent>
           </Card>
         </motion.div>
       </div>
 
       {/* ── Lucro Real: o que sobra de verdade, passo a passo ── */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
-        <Card className="border-0 shadow-lg rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 overflow-hidden relative">
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+        <Card className="border-0 rounded-[22px] bg-zinc-900 text-stone-50 overflow-hidden relative">
           <div className="absolute top-0 right-0 p-6 opacity-10">
             <Wallet className="w-32 h-32 text-white" />
           </div>
@@ -629,7 +611,7 @@ export default function Reports() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white h-full">
             <CardHeader className="border-b border-gray-100 pb-4">
               <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                 <BarChart3 className="w-5 h-5 text-mr-red" />
@@ -656,7 +638,7 @@ export default function Reports() {
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white h-full">
             <CardHeader className="border-b border-gray-100 pb-4">
               <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                 <PieChartIcon className="w-5 h-5 text-mr-red" />
@@ -696,7 +678,7 @@ export default function Reports() {
       </div>
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.52 }}>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardHeader className="border-b border-gray-100 pb-4 flex flex-row items-center justify-between">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <BarChart3 className="w-5 h-5 text-mr-red" />
@@ -745,7 +727,7 @@ export default function Reports() {
       </motion.div>
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.55 }}>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardHeader className="border-b border-gray-100 pb-4">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <Activity className="w-5 h-5 text-mr-red" />
@@ -774,7 +756,7 @@ export default function Reports() {
       </motion.div>
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardHeader className="border-b border-gray-100 pb-4">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <TrendingUp className="w-5 h-5 text-mr-red" />
@@ -838,7 +820,7 @@ export default function Reports() {
       </motion.div>
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65 }}>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardHeader className="border-b border-gray-100 pb-4">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <FileText className="w-5 h-5 text-mr-red" />
@@ -922,7 +904,7 @@ export default function Reports() {
 
       {cancelledSales.length > 0 && (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
             <CardHeader className="border-b border-gray-100 pb-4">
               <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                 <Ban className="w-5 h-5 text-red-500" />

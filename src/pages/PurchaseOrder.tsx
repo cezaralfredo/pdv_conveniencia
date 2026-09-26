@@ -245,11 +245,11 @@ export default function PurchaseOrder() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
-        <h2 className="text-3xl font-bold text-gray-900">Pedido de Compra</h2>
-        <p className="text-gray-500 text-sm mt-1">Monte a lista de produtos em falta e baixe como imagem pra mandar pro fornecedor.</p>
+        <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Pedido de Compra</h2>
+        <p className="text-sm font-semibold text-stone-600 mt-1.5">Monte a lista de produtos em falta e baixe como imagem pra mandar pro fornecedor.</p>
       </div>
 
-      <Card className="border-0 shadow-sm rounded-2xl bg-white border border-gray-100">
+      <Card className="rounded-[20px] border border-[#e7e5df] bg-white border border-gray-100">
         <CardContent className="p-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -282,7 +282,7 @@ export default function PurchaseOrder() {
         </CardContent>
       </Card>
 
-      <Card className="border-0 shadow-sm rounded-2xl bg-white border border-gray-100">
+      <Card className="rounded-[20px] border border-[#e7e5df] bg-white border border-gray-100">
         <CardHeader>
           <CardTitle className="text-base flex items-center justify-between">
             <span>Itens do pedido ({items.length})</span>
@@ -323,7 +323,7 @@ export default function PurchaseOrder() {
         </CardContent>
       </Card>
 
-      <Card className="border-0 shadow-sm rounded-2xl bg-white border border-gray-100">
+      <Card className="rounded-[20px] border border-[#e7e5df] bg-white border border-gray-100">
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <History className="w-4 h-4" />

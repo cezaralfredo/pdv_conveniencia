@@ -562,8 +562,8 @@ export default function Settings() {
   return (
     <div className="w-full h-full animate-in fade-in duration-500">
       <div className="mb-6">
-        <h2 className="text-3xl font-bold text-gray-900">Configurações</h2>
-        <p className="text-gray-500 text-sm mt-1">Gerencie os dados da sua empresa, usuários, perfis, sistema e integrações.</p>
+        <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Configurações</h2>
+        <p className="text-sm font-semibold text-stone-600 mt-1.5">Gerencie os dados da sua empresa, usuários, perfis, sistema e integrações.</p>
       </div>
 
       <div className="flex space-x-2 mb-6 bg-white p-1 rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
@@ -600,7 +600,7 @@ export default function Settings() {
       </div>
 
       {activeTab === 'empresa' && (
-        <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden">
           <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
             <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
               <Store className="w-5 h-5 text-mr-red" />
@@ -650,7 +650,7 @@ export default function Settings() {
 
                 <div className="w-full sm:w-2/3 space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Nome da Empresa *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Nome da Empresa *</label>
                     <Input 
                       required 
                       value={settings.name || ''} 
@@ -661,7 +661,7 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Subtítulo / Tipo de Negócio</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Subtítulo / Tipo de Negócio</label>
                     <Input 
                       value={settings.subtitle || ''} 
                       onChange={e => handleInputChange('subtitle', e.target.value)} 
@@ -671,7 +671,7 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">CNPJ / CPF</label>
+                    <label className="text-xs font-extrabold text-zinc-700">CNPJ / CPF</label>
                     <Input 
                       value={settings.cnpj || ''} 
                       onChange={e => handleInputChange('cnpj', formatCpfCnpj(e.target.value))} 
@@ -682,7 +682,7 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Telefone / WhatsApp</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Telefone / WhatsApp</label>
                     <Input 
                       value={settings.phone || ''} 
                       onChange={e => handleInputChange('phone', formatPhone(e.target.value))} 
@@ -693,7 +693,7 @@ export default function Settings() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Endereço Completo / Subtítulo</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Endereço Completo / Subtítulo</label>
                     <Input
                       value={settings.address || ''}
                       onChange={e => handleInputChange('address', e.target.value)}
@@ -795,28 +795,28 @@ export default function Settings() {
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Seção Varejo</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Seção Varejo</label>
                     <Input value={settings.retailSectionLabel || ''} onChange={e => handleInputChange('retailSectionLabel', e.target.value)} placeholder="Ex: Varejo" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Seção Atacado</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Seção Atacado</label>
                     <Input value={settings.wholesaleSectionLabel || ''} onChange={e => handleInputChange('wholesaleSectionLabel', e.target.value)} placeholder="Ex: Atacado" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Campo de Custo</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Campo de Custo</label>
                     <Input value={settings.costPriceLabel || ''} onChange={e => handleInputChange('costPriceLabel', e.target.value)} placeholder="Ex: Preço de Custo Varejo" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Campo de Varejo</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Campo de Varejo</label>
                     <Input value={settings.retailPriceLabel || ''} onChange={e => handleInputChange('retailPriceLabel', e.target.value)} placeholder="Ex: Preço Unitário Varejo" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Campo de Atacado</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Campo de Atacado</label>
                     <Input value={settings.wholesalePriceLabel || ''} onChange={e => handleInputChange('wholesalePriceLabel', e.target.value)} placeholder="Ex: Preço Unitário Atacado" className="h-12 rounded-xl bg-white border-blue-200 focus:ring-blue-400 focus:border-blue-400" />
                   </div>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-sm font-semibold text-gray-700">Campo de Atacarejo</label>
+                      <label className="text-xs font-extrabold text-zinc-700">Campo de Atacarejo</label>
                       <button
                         type="button"
                         onClick={() => setSettings(s => ({ ...s, atacarejoEnabled: s.atacarejoEnabled === false ? true : false }))}
@@ -1239,7 +1239,7 @@ export default function Settings() {
                 <div className="space-y-5">
                   {/* Descrição */}
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Descrição do Negócio</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Descrição do Negócio</label>
                     <textarea
                       value={settings.businessDescription || ''}
                       onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, businessDescription: e.target.value })); }}
@@ -1251,7 +1251,7 @@ export default function Settings() {
 
                   {/* Formas de pagamento */}
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Formas de Pagamento Aceitas</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Formas de Pagamento Aceitas</label>
                     <div className="flex flex-wrap gap-2">
                       {PAYMENT_OPTIONS.map(p => (
                         <button
@@ -1266,13 +1266,13 @@ export default function Settings() {
 
                   {/* Horários */}
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Horário de Funcionamento</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Horário de Funcionamento</label>
                     <div className="rounded-xl border border-teal-100 bg-white overflow-hidden">
                       {DAYS_CFG.map(({ key, label }, i) => {
                         const day: DayHours = parsedHours[key] || { open: false, from: '08:00', to: '22:00' };
                         return (
                           <div key={key} className={`flex items-center gap-2 sm:gap-3 px-3 py-2.5 ${i < DAYS_CFG.length - 1 ? 'border-b border-gray-100' : ''}`}>
-                            <span className="w-16 sm:w-20 text-sm font-semibold text-gray-700 shrink-0">{label}</span>
+                            <span className="w-16 sm:w-20 text-xs font-extrabold text-zinc-700 shrink-0">{label}</span>
                             <button
                               type="button"
                               onClick={() => updateDayHours(key, 'open', !day.open)}
@@ -1330,7 +1330,7 @@ export default function Settings() {
                   <div className="space-y-4">
                     {/* Store Location */}
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <label className="text-xs font-extrabold text-zinc-700 flex items-center gap-2">
                         <Navigation className="w-4 h-4 text-green-600" />
                         CEP da Loja (ponto de partida)
                       </label>
@@ -1366,7 +1366,7 @@ export default function Settings() {
 
                     {/* Delivery Tiers */}
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700">Faixas de Entrega</label>
+                      <label className="text-xs font-extrabold text-zinc-700">Faixas de Entrega</label>
                       {deliveryTiers.length === 0 && (
                         <p className="text-xs text-gray-400 italic">Nenhuma faixa cadastrada. Adicione abaixo.</p>
                       )}
@@ -1449,7 +1449,7 @@ export default function Settings() {
       {activeTab === 'categorias' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="md:col-span-1">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   {editingCategoryId ? <Edit className="w-5 h-5 text-mr-red" /> : <Plus className="w-5 h-5 text-mr-red" />}
@@ -1459,7 +1459,7 @@ export default function Settings() {
               <CardContent className="p-6">
                 <form onSubmit={handleSaveCategory} className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Nome da Categoria *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Nome da Categoria *</label>
                     <Input 
                       required 
                       value={newCategoryName} 
@@ -1469,7 +1469,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Descrição (Opcional)</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Descrição (Opcional)</label>
                     <Input 
                       value={newCategoryDesc} 
                       onChange={e => setNewCategoryDesc(e.target.value)} 
@@ -1492,7 +1492,7 @@ export default function Settings() {
             </Card>
           </div>
           <div className="md:col-span-2">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white h-full">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   <Tags className="w-5 h-5 text-mr-red" />
@@ -1543,7 +1543,7 @@ export default function Settings() {
       {activeTab === 'unidades' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="md:col-span-1">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   {editingUnitId ? <Edit className="w-5 h-5 text-mr-red" /> : <Plus className="w-5 h-5 text-mr-red" />}
@@ -1553,7 +1553,7 @@ export default function Settings() {
               <CardContent className="p-6">
                 <form onSubmit={handleSaveUnit} className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Nome da Unidade *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Nome da Unidade *</label>
                     <Input 
                       required 
                       value={newUnitName} 
@@ -1563,7 +1563,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Sigla *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Sigla *</label>
                     <Input 
                       required 
                       value={newUnitAbbr} 
@@ -1588,7 +1588,7 @@ export default function Settings() {
             </Card>
           </div>
           <div className="md:col-span-2">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white h-full">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   <Ruler className="w-5 h-5 text-mr-red" />
@@ -1639,7 +1639,7 @@ export default function Settings() {
       {activeTab === 'usuarios' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="md:col-span-1">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   {editingUserId ? <Edit className="w-5 h-5 text-mr-red" /> : <UserPlus className="w-5 h-5 text-mr-red" />}
@@ -1649,7 +1649,7 @@ export default function Settings() {
               <CardContent className="p-6">
                 <form onSubmit={handleSaveUser} className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Nome Completo *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Nome Completo *</label>
                     <Input 
                       required 
                       value={newUser.name || ''} 
@@ -1659,7 +1659,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Usuário (Login) *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Usuário (Login) *</label>
                     <Input 
                       required 
                       value={newUser.username || ''} 
@@ -1669,7 +1669,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Senha {editingUserId ? '(Deixe em branco para manter)' : '*'}</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Senha {editingUserId ? '(Deixe em branco para manter)' : '*'}</label>
                     <div className="relative">
                       <Input 
                         type={showUserPassword ? "text" : "password"}
@@ -1689,7 +1689,7 @@ export default function Settings() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Perfil de Acesso *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Perfil de Acesso *</label>
                     <select 
                       required 
                       className="w-full h-12 rounded-xl bg-gray-50 border-gray-200 px-4 focus:ring-2 focus:ring-mr-red outline-none"
@@ -1727,7 +1727,7 @@ export default function Settings() {
             </Card>
           </div>
           <div className="md:col-span-2">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white h-full">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   <Users className="w-5 h-5 text-mr-red" />
@@ -1786,7 +1786,7 @@ export default function Settings() {
       {activeTab === 'perfis' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="md:col-span-1">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   {editingRoleId ? <Edit className="w-5 h-5 text-mr-red" /> : <ShieldCheck className="w-5 h-5 text-mr-red" />}
@@ -1796,7 +1796,7 @@ export default function Settings() {
               <CardContent className="p-6">
                 <form onSubmit={handleSaveRole} className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Nome do Perfil *</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Nome do Perfil *</label>
                     <Input 
                       required 
                       value={newRole.name || ''} 
@@ -1807,7 +1807,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700 mb-2 block">Permissões de Acesso</label>
+                    <label className="text-xs font-extrabold text-zinc-700 mb-2 block">Permissões de Acesso</label>
                     <div className="space-y-2 max-h-[300px] overflow-y-auto p-2 border border-gray-100 rounded-xl bg-gray-50/50">
                       {allPermissions.map(perm => (
                         <div key={perm.id} className="flex items-center gap-2">
@@ -1846,7 +1846,7 @@ export default function Settings() {
             </Card>
           </div>
           <div className="md:col-span-2">
-            <Card className="border-0 shadow-sm rounded-2xl bg-white h-full">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white h-full">
               <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
                 <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                   <Shield className="w-5 h-5 text-mr-red" />
@@ -1903,7 +1903,7 @@ export default function Settings() {
 
       {activeTab === 'sistema' && (
         <div className="space-y-6">
-          <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden border border-gray-100">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-gray-100">
             <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
               <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
                 <Monitor className="w-5 h-5" />
@@ -1945,7 +1945,7 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden border border-blue-100">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-blue-100">
             <CardHeader className="border-b border-blue-100 pb-4 bg-blue-50/30">
               <CardTitle className="text-lg flex items-center gap-2 text-blue-700">
                 <Database className="w-5 h-5" />
@@ -1992,7 +1992,7 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden border border-red-100">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-red-100">
             <CardHeader className="border-b border-red-100 pb-4 bg-red-50/30">
               <CardTitle className="text-lg flex items-center gap-2 text-red-700">
                 <AlertTriangle className="w-5 h-5" />
@@ -2038,7 +2038,7 @@ export default function Settings() {
 
       {activeTab === 'integracoes' && (
         <div className="space-y-6">
-          <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden border border-mr-red/10">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-mr-red/10">
             <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50 flex flex-row items-center justify-between">
               <CardTitle className="text-lg flex items-center gap-2 text-gray-800 font-bold">
                 <div className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center text-white text-[10px] uppercase font-black">iF</div>
@@ -2077,7 +2077,7 @@ export default function Settings() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Client ID iFood</label>
+                  <label className="text-xs font-extrabold text-zinc-700">Client ID iFood</label>
                   <Input 
                     value={integrations.ifood.clientId} 
                     onChange={e => {
@@ -2090,7 +2090,7 @@ export default function Settings() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Client Secret iFood</label>
+                  <label className="text-xs font-extrabold text-zinc-700">Client Secret iFood</label>
                   <Input 
                     type="password"
                     value={integrations.ifood.clientSecret} 
@@ -2104,7 +2104,7 @@ export default function Settings() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Merchant ID (Loja)</label>
+                  <label className="text-xs font-extrabold text-zinc-700">Merchant ID (Loja)</label>
                   <Input 
                     value={integrations.ifood.merchantId} 
                     onChange={e => {
@@ -2134,7 +2134,7 @@ export default function Settings() {
                     { key: 'payment' as const,  label: 'Taxa de pagamento online',    hint: 'Cobrada sobre pagamentos pelo app' },
                   ]).map(({ key, label, hint }) => (
                     <div key={key} className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700">{label}</label>
+                      <label className="text-xs font-extrabold text-zinc-700">{label}</label>
                       <div className="relative">
                         <Input
                           value={ifoodFeeInputs[key]}
@@ -2163,7 +2163,7 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden border border-yellow-100">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-yellow-100">
             <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50 flex flex-row items-center justify-between">
               <CardTitle className="text-lg flex items-center gap-2 text-gray-800 font-bold">
                 <div className="w-8 h-8 rounded-lg bg-yellow-400 flex items-center justify-center text-black text-[10px] uppercase font-black">Zé</div>
@@ -2202,7 +2202,7 @@ export default function Settings() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Client ID Zé Delivery</label>
+                  <label className="text-xs font-extrabold text-zinc-700">Client ID Zé Delivery</label>
                   <Input 
                     value={integrations.ze.clientId} 
                     onChange={e => {
@@ -2215,7 +2215,7 @@ export default function Settings() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-gray-700">Client Secret Zé Delivery</label>
+                  <label className="text-xs font-extrabold text-zinc-700">Client Secret Zé Delivery</label>
                   <Input 
                     type="password"
                     value={integrations.ze.clientSecret} 
@@ -2235,7 +2235,7 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden p-6 border border-gray-100">
+          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden p-6 border border-gray-100">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${integrations.autoPolling ? 'bg-mr-red/10 text-mr-red' : 'bg-gray-100 text-gray-400'}`}>

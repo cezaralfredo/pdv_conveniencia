@@ -93,12 +93,12 @@ export default function Customers() {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900">Clientes</h2>
-          <p className="text-gray-500 text-sm mt-1">Gerencie sua base de clientes e contatos.</p>
+          <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Clientes</h2>
+          <p className="text-sm font-semibold text-stone-600 mt-1.5">Gerencie sua base de clientes e contatos.</p>
         </div>
         <Button 
           onClick={() => { setIsEditing(true); setCurrentCustomer({}); setCreditInput(''); }}
-          className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm w-full sm:w-auto h-12 px-6"
+          className="font-extrabold w-full sm:w-auto h-12 px-6"
         >
           <Plus className="mr-2 h-5 w-5" /> Novo Cliente
         </Button>
@@ -123,21 +123,21 @@ export default function Customers() {
                 <form onSubmit={handleSave} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700">Nome Completo *</label>
-                      <Input required className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={currentCustomer.name || ''} onChange={e => setCurrentCustomer({...currentCustomer, name: e.target.value})} placeholder="Ex: João da Silva" />
+                      <label className="text-xs font-extrabold text-zinc-700">Nome Completo *</label>
+                      <Input required className="h-12" value={currentCustomer.name || ''} onChange={e => setCurrentCustomer({...currentCustomer, name: e.target.value})} placeholder="Ex: João da Silva" />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-gray-700">Telefone / WhatsApp *</label>
-                      <Input required inputMode="tel" className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={currentCustomer.phone || ''} onChange={e => setCurrentCustomer({...currentCustomer, phone: formatPhone(e.target.value)})} placeholder="(00) 00000-0000" maxLength={15} />
+                      <label className="text-xs font-extrabold text-zinc-700">Telefone / WhatsApp *</label>
+                      <Input required inputMode="tel" className="h-12" value={currentCustomer.phone || ''} onChange={e => setCurrentCustomer({...currentCustomer, phone: formatPhone(e.target.value)})} placeholder="(00) 00000-0000" maxLength={15} />
                     </div>
                     <div className="space-y-2 md:col-span-2">
-                      <label className="text-sm font-semibold text-gray-700">Endereço</label>
-                      <Input className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors" value={currentCustomer.address || ''} onChange={e => setCurrentCustomer({...currentCustomer, address: e.target.value})} placeholder="Rua, Número, Bairro" />
+                      <label className="text-xs font-extrabold text-zinc-700">Endereço</label>
+                      <Input className="h-12" value={currentCustomer.address || ''} onChange={e => setCurrentCustomer({...currentCustomer, address: e.target.value})} placeholder="Rua, Número, Bairro" />
                     </div>
                     <div className="space-y-2 md:col-span-2">
-                      <label className="text-sm font-semibold text-gray-700">URL da Foto (Avatar)</label>
+                      <label className="text-xs font-extrabold text-zinc-700">URL da Foto (Avatar)</label>
                       <div className="flex gap-3">
-                        <Input className="h-12 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors flex-1" value={currentCustomer.avatarUrl || ''} onChange={e => setCurrentCustomer({...currentCustomer, avatarUrl: e.target.value})} placeholder="https://exemplo.com/avatar.jpg" />
+                        <Input className="h-12 flex-1" value={currentCustomer.avatarUrl || ''} onChange={e => setCurrentCustomer({...currentCustomer, avatarUrl: e.target.value})} placeholder="https://exemplo.com/avatar.jpg" />
                         {currentCustomer.avatarUrl && (
                           <div className="w-12 h-12 rounded-full border border-gray-200 overflow-hidden shrink-0 bg-gray-50">
                             <img src={currentCustomer.avatarUrl} alt="Preview" className="w-full h-full object-cover" onError={(e) => (e.currentTarget.src = '')} />
@@ -147,7 +147,7 @@ export default function Customers() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Saldo de Crédito (R$)</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Saldo de Crédito (R$)</label>
                     <div className="flex gap-3 items-start">
                       <div className="flex-1">
                         <div className="relative">
@@ -155,7 +155,7 @@ export default function Customers() {
                           <Input
                             type="text"
                             inputMode="numeric"
-                            className="h-12 pl-9 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors"
+                            className="h-12 pl-9"
                             value={creditInput}
                             onChange={e => setCreditInput(formatCurrencyInput(e.target.value))}
                             placeholder="0,00"
@@ -173,7 +173,7 @@ export default function Customers() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Tipo de Cliente</label>
+                    <label className="text-xs font-extrabold text-zinc-700">Tipo de Cliente</label>
                     <button
                       type="button"
                       onClick={() => setCurrentCustomer({ ...currentCustomer, isWholesale: !currentCustomer.isWholesale })}
@@ -210,7 +210,7 @@ export default function Customers() {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
               <Input 
                 placeholder="Buscar por nome ou telefone..." 
-                className="pl-12 h-12 rounded-xl border-gray-200 bg-white shadow-sm focus-visible:ring-mr-red"
+                className="pl-12 h-12"
                 value={search || ''}
                 onChange={(e) => setSearch(e.target.value)}
               />

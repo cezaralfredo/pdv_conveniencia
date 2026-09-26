@@ -103,13 +103,13 @@ export default function Stock() {
       {/* Cabeçalho — mesmo padrão de Produtos */}
       <div className="flex justify-between items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900">Estoque</h2>
-          <p className="text-gray-500 text-sm mt-1">Produtos com estoque baixo ou zerado.</p>
+          <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Estoque</h2>
+          <p className="text-sm font-semibold text-stone-600 mt-1.5">Produtos com estoque baixo ou zerado.</p>
         </div>
       </div>
 
       {/* Card principal */}
-      <div className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white border border-gray-100">
+      <div className="rounded-[20px] border border-[#e7e5df] overflow-hidden bg-white border border-gray-100">
 
         {/* Tabs dentro do card — igual a Produtos */}
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
@@ -214,7 +214,7 @@ export default function Stock() {
               </button>
             </div>
             <div className="p-6 space-y-2">
-              <label className="text-sm font-semibold text-gray-700">Nova quantidade em estoque</label>
+              <label className="text-xs font-extrabold text-zinc-700">Nova quantidade em estoque</label>
               <input
                 type="text"
                 inputMode="decimal"

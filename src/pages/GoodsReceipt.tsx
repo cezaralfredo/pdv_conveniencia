@@ -205,16 +205,11 @@ export default function GoodsReceipt() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+    <div className="max-w-3xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center shrink-0">
-          <Truck className="w-5 h-5 text-green-600" />
-        </div>
-        <div>
-          <h1 className="text-xl font-black text-gray-900">Recebimento de Mercadoria</h1>
-          <p className="text-sm text-gray-400">Dê entrada nos produtos que chegaram</p>
-        </div>
+      <div>
+        <h1 className="text-[28px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Recebimento</h1>
+        <p className="text-sm font-semibold text-stone-600 mt-1.5">Dê entrada nos produtos que chegaram do fornecedor.</p>
       </div>
 
       {/* Data + Fornecedor */}
@@ -359,7 +354,7 @@ export default function GoodsReceipt() {
           type="button"
           onClick={handleAddToList}
           disabled={!selectedProduct || costVal <= 0}
-          className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+          className="w-full h-11 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed text-stone-50 font-extrabold text-sm flex items-center justify-center gap-2 transition-colors"
         >
           <Plus className="w-4 h-4" />
           Adicionar à Lista

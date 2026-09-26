@@ -41,16 +41,15 @@ export default function ManagerAuthLogsPage() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
-        <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-          <ShieldCheck className="w-8 h-8 text-mr-red" />
+        <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900 flex items-center gap-3">
           Autorizações Gerenciais
         </h2>
-        <p className="text-gray-500 text-sm mt-1">
+        <p className="text-sm font-semibold text-stone-600 mt-1.5">
           Histórico de solicitações de senha com data, hora, motivo e resultado.
         </p>
       </div>
 
-      <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
+      <Card className="rounded-[20px] border border-[#e7e5df] overflow-hidden bg-white">
         <CardHeader className="border-b border-gray-100 bg-gray-50/50">
           <CardTitle className="text-lg text-gray-800">Consulta</CardTitle>
           <div className="relative max-w-md mt-3">

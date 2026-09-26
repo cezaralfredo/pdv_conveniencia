@@ -152,8 +152,8 @@ export default function StockLedger() {
       {/* Cabeçalho */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-2xl font-black text-gray-900">Extrato de Estoque</h2>
-          <p className="text-sm text-gray-400 mt-0.5">Histórico completo de movimentações</p>
+          <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Extrato de Estoque</h2>
+          <p className="text-sm font-semibold text-stone-600 mt-1.5">Histórico completo de movimentações</p>
         </div>
         <button
           onClick={handleSearch}

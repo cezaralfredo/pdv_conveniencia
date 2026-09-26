@@ -81,45 +81,38 @@ export default function CardFees() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-safe">
       <div>
-        <h2 className="text-3xl font-bold text-mr-red flex items-center gap-3">
-          <CreditCard className="w-8 h-8" />
+        <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900 flex items-center gap-3">
           Taxas de Cartão
         </h2>
-        <p className="text-gray-500 text-sm mt-1">Configure as taxas cobradas pelo operador de cartão.</p>
+        <p className="text-sm font-semibold text-stone-600 mt-1.5">Configure as taxas cobradas pelo operador de cartão.</p>
       </div>
 
       {/* Stats do caixa aberto */}
       {openRegister && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Card className="border-blue-200 bg-blue-50/50">
+          {([
+            ['Débito', 'bg-blue-600', totalDebito, qtDebito],
+            ['Crédito', 'bg-green-600', totalCredito, qtCredito],
+            ['Parcelado', 'bg-violet-600', totalParcelado, qtParcelado],
+          ] as const).map(([label, dot, total, qt]) => (
+            <Card key={label} className="rounded-[20px]">
+              <CardContent className="p-4">
+                <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-stone-600 mb-1.5">
+                  <span className={`h-[7px] w-[7px] rounded-full ${dot}`} />{label}
+                </p>
+                <p className="font-display text-[22px] leading-none font-extrabold tabular-nums text-zinc-900">{fmtBRL(total)}</p>
+                <p className="text-xs font-semibold text-zinc-500 mt-1">{qt} venda{qt !== 1 ? 's' : ''}</p>
+              </CardContent>
+            </Card>
+          ))}
+          <Card className="rounded-[20px] border-0 bg-zinc-900 text-stone-50">
             <CardContent className="p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 mb-1">Débito</p>
-              <p className="text-lg font-black text-gray-900">{fmtBRL(totalDebito)}</p>
-              <p className="text-xs text-gray-500">{qtDebito} venda{qtDebito !== 1 ? 's' : ''}</p>
-            </CardContent>
-          </Card>
-          <Card className="border-green-200 bg-green-50/50">
-            <CardContent className="p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-green-600 mb-1">Crédito</p>
-              <p className="text-lg font-black text-gray-900">{fmtBRL(totalCredito)}</p>
-              <p className="text-xs text-gray-500">{qtCredito} venda{qtCredito !== 1 ? 's' : ''}</p>
-            </CardContent>
-          </Card>
-          <Card className="border-violet-200 bg-violet-50/50">
-            <CardContent className="p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-violet-600 mb-1">Parcelado</p>
-              <p className="text-lg font-black text-gray-900">{fmtBRL(totalParcelado)}</p>
-              <p className="text-xs text-gray-500">{qtParcelado} venda{qtParcelado !== 1 ? 's' : ''}</p>
-            </CardContent>
-          </Card>
-          <Card className="border-orange-200 bg-orange-50/50">
-            <CardContent className="p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-orange-600 mb-1 flex items-center gap-1">
-                <TrendingDown size={11} />
-                Taxa Total
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 mb-1.5 flex items-center gap-1">
+                <TrendingDown size={12} />
+                Taxa total
               </p>
-              <p className="text-lg font-black text-orange-700">{fmtBRL(totalCardFees)}</p>
-              <p className="text-xs text-gray-500">caixa aberto</p>
+              <p className="font-display text-[22px] leading-none font-extrabold tabular-nums text-amber-400">{fmtBRL(totalCardFees)}</p>
+              <p className="text-xs font-semibold text-zinc-400 mt-1">caixa aberto</p>
             </CardContent>
           </Card>
         </div>
@@ -127,13 +120,10 @@ export default function CardFees() {
 
       {/* Formulário */}
       <form onSubmit={handleSave}>
-        <Card className="border-purple-200">
+        <Card className="rounded-[22px]">
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base text-purple-900">
-              <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
-                <CreditCard className="w-4 h-4 text-purple-700" />
-              </div>
-              Configurar Taxas
+            <CardTitle className="text-[19px]">
+              Configurar taxas
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -202,17 +192,18 @@ function FeeField({
 }) {
   return (
     <div className="space-y-3">
-      <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
+      <h4 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
         <span className={`w-2 h-2 rounded-full ${dotColor} inline-block`} />
         {label}
       </h4>
-      <div className="flex gap-2">
+      <div role="group" aria-label={`Tipo de taxa — ${label}`} className="flex gap-1 rounded-xl bg-[#f4f3ef] p-1">
         {(['percent', 'fixed'] as const).map(t => (
           <button
             key={t}
             type="button"
+            aria-pressed={feeType === t}
             onClick={() => onTypeChange(t)}
-            className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${feeType === t ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-500'}`}
+            className={`flex-1 h-9 rounded-[9px] text-[13px] font-extrabold transition-colors ${feeType === t ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
           >
             {t === 'percent' ? '% Porcentagem' : 'R$ Valor Fixo'}
           </button>
@@ -228,7 +219,7 @@ function FeeField({
             inputMode="numeric"
             value={feeValue > 0 ? feeValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
             onChange={e => { const f = formatCurrencyInput(e.target.value); onValueChange(parseCurrency(f)); }}
-            className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
+            className="h-12 pl-9 text-base font-bold tabular-nums"
             placeholder="0,00"
           />
         ) : (
@@ -238,13 +229,13 @@ function FeeField({
             step="0.01"
             value={feeValue || ''}
             onChange={e => onValueChange(parseFloat(e.target.value) || 0)}
-            className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
+            className="h-12 pl-9 text-base font-bold tabular-nums"
             placeholder="0"
           />
         )}
       </div>
       {feeValue > 0 && (
-        <p className="text-xs text-purple-600 font-medium">
+        <p className="text-xs text-stone-600 font-semibold">
           Ex: venda R$100 → taxa{' '}
           {feeType === 'percent'
             ? `${feeValue.toFixed(2).replace('.', ',')}% = R$ ${feeValue.toFixed(2).replace('.', ',')}`

@@ -313,25 +313,24 @@ export default function EmployeeAdvances() {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-            <HandCoins className="w-8 h-8 text-amber-500" />
+          <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900 flex items-center gap-3">
             Vales de Funcionários
           </h2>
-          <p className="text-gray-500 text-sm mt-1">Adiantamentos salariais, extrato por funcionário e desconto no pagamento.</p>
+          <p className="text-sm font-semibold text-stone-600 mt-1.5">Adiantamentos salariais, extrato por funcionário e desconto no pagamento.</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
           <Button variant="outline" onClick={() => openEmployeeForm()} className="h-12 px-5 rounded-xl flex-1 sm:flex-none">
             <Users className="mr-2 h-5 w-5" /> Novo Funcionário
           </Button>
           <Button onClick={() => openAdvance()} disabled={summary.activeEmployees === 0}
-            className="bg-mr-yellow hover:bg-mr-yellow-dark text-mr-red-dark font-bold rounded-xl shadow-sm h-12 px-6 flex-1 sm:flex-none">
+            className="font-extrabold h-12 px-6 flex-1 sm:flex-none">
             <Plus className="mr-2 h-5 w-5" /> Novo Vale
           </Button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Vales em aberto</p>
@@ -340,7 +339,7 @@ export default function EmployeeAdvances() {
             <div className="w-11 h-11 rounded-xl bg-amber-100 flex items-center justify-center shrink-0"><Clock className="w-5 h-5 text-amber-600" /></div>
           </CardContent>
         </Card>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Vales neste mês ({summary.monthCount})</p>
@@ -349,7 +348,7 @@ export default function EmployeeAdvances() {
             <div className="w-11 h-11 rounded-xl bg-blue-100 flex items-center justify-center shrink-0"><Wallet className="w-5 h-5 text-blue-600" /></div>
           </CardContent>
         </Card>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Funcionários ativos</p>
@@ -360,7 +359,7 @@ export default function EmployeeAdvances() {
         </Card>
       </div>
 
-      <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
+      <Card className="rounded-[20px] border border-[#e7e5df] overflow-hidden bg-white">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
           <div className="relative w-full sm:flex-1 sm:max-w-md">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />

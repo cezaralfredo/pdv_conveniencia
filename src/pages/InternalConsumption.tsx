@@ -323,7 +323,7 @@ export default function InternalConsumptionPage() {
           </div>
         </div>
 
-        <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden flex-1">
+        <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden flex-1">
           <CardContent className="p-0 h-full overflow-auto overflow-x-auto">
             {consumptions.length === 0 ? (
               <div className="p-8 text-center text-gray-500 flex flex-col items-center justify-center h-full">
@@ -536,7 +536,7 @@ export default function InternalConsumptionPage() {
               ))}
             </div>
           ) : (
-            <Card className="border-0 shadow-sm rounded-2xl bg-white overflow-hidden">
+            <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden">
               <CardContent className="p-0 overflow-x-auto">
                 <table className="w-full text-sm text-left min-w-[500px]">
                   <thead className="text-[10px] text-gray-400 uppercase font-black bg-gray-50 border-b border-gray-100">
