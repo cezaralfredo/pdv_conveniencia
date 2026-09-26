@@ -2524,9 +2524,12 @@ export const hasPermission = (permission: Permission): boolean => {
   // que trata os dois como admin) — sem depender de 'vales' gravado no papel.
   if (permission === 'vales' && isManagerialRole(user.roleId)) return true;
 
+  // Perfis ainda não chegaram do servidor: libera até sincronizar (o servidor
+  // continua exigindo a permissão em cada rota). Olha o estado cru — getRoles()
+  // devolve os perfis PADRÃO quando vazio, e aí um perfil criado nas
+  // Configurações não era achado e o usuário ia parar no login ao recarregar.
+  if (state.roles.length === 0) return true;
   const roles = getRoles();
-  // Roles not loaded yet — user is authenticated, allow access until data is ready
-  if (roles.length === 0) return true;
 
   const role = roles.find(r => r.id === user.roleId);
   return role?.permissions.includes(permission) || false;

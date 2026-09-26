@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock, AlertTriangle, RefreshCw, ArrowRight } from "lucide-react";
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole, getPayables, getReceivables } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -8,7 +7,6 @@ import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/ut
 import { useDataSync } from '@/hooks/useDataSync';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { BarChart, Bar, Cell, LabelList, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 
 const getProductColor = (name: string) => {
@@ -422,603 +420,386 @@ export default function Dashboard() {
     setLastUpdated(new Date());
   };
 
-  return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 relative overflow-hidden">
-      {/* Background Decoration */}
-      <div className="absolute -top-24 -right-24 w-64 sm:w-96 h-64 sm:h-96 bg-mr-yellow/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
-      <div className="absolute top-1/2 -left-24 w-48 sm:w-72 h-48 sm:h-72 bg-blue-500/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
-      
-      {/* Mobile Banner */}
-      <div className="md:hidden bg-gradient-to-br from-mr-red via-mr-red-dark to-black rounded-3xl p-5 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-white/5">
-        <div className="relative z-10">
-          <h2 className="text-2xl sm:text-3xl font-black mb-1 tracking-tight">Olá, {currentUser?.name?.split(' ')[0] || 'Usuário'}! 👋</h2>
-          <div className="flex items-center gap-2">
-            <p className="text-mr-yellow font-bold text-xs uppercase tracking-[0.2em] opacity-90">Resumo do dia</p>
-            {!currentRegister && !showStockDashboard && (
-              <span className="bg-red-500/20 text-red-200 text-[10px] px-2 py-0.5 rounded-full border border-red-500/30 font-bold uppercase tracking-wider animate-pulse">
-                Caixa Fechado
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-mr-yellow opacity-10 rounded-full blur-3xl"></div>
-        <div className="absolute -left-4 -top-4 w-24 h-24 bg-white opacity-5 rounded-full blur-2xl"></div>
-      </div>
+  // ── Visual "balcão" (mesmo do PDV e do catálogo) ──
+  // Números de dinheiro (vendas, lucro, ticket, caixa, a pagar/receber) só
+  // para admin e gerente. Os demais perfis veem a situação do caixa,
+  // atalhos e o estoque — sem nenhum valor em R$.
+  const showFinance = canSeeProfit && !isEstoquista;
 
-      {/* Desktop Header */}
-      <div className="hidden md:flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-            Olá, {currentUser?.name?.split(' ')[0] || 'Usuário'} <span className="inline-block">👋</span>
-          </h1>
-          <p className="text-sm text-gray-400 font-medium mt-0.5 capitalize">
-            {format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
-          </p>
-        </div>
-        {!showStockDashboard && (
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
-              {(['hoje', 'ontem', '7dias', '30dias'] as const).map(p => (
-                <button
-                  key={p}
-                  onClick={() => setPeriod(p)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${period === p ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                  {periodLabels[p]}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={refreshDashboard}
-              className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-600 font-medium transition-colors"
-              title="Atualizar agora"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Atualizado às {format(lastUpdated, 'HH:mm')}
-            </button>
-          </div>
+  useEffect(() => {
+    if (document.getElementById('pos-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'pos-fonts';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Manrope:wght@500;600;700;800&display=swap';
+    document.head.appendChild(link);
+  }, []);
+
+  const firstName = currentUser?.name?.split(' ')[0] || 'Usuário';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const periodSalesLabel = period === 'hoje' ? 'VENDAS HOJE' : period === 'ontem' ? 'VENDAS ONTEM' : `VENDAS · ${periodLabels[period].toUpperCase()}`;
+  const salesDelta = period === 'hoje' && yesterdayStats.total > 0
+    ? Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)
+    : null;
+  const ticketDelta = period === 'hoje' && yesterdayStats.ticket > 0
+    ? Math.round(((averageTicket - yesterdayStats.ticket) / yesterdayStats.ticket) * 100)
+    : null;
+  const chartMax = Math.max(1, ...periodChartData.map(d => Number(d.total) || 0));
+  const chartEmpty = periodChartData.every(d => (Number(d.total) || 0) <= 0);
+  const chartTick = (name: string) => (period === 'hoje' || period === 'ontem') ? `${parseInt(name, 10)}h` : name;
+  const chartStep = period === '30dias' ? 5 : period === '7dias' ? 1 : 2;
+
+  const display = { fontFamily: "'Bricolage Grotesque', Manrope, system-ui, sans-serif" } as const;
+  const cardCls = 'rounded-[22px] border border-[#e7e5df] bg-white';
+  const labelCls = 'text-[11px] font-extrabold tracking-[0.05em] text-stone-600';
+
+  const productThumb = (name: string, imageUrl?: string) => (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f4f3ef] text-[11px] font-extrabold text-stone-500">
+      {imageUrl ? <img src={imageUrl} alt="" loading="lazy" className="h-9 w-9 object-contain mix-blend-multiply" /> : getProductInitials(name)}
+    </span>
+  );
+
+  const stockChip = (stock: number, unit?: string) => (
+    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-extrabold tabular-nums ${stock <= 0 ? 'bg-stone-100 text-stone-600' : stock <= 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-800'}`}>
+      {stock <= 0 ? 'Esgotado' : `${stock} ${unit || 'un'}`}
+    </span>
+  );
+
+  const registerPill = currentRegister ? (
+    <span className="flex h-9 items-center gap-2 rounded-full bg-zinc-800 px-3.5 text-[13px] font-bold text-stone-100">
+      <span className="h-2 w-2 rounded-full bg-green-400" />
+      Caixa aberto{showFinance ? ` · ${formatCurrency(cashCurrentBalance)} na gaveta` : ''}
+    </span>
+  ) : (
+    <span className="flex h-9 items-center gap-2 rounded-full bg-red-950 px-3.5 text-[13px] font-bold text-red-200">
+      <span className="h-2 w-2 rounded-full bg-red-400" />
+      Caixa fechado
+    </span>
+  );
+
+  const heroButtons = (
+    <div className="flex flex-wrap items-center gap-2">
+      {registerPill}
+      {!currentRegister && hasPermission('caixa') && (
+        <button type="button" onClick={() => navigate('/painel/caixa')} className="flex h-9 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-[13px] font-extrabold text-zinc-900 hover:bg-amber-400">
+          <Unlock className="h-3.5 w-3.5" /> Abrir caixa
+        </button>
+      )}
+      {currentRegister && hasPermission('pdv') && (
+        <button type="button" onClick={() => navigate('/painel/pdv')} className="h-9 rounded-full border border-zinc-600 px-4 text-[13px] font-bold text-stone-50 hover:bg-zinc-800">
+          Abrir PDV
+        </button>
+      )}
+    </div>
+  );
+
+  const lowStockBanner = productsReady && lowStock > 0 && (
+    <section aria-label="Reposição" className="flex flex-col gap-3 rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3.5 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><AlertTriangle className="h-5 w-5" /></span>
+        <p className="text-[15px] font-extrabold text-amber-900">{lowStock} {lowStock === 1 ? 'produto precisa' : 'produtos precisam'} de reposição</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        {hasPermission('produtos') && (
+          <button type="button" onClick={() => navigate('/painel/estoque')} className="h-10 rounded-xl border border-amber-500 bg-white px-4 text-[13px] font-extrabold text-amber-800 hover:bg-amber-100">Ver críticos</button>
+        )}
+        {hasPermission('pedido_compra') && (
+          <button type="button" onClick={() => navigate('/painel/pedido-compra')} className="h-10 rounded-xl bg-zinc-900 px-4 text-[13px] font-extrabold text-stone-50 hover:bg-zinc-700">Gerar pedido de compra</button>
         )}
       </div>
+    </section>
+  );
 
-      {!currentRegister && !showStockDashboard && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-4 text-amber-800 shadow-sm animate-in fade-in slide-in-from-top-2 duration-500">
-          <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center shrink-0">
-            <Wallet className="w-6 h-6 text-amber-600" />
+  const criticalList = (
+    <section aria-label="Estoque crítico" className={`${cardCls} flex flex-col gap-1 p-5`}>
+      <div className="flex items-baseline justify-between pb-1.5">
+        <h2 className="m-0 text-xl font-extrabold" style={display}>Estoque crítico</h2>
+        {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver todos</button>}
+      </div>
+      {lowStockProducts.slice(0, 5).map(product => (
+        <div key={product.id} className="flex items-center gap-3 border-b border-[#f0eee9] px-1 py-2 last:border-0">
+          {productThumb(product.name, product.imageUrl)}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-extrabold">{product.name}</p>
+            <p className="text-xs font-semibold text-stone-500">{product.category}</p>
           </div>
-          <div className="flex-1">
-            <h3 className="font-bold text-lg">Caixa Fechado</h3>
-            <p className="text-sm opacity-90">Abra o caixa para registrar vendas e ver as métricas financeiras de hoje.</p>
-          </div>
-          <button
-            onClick={() => navigate('/painel/caixa')}
-            className="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors shadow-sm"
-          >
-            <Unlock className="w-4 h-4" />
-            Abrir Caixa
-          </button>
+          {stockChip(product.stock, product.unit)}
+        </div>
+      ))}
+      {lowStockProducts.length === 0 && (
+        <div className="flex flex-1 flex-col items-center justify-center py-10 text-stone-400">
+          <Package className="mb-2 h-10 w-10 opacity-40" />
+          <p className="text-sm font-semibold">Estoque em dia.</p>
         </div>
       )}
+    </section>
+  );
 
-      {showStockDashboard ? (
-        <div className="w-full animate-in fade-in duration-500">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mb-6">
-            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-                <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Produtos</CardTitle>
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center shadow-inner shrink-0">
-                  <Package className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
-                </div>
-              </CardHeader>
-              <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-                <div className="text-lg sm:text-3xl font-black text-gray-900 tracking-tight">{products.length}</div>
-                <p className="text-xs font-medium text-gray-500 mt-2 bg-gray-50 w-fit px-2 py-1 rounded-full tracking-wide">Cadastrados no catálogo</p>
-              </CardContent>
-            </Card>
-
-            <Card onClick={() => hasPermission('produtos') && navigate('/painel/estoque')} className={`border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm ${hasPermission('produtos') ? 'cursor-pointer' : ''}`}>
-              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-                <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Estoque Baixo</CardTitle>
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-orange-50 flex items-center justify-center shadow-inner shrink-0">
-                  <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-orange-600" />
-                </div>
-              </CardHeader>
-              <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-                <div className="text-lg sm:text-3xl font-black text-orange-600 tracking-tight">{lowStockProducts.length}</div>
-                <p className="text-xs font-medium text-orange-600 mt-2 bg-orange-50 w-fit px-2 py-1 rounded-full tracking-wide">Menos de 10 unidades</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 bg-white/80 backdrop-blur-sm">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 p-3 sm:p-6">
-                <CardTitle className="text-[10px] sm:text-sm font-semibold text-gray-600 uppercase tracking-wider">Esgotados</CardTitle>
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-red-50 flex items-center justify-center shadow-inner shrink-0">
-                  <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5 text-red-600" />
-                </div>
-              </CardHeader>
-              <CardContent className="p-3 sm:p-6 pt-0 sm:pt-0">
-                <div className="text-lg sm:text-3xl font-black text-red-600 tracking-tight">{outOfStockProducts.length}</div>
-                <p className="text-xs font-medium text-red-600 mt-2 bg-red-50 w-fit px-2 py-1 rounded-full tracking-wide">Estoque zerado</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-            <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
-              <CardHeader className="border-b border-gray-50 bg-gray-50/30">
-                <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                  <ShoppingCart className="w-5 h-5 text-orange-500" />
-                  Estoque Baixo (Requer Reposição)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-6 h-[400px] overflow-y-auto custom-scrollbar">
-                <div className="space-y-3">
-                  {lowStockProducts.map(product => (
-                    <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-orange-200 transition-colors group">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 flex items-center justify-center">
-                          <Package className="w-5 h-5 text-gray-300" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
-                          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="px-2 py-1 bg-orange-50 rounded-lg">
-                          <p className="font-black text-orange-600 text-xs">{product.stock} {product.unit || 'un'}</p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {lowStockProducts.length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                      <Package className="w-12 h-12 mb-2 opacity-20" />
-                      <p>Nenhum produto com estoque baixo.</p>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="col-span-1 border border-gray-100 shadow-sm bg-white/80 backdrop-blur-sm overflow-hidden flex flex-col">
-              <CardHeader className="border-b border-gray-50 bg-gray-50/30">
-                <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                  <ShoppingCart className="w-5 h-5 text-red-500" />
-                  Produtos Esgotados
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-6 h-[400px] overflow-y-auto custom-scrollbar">
-                <div className="space-y-3">
-                  {outOfStockProducts.map(product => (
-                    <div key={product.id} className="flex items-center justify-between p-3 bg-white border border-gray-50 rounded-2xl shadow-sm hover:border-red-200 transition-colors group">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gray-50 shrink-0 border border-gray-100 flex items-center justify-center">
-                          <Package className="w-5 h-5 text-gray-300" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
-                          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="px-2 py-1 bg-red-50 rounded-lg">
-                          <p className="font-black text-red-600 text-xs">0 {product.unit || 'un'}</p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {products.filter(p => p.stock <= 0).length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                      <Package className="w-12 h-12 mb-2 opacity-20" />
-                      <p>Nenhum produto esgotado.</p>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      ) : (
-        <div className="w-full animate-in fade-in duration-500">
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-4">
-            <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center shrink-0">
-                    <TrendingUp className="w-4 h-4 text-green-600" />
-                  </div>
-                  <span className="text-xs font-semibold text-gray-500">Vendas {period === 'hoje' ? 'Hoje' : periodLabels[period]}</span>
-                </div>
-                {metricsReady ? <>
-                  <div className="text-2xl font-black text-gray-900 tracking-tight">{formatCurrency(periodTotal)}</div>
-                  {period === 'hoje' && yesterdayStats.total > 0 ? (
-                    <p className="text-xs font-medium text-gray-400 mt-1.5">
-                      Ontem: {formatCurrency(yesterdayStats.total)}{' '}
-                      <span className={totalToday >= yesterdayStats.total ? 'text-green-600 font-bold' : 'text-red-500 font-bold'}>
-                        {totalToday >= yesterdayStats.total ? '+' : ''}{Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)}% {totalToday >= yesterdayStats.total ? '↗' : '↘'}
-                      </span>
-                    </p>
-                  ) : <p className="text-xs font-medium text-gray-400 mt-1.5">Faturamento do período</p>}
-                </> : <><Skeleton className="h-7 w-24 mb-2" /><Skeleton className="h-3 w-28" /></>}
-              </CardContent>
-            </Card>
-
-            {canSeeProfit ? (
-              <Card onClick={() => hasPermission('relatorios') && navigate('/painel/relatorios')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-3">
-                    <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
-                      <DollarSign className="w-4 h-4 text-amber-600" />
-                    </div>
-                    <span className="text-xs font-semibold text-gray-500">Lucro Bruto</span>
-                  </div>
-                  {metricsReady ? <>
-                    <div className="text-2xl font-black text-gray-900 tracking-tight">{formatCurrency(periodProfit)}</div>
-                    <p className="text-xs font-medium text-gray-400 mt-1.5">
-                      Margem {periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1) : '0,0'}%
-                    </p>
-                  </> : <><Skeleton className="h-7 w-24 mb-2" /><Skeleton className="h-3 w-20" /></>}
-                </CardContent>
-              </Card>
-            ) : (
-              <Card className="border border-gray-100 shadow-sm bg-white">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-3">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0">
-                      <Package className="w-4 h-4 text-indigo-600" />
-                    </div>
-                    <span className="text-xs font-semibold text-gray-500">Itens Vendidos</span>
-                  </div>
-                  {metricsReady ? <>
-                    <div className="text-2xl font-black text-gray-900 tracking-tight">{itemsSoldToday}</div>
-                    <p className="text-xs font-medium text-gray-400 mt-1.5">Unidades no caixa</p>
-                  </> : <><Skeleton className="h-7 w-16 mb-2" /><Skeleton className="h-3 w-20" /></>}
-                </CardContent>
-              </Card>
-            )}
-
-            <Card onClick={() => hasPermission('pedidos') && navigate('/painel/pedidos')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center shrink-0">
-                    <ShoppingCart className="w-4 h-4 text-purple-600" />
-                  </div>
-                  <span className="text-xs font-semibold text-gray-500">Pedidos</span>
-                </div>
-                {metricsReady ? <>
-                  <div className="text-2xl font-black text-gray-900 tracking-tight">{periodOrders}</div>
-                  <p className="text-xs font-medium text-gray-400 mt-1.5">{periodOrders === 1 ? '1 pedido concluído' : `${periodOrders} pedidos concluídos`}</p>
-                </> : <><Skeleton className="h-7 w-12 mb-2" /><Skeleton className="h-3 w-24" /></>}
-              </CardContent>
-            </Card>
-
-            <Card onClick={() => hasPermission('vendas') && navigate('/painel/vendas')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-                    <Wallet className="w-4 h-4 text-blue-600" />
-                  </div>
-                  <span className="text-xs font-semibold text-gray-500">Ticket Médio</span>
-                </div>
-                {metricsReady ? <>
-                  <div className="text-2xl font-black text-gray-900 tracking-tight">{formatCurrency(periodTicket)}</div>
-                  {period === 'hoje' && yesterdayStats.ticket > 0 ? (
-                    <p className={`text-xs font-bold mt-1.5 flex items-center gap-1 ${averageTicket >= yesterdayStats.ticket ? 'text-green-600' : 'text-red-500'}`}>
-                      {averageTicket >= yesterdayStats.ticket ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                      {averageTicket >= yesterdayStats.ticket ? '+' : ''}{Math.round(((averageTicket - yesterdayStats.ticket) / yesterdayStats.ticket) * 100)}% vs ontem
-                    </p>
-                  ) : <p className="text-xs font-medium text-gray-400 mt-1.5">Por venda no período</p>}
-                </> : <><Skeleton className="h-7 w-20 mb-2" /><Skeleton className="h-3 w-20" /></>}
-              </CardContent>
-            </Card>
-
-            <Card onClick={() => hasPermission('caixa') && navigate('/painel/caixa')} className="border border-gray-100 shadow-sm bg-white cursor-pointer">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
-                    <Wallet className="w-4 h-4 text-orange-600" />
-                  </div>
-                  <span className="text-xs font-semibold text-gray-500">Caixa Atual</span>
-                </div>
-                {metricsReady ? <>
-                  <div className={`text-2xl font-black tracking-tight ${cashCurrentBalance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
-                    {currentRegister ? formatCurrency(cashCurrentBalance) : '—'}
-                  </div>
-                  <p className="text-xs font-medium text-gray-400 mt-1.5">
-                    {currentRegister ? `Inicial ${formatCurrency(cashOpeningBalance)}` : 'Caixa fechado'}
-                  </p>
-                </> : <><Skeleton className="h-7 w-24 mb-2" /><Skeleton className="h-3 w-20" /></>}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Aviso de estoque + atalho pra gerar pedido de compra */}
-          {productsReady && lowStock > 0 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
-              <div className="flex items-center gap-2 flex-1 min-w-0">
-                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-                <p className="text-sm font-semibold text-amber-800">{lowStock} {lowStock === 1 ? 'produto precisa' : 'produtos precisam'} de reposição</p>
+  return (
+    <div className="flex flex-col gap-5 text-zinc-900" style={{ fontFamily: 'Manrope, system-ui, -apple-system, sans-serif' }}>
+      {showFinance ? (
+        <>
+          {/* Faixa principal: vendas do período + gráfico */}
+          <section aria-label="Resumo" className="grid gap-6 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)]">
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="m-0 text-2xl font-extrabold sm:text-[26px]" style={display}>{greeting}, {firstName}</h1>
+                <span className="text-sm font-semibold text-zinc-400 first-letter:uppercase">{format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}</span>
               </div>
-              <div className="flex gap-2 shrink-0">
-                <button
-                  onClick={() => navigate('/painel/estoque')}
-                  className="px-4 py-2 rounded-lg border border-amber-300 text-amber-700 text-xs font-bold hover:bg-amber-100 transition-colors whitespace-nowrap"
-                >
-                  Ver críticos
-                </button>
-                {hasPermission('pedido_compra') && (
-                  <button
-                    onClick={() => navigate('/painel/pedido-compra')}
-                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors whitespace-nowrap"
-                  >
-                    Gerar pedido de compra
-                  </button>
+              <span className="mt-1 text-xs font-extrabold tracking-[0.06em] text-zinc-400">{periodSalesLabel}</span>
+              {metricsReady ? (
+                <span className="text-[44px] font-extrabold leading-[0.95] tabular-nums text-amber-400 sm:text-[60px]" style={display}>{formatCurrency(periodTotal)}</span>
+              ) : <Skeleton className="h-14 w-64 bg-zinc-800" />}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {salesDelta !== null && metricsReady && (
+                  <span className={`rounded-lg px-2.5 py-1 text-[13px] font-extrabold ${salesDelta >= 0 ? 'bg-green-900 text-green-200' : 'bg-red-950 text-red-200'}`}>
+                    {salesDelta >= 0 ? '+' : ''}{salesDelta}% vs ontem
+                  </span>
                 )}
+                <span className="text-[13px] font-semibold text-zinc-400">
+                  {period === 'hoje' && yesterdayStats.total > 0 ? `Ontem: ${formatCurrency(yesterdayStats.total)}` : `${periodOrders} ${periodOrders === 1 ? 'venda' : 'vendas'} no período`}
+                </span>
               </div>
+              <div className="mt-1">{heroButtons}</div>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white overflow-hidden flex flex-col">
-          <CardHeader className="border-b border-gray-50">
-            <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-mr-yellow" />
-              Vendas por {period === 'hoje' || period === 'ontem' ? 'Hora' : 'Dia'} ({period === 'hoje' ? 'Hoje' : periodLabels[period]})
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4 flex-1 flex flex-col min-h-[300px]">
-            <div className="grid grid-cols-3 gap-2 mb-3">
-              <div className="bg-gray-50 rounded-lg px-2 py-1.5 text-center">
-                <p className="text-sm font-black text-gray-900">{periodOrders} venda{periodOrders === 1 ? '' : 's'}</p>
-                <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">Total</p>
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <button type="button" onClick={refreshDashboard} title="Atualizar agora" className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-200">
+                  <RefreshCw className="h-3.5 w-3.5" /> {format(lastUpdated, 'HH:mm')}
+                </button>
+                <div role="group" aria-label="Período" className="flex gap-1 rounded-xl bg-zinc-800 p-1">
+                  {(['hoje', 'ontem', '7dias', '30dias'] as const).map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setPeriod(p)}
+                      aria-pressed={period === p}
+                      className={`h-8 rounded-lg px-3 text-[13px] font-extrabold transition-colors ${period === p ? 'bg-amber-500 text-zinc-900' : 'text-zinc-300 hover:text-white'}`}
+                    >
+                      {periodLabels[p]}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="bg-gray-50 rounded-lg px-2 py-1.5 text-center">
-                <p className="text-sm font-black text-gray-900 truncate">{periodPeakEntry ? periodPeakEntry.name : '—'}</p>
-                <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">{period === 'hoje' || period === 'ontem' ? 'Melhor horário' : 'Melhor dia'}</p>
-              </div>
-              <div className="bg-gray-50 rounded-lg px-2 py-1.5 text-center">
-                <p className="text-sm font-black text-gray-900 truncate">{formatCurrency(periodTotal)}</p>
-                <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">Total vendido</p>
-              </div>
-            </div>
-            <div className="w-full h-[220px]">
-              {periodChartData.every(item => (Number(item.total) || 0) <= 0) ? (
-                <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 flex flex-col items-center justify-center text-gray-400">
-                  <TrendingUp className="w-10 h-10 mb-2 opacity-20" />
-                  <p className="text-sm font-medium">Nenhuma venda no período</p>
+              {chartEmpty ? (
+                <div className="flex h-[168px] flex-col items-center justify-center rounded-2xl bg-zinc-800/60 text-zinc-500">
+                  <TrendingUp className="mb-2 h-8 w-8 opacity-50" />
+                  <p className="text-sm font-semibold">Nenhuma venda no período</p>
                 </div>
               ) : (
-              <div className="h-full rounded-2xl bg-gradient-to-b from-gray-50 to-white border border-gray-100 pr-3 pt-4">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={periodChartData} margin={{ top: 18, right: 4, left: 4, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef2f7" />
-                    <XAxis
-                      dataKey="name"
-                      axisLine={false}
-                      tickLine={false}
-                      interval={period === '30dias' ? 3 : period === '7dias' ? 0 : 1}
-                      tickFormatter={(value) => (period === 'hoje' || period === 'ontem') ? `${parseInt(value, 10)}h` : value}
-                      tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 600 }}
-                    />
-                    <YAxis hide domain={[0, (max) => max * 1.3]} />
-                    <Tooltip
-                      cursor={{ fill: '#fef3c7', radius: 8 }}
-                      formatter={(value) => [formatCurrency(value), 'Vendas']}
-                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', fontSize: '12px' }}
-                    />
-                    <Bar dataKey="total" radius={[6, 6, 0, 0]} maxBarSize={26} isAnimationActive={false}>
-                      {periodChartData.map((entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={periodPeakEntry && entry.name === periodPeakEntry.name ? '#f59e0b' : '#fde68a'}
-                        />
-                      ))}
-                      <LabelList
-                        dataKey="total"
-                        position="top"
-                        style={{ fontSize: 10, fontWeight: 700, fill: '#b45309' }}
-                        formatter={(value) =>
-                          periodPeakEntry && value === periodPeakEntry.total && value > 0 ? formatCurrency(value) : ''
-                        }
-                      />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="col-span-1 border border-gray-100 shadow-sm bg-white overflow-hidden flex flex-col">
-          <CardHeader className="border-b border-gray-50 flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-mr-yellow" />
-              Mais Vendidos
-            </CardTitle>
-            {hasPermission('relatorios') && (
-              <button onClick={() => navigate('/painel/relatorios')} className="text-xs font-semibold text-mr-red hover:underline">Ver relatório</button>
-            )}
-          </CardHeader>
-          <CardContent className="pt-4 flex-1 flex flex-col">
-            <div className="space-y-3 flex-1 min-h-[220px]">
-              {periodBestSellers.map((item, index) => (
-                <div key={index} className="flex items-center justify-between p-2.5 bg-white border border-gray-50 rounded-xl hover:border-mr-yellow/50 transition-all group">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative shrink-0 transition-transform group-hover:scale-105">
-                      <div className="w-10 h-10 rounded-xl overflow-hidden border border-gray-100">
-                        {item.imageUrl ? (
-                          <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-white font-black text-[11px]" style={{ backgroundColor: getProductColor(item.name) }}>
-                            {getProductInitials(item.name)}
-                          </div>
-                        )}
+                <div className="flex h-[168px] items-end gap-1" aria-label={`Vendas por ${period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}`}>
+                  {periodChartData.map((entry, i) => {
+                    const value = Number(entry.total) || 0;
+                    const isPeak = !!periodPeakEntry && entry.name === periodPeakEntry.name;
+                    return (
+                      <div key={entry.name} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${chartTick(entry.name)}: ${formatCurrency(value)}`}>
+                        {isPeak && <span className="whitespace-nowrap text-[10px] font-extrabold tabular-nums text-amber-400">{formatCurrency(value)}</span>}
+                        <div className={`w-full rounded-t-md rounded-b-sm ${isPeak ? 'bg-amber-500' : 'bg-zinc-700'}`} style={{ height: `${Math.max(3, Math.round((value / chartMax) * 112))}px` }} />
+                        <span className="h-3 text-[10px] font-bold text-zinc-500">{i % chartStep === 0 ? chartTick(entry.name) : ''}</span>
                       </div>
-                      <span className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-black border border-white ${
-                        index === 0 ? 'bg-yellow-400 text-white' :
-                        index === 1 ? 'bg-gray-400 text-white' :
-                        index === 2 ? 'bg-orange-400 text-white' : 'bg-gray-200 text-gray-600'
-                      }`}>{index + 1}</span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-bold text-sm text-gray-900 line-clamp-1">{item.name}</p>
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{item.quantity} un</p>
-                    </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="flex justify-between text-xs font-bold text-zinc-400">
+                <span>{period === 'hoje' || period === 'ontem' ? 'Melhor horário' : 'Melhor dia'}: <b className="text-stone-50">{periodPeakEntry ? chartTick(periodPeakEntry.name) : '—'}</b></span>
+                <span>{periodOrders} {periodOrders === 1 ? 'venda' : 'vendas'}</span>
+              </div>
+            </div>
+          </section>
+
+          {/* Números */}
+          <section aria-label="Números" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+            {[
+              {
+                label: 'LUCRO BRUTO', value: formatCurrency(periodProfit),
+                note: `Margem ${periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1).replace('.', ',') : '0,0'}%`,
+                tone: 'neutral', to: hasPermission('relatorios') ? '/painel/relatorios' : null,
+              },
+              {
+                label: 'PEDIDOS', value: String(periodOrders),
+                note: periodOrders === 1 ? '1 concluído' : `${periodOrders} concluídos`,
+                tone: 'neutral', to: hasPermission('pedidos') ? '/painel/pedidos' : null,
+              },
+              {
+                label: 'TICKET MÉDIO', value: formatCurrency(periodTicket),
+                note: ticketDelta !== null ? `${ticketDelta >= 0 ? '+' : ''}${ticketDelta}% vs ontem` : 'Por venda',
+                tone: ticketDelta === null ? 'neutral' : ticketDelta >= 0 ? 'up' : 'down', to: hasPermission('vendas') ? '/painel/vendas' : null,
+              },
+              {
+                label: 'CAIXA ATUAL', value: currentRegister ? formatCurrency(cashCurrentBalance) : '—',
+                note: currentRegister ? `Inicial ${formatCurrency(cashOpeningBalance)}` : 'Caixa fechado',
+                tone: 'neutral', to: hasPermission('caixa') ? '/painel/caixa' : null,
+              },
+            ].map(stat => (
+              <button
+                key={stat.label}
+                type="button"
+                onClick={() => stat.to && navigate(stat.to)}
+                disabled={!stat.to}
+                className={`${cardCls} flex flex-col items-start gap-2 p-4 text-left transition-colors enabled:hover:border-stone-300 sm:px-5 sm:py-[18px]`}
+              >
+                <span className={labelCls}>{stat.label}</span>
+                {metricsReady ? (
+                  <span className="text-2xl font-extrabold leading-none tabular-nums sm:text-[30px]" style={display}>{stat.value}</span>
+                ) : <Skeleton className="h-7 w-28" />}
+                <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${stat.tone === 'up' ? 'bg-green-100 text-green-800' : stat.tone === 'down' ? 'bg-red-100 text-red-700' : 'bg-[#f4f3ef] text-stone-700'}`}>{stat.note}</span>
+              </button>
+            ))}
+          </section>
+
+          {lowStockBanner}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Mais vendidos */}
+            <section aria-label="Mais vendidos" className={`${cardCls} flex flex-col gap-1 p-5`}>
+              <div className="flex items-baseline justify-between pb-1.5">
+                <h2 className="m-0 text-xl font-extrabold" style={display}>Mais vendidos {period === 'hoje' ? 'hoje' : period === 'ontem' ? 'ontem' : `· ${periodLabels[period]}`}</h2>
+                {hasPermission('relatorios') && <button type="button" onClick={() => navigate('/painel/relatorios')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver relatório</button>}
+              </div>
+              {periodBestSellers.map((item, index) => (
+                <div key={`${item.name}-${index}`} className="flex items-center gap-3 border-b border-[#f0eee9] px-1 py-2 last:border-0">
+                  <span className={`w-6 shrink-0 text-lg font-extrabold tabular-nums ${index === 0 ? 'text-amber-600' : 'text-stone-400'}`} style={display}>{index + 1}</span>
+                  {productThumb(item.name, item.imageUrl)}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-extrabold">{item.name}</p>
+                    <p className="text-xs font-semibold text-stone-500">{item.quantity} un</p>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-black text-mr-red text-xs">{formatCurrency(item.total)}</p>
-                  </div>
+                  <span className="shrink-0 text-[15px] font-extrabold tabular-nums">{formatCurrency(item.total)}</span>
                 </div>
               ))}
               {periodBestSellers.length === 0 && (
-                <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                  <Trophy className="w-12 h-12 mb-2 opacity-10" />
-                  <p className="text-sm">Sem vendas no período</p>
+                <div className="flex flex-1 flex-col items-center justify-center py-10 text-stone-400">
+                  <Trophy className="mb-2 h-10 w-10 opacity-40" />
+                  <p className="text-sm font-semibold">Sem vendas no período</p>
                 </div>
               )}
-            </div>
-            {hasPermission('produtos') && (
-              <button onClick={() => navigate('/painel/produtos')} className="mt-3 w-full py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors">
-                Ver todos os produtos
-              </button>
-            )}
-          </CardContent>
-        </Card>
+            </section>
 
-          <Card className="col-span-1 border border-gray-100 shadow-sm bg-white overflow-hidden flex flex-col">
-            <CardHeader className="border-b border-gray-50 flex-row items-center justify-between space-y-0">
-              <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-orange-500" />
-                Estoque Crítico
-              </CardTitle>
-              {hasPermission('produtos') && (
-                <button onClick={() => navigate('/painel/estoque')} className="text-xs font-semibold text-mr-red hover:underline">Ver todos</button>
-              )}
-            </CardHeader>
-            <CardContent className="pt-4 flex-1 flex flex-col">
-              <div className="space-y-3 flex-1 min-h-[220px]">
-                {lowStockProducts.slice(0, 5).map(product => (
-                  <div key={product.id} className="flex items-center justify-between p-2.5 bg-white border border-gray-50 rounded-xl hover:border-orange-200 transition-colors group">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl shrink-0 border border-gray-100 group-hover:scale-105 transition-transform overflow-hidden">
-                        {product.imageUrl ? (
-                          <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-white font-black text-[11px]" style={{ backgroundColor: getProductColor(product.name) }}>
-                            {getProductInitials(product.name)}
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</p>
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{product.category}</p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className={`px-2 py-1 rounded-lg ${product.stock <= 3 ? 'bg-red-50' : 'bg-orange-50'}`}>
-                        <p className={`font-black text-xs ${product.stock <= 3 ? 'text-red-600' : 'text-orange-600'}`}>{product.stock} un</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {lowStockProducts.length === 0 && (
-                  <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                    <Package className="w-12 h-12 mb-2 opacity-20" />
-                    <p>Regularizado.</p>
-                  </div>
+            {criticalList}
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Caixa */}
+            <section aria-label="Caixa" className={`${cardCls} flex flex-col gap-4 p-5`}>
+              <div className="flex items-baseline justify-between">
+                <h2 className="m-0 text-xl font-extrabold" style={display}>Caixa</h2>
+                {hasPermission('caixa') && (
+                  <button type="button" onClick={() => navigate('/painel/caixa')} className="flex items-center gap-1 text-[13px] font-extrabold text-zinc-900 hover:underline">
+                    Abrir / fechar caixa <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
                 )}
               </div>
-              {hasPermission('produtos') && (
-                <button onClick={() => navigate('/painel/estoque')} className="mt-3 w-full py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors">
-                  Ver todos os críticos
-                </button>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Caixa + Financeiro Hoje */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mt-4 sm:mt-6">
-          <Card className="border border-gray-100 shadow-sm bg-white">
-            <CardHeader className="border-b border-gray-50 flex-row items-center justify-between space-y-0">
-              <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <Wallet className="w-4 h-4 text-blue-600" />
-                Caixa
-              </CardTitle>
-              {hasPermission('caixa') && (
-                <button onClick={() => navigate('/painel/caixa')} className="text-xs font-semibold text-mr-red hover:underline flex items-center gap-1">
-                  Abrir/Fechar caixa <ArrowRight className="w-3 h-3" />
-                </button>
-              )}
-            </CardHeader>
-            <CardContent className="pt-4">
               {currentRegister ? (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div>
-                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Saldo inicial</p>
-                    <p className="text-lg font-black text-gray-900">{formatCurrency(cashOpeningBalance)}</p>
-                    <div className="h-1 w-full bg-orange-400 rounded-full mt-2" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Entradas</p>
-                    <p className="text-lg font-black text-green-600">{formatCurrency(totalIn)}</p>
-                    <div className="h-1 w-full bg-green-400 rounded-full mt-2" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Saídas</p>
-                    <p className="text-lg font-black text-red-600">{formatCurrency(totalOut)}</p>
-                    <div className="h-1 w-full bg-red-400 rounded-full mt-2" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Saldo atual</p>
-                    <p className="text-lg font-black text-gray-900">{formatCurrency(cashCurrentBalance)}</p>
-                    <div className="h-1 w-full bg-amber-400 rounded-full mt-2" />
-                  </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { label: 'SALDO INICIAL', value: cashOpeningBalance, cls: 'text-zinc-900' },
+                    { label: 'ENTRADAS', value: totalIn, cls: 'text-green-700' },
+                    { label: 'SAÍDAS', value: totalOut, cls: 'text-red-700' },
+                    { label: 'SALDO ATUAL', value: cashCurrentBalance, cls: 'text-zinc-900' },
+                  ].map(k => (
+                    <div key={k.label} className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
+                      <span className={labelCls}>{k.label}</span>
+                      <span className={`text-lg font-extrabold tabular-nums ${k.cls}`}>{formatCurrency(k.value)}</span>
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <div className="flex flex-col items-center justify-center py-6 text-gray-400">
-                  <Wallet className="w-10 h-10 mb-2 opacity-20" />
-                  <p className="text-sm">Caixa fechado no momento.</p>
+                <div className="flex flex-col items-center justify-center py-6 text-stone-400">
+                  <Wallet className="mb-2 h-9 w-9 opacity-40" />
+                  <p className="text-sm font-semibold">Caixa fechado no momento.</p>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </section>
 
-          <Card className="border border-gray-100 shadow-sm bg-white">
-            <CardHeader className="border-b border-gray-50">
-              <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-emerald-600" />
-                Financeiro Hoje
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <div className="grid grid-cols-3 gap-4 mb-4">
-                <div>
-                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">A receber</p>
-                  <p className="text-lg font-black text-gray-900">{formatCurrency(totalPendingReceivables)}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">{pendingReceivables.length} título{pendingReceivables.length === 1 ? '' : 's'}</p>
+            {/* Financeiro */}
+            <section aria-label="Financeiro" className={`${cardCls} flex flex-col gap-4 p-5`}>
+              <div className="flex items-baseline justify-between">
+                <h2 className="m-0 text-xl font-extrabold" style={display}>Financeiro</h2>
+                {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/fluxo-caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver fluxo de caixa</button>}
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
+                  <span className={labelCls}>A RECEBER</span>
+                  <span className="text-lg font-extrabold tabular-nums">{formatCurrency(totalPendingReceivables)}</span>
+                  <span className="text-xs font-semibold text-stone-500">{pendingReceivables.length} título{pendingReceivables.length === 1 ? '' : 's'}</span>
                 </div>
-                <div>
-                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">A pagar</p>
-                  <p className="text-lg font-black text-red-600">{formatCurrency(totalPendingPayables)}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">{pendingPayables.length} título{pendingPayables.length === 1 ? '' : 's'}</p>
+                <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
+                  <span className={labelCls}>A PAGAR</span>
+                  <span className="text-lg font-extrabold tabular-nums text-red-700">{formatCurrency(totalPendingPayables)}</span>
+                  <span className="text-xs font-semibold text-stone-500">{pendingPayables.length} título{pendingPayables.length === 1 ? '' : 's'}</span>
                 </div>
-                <div>
-                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Fluxo projetado</p>
-                  <p className={`text-lg font-black ${projectedFlow >= 0 ? 'text-gray-900' : 'text-red-600'}`}>{formatCurrency(Math.abs(projectedFlow))}</p>
-                  <p className={`text-[10px] font-bold mt-0.5 ${projectedFlow >= 0 ? 'text-green-600' : 'text-red-500'}`}>{projectedFlow >= 0 ? 'Positivo' : 'Negativo'}</p>
+                <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
+                  <span className={labelCls}>FLUXO PROJETADO</span>
+                  <span className={`text-lg font-extrabold tabular-nums ${projectedFlow >= 0 ? 'text-zinc-900' : 'text-red-700'}`}>{projectedFlow < 0 ? '− ' : ''}{formatCurrency(Math.abs(projectedFlow))}</span>
+                  <span className={`text-xs font-extrabold ${projectedFlow >= 0 ? 'text-green-700' : 'text-red-600'}`}>{projectedFlow >= 0 ? 'Positivo' : 'Negativo'}</span>
                 </div>
               </div>
-              {hasPermission('caixa') && (
-                <button onClick={() => navigate('/painel/fluxo-caixa')} className="w-full py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 transition-colors">
-                  Ver fluxo de caixa
-                </button>
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Perfis sem acesso a valores: caixa, atalhos e estoque */}
+          <section aria-label="Resumo" className="flex flex-col gap-4 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="m-0 text-2xl font-extrabold sm:text-[26px]" style={display}>{greeting}, {firstName}</h1>
+              <span className="text-sm font-semibold text-zinc-400 first-letter:uppercase">{format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}</span>
+            </div>
+            {heroButtons}
+            <div className="flex flex-wrap gap-2">
+              {hasPermission('pedidos') && <button type="button" onClick={() => navigate('/painel/pedidos')} className="h-10 rounded-xl bg-zinc-800 px-4 text-[13px] font-bold hover:bg-zinc-700">Pedidos</button>}
+              {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="h-10 rounded-xl bg-zinc-800 px-4 text-[13px] font-bold hover:bg-zinc-700">Estoque</button>}
+              {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/produtos')} className="h-10 rounded-xl bg-zinc-800 px-4 text-[13px] font-bold hover:bg-zinc-700">Produtos</button>}
+            </div>
+          </section>
+
+          <section aria-label="Estoque" className="grid grid-cols-3 gap-3 lg:gap-4">
+            {[
+              { label: 'PRODUTOS', value: products.length, note: 'No catálogo', cls: 'text-zinc-900', chip: 'bg-[#f4f3ef] text-stone-700' },
+              { label: 'ESTOQUE BAIXO', value: lowStockProducts.length, note: 'Menos de 10 un', cls: 'text-orange-700', chip: 'bg-orange-100 text-orange-800' },
+              { label: 'ESGOTADOS', value: outOfStockProducts.length, note: 'Estoque zerado', cls: 'text-red-700', chip: 'bg-red-100 text-red-700' },
+            ].map(s => (
+              <div key={s.label} className={`${cardCls} flex flex-col items-start gap-2 p-4 sm:px-5`}>
+                <span className={labelCls}>{s.label}</span>
+                {productsReady ? <span className={`text-2xl font-extrabold leading-none tabular-nums sm:text-[30px] ${s.cls}`} style={display}>{s.value}</span> : <Skeleton className="h-7 w-14" />}
+                <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${s.chip}`}>{s.note}</span>
+              </div>
+            ))}
+          </section>
+
+          {lowStockBanner}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {criticalList}
+            <section aria-label="Esgotados" className={`${cardCls} flex flex-col gap-1 p-5`}>
+              <div className="flex items-baseline justify-between pb-1.5">
+                <h2 className="m-0 text-xl font-extrabold" style={display}>Esgotados</h2>
+                {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver todos</button>}
+              </div>
+              <div className="max-h-[420px] overflow-y-auto">
+                {outOfStockProducts.map(product => (
+                  <div key={product.id} className="flex items-center gap-3 border-b border-[#f0eee9] px-1 py-2 last:border-0">
+                    {productThumb(product.name, product.imageUrl)}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-extrabold">{product.name}</p>
+                      <p className="text-xs font-semibold text-stone-500">{product.category}</p>
+                    </div>
+                    {stockChip(0)}
+                  </div>
+                ))}
+              </div>
+              {outOfStockProducts.length === 0 && (
+                <div className="flex flex-1 flex-col items-center justify-center py-10 text-stone-400">
+                  <Package className="mb-2 h-10 w-10 opacity-40" />
+                  <p className="text-sm font-semibold">Nenhum produto esgotado.</p>
+                </div>
               )}
-            </CardContent>
-          </Card>
-        </div>
-        </div>
+            </section>
+          </div>
+        </>
       )}
     </div>
   );
