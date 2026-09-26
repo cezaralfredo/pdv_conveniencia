@@ -1023,6 +1023,16 @@ const applyDataPush = (model: string, action: 'create' | 'update' | 'delete', re
   window.dispatchEvent(new Event(`${cfg.key}Updated`));
 };
 
+// Vendas, caixa e pedidos são carregados sob demanda e NÃO vêm no sync leve
+// (refreshAllData). Se o aviso do socket se perde — aba em segundo plano,
+// queda e reconexão —, a tela Início e o Caixa ficavam com os números
+// parados até a próxima venda ou um F5. Recarrega só o que já está aberto.
+const refreshLoadedLazyModels = () => {
+  if (_salesLoaded) void ensureSalesLoaded(true);
+  if (_cashflowLoaded) void ensureCashFlowLoaded(true);
+  if (_ordersLoaded) void ensureOrdersLoaded(true);
+};
+
 const connectSocket = () => {
   if (_socket) return;
   if (typeof window !== 'undefined' && window !== window.parent) return; // nunca em iframe
@@ -1060,6 +1070,7 @@ const connectSocket = () => {
         // mudou durante a queda.
         console.log('🔄 Socket.io reconectado — re-sincronizando dados');
         void refreshAllData();
+        refreshLoadedLazyModels();
       }
     });
     _socket.on('disconnect', (reason: string) => console.log(`⚠️ Socket.io desconectado: ${reason}`));
@@ -1102,6 +1113,7 @@ export const initializeDataPolling = async () => {
         void refreshStockLevels();
         if (Date.now() - _lastFullSync > 10_000) {
           void refreshAllData();
+          refreshLoadedLazyModels();
         }
       }
     };
@@ -1119,6 +1131,9 @@ export const initializeDataPolling = async () => {
   if (!pollingInterval) {
     pollingInterval = setInterval(async () => {
       await refreshAllData();
+      // Socket fora do ar: nenhum aviso de venda/caixa chega — busca direto.
+      // Com o socket conectado não precisa (evita baixar as vendas a cada 30s).
+      if (_socket && !_socket.connected) refreshLoadedLazyModels();
     }, REALTIME_POLLING_INTERVAL_MS);
   }
 };
