@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils"
 type Tone = "neutral" | "success" | "warning" | "danger" | "info"
 
 const toneText: Record<Tone, string> = {
-  neutral: "text-gray-500",
-  success: "text-emerald-600",
-  warning: "text-amber-600",
-  danger: "text-red-600",
-  info: "text-blue-600",
+  neutral: "bg-[#f4f3ef] text-stone-700",
+  success: "bg-green-100 text-green-800",
+  warning: "bg-amber-100 text-amber-800",
+  danger: "bg-red-100 text-red-700",
+  info: "bg-blue-100 text-blue-800",
 }
 
 interface TagProps {
@@ -21,7 +21,7 @@ export function Tag({ children, tone = "neutral", className }: TagProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center border border-gray-300 rounded-sm px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap",
+        "inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap",
         toneText[tone],
         className
       )}

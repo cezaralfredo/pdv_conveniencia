@@ -156,12 +156,29 @@ export default function Layout() {
     ),
   [currentUser, companySettings?.pdv2Enabled]);
 
-  const pageTitle = useMemo(() =>
-    allNavItems.find(item =>
-      location.pathname === item.path ||
-      location.pathname.startsWith(item.path + '/'),
-    )?.label || companySettings?.name || 'MR Bebidas',
-  [allNavItems, location.pathname, companySettings?.name]);
+  // Título do topo: o item do menu com o endereço MAIS específico que bate
+  // com a página. Antes pegava o primeiro que batia — e "/painel" (Início)
+  // bate com qualquer página, então o topo dizia "Início" em todas.
+  const pageInfo = useMemo(() => {
+    const path = location.pathname;
+    let best: { group: string; label: string; path: string } | null = null;
+    for (const g of SIDEBAR_GROUPS) {
+      for (const item of g.items) {
+        if (item.comingSoon || item.external) continue;
+        if (path === item.path || path.startsWith(item.path + '/')) {
+          if (!best || item.path.length > best.path.length) best = { group: g.label, label: item.label, path: item.path };
+        }
+      }
+    }
+    if (!best) return { group: '', label: companySettings?.name || 'Geladão Sul', detail: '' };
+    // Subpáginas conhecidas (ex.: cadastro de produto)
+    const rest = path.slice(best.path.length);
+    const detail = best.path === '/painel/produtos' && rest
+      ? (rest.startsWith('/novo') ? 'Novo produto' : 'Editar produto')
+      : '';
+    return { group: best.group, label: best.label, detail };
+  }, [location.pathname, companySettings?.name]);
+  const pageTitle = pageInfo.detail || pageInfo.label;
 
   // PDV em tela cheia no desktop: some com a sidebar e o topbar (que só
   // repetiam navegação que o operador não usa durante a venda) pra
@@ -317,30 +334,44 @@ export default function Layout() {
         )}
         {/* Desktop Topbar — some no PDV (tela cheia) */}
         {!isPdvRoute && (
-        <header className="hidden md:flex h-16 bg-white border-b border-gray-200 items-center justify-between px-8 shrink-0 z-10">
-          <h2 className="text-xl font-semibold text-gray-800">{pageTitle}</h2>
+        <header className="hidden md:flex h-16 bg-white border-b border-[#e7e5df] items-center justify-between gap-4 px-7 shrink-0 z-10">
+          <nav aria-label="Você está em" className="flex min-w-0 items-center gap-2 text-sm font-bold text-stone-500">
+            {pageInfo.group && pageInfo.group !== pageInfo.label && pageInfo.group !== 'Principal' && (
+              <><span className="truncate">{pageInfo.group}</span><span className="text-stone-300">/</span></>
+            )}
+            {pageInfo.detail ? (
+              <>
+                <Link to="/painel/produtos" className="truncate hover:text-zinc-900">{pageInfo.label}</Link>
+                <span className="text-stone-300">/</span>
+                <span className="truncate text-zinc-900">{pageInfo.detail}</span>
+              </>
+            ) : (
+              <span className="truncate text-zinc-900">{pageTitle}</span>
+            )}
+          </nav>
           <div className="flex items-center gap-4">
             {hasPermission('configuracoes') && (
               <button
                 onClick={toggleCatalog}
                 disabled={isTogglingCatalog}
-                className={`flex items-center gap-2 px-4 py-2 rounded-sm text-sm font-medium border border-gray-300 text-gray-600 hover:bg-gray-50 transition-all disabled:opacity-60 disabled:cursor-not-allowed`}
+                className={`flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${companySettings?.catalogOnline !== false ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-700 hover:bg-red-200'}`}
+                title="Ligar/desligar pedidos pelo catálogo"
               >
-                <span className={`w-2 h-2 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-500' : 'bg-red-500'}`} />
+                <span className={`w-2 h-2 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-600' : 'bg-red-600'}`} />
                 {companySettings?.catalogOnline !== false ? 'Loja Online' : 'Loja Offline'}
               </button>
             )}
             <div className="relative">
               <button
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="flex items-center gap-3 p-1.5 rounded-sm hover:bg-gray-50 transition-all border border-transparent hover:border-gray-200"
+                className="flex items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-[#f4f3ef]"
               >
                 <div className="text-right hidden sm:block">
-                  <p className="text-sm font-medium text-gray-900 leading-tight">{currentUser?.name || 'Admin'}</p>
-                  <p className="text-[10px] font-medium text-gray-400">{userRoleName || 'Administrador'}</p>
+                  <p className="text-sm font-extrabold text-zinc-900 leading-tight">{currentUser?.name || 'Admin'}</p>
+                  <p className="text-[11px] font-semibold text-stone-500">{userRoleName || 'Administrador'}</p>
                 </div>
                 <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-mr-yellow flex items-center justify-center text-mr-red font-semibold border border-mr-yellow-dark/20">
+                  <div className="w-10 h-10 rounded-full bg-amber-500 flex items-center justify-center text-zinc-900 font-extrabold">
                     {currentUser?.name?.charAt(0).toUpperCase() || 'AD'}
                   </div>
                   <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-white rounded-full border border-gray-200 flex items-center justify-center">
@@ -352,7 +383,7 @@ export default function Layout() {
               {isUserMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setIsUserMenuOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-sm shadow-md border border-gray-200 py-2 z-20 overflow-hidden">
+                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-lg border border-[#e7e5df] py-2 z-20 overflow-hidden">
                       <div className="px-4 py-3 border-b border-gray-100 mb-1 sm:hidden">
                         <p className="text-sm font-medium text-gray-900">{currentUser?.name || 'Admin'}</p>
                         <p className="text-[10px] font-medium text-gray-400">{userRoleName || 'Administrador'}</p>
