@@ -240,37 +240,73 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+// Imprime um documento HTML completo (comprovante de vale, devolução,
+// etiqueta) num IFRAME escondido da própria página.
+//
+// Antes abria uma janela pop-up e chamava print() lá dentro, sem nunca
+// fechá-la. No Chrome, enquanto a caixa de impressão dessa janela fica
+// aberta, a aba do sistema congela — e como a janela muitas vezes abria
+// POR TRÁS, o sistema parecia travado ("registrei um vale e não consigo
+// mexer mais"). Com iframe a caixa de impressão aparece por cima da tela
+// e, fechando ou imprimindo, tudo volta ao normal; o iframe é removido.
 const runPrintInWindow = (html: string) => {
-  const printWindow = window.open('', '_blank', 'width=900,height=700');
-
-  if (!printWindow) {
-    toast.error('O navegador bloqueou a janela de impressão. Permita pop-ups e tente novamente.');
+  // App de computador: impressão silenciosa direto na impressora escolhida
+  const api = getElectronAPI();
+  if (api?.printHtml) {
+    const styles = Array.from(html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)).map(m => m[1]).join('\n');
+    const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
+    api.printHtml(body, styles);
     return;
   }
 
-  // Inject a self-executing script into the HTML to ensure it prints
-  // only after the browser has finished rendering the content.
-  const htmlWithPrint = html.replace(
-    '</body>',
-    `<script>
-      window.onload = function() {
-        setTimeout(function() {
-          window.focus();
-          window.print();
-        }, 500);
-      };
-    </script>
-    </body>`
-  );
+  document.getElementById('_print_doc_frame')?.remove();
+  const frame = document.createElement('iframe');
+  frame.id = '_print_doc_frame';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.appendChild(frame);
+
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    removed = true;
+    setTimeout(() => frame.remove(), 300);
+  };
+
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (!doc || !win) {
+    frame.remove();
+    toast.error('Não foi possível preparar a impressão.');
+    return;
+  }
 
   try {
-    printWindow.document.open();
-    printWindow.document.write(htmlWithPrint);
-    printWindow.document.close();
+    doc.open();
+    doc.write(html);
+    doc.close();
   } catch (err) {
-    console.error('Erro ao escrever na janela de impressao:', err);
-    toast.error('Erro ao abrir a visualização da impressão. Verifique as permissões do navegador.');
+    console.error('Erro ao montar a impressão:', err);
+    frame.remove();
+    toast.error('Não foi possível preparar a impressão.');
+    return;
   }
+
+  // Espera o conteúdo renderizar (fontes/imagens) antes de abrir a caixa
+  setTimeout(() => {
+    try {
+      win.addEventListener('afterprint', remove, { once: true });
+      win.focus();
+      win.print();
+    } catch (err) {
+      console.error('Erro ao imprimir:', err);
+      toast.error('Não foi possível abrir a impressão.');
+    } finally {
+      // Garantia: alguns navegadores não disparam afterprint
+      setTimeout(remove, 60_000);
+    }
+  }, 350);
 };
 
 // ─────────────────────────────────────────────

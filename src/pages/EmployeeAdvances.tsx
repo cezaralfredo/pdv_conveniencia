@@ -213,14 +213,17 @@ export default function EmployeeAdvances() {
       if (!result.ok || !result.advance) { toast.error(result.error || 'Erro ao registrar vale.'); return; }
       toast.success(advRegisterId === OUTSIDE_REGISTER ? 'Vale registrado!' : 'Vale registrado e saída lançada no caixa!');
       refresh();
+      advanceIdRef.current = null;
+      setAdvanceOpen(false);
       if (advPrint && employee) {
         const openBalance = getEmployeeAdvances()
           .filter(a => a.employeeId === employee.id && a.status === 'open')
           .reduce((s, a) => s + a.amount, 0);
-        printAdvance(result.advance, employee, openBalance);
+        // Imprime depois que a janela do vale fechou (a caixa de impressão
+        // do navegador segura a página enquanto está aberta)
+        const advance = result.advance;
+        setTimeout(() => printAdvance(advance, employee, openBalance), 200);
       }
-      advanceIdRef.current = null;
-      setAdvanceOpen(false);
     } finally {
       setIsSavingAdvance(false);
     }
