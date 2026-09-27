@@ -88,6 +88,8 @@ export type Product = {
   promoActive?: boolean;
   superPromo?: boolean;
   isActive?: boolean;
+  /** Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal */
+  hideFromCatalog?: boolean;
 };
 
 export type Customer = {

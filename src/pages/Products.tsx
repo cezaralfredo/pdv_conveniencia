@@ -154,6 +154,9 @@ const ProductRowMobile = React.memo(({
               {product.isKit && (
                 <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
+              {product.hideFromCatalog && (
+                <span className="text-[10px] px-1.5 py-0.5 bg-stone-200 text-zinc-700 rounded-md font-extrabold shrink-0">Fora do catálogo</span>
+              )}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
               <span className="text-[11px] font-semibold text-zinc-500">{product.category}</span>
@@ -279,6 +282,9 @@ const ProductRowDesktop = React.memo(({
               <p className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</p>
               {product.isKit && (
                 <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded-md font-extrabold uppercase shrink-0">Kit</span>
+              )}
+              {product.hideFromCatalog && (
+                <span className="text-[10px] px-1.5 py-0.5 bg-stone-200 text-zinc-700 rounded-md font-extrabold shrink-0" title="Não aparece no catálogo online">Fora do catálogo</span>
               )}
             </div>
             {/* Categoria + Unidade inline (hidden on lg, shown on compact) */}

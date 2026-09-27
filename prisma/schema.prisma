@@ -57,6 +57,8 @@ model Product {
   promoActive        Boolean  @default(false)
   superPromo         Boolean  @default(false)
   isActive           Boolean  @default(true)
+  // Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal
+  hideFromCatalog    Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

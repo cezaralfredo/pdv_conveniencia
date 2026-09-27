@@ -260,6 +260,43 @@ test('ordem das categorias: catálogo segue sortOrder e muda na hora ao reordena
   }
 });
 
+test('"ocultar do catálogo": some do catálogo na hora, volta ao desmarcar e salvar sem o campo não reexibe', async () => {
+  const product = await createTestProduct({ name: 'Só no balcão', sellPrice: 7, wholesalePrice: 6 });
+  const { baseUrl } = await startTestServer();
+  const inCatalog = async () => {
+    const body = await (await fetch(`${baseUrl}/api/public/catalog`)).json(); // sem limpar cache à mão
+    return body.products.some(x => x.id === product.id);
+  };
+  const save = (extra) => api('PUT', `/api/products/${product.id}`, { name: product.name, sellPrice: 7, wholesalePrice: 6, ...extra });
+  try {
+    deleteSyncCache('public_catalog');
+    assert.equal(await inCatalog(), true, 'aparece antes de marcar');
+
+    const hide = await save({ hideFromCatalog: true });
+    assert.equal(hide.status, 200, JSON.stringify(hide.json));
+    assert.equal(await inCatalog(), false, 'some do catálogo logo após salvar');
+    // No sistema (PDV/lista de produtos) continua existindo e ativo
+    const row = await prisma.product.findUnique({ where: { id: product.id }, select: { isActive: true, hideFromCatalog: true } });
+    assert.deepEqual(row, { isActive: true, hideFromCatalog: true });
+
+    // Pedido do atacado não aceita o produto oculto
+    const order = await fetch(`${baseUrl}/api/public/order`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customerName: 'Teste', customerPhone: '85999999999', items: [{ productId: product.id, quantity: 1 }] }),
+    });
+    assert.equal(order.status, 400, 'atacado recusa produto oculto');
+
+    const semCampo = await save({}); // ex.: recebimento/edição rápida, que não mandam o campo
+    assert.equal(semCampo.status, 200);
+    assert.equal(await inCatalog(), false, 'salvar sem o campo não reexibe');
+
+    await save({ hideFromCatalog: false });
+    assert.equal(await inCatalog(), true, 'volta ao desmarcar');
+  } finally {
+    await cleanupProduct(product.id);
+  }
+});
+
 test('produto sem foto responde 404', async () => {
   const product = await createTestProduct({ name: 'Sem foto', imageUrl: null });
   try {

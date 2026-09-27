@@ -26,7 +26,8 @@ export function invalidatePublicCatalog() {
 export async function buildPublicCatalogPayload(prisma) {
   const [products, settings, categoryRows] = await Promise.all([
     prisma.product.findMany({
-      where: { isActive: { not: false } },
+      // Desativados e marcados "ocultar do catálogo" ficam de fora
+      where: { isActive: { not: false }, hideFromCatalog: { not: true } },
       include: { category: { select: { name: true } }, unit: { select: { abbreviation: true } } },
       orderBy: { name: 'asc' },
     }),

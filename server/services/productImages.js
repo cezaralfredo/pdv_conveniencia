@@ -78,7 +78,7 @@ const readSource = async (imageUrl, { prisma, uploadsDir, assertSafeUrl }) => {
 // primeira conversão (~1-2 s baixando a original). Fotos já no disco são puladas.
 export async function warmProductImages({ prisma, uploadsDir, assertSafeUrl, widths = [320, 480, 800] }) {
   const products = await prisma.product.findMany({
-    where: { isActive: { not: false }, imageUrl: { not: null } },
+    where: { isActive: { not: false }, hideFromCatalog: { not: true }, imageUrl: { not: null } },
     select: { id: true, imageUrl: true },
   });
   let generated = 0;

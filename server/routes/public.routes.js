@@ -95,7 +95,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       const products = productIds.length > 0
         ? await prisma.product.findMany({
             where: { id: { in: productIds } },
-            select: { id: true, name: true, code: true, wholesalePrice: true, isActive: true, unit: { select: { abbreviation: true } } },
+            select: { id: true, name: true, code: true, wholesalePrice: true, isActive: true, hideFromCatalog: true, unit: { select: { abbreviation: true } } },
           })
         : [];
       const productsById = new Map(products.map(p => [p.id, p]));
@@ -104,7 +104,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       for (const item of items) {
         const product = productsById.get(String(item?.productId || ''));
         const quantity = Math.floor(Number(item?.quantity));
-        if (!product || product.isActive === false || !(product.wholesalePrice > 0)) {
+        if (!product || product.isActive === false || product.hideFromCatalog === true || !(product.wholesalePrice > 0)) {
           return res.status(400).json({ error: 'Um dos produtos não está mais disponível no atacado. Atualize a página.' });
         }
         if (!(quantity >= 1 && quantity <= MAX_ITEM_QTY)) {

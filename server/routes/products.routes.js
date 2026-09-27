@@ -135,6 +135,8 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
             promoActive: !!item.promoActive,
             superPromo: !!item.superPromo,
             isActive: item.isActive !== false,
+            // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
+            ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
             categoryId,
             unitId
           };
@@ -414,6 +416,8 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         promoActive: !!item.promoActive,
         superPromo: !!item.superPromo,
         isActive: item.isActive !== false,
+        // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
+        ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
         categoryId,
         unitId,
       };

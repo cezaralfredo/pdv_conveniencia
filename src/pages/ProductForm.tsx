@@ -190,6 +190,7 @@ export default function ProductForm() {
   const [promoActive, setPromoActive] = useState(false);
   const [superPromo, setSuperPromo] = useState(false);
   const [isActive,    setIsActive]    = useState(true);
+  const [hideFromCatalog, setHideFromCatalog] = useState(false);
   const [minStockInput, setMinStockInput] = useState('0');
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
   const [boxTypeInput, setBoxTypeInput] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
@@ -362,6 +363,7 @@ export default function ProductForm() {
     setPromoActive(!!p.promoActive);
     setSuperPromo(!!p.superPromo);
     setIsActive(p.isActive !== false); // default true
+    setHideFromCatalog(!!p.hideFromCatalog);
     setMinStockInput(p.minStock ? String(p.minStock) : '0');
     setBoxQuantityInput(p.boxQuantity ? String(p.boxQuantity) : '1');
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
@@ -701,6 +703,7 @@ export default function ProductForm() {
       promoActive,
       superPromo,
       isActive,
+      hideFromCatalog,
       stock: finalStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
@@ -853,7 +856,9 @@ export default function ProductForm() {
                 {isActive ? 'Ativo' : 'Desativado'}
               </span>
               <span>
-                {isActive ? 'Aparece no catálogo e no PDV' : 'Oculto no catálogo; no PDV aparece com aviso'}
+                {!isActive
+                  ? 'Oculto no catálogo; no PDV aparece com aviso'
+                  : hideFromCatalog ? 'Só no PDV — fora do catálogo online' : 'Aparece no catálogo e no PDV'}
                 {code ? ` · Cód. ${code}` : ''}
               </span>
             </div>
@@ -868,6 +873,31 @@ export default function ProductForm() {
             }`}
           >
             {isActive ? 'Desativar' : 'Ativar'}
+          </button>
+        </div>
+
+        {/* Mostrar/ocultar só no catálogo online (varejo e atacado) — o PDV não muda */}
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#e7e5df] bg-white px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold text-zinc-900">Mostrar no catálogo online</p>
+            <p className="text-xs font-semibold text-stone-500">
+              {!isActive
+                ? 'Produto desativado já fica fora do catálogo.'
+                : hideFromCatalog
+                  ? 'Oculto no catálogo e no atacado. No PDV continua normal.'
+                  : 'Aparece para os clientes no catálogo e no atacado.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!hideFromCatalog}
+            aria-label="Mostrar no catálogo online"
+            disabled={!isActive}
+            onClick={() => setHideFromCatalog(v => !v)}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40 ${!hideFromCatalog && isActive ? 'bg-green-600' : 'bg-stone-300'}`}
+          >
+            <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${!hideFromCatalog && isActive ? 'left-[22px]' : 'left-0.5'}`} />
           </button>
         </div>
 
