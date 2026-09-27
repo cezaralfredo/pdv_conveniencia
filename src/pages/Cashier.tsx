@@ -35,6 +35,51 @@ const reportCashierRefreshDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', ms
 };
 // #endregion
 
+// ── Peças dos comprovantes térmicos (80 mm) de fechamento e relatório ──
+// Faixa preta com texto branco: o navegador/impressora só imprime o fundo
+// com print-color-adjust: exact.
+const PRINT_EXACT: React.CSSProperties = { WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' };
+const fmtDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function RcptHeader({ company, title, subtitle }: { company: CompanySettings | null; title: string; subtitle?: string }) {
+  return (
+    <div className="text-center">
+      <p className="text-[17px] font-black uppercase leading-tight">{company?.name || 'MR BEBIDAS'}</p>
+      {company?.subtitle && <p className="text-[11px] font-bold">{company.subtitle}</p>}
+      {company?.address && <p className="text-[10px] font-bold uppercase">{company.address}</p>}
+      {company?.cnpj && company.cnpj.replace(/\D/g, '') !== '' && <p className="text-[10px] font-bold">CNPJ: {company.cnpj}</p>}
+      {company?.phone && <p className="text-[10px] font-bold">WhatsApp: {company.phone}</p>}
+      <div className="mt-2 bg-black py-1 text-white" style={PRINT_EXACT}>
+        <p className="text-[14px] font-black uppercase tracking-wider">{title}</p>
+      </div>
+      {subtitle && <p className="mt-1 text-[11px] font-bold">{subtitle}</p>}
+    </div>
+  );
+}
+
+function RcptSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex items-center gap-1.5">
+        <span className="text-[11px] font-black uppercase tracking-wider">{title}</span>
+        <span className="h-px flex-1 bg-black" />
+      </div>
+      <div className="space-y-[2px]">{children}</div>
+    </div>
+  );
+}
+
+function RcptRow({ label, value, strong = false, sub = false }: { label: React.ReactNode; value: React.ReactNode; strong?: boolean; sub?: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-2 ${strong ? 'text-[14px] font-black' : sub ? 'pl-3 text-[11px] font-bold' : 'text-[12px] font-bold'}`}>
+      <span className="shrink-0">{label}</span>
+      {/* pontilhado entre rótulo e valor, como nota de papel */}
+      {!strong && <span className="mb-[3px] flex-1 border-b border-dotted border-black/50" />}
+      <span className="shrink-0 text-right tabular-nums">{value}</span>
+    </div>
+  );
+}
 
 export default function Cashier() {
   const [cashFlow, setCashFlow] = useState<CashFlow[]>([]);
@@ -283,8 +328,10 @@ export default function Cashier() {
       .reduce((acc, curr) => acc + curr.amount, 0);
     const targetFin = calculateFinancials(capturedSales, targetFlow);
     const targetExpectedDinheiro = (targetRegister.openingBalance || 0) + (targetFin.dinheiro + targetManualIn) - targetCashOut;
-    const countedCashValue = targetRegister.id === currentRegister?.id
-      ? (parseCurrency(countedCash) || targetExpectedDinheiro)
+    // Valor contado pelo operador (pode ser 0 — antes o "|| esperado" trocava
+    // 0 pelo esperado). Vazio = não contou (fechamento de outro caixa pelo gerente).
+    const countedCashValue = targetRegister.id === currentRegister?.id && countedCash.trim() !== ''
+      ? parseCurrency(countedCash)
       : targetExpectedDinheiro;
     const capturedRegister = targetRegister;
 
@@ -353,6 +400,12 @@ export default function Cashier() {
         totalIn: snap?.totalIn ?? 0,
         totalOut: snap?.totalOut ?? 0,
         netTotal: snap?.netTotal ?? 0,
+        countedCash: snap?.countedCash ?? null,
+        cashDifference: snap?.cashDifference ?? null,
+        closedBy: snap?.closedBy ?? null,
+        // Conferência da gaveta: vendas em dinheiro e saídas que tiram dinheiro dela
+        cashSales: byPM.dinheiro ?? targetFin.dinheiro ?? 0,
+        cashOut: targetCashOut,
       };
 
       setLastClosedData(receiptData);
@@ -610,6 +663,16 @@ export default function Cashier() {
     });
     setLastClosedSales(registerSales);
 
+    // Saídas que tiram dinheiro da gaveta (sangria, pagamento em dinheiro…),
+    // pra conta "troco + vendas em dinheiro + outras entradas − saídas"
+    const registerCashOut = cashFlow
+      .filter(cf => cf.registerId === register.id && cf.type === 'out'
+        && !(cf as any).voided
+        && affectsCashDrawer(cf)
+        && !cf.description.startsWith('Estorno Venda')
+        && !cf.description.startsWith('Troca -'))
+      .reduce((acc, cf) => acc + cf.amount, 0);
+
     // Usa closingSnapshot salvo quando disponível — garante que a reimpressão
     // seja idêntica ao comprovante original de fechamento
     const snap = register.closingSnapshot;
@@ -635,6 +698,11 @@ export default function Cashier() {
         profitFardo: snap.profitFardo ?? 0,
         totalIn: snap.totalIn ?? register.totalIn ?? 0,
         totalOut: snap.totalOut ?? register.totalOut ?? 0,
+        countedCash: snap.countedCash ?? register.countedCash ?? null,
+        cashDifference: snap.cashDifference ?? register.cashDifference ?? null,
+        closedBy: snap.closedBy ?? null,
+        cashSales: snap.byPaymentMethod?.dinheiro ?? 0,
+        cashOut: registerCashOut,
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
@@ -695,6 +763,10 @@ export default function Cashier() {
         profitFardo: pFardo,
         totalIn: registerSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
         totalOut: tOut,
+        countedCash: register.status === 'closed' ? (register.countedCash ?? null) : null,
+        cashDifference: register.status === 'closed' ? (register.cashDifference ?? null) : null,
+        cashSales: fFin.dinheiro,
+        cashOut: tCashOut,
       });
     }
 
@@ -861,7 +933,7 @@ export default function Cashier() {
             <Printer className="h-4 w-4" /> Resumo + vendas
           </Button>
           <Button
-            onClick={() => setIsClosing(true)}
+            onClick={() => { setCountedCash(''); setIsClosing(true); }}
             className="h-10 px-4 flex-1 sm:flex-none text-[13px] font-extrabold bg-red-600 text-white hover:bg-red-700"
           >
             <Lock className="h-4 w-4" /> Fechar caixa
@@ -938,7 +1010,7 @@ export default function Cashier() {
                     <p className="text-sm sm:text-lg font-bold text-amber-800 mt-1">{formatCurrency(currentRegister?.openingBalance || 0)}</p>
                   </div>
                   <div className={`bg-white p-2 sm:p-4 rounded-xl border ${expectedDinheiro < 0 ? 'border-red-400 bg-red-50' : 'border-red-100'}`}>
-                    <p className="text-[10px] text-gray-500 uppercase font-bold leading-tight">Dinheiro</p>
+                    <p className="text-[10px] text-gray-500 uppercase font-bold leading-tight">Gaveta (esperado)</p>
                     <p className={`text-sm sm:text-lg font-bold mt-1 ${expectedDinheiro < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(expectedDinheiro)}</p>
                   </div>
                   <div className="bg-white p-2 sm:p-4 rounded-xl border border-red-100">
@@ -992,12 +1064,45 @@ export default function Cashier() {
                   </div>
                 </div>
 
+                {/* Contagem da gaveta — sem ela o comprovante não confirma se o caixa fechou certo */}
+                {(() => {
+                  const typed = countedCash.trim() !== '';
+                  const counted = parseCurrency(countedCash) || 0;
+                  const diff = counted - expectedDinheiro;
+                  const ok = Math.abs(diff) < 0.005;
+                  return (
+                    <div className="mb-4 rounded-2xl border border-[#e7e5df] bg-white p-3 sm:p-4">
+                      <label htmlFor="counted-cash" className="text-xs font-extrabold text-zinc-700">Dinheiro contado na gaveta</label>
+                      <div className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <Input
+                          id="counted-cash"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0,00"
+                          value={countedCash}
+                          onChange={e => setCountedCash(formatCurrencyInput(e.target.value))}
+                          className="h-12 text-lg font-extrabold tabular-nums sm:max-w-[200px]"
+                        />
+                        <div className="flex-1 text-[13px] font-bold text-stone-600">
+                          Esperado na gaveta: <span className="text-zinc-900 tabular-nums">{formatCurrency(expectedDinheiro)}</span>
+                          {typed && (
+                            <span className={`ml-2 inline-flex rounded-md px-2 py-0.5 text-xs font-extrabold ${ok ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                              {ok ? 'Caixa confere' : `${diff > 0 ? 'Sobra' : 'Falta'} ${formatCurrency(Math.abs(diff))}`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {!typed && <p className="mt-1.5 text-[11px] font-semibold text-stone-500">Conte o dinheiro da gaveta e digite o valor para fechar.</p>}
+                    </div>
+                  );
+                })()}
+
                 {/* Botões — empilhados no mobile */}
                 <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end">
                   <Button variant="outline" onClick={() => setIsClosing(false)} className="h-12 px-6 rounded-xl border-red-200 text-red-700 hover:bg-red-100">
                     Cancelar
                   </Button>
-                  <Button onClick={handleConfirmClose} disabled={isSubmittingClose} className="h-12 px-6 sm:px-8 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold shadow-md shadow-red-600/20 disabled:opacity-60 disabled:cursor-not-allowed">
+                  <Button onClick={handleConfirmClose} disabled={isSubmittingClose || countedCash.trim() === ''} className="h-12 px-6 sm:px-8 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold shadow-md shadow-red-600/20 disabled:opacity-60 disabled:cursor-not-allowed">
                     {isSubmittingClose ? 'Fechando...' : 'Confirmar Fechamento'}
                   </Button>
                 </div>
@@ -1460,194 +1565,168 @@ export default function Cashier() {
   function renderReceiptAndModals() {
     return (
       <>
-        {/* Cashier Closure Receipt (Hidden) */}
-        <div id="cashier-closure-receipt" className="hidden print:block p-2 bg-white text-black font-sans font-bold text-[12px] w-full mx-auto leading-[1.4]">
-          {lastClosedData && (
-            <>
-              <div className="text-center mb-2 border-b border-black pb-2">
-                <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'MR BEBIDAS'}</h1>
-                {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
-                {companySettings?.address && <p className="text-[11px] font-bold uppercase">{companySettings.address}</p>}
-                {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
-                  <p className="text-[11px] font-bold">CNPJ: {companySettings.cnpj}</p>
-                )}
-                {companySettings?.phone && <p className="text-[11px] font-bold">WhatsApp: {companySettings.phone}</p>}
-                <p className="text-[13px] uppercase font-black mt-1">FECHAMENTO DE CAIXA</p>
-              </div>
+        {/* Comprovante de fechamento de caixa (80 mm, só na impressão) */}
+        <div id="cashier-closure-receipt" className="hidden print:block w-full mx-auto bg-white px-1 font-sans text-black leading-[1.35]">
+          {lastClosedData && (() => {
+            const d = lastClosedData;
+            const salesTotal = lastClosedSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+            const salesCount = lastClosedSales.length;
+            const itemsCount = lastClosedSales.reduce((acc, s) => acc + (s.items || []).reduce((a, i) => a + (Number(i.quantity) || 0), 0), 0);
+            const diff = d.cashDifference == null ? null : Number(d.cashDifference);
+            // Conferência da gaveta: troco + vendas em dinheiro + outras entradas − saídas = esperado.
+            // "Outras entradas" sai da diferença, então a conta sempre fecha com o esperado salvo.
+            const opening = Number(d.openingBalance) || 0;
+            const cashSales = Number(d.cashSales) || 0;
+            const cashOut = Number(d.cashOut) || 0;
+            const expected = Number(d.totalInCash) || 0;
+            const otherCashIn = Math.max(0, expected - opening - cashSales + cashOut);
+            const confere = diff != null && Math.abs(diff) < 0.005;
+            return (
+              <>
+                <RcptHeader company={companySettings} title="Fechamento de caixa" />
 
-              <div className="space-y-1 mb-3 text-[12px] font-bold">
-                {lastClosedData.operatorName && (
-                  <div className="flex justify-between">
-                    <span>OPERADOR:</span>
-                    <span>{String(lastClosedData.operatorName).toUpperCase()}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span>ABERTURA:</span>
-                  <span>{new Date(lastClosedData.openedAt).toLocaleString('pt-BR')}</span>
+                <div className="mt-2 space-y-[2px]">
+                  {d.operatorName && <RcptRow label="Operador" value={String(d.operatorName).toUpperCase()} />}
+                  <RcptRow label="Abertura" value={fmtDateTime(d.openedAt)} />
+                  <RcptRow label="Fechamento" value={fmtDateTime(d.closedAt)} />
+                  {d.closedBy && <RcptRow label="Fechado por" value={String(d.closedBy)} />}
                 </div>
-                <div className="flex justify-between">
-                  <span>FECHAMENTO:</span>
-                  <span>{new Date(lastClosedData.closedAt).toLocaleString('pt-BR')}</span>
-                </div>
-              </div>
 
-              <div className="border-t border-black pt-2 mb-3">
-                <h2 className="text-center font-black mb-1 border-b border-dashed border-black pb-1">SITUAÇÃO FINANCEIRA</h2>
-                <div className="space-y-1 text-[12px] font-bold">
-                  <div className="flex justify-between">
-                    <span>TROCO INICIAL:</span>
-                    <span>{formatCurrency(lastClosedData.openingBalance)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>DINHEIRO (GAVETA):</span>
-                    <span>{formatCurrency(lastClosedData.totalInCash)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>PIX TOTAL:</span>
-                    <span>{formatCurrency(lastClosedData.totalPix)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>CARTÃO TOTAL:</span>
-                    <span>{formatCurrency(lastClosedData.totalCard)}</span>
-                  </div>
-                  {lastClosedData.totalDebito > 0 && (
-                    <div className="flex justify-between pl-3 text-[11px]">
-                      <span>- Débito:</span>
-                      <span>{formatCurrency(lastClosedData.totalDebito)}</span>
-                    </div>
-                  )}
-                  {lastClosedData.totalCredito > 0 && (
-                    <div className="flex justify-between pl-3 text-[11px]">
-                      <span>- Crédito:</span>
-                      <span>{formatCurrency(lastClosedData.totalCredito)}</span>
-                    </div>
-                  )}
-                  {(lastClosedData as any).totalParcelado > 0 && (
-                    <div className="flex justify-between pl-3 text-[11px]">
-                      <span>- Parcelado:</span>
-                      <span>{formatCurrency((lastClosedData as any).totalParcelado)}</span>
-                    </div>
-                  )}
-                  {lastClosedData.totalCardFees > 0 && (
-                    <div className="flex justify-between pl-3 text-[11px] font-bold">
-                      <span>- Taxa Cartão:</span>
-                      <span>{formatCurrency(lastClosedData.totalCardFees)}</span>
-                    </div>
-                  )}
-                  {(lastClosedData as any).totalPagarDepois > 0 && (
-                    <div className="flex justify-between text-[11px] font-bold">
-                      <span>FIADO (A RECEBER):</span>
-                      <span>{formatCurrency((lastClosedData as any).totalPagarDepois)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between font-black border-t border-black pt-1 mt-1 text-[14px]">
-                    <span>TOTAL GERAL:</span>
-                    <span>{formatCurrency(lastClosedData.totalInCash + lastClosedData.totalPix + lastClosedData.totalCard)}</span>
-                  </div>
-                </div>
-              </div>
+                <RcptSection title="1. Resumo de vendas">
+                  <RcptRow label="Varejo" value={formatCurrency(d.totalVarejo)} />
+                  <RcptRow label="Atacado" value={formatCurrency(d.totalAtacado)} />
+                  <RcptRow label={<span className="font-black">Total vendido</span>} value={<span className="font-black">{formatCurrency(salesTotal)}</span>} />
+                  <p className="text-[10px] font-bold">
+                    {salesCount} {salesCount === 1 ? 'venda' : 'vendas'} · {itemsCount.toLocaleString('pt-BR')} {itemsCount === 1 ? 'item' : 'itens'}
+                    {salesCount > 0 ? ` · ticket médio ${formatCurrency(salesTotal / salesCount)}` : ''}
+                  </p>
+                </RcptSection>
 
-              <div className="border-t border-black pt-2 mb-3">
-                <h2 className="text-center font-black mb-1 border-b border-dashed border-black pb-1">ANÁLISE DE VENDAS</h2>
-                <div className="space-y-1 text-[12px] font-bold">
-                  <div className="flex justify-between">
-                    <div>
-                      <div className="font-bold">VAREJO</div>
-                      <div className="text-[10px]">(unit + fardo varejo)</div>
-                    </div>
-                    <span className="text-right">{formatCurrency(lastClosedData.totalVarejo)}<br/><span className="text-[10px]">L: {formatCurrency(lastClosedData.profitVarejo)}</span></span>
+                <RcptSection title="2. Como os clientes pagaram">
+                  <RcptRow label="Dinheiro" value={formatCurrency(cashSales)} />
+                  <RcptRow label="Pix" value={formatCurrency(d.totalPix)} />
+                  <RcptRow label="Cartão" value={formatCurrency(d.totalCard)} />
+                  {d.totalDebito > 0 && <RcptRow sub label="Débito" value={formatCurrency(d.totalDebito)} />}
+                  {d.totalCredito > 0 && <RcptRow sub label="Crédito" value={formatCurrency(d.totalCredito)} />}
+                  {d.totalParcelado > 0 && <RcptRow sub label="Parcelado" value={formatCurrency(d.totalParcelado)} />}
+                  {d.totalCardFees > 0 && <RcptRow sub label="Taxa de cartão cobrada" value={formatCurrency(d.totalCardFees)} />}
+                  {d.totalPagarDepois > 0 && <RcptRow label="Fiado (a receber)" value={formatCurrency(d.totalPagarDepois)} />}
+                </RcptSection>
+
+                <RcptSection title="3. Conferência da gaveta">
+                  <RcptRow label="Troco inicial" value={formatCurrency(opening)} />
+                  <RcptRow label="+ Vendas em dinheiro" value={formatCurrency(cashSales)} />
+                  <RcptRow label="+ Outras entradas" value={formatCurrency(otherCashIn)} />
+                  <RcptRow label="− Sangrias / saídas" value={formatCurrency(cashOut)} />
+                  <div className="border-t border-black pt-0.5">
+                    <RcptRow label={<span className="font-black">= Esperado na gaveta</span>} value={<span className="font-black">{formatCurrency(expected)}</span>} />
                   </div>
-                  <div className="flex justify-between">
-                    <div>
-                      <div className="font-bold">ATACADO</div>
-                      <div className="text-[10px]">(atacarejo + fardo atac.)</div>
-                    </div>
-                    <span className="text-right">{formatCurrency(lastClosedData.totalAtacado)}<br/><span className="text-[10px]">L: {formatCurrency(lastClosedData.profitAtacado)}</span></span>
+                </RcptSection>
+
+                <RcptSection title="4. Fechamento">
+                  {d.countedCash != null ? (
+                    <>
+                      <RcptRow label="Contado pelo operador" value={formatCurrency(d.countedCash)} />
+                      <RcptRow
+                        label="Diferença"
+                        value={confere ? formatCurrency(0) : `${(diff ?? 0) > 0 ? 'Sobra +' : 'Falta −'} ${formatCurrency(Math.abs(diff ?? 0))}`}
+                      />
+                      <div className={`mt-1.5 py-1 text-center text-[13px] font-black uppercase tracking-wider ${confere ? 'border-2 border-black' : 'bg-black text-white'}`} style={PRINT_EXACT}>
+                        {confere ? '✓ Caixa confere' : '⚠ Conferir diferença'}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[11px] font-bold">Caixa ainda aberto — contagem da gaveta não registrada.</p>
+                  )}
+                </RcptSection>
+
+                <div className="mt-8 grid grid-cols-2 gap-4 text-center">
+                  <div>
+                    <div className="h-px bg-black" />
+                    <p className="mt-1 text-[9px] font-bold uppercase">Operador</p>
+                  </div>
+                  <div>
+                    <div className="h-px bg-black" />
+                    <p className="mt-1 text-[9px] font-bold uppercase">Conferido por</p>
                   </div>
                 </div>
-              </div>
-
-              <div className="border-t border-black pt-2 mb-3">
-                <h2 className="text-center font-black mb-1 border-b border-dashed border-black pb-1">ENTRADAS E SAÍDAS</h2>
-                <div className="space-y-1 text-[12px] font-bold">
-                  <div className="flex justify-between">
-                    <span>TOTAL ENTRADAS:</span>
-                    <span>+ {formatCurrency(lastClosedData.totalIn)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>TOTAL SAÍDAS:</span>
-                    <span>- {formatCurrency(lastClosedData.totalOut)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-center mt-6 pt-4 border-t border-black">
-                <div className="w-48 h-px bg-black mx-auto mb-1"></div>
-                <p className="text-[10px] uppercase font-bold">Assinatura do Responsável</p>
-              </div>
-            </>
-          )}
+                <p className="mt-3 text-center text-[9px] font-bold">Impresso em {new Date().toLocaleString('pt-BR')}</p>
+              </>
+            );
+          })()}
         </div>
 
-        {/* Detailed Sales Report (Hidden) */}
-        <div id="cashier-sales-report" className="hidden print:block p-2 bg-white text-black font-sans font-bold w-full mx-auto leading-[1.3]">
-          {lastClosedData && (
-            <>
-              <div className="text-center mb-2 border-b border-black pb-2">
-                <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'MR BEBIDAS'}</h1>
-                {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
-                {companySettings?.address && <p className="text-[11px] font-bold uppercase">{companySettings.address}</p>}
-                {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
-                  <p className="text-[11px] font-bold">CNPJ: {companySettings.cnpj}</p>
-                )}
-                {companySettings?.phone && <p className="text-[11px] font-bold">WhatsApp: {companySettings.phone}</p>}
-                <p className="text-[13px] uppercase font-black mt-1">RELATÓRIO DE VENDAS</p>
-                <p className="text-[10px] uppercase font-bold">CAIXA: {new Date(lastClosedData.openedAt).toLocaleDateString('pt-BR')} - {new Date(lastClosedData.closedAt).toLocaleTimeString('pt-BR')}</p>
-              </div>
+        {/* Relatório de vendas do caixa (80 mm, só na impressão) — uma venda
+            por bloco, com os itens dentro, em vez de uma tabela de 6 colunas
+            que não cabia na bobina. */}
+        <div id="cashier-sales-report" className="hidden print:block w-full mx-auto bg-white px-1 font-sans text-black leading-[1.3]">
+          {lastClosedData && (() => {
+            const d = lastClosedData;
+            const sorted = [...lastClosedSales].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+            const total = sorted.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+            const itemsCount = sorted.reduce((acc, s) => acc + (s.items || []).reduce((a, i) => a + (Number(i.quantity) || 0), 0), 0);
+            const byMethod = new Map<string, { count: number; total: number }>();
+            for (const s of sorted) {
+              const key = s.paymentMethod || 'Não informado';
+              const cur = byMethod.get(key) || { count: 0, total: 0 };
+              byMethod.set(key, { count: cur.count + 1, total: cur.total + (Number(s.total) || 0) });
+            }
+            const money = (v: number) => formatCurrency(v).replace('R$', '').trim();
+            return (
+              <>
+                <RcptHeader
+                  company={companySettings}
+                  title="Relatório de vendas"
+                  subtitle={`Caixa ${fmtDateTime(d.openedAt)} até ${fmtDateTime(d.closedAt)}${d.operatorName ? ` · ${String(d.operatorName).toUpperCase()}` : ''}`}
+                />
 
-              <table className="w-full border-collapse text-[11px] leading-[1.25]">
-                <thead>
-                  <tr className="border-b border-black font-black uppercase">
-                    <th className="text-left py-0.5 w-10">HORA</th>
-                    <th className="text-left py-0.5">PRODUTO</th>
-                    <th className="text-left py-0.5 w-12">PAGTO</th>
-                    <th className="text-right py-0.5 w-7">QTD</th>
-                    <th className="text-right py-0.5 w-14">VALOR</th>
-                    <th className="text-right py-0.5 w-14">TOTAL</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lastClosedSales.map(sale => (
-                    sale.items.map((rawItem, idx) => {
-                      const item = resolveItemData(rawItem);
-                      return (
-                        <tr key={`${sale.id}-${idx}`} className="border-b border-dotted border-black last:border-solid font-bold">
-                          <td className="py-0.5 align-top">{new Date(sale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</td>
-                          <td className="py-0.5 align-top">{item.name}</td>
-                          <td className="py-0.5 align-top">{sale.paymentMethod || '-'}</td>
-                          <td className="py-0.5 text-right align-top">{item.quantity}</td>
-                          <td className="py-0.5 text-right align-top">{formatCurrency(item.price).replace('R$', '')}</td>
-                          <td className="py-0.5 text-right align-top font-black">{formatCurrency(item.price * item.quantity).replace('R$', '')}</td>
-                        </tr>
-                      );
-                    })
+                <div className="mt-2">
+                  {sorted.length === 0 && <p className="py-3 text-center text-[11px] font-bold">Nenhuma venda neste caixa.</p>}
+                  {sorted.map((sale, n) => (
+                    <div key={sale.id} className="border-b border-dashed border-black py-1.5">
+                      <div className="flex items-baseline justify-between gap-2 text-[12px] font-black">
+                        <span>#{n + 1} · {new Date(sale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span className="tabular-nums">{formatCurrency(sale.total)}</span>
+                      </div>
+                      <p className="text-[10px] font-bold uppercase">
+                        {sale.paymentMethod || 'Não informado'}
+                        {sale.customerName && !/cliente padr/i.test(sale.customerName) ? ` · ${sale.customerName}` : ''}
+                      </p>
+                      <div className="mt-0.5 space-y-[1px]">
+                        {(sale.items || []).map((rawItem, idx) => {
+                          const item = resolveItemData(rawItem);
+                          return (
+                            <div key={idx} className="flex items-start justify-between gap-2 text-[11px] font-bold">
+                              <span className="min-w-0 flex-1">{Number(item.quantity).toLocaleString('pt-BR')}x {item.name}</span>
+                              <span className="shrink-0 tabular-nums">{money(item.price * item.quantity)}</span>
+                            </div>
+                          );
+                        })}
+                        {Number((sale as any).discount) > 0 && (
+                          <div className="flex justify-between text-[10px] font-bold"><span>Desconto</span><span className="tabular-nums">− {money(Number((sale as any).discount))}</span></div>
+                        )}
+                        {Number(sale.deliveryFee) > 0 && (
+                          <div className="flex justify-between text-[10px] font-bold"><span>Entrega</span><span className="tabular-nums">{money(Number(sale.deliveryFee))}</span></div>
+                        )}
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
 
-              <div className="mt-3 border-t border-black pt-1">
-                <div className="flex justify-between font-black text-[14px]">
-                  <span>TOTAL DE VENDAS:</span>
-                  <span>{formatCurrency(lastClosedSales.reduce((acc, sale) => acc + sale.total, 0))}</span>
+                <RcptSection title="Por forma de pagamento">
+                  {[...byMethod.entries()].map(([method, v]) => (
+                    <RcptRow key={method} label={`${method} (${v.count})`} value={formatCurrency(v.total)} />
+                  ))}
+                </RcptSection>
+
+                <div className="mt-3 border-y-2 border-black py-1.5">
+                  <RcptRow strong label="TOTAL DE VENDAS" value={formatCurrency(total)} />
+                  <p className="text-[10px] font-bold">{sorted.length} {sorted.length === 1 ? 'venda' : 'vendas'} · {itemsCount.toLocaleString('pt-BR')} {itemsCount === 1 ? 'item' : 'itens'}</p>
                 </div>
-                <div className="flex justify-between text-[11px] mt-0.5 font-bold">
-                  <span>Qtd. Transações:</span>
-                  <span>{lastClosedSales.length}</span>
-                </div>
-              </div>
-            </>
-          )}
+                <p className="mt-3 text-center text-[9px] font-bold">Impresso em {new Date().toLocaleString('pt-BR')}</p>
+              </>
+            );
+          })()}
         </div>
 
         {/* Success Modal after closing */}
