@@ -142,6 +142,12 @@ app.use((req, res, next) => {
 
 // ──────────────────────────────────────────────────────────────────────────────
 
+// Estoque ANTES de produtos: GET /api/products/:id (produtos) engolia
+// GET /api/products/stock-levels ("stock-levels" virava um id → 404), e o PDV
+// nunca recebia o estoque atualizado por outro terminal. Mesma ordem do
+// server/routes/_testHarness.js.
+registerStockRoutes(app, { prisma, io, getSyncCache });
+
 registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
 
 registerSettingsRoutes(app, { prisma, emitPush, io });
@@ -151,8 +157,6 @@ registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache, uploadsDir, 
 
 registerAuthRoutes(app, { prisma, auditLog });
 registerManagerAuthRoutes(app, { prisma });
-
-registerStockRoutes(app, { prisma, io, getSyncCache });
 
 registerReturnsRoutes(app, { prisma, io });
 
