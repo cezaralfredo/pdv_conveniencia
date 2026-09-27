@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package
+  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package, Copy, Download, Image as ImageIcon
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
@@ -229,6 +229,9 @@ export default function Orders() {
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
   const [sharingOrder, setSharingOrder] = useState<Order | null>(null);
   const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
+  // Imagem do comprovante gerada pelo "Compartilhar": mostrada numa janela
+  // pra conferir, já copiada pra colar no WhatsApp.
+  const [sharePreview, setSharePreview] = useState<{ order: Order; blob: Blob; url: string; fileName: string; copied: boolean } | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
@@ -330,8 +333,8 @@ export default function Orders() {
     }, 100);
   };
 
-  const handleShare = async (order: Order) => {
-    setSharingOrderId(order.id);
+  // Gera a imagem PNG do comprovante (mesmo layout da impressão).
+  const renderShareImage = async (order: Order): Promise<Blob | null> => {
     // Configurações da empresa podem ter mudado desde que a página montou
     // (esta tela não escutava o evento de atualização) — busca na hora.
     setCompanySettings(getCompanySettings());
@@ -345,7 +348,7 @@ export default function Orders() {
 
     try {
       const el = document.getElementById('printable-order-receipt-share');
-      if (!el) return;
+      if (!el) return null;
 
       let blob: Blob | null = null;
 
@@ -405,42 +408,90 @@ export default function Orders() {
         });
         blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       }
+      return blob;
+    } finally {
+      setSharingOrder(null);
+    }
+  };
 
-      if (!blob) {
-        toast.error('Erro ao gerar imagem do comprovante.');
+  // Copia a imagem pra área de transferência (colar direto no WhatsApp com
+  // Ctrl+V). Recebe a Promise do blob: o ClipboardItem aceita uma Promise e
+  // assim a cópia começa ainda dentro do clique — se esperasse a imagem
+  // ficar pronta, o navegador podia recusar por não ser mais "ação do usuário".
+  const copyImageToClipboard = async (blob: Blob | Promise<Blob | null>): Promise<boolean> => {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return false;
+    try {
+      const png = Promise.resolve(blob).then(b => {
+        if (!b) throw new Error('sem imagem');
+        return b.type === 'image/png' ? b : new Blob([b], { type: 'image/png' });
+      });
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleShare = async (order: Order) => {
+    if (sharingOrderId) return;
+    setSharingOrderId(order.id);
+    const fileName = `pedido-${order.id.slice(-8).toUpperCase()}.png`;
+    try {
+      const blobPromise = renderShareImage(order);
+
+      // App do celular (Capacitor): menu de compartilhar do próprio celular,
+      // onde a integração com WhatsApp é confiável.
+      if (Capacitor.isNativePlatform()) {
+        const blob = await blobPromise;
+        if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: 'Comprovante de Pedido' });
+          } catch (err: any) {
+            if (err?.name !== 'AbortError') toast.error('Erro ao compartilhar o comprovante.');
+          }
+          return;
+        }
+        setSharePreview({ order, blob, url: URL.createObjectURL(blob), fileName, copied: false });
         return;
       }
 
-      const fileName = `pedido-${order.id.slice(-8).toUpperCase()}.png`;
-      const file = new File([blob], fileName, { type: 'image/png' });
-
-      // No Windows (Electron ou navegador) o menu de compartilhar do SO é
-      // instável com arquivos e costuma falhar — usa o share nativo só no
-      // app mobile (Capacitor), onde a integração é confiável.
-      const canUseNativeShare = Capacitor.isNativePlatform() && navigator.share && navigator.canShare?.({ files: [file] });
-
-      if (canUseNativeShare) {
-        try {
-          await navigator.share({ files: [file], title: 'Comprovante de Pedido' });
-        } catch (err: any) {
-          if (err?.name !== 'AbortError') toast.error('Erro ao compartilhar o comprovante.');
-        }
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        a.click();
-        URL.revokeObjectURL(url);
-        toast.success('Comprovante salvo. Anexe a imagem no WhatsApp.');
-      }
+      // Computador: copia na hora e mostra a imagem pra conferir
+      const copiedPromise = copyImageToClipboard(blobPromise);
+      const blob = await blobPromise;
+      if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
+      const copied = await copiedPromise;
+      setSharePreview({ order, blob, url: URL.createObjectURL(blob), fileName, copied });
     } catch (err) {
       console.error('Erro ao gerar comprovante para compartilhar:', err);
       toast.error('Erro ao gerar comprovante para compartilhar.');
     } finally {
-      setSharingOrder(null);
       setSharingOrderId(null);
     }
+  };
+
+  const closeSharePreview = () => {
+    setSharePreview(prev => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
+  const downloadSharePreview = () => {
+    if (!sharePreview) return;
+    const a = document.createElement('a');
+    a.href = sharePreview.url;
+    a.download = sharePreview.fileName;
+    a.click();
+  };
+
+  const recopySharePreview = async () => {
+    if (!sharePreview) return;
+    const ok = await copyImageToClipboard(sharePreview.blob);
+    setSharePreview(prev => (prev ? { ...prev, copied: ok } : prev));
+    if (ok) toast.success('Imagem copiada. Cole no WhatsApp com Ctrl+V.');
+    else toast.error('O navegador não deixou copiar. Use Baixar e anexe no WhatsApp.');
   };
 
   const openPaymentModal = (order: Order) => {
@@ -664,16 +715,21 @@ export default function Orders() {
                       </div>
                       <h3 className="font-extrabold text-zinc-900 text-lg truncate">{displayName}</h3>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 items-center">
-                        {order.source && (
+                        {/* Selo de origem: só para as origens conhecidas — antes
+                            qualquer outra (ex.: 'atacado') caía em "Zé Delivery" */}
+                        {(order.source === 'ifood' || order.source === 'catalog' || order.source === 'ze' || order.source === 'atacado') && (
                           <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter shadow-sm border ${
                             order.source === 'ifood' ? 'bg-red-50 text-red-600 border-red-100' :
                             order.source === 'catalog' ? 'bg-blue-50 text-blue-600 border-blue-100' :
+                            order.source === 'atacado' ? 'bg-stone-100 text-zinc-700 border-stone-200' :
                             'bg-yellow-50 text-yellow-700 border-yellow-200'
                           }`}>
                             {order.source === 'ifood' ? (
                               <><div className="w-3 h-3 rounded-sm bg-red-600 flex items-center justify-center text-white text-[6px]">iF</div> iFood</>
                             ) : order.source === 'catalog' ? (
                               <><div className="w-3 h-3 rounded-full bg-blue-500 flex items-center justify-center text-white text-[6px]">🌐</div> Pedido Online</>
+                            ) : order.source === 'atacado' ? (
+                              <>Catálogo atacado</>
                             ) : (
                               <><div className="w-3 h-3 rounded-sm bg-yellow-400 flex items-center justify-center text-black text-[6px]">Zé</div> Zé Delivery</>
                             )}
@@ -742,8 +798,8 @@ export default function Orders() {
                         disabled={sharingOrderId === order.id}
                         onClick={() => handleShare(order)}
                       >
-                        <Share2 className="w-4 h-4" />
-                        {sharingOrderId === order.id ? 'Gerando...' : 'Compartilhar'}
+                        <ImageIcon className="w-4 h-4" />
+                        {sharingOrderId === order.id ? 'Gerando...' : 'Copiar imagem'}
                       </button>
                       <button type="button" className={orderBtn} onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
                         <Edit className="w-4 h-4" />
@@ -1101,8 +1157,8 @@ export default function Orders() {
                       disabled={sharingOrderId === viewingOrder.id}
                       onClick={() => handleShare(viewingOrder)}
                     >
-                      <Share2 className="w-4 h-4 mr-2" />
-                      {sharingOrderId === viewingOrder.id ? 'Gerando...' : 'Compartilhar'}
+                      <ImageIcon className="w-4 h-4 mr-2" />
+                      {sharingOrderId === viewingOrder.id ? 'Gerando...' : 'Copiar imagem'}
                     </Button>
                   </div>
                 </div>
@@ -1222,6 +1278,53 @@ export default function Orders() {
           consegue capturar elementos deslocados pra fora da viewport com
           left/top muito negativo (sai em branco), mas captura normalmente um
           elemento dentro de um ancestral 0x0 com overflow:hidden. */}
+      {/* Pré-visualização do comprovante do "Copiar imagem" */}
+      {sharePreview && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={closeSharePreview}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Imagem do comprovante"
+        >
+          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 border-b border-[#f0eee9] px-5 py-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Comprovante do pedido</h2>
+                <p className="truncate text-[13px] font-semibold text-stone-600">
+                  #{sharePreview.order.id.slice(-6)} · {sharePreview.order.customerName || customerMap.get(sharePreview.order.customerId || '')?.name || 'Cliente Padrão'}
+                </p>
+              </div>
+              <button type="button" onClick={closeSharePreview} aria-label="Fechar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {sharePreview.copied ? (
+              <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2.5 text-[13px] font-extrabold text-green-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                Imagem copiada — abra a conversa no WhatsApp e cole (Ctrl+V).
+              </div>
+            ) : (
+              <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] font-bold text-amber-900">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                Não deu pra copiar sozinho. Clique em Copiar imagem ou baixe o arquivo.
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[#f4f3ef] mx-5 my-4 rounded-2xl p-3">
+              <img src={sharePreview.url} alt="Comprovante do pedido" className="mx-auto w-full max-w-[320px] rounded-lg bg-white shadow-sm" />
+            </div>
+            <div className="flex gap-2 border-t border-[#f0eee9] px-5 py-3.5">
+              <button type="button" onClick={downloadSharePreview} className="h-11 flex-1 rounded-xl bg-[#f4f3ef] text-sm font-extrabold text-zinc-800 hover:bg-[#e7e5df] inline-flex items-center justify-center gap-1.5">
+                <Download className="h-4 w-4" /> Baixar
+              </button>
+              <button type="button" onClick={recopySharePreview} className="h-11 flex-[1.4] rounded-xl bg-zinc-900 text-sm font-extrabold text-stone-50 hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5">
+                <Copy className="h-4 w-4 text-amber-400" /> {sharePreview.copied ? 'Copiar de novo' : 'Copiar imagem'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {sharingOrder && createPortal(
         <div style={{ position: 'fixed', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' }}>
           <div
