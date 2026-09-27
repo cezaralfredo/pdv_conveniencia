@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   getEmployees, getEmployeeAdvances, getEmployeeSettlements, ensureEmployeesLoaded, isEmployeesLoaded,
-  saveEmployee, createEmployeeAdvance, voidEmployeeAdvance, settleEmployee,
+  saveEmployee, createEmployeeAdvance, voidEmployeeAdvance, settleEmployee, finalizeEmployeeAdvance,
   getRegisters, getCurrentRegister, getCompanySettings,
   Employee, EmployeeAdvance, EmployeeSettlement, EmployeeAdvancePaymentMethod,
 } from '@/store/data';
@@ -58,6 +58,7 @@ function ModalHeader({ title, subtitle, onClose }: { title: string; subtitle?: s
 function StatusBadge({ status }: { status: EmployeeAdvance['status'] }) {
   if (status === 'open') return <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-1 rounded-full bg-amber-100 text-amber-700"><Clock className="w-3 h-3" /> Em aberto</span>;
   if (status === 'settled') return <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-1 rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 className="w-3 h-3" /> Descontado</span>;
+  if (status === 'repaid') return <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-1 rounded-full bg-blue-100 text-blue-700"><CheckCircle2 className="w-3 h-3" /> Pago pelo funcionário</span>;
   return <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-1 rounded-full bg-gray-100 text-gray-500"><Ban className="w-3 h-3" /> Anulado</span>;
 }
 
@@ -94,6 +95,13 @@ export default function EmployeeAdvances() {
   const [voidTarget, setVoidTarget] = useState<EmployeeAdvance | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [voidAuthOpen, setVoidAuthOpen] = useState(false);
+
+  // Finalizar um vale (descontado do salário ou pago pelo funcionário)
+  const [finalizeTarget, setFinalizeTarget] = useState<EmployeeAdvance | null>(null);
+  const [finMode, setFinMode] = useState<'deducted' | 'repaid'>('deducted');
+  const [finMethod, setFinMethod] = useState<EmployeeAdvancePaymentMethod>('Dinheiro');
+  const [finRegisterId, setFinRegisterId] = useState(OUTSIDE_REGISTER);
+  const [isFinalizing, setIsFinalizing] = useState(false);
 
   // Fechamento de período
   const [settleEmployeeId, setSettleEmployeeId] = useState<string | null>(null);
@@ -259,6 +267,32 @@ export default function EmployeeAdvances() {
     refresh();
   };
 
+  // ── Finalizar vale ──
+  const openFinalize = (a: EmployeeAdvance) => {
+    setFinalizeTarget(a);
+    setFinMode('deducted');
+    setFinMethod('Dinheiro');
+    setFinRegisterId(getCurrentRegister()?.id || OUTSIDE_REGISTER);
+  };
+
+  const executeFinalize = async () => {
+    if (!finalizeTarget || isFinalizing) return;
+    setIsFinalizing(true);
+    try {
+      const result = await finalizeEmployeeAdvance(finalizeTarget.id, finMode === 'deducted'
+        ? { mode: 'deducted' }
+        : { mode: 'repaid', paymentMethod: finMethod, registerId: finRegisterId === OUTSIDE_REGISTER ? null : finRegisterId });
+      if (!result.ok) { toast.error(result.error || 'Erro ao finalizar vale.'); return; }
+      toast.success(finMode === 'deducted'
+        ? 'Vale finalizado: descontado do salário.'
+        : finRegisterId === OUTSIDE_REGISTER ? 'Vale finalizado: pago pelo funcionário.' : 'Vale finalizado e entrada lançada no caixa!');
+      setFinalizeTarget(null);
+      refresh();
+    } finally {
+      setIsFinalizing(false);
+    }
+  };
+
   // ── Fechamento ──
   const openSettle = (employee: Employee) => {
     settleIdRef.current = null;
@@ -400,10 +434,10 @@ export default function EmployeeAdvances() {
                     <td className="px-6 py-4 text-right text-gray-600">{emp.baseSalary ? formatCurrency(emp.baseSalary) : '—'}</td>
                     <td className="px-6 py-4 text-right">
                       {open ? (
-                        <div>
+                        <button type="button" onClick={() => setStatementEmployeeId(emp.id)} className="text-right group" title="Ver e finalizar os vales">
                           <p className="font-bold text-amber-600">{formatCurrency(open.total)}</p>
-                          <p className="text-[11px] text-gray-400">{open.count} vale(s)</p>
-                        </div>
+                          <p className="text-[11px] font-semibold text-gray-500 group-hover:text-zinc-900 group-hover:underline">{open.count} vale(s) · finalizar</p>
+                        </button>
                       ) : <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-6 py-4">
@@ -566,8 +600,21 @@ export default function EmployeeAdvances() {
                     </p>
                     {a.notes && <p className="text-xs text-gray-400">{a.notes}</p>}
                     {a.status === 'voided' && a.voidedReason && <p className="text-xs text-red-400">Anulado: {a.voidedReason}</p>}
+                    {a.finalizedAt && (
+                      <p className="text-xs font-semibold text-stone-500">
+                        Finalizado em {fmtDateTime(a.finalizedAt)}
+                        {a.status === 'repaid' && a.repaidMethod ? ` · pago em ${a.repaidMethod}` : ''}
+                        {a.finalizedBy ? ` · por ${a.finalizedBy}` : ''}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {a.status === 'open' && (
+                      <button onClick={() => openFinalize(a)}
+                        className="h-9 px-3 rounded-[10px] bg-zinc-900 text-stone-50 text-[13px] font-extrabold hover:bg-zinc-800 inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-amber-400" /> Finalizar
+                      </button>
+                    )}
                     {a.status !== 'voided' && (
                       <button onClick={() => printAdvance(a, statementEmployee, openBalanceByEmployee.get(statementEmployee.id)?.total || 0)}
                         className="p-2 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100" title="Reimprimir comprovante">
@@ -599,6 +646,77 @@ export default function EmployeeAdvances() {
                 </div>
               </div>
             )}
+          </>
+        )}
+      </Modal>
+
+      {/* Finalizar vale */}
+      <Modal open={!!finalizeTarget} onClose={() => { if (!isFinalizing) setFinalizeTarget(null); }} maxWidth="max-w-md">
+        {finalizeTarget && (
+          <>
+            <ModalHeader
+              title="Finalizar vale"
+              subtitle={`${formatCurrency(finalizeTarget.amount)} — ${employeeById.get(finalizeTarget.employeeId)?.name || ''} · ${fmtDateTime(finalizeTarget.date)}`}
+              onClose={() => { if (!isFinalizing) setFinalizeTarget(null); }}
+            />
+            <div role="radiogroup" aria-label="Como o vale foi acertado" className="space-y-2 mb-4">
+              {([
+                { mode: 'deducted' as const, title: 'Descontado do salário', desc: 'O valor foi (ou será) abatido do pagamento do funcionário. Não mexe no caixa.' },
+                { mode: 'repaid' as const, title: 'Funcionário pagou', desc: 'O funcionário devolveu o dinheiro. Entra como entrada no caixa escolhido.' },
+              ]).map(opt => (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={finMode === opt.mode}
+                  onClick={() => setFinMode(opt.mode)}
+                  className={`w-full text-left rounded-xl border-2 p-3 transition-colors ${finMode === opt.mode ? 'border-zinc-900 bg-[#f4f3ef]' : 'border-[#e7e5df] hover:bg-[#faf9f6]'}`}
+                >
+                  <span className="flex items-center gap-2 text-sm font-extrabold text-zinc-900">
+                    <span className={`h-4 w-4 rounded-full border-2 ${finMode === opt.mode ? 'border-zinc-900 bg-zinc-900 ring-2 ring-inset ring-white' : 'border-stone-400'}`} />
+                    {opt.title}
+                  </span>
+                  <span className="mt-0.5 block pl-6 text-xs font-semibold text-stone-600">{opt.desc}</span>
+                </button>
+              ))}
+            </div>
+
+            {finMode === 'repaid' && (
+              <div className="space-y-3 mb-4">
+                <div>
+                  <p className="text-xs font-extrabold text-zinc-700 mb-1.5">Como pagou</p>
+                  <div role="group" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f4f3ef] p-1">
+                    {PAYMENT_METHODS.map(m => (
+                      <button key={m} type="button" aria-pressed={finMethod === m} onClick={() => setFinMethod(m)}
+                        className={`h-10 rounded-[10px] text-sm font-extrabold transition-colors ${finMethod === m ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="fin-register" className="text-xs font-extrabold text-zinc-700 mb-1.5 block">Entrar em qual caixa</label>
+                  <select
+                    id="fin-register"
+                    value={finRegisterId}
+                    onChange={e => setFinRegisterId(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl border border-[#d6d3cc] bg-white text-sm font-bold text-zinc-900 focus:outline-none focus:border-zinc-900"
+                  >
+                    {openRegisters.map(r => (
+                      <option key={r.id} value={r.id}>Caixa de {r.operatorName || 'operador'} (aberto {fmtDateTime(r.openedAt)})</option>
+                    ))}
+                    <option value={OUTSIDE_REGISTER}>Fora do caixa</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 h-12" disabled={isFinalizing} onClick={() => setFinalizeTarget(null)}>Voltar</Button>
+              <Button className="flex-1 h-12 font-extrabold" disabled={isFinalizing} onClick={executeFinalize}>
+                {isFinalizing ? 'Finalizando...' : 'Finalizar vale'}
+              </Button>
+            </div>
           </>
         )}
       </Modal>

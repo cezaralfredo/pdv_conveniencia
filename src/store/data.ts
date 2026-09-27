@@ -280,13 +280,19 @@ export type EmployeeAdvance = {
   notes?: string | null;
   registerId?: string | null;
   cashFlowId?: string | null;
-  status: 'open' | 'settled' | 'voided';
+  /** settled = descontado do salário; repaid = funcionário pagou */
+  status: 'open' | 'settled' | 'repaid' | 'voided';
   settlementId?: string | null;
   createdBy?: string | null;
   authorizedBy?: string | null;
   voidedAt?: string | null;
   voidedBy?: string | null;
   voidedReason?: string | null;
+  finalizeMode?: 'deducted' | 'repaid' | null;
+  finalizedAt?: string | null;
+  finalizedBy?: string | null;
+  repaidMethod?: EmployeeAdvancePaymentMethod | null;
+  repaidCashFlowId?: string | null;
 };
 
 export type EmployeeSettlement = {
@@ -2783,6 +2789,22 @@ export const voidEmployeeAdvance = async (id: string, reason: string): Promise<{
   state.employeeAdvances = state.employeeAdvances.map(a => a.id === id ? advance : a);
   window.dispatchEvent(new Event('employeesUpdated'));
   void ensureCashFlowLoaded(true);
+  return { ok: true };
+};
+
+// Finaliza um vale: descontado do salário, ou pago pelo funcionário (entra no caixa).
+export const finalizeEmployeeAdvance = async (id: string, payload: {
+  mode: 'deducted' | 'repaid';
+  paymentMethod?: EmployeeAdvancePaymentMethod;
+  registerId?: string | null;
+  notes?: string;
+}): Promise<{ ok: boolean; error?: string }> => {
+  const r = await postJson<{ advance: EmployeeAdvance }>(`/api/employee-advances/${id}/finalize`, payload, 'Erro ao finalizar vale');
+  if (!r.ok) return r;
+  const advance = r.body.advance;
+  state.employeeAdvances = state.employeeAdvances.map(a => a.id === id ? advance : a);
+  window.dispatchEvent(new Event('employeesUpdated'));
+  if (payload.mode === 'repaid') void ensureCashFlowLoaded(true);
   return { ok: true };
 };
 

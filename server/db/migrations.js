@@ -522,6 +522,14 @@ export async function applyMigrations(prisma) {
     `).catch(err => console.warn('⚠️ EmployeeAdvance table:', err.message));
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmployeeAdvance_employeeId_idx" ON "EmployeeAdvance"("employeeId")`).catch(() => {});
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmployeeAdvance_status_idx" ON "EmployeeAdvance"("status")`).catch(() => {});
+    // Finalizar vale um a um: "descontado do salário" ou "funcionário pagou"
+    for (const col of [
+      `"finalizeMode" TEXT`, `"finalizedAt" TIMESTAMP(3)`, `"finalizedBy" TEXT`,
+      `"repaidMethod" TEXT`, `"repaidCashFlowId" TEXT`,
+    ]) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "EmployeeAdvance" ADD COLUMN IF NOT EXISTS ${col}`)
+        .catch(err => console.warn('⚠️ EmployeeAdvance finalize cols:', err.message));
+    }
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "EmployeeSettlement" (
         "id"            TEXT NOT NULL PRIMARY KEY,

@@ -13,7 +13,7 @@ const created = { employees: [], registers: [], advances: [], settlements: [], u
 before(async () => { await startTestServer(); });
 after(async () => {
   const advances = await prisma.employeeAdvance.findMany({ where: { employeeId: { in: created.employees } } });
-  const cashFlowIds = advances.flatMap(a => [a.cashFlowId, `cf_vale_void_${a.id}`]).filter(Boolean);
+  const cashFlowIds = advances.flatMap(a => [a.cashFlowId, `cf_vale_void_${a.id}`, `cf_vale_pago_${a.id}`]).filter(Boolean);
   await prisma.cashFlowVoid.deleteMany({ where: { originalEntryId: { in: cashFlowIds } } }).catch(() => {});
   await prisma.cashFlow.deleteMany({ where: { id: { in: cashFlowIds } } }).catch(() => {});
   const settlements = await prisma.employeeSettlement.findMany({ where: { employeeId: { in: created.employees } } });
@@ -47,6 +47,85 @@ async function giveAdvance(employeeId, amount, extra = {}) {
   const res = await api('POST', '/api/employee-advances', { id, employeeId, amount, paymentMethod: 'Dinheiro', ...extra });
   return { id, res };
 }
+
+// ── Finalizar vale um a um ──────────────────────────────────────────────────
+
+const finalize = (id, body) => api('POST', `/api/employee-advances/${id}/finalize`, body);
+
+test('finalizar como "descontado do salário": vale sai do aberto, não mexe no caixa e o fechamento não o conta de novo', async () => {
+  const emp = await newEmployee();
+  const { id } = await giveAdvance(emp.id, 25);
+  const { id: other } = await giveAdvance(emp.id, 10);
+  const cashBefore = await prisma.cashFlow.count({ where: { description: { contains: emp.name } } });
+
+  const res = await finalize(id, { mode: 'deducted' });
+  assert.equal(res.status, 200, JSON.stringify(res.json));
+  const adv = await prisma.employeeAdvance.findUnique({ where: { id } });
+  assert.equal(adv.status, 'settled');
+  assert.equal(adv.finalizeMode, 'deducted');
+  assert.ok(adv.finalizedAt);
+  assert.equal(await prisma.cashFlow.count({ where: { description: { contains: emp.name } } }), cashBefore, 'nenhum lançamento novo');
+
+  // Não pode ser anulado depois de finalizado
+  const voidRes = await api('POST', `/api/employee-advances/${id}/void`, { reason: 'teste' });
+  assert.equal(voidRes.status, 400);
+
+  // O fechamento do período só desconta o que ainda está em aberto
+  const settle = await api('POST', `/api/employees/${emp.id}/settle`, { id: testId('settle'), grossSalary: 100, createPayable: false });
+  assert.equal(settle.status, 200, JSON.stringify(settle.json));
+  assert.equal(settle.json.settlement.advanceCount, 1);
+  assert.equal(settle.json.settlement.totalAdvances, 10);
+  assert.equal((await prisma.employeeAdvance.findUnique({ where: { id: other } })).status, 'settled');
+});
+
+test('finalizar como "funcionário pagou" lança a entrada no caixa escolhido; repetir não duplica', async () => {
+  const emp = await newEmployee();
+  const reg = await newRegister();
+  const { id } = await giveAdvance(emp.id, 40, { registerId: reg.id });
+
+  const body = { mode: 'repaid', paymentMethod: 'Pix', registerId: reg.id };
+  const r1 = await finalize(id, body);
+  assert.equal(r1.status, 200, JSON.stringify(r1.json));
+  const r2 = await finalize(id, body);
+  assert.equal(r2.status, 200);
+  assert.equal(r2.json.alreadyFinalized, true);
+
+  const adv = await prisma.employeeAdvance.findUnique({ where: { id } });
+  assert.equal(adv.status, 'repaid');
+  assert.equal(adv.repaidMethod, 'Pix');
+  const entries = await prisma.cashFlow.findMany({ where: { id: `cf_vale_pago_${id}` } });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].type, 'in');
+  assert.equal(entries[0].amount, 40);
+  assert.equal(entries[0].registerId, reg.id);
+  assert.equal(entries[0].cashType, 'pix');
+  assert.match(entries[0].description, /Devolução de vale/);
+});
+
+test('"funcionário pagou" exige a forma de pagamento e caixa fechado é recusado sem mudar o vale', async () => {
+  const emp = await newEmployee();
+  const closed = await newRegister('closed');
+  const { id } = await giveAdvance(emp.id, 15);
+
+  const semForma = await finalize(id, { mode: 'repaid' });
+  assert.equal(semForma.status, 400);
+  const caixaFechado = await finalize(id, { mode: 'repaid', paymentMethod: 'Dinheiro', registerId: closed.id });
+  assert.equal(caixaFechado.status, 400);
+
+  const adv = await prisma.employeeAdvance.findUnique({ where: { id } });
+  assert.equal(adv.status, 'open', 'continua em aberto');
+  assert.equal(await prisma.cashFlow.count({ where: { id: `cf_vale_pago_${id}` } }), 0);
+});
+
+test('vale anulado não pode ser finalizado', async () => {
+  const emp = await newEmployee();
+  const { id } = await giveAdvance(emp.id, 12);
+  const v = await api('POST', `/api/employee-advances/${id}/void`, { reason: 'lançado errado' });
+  assert.equal(v.status, 200, JSON.stringify(v.json));
+  const res = await finalize(id, { mode: 'deducted' });
+  assert.equal(res.status, 400);
+  assert.equal((await prisma.employeeAdvance.findUnique({ where: { id } })).status, 'voided');
+});
 
 test('vale dentro do caixa cria o vale E a saída no caixa na mesma operação', async () => {
   const emp = await newEmployee();

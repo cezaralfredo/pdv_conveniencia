@@ -39,6 +39,14 @@ const VoidSchema = z.object({
   reason: z.string().trim().min(1, 'Motivo obrigatório').max(500),
 });
 
+const FinalizeSchema = z.object({
+  mode: z.enum(['deducted', 'repaid']),
+  // só para 'repaid': como o funcionário devolveu e em qual caixa entra
+  paymentMethod: z.enum(['Dinheiro', 'Pix']).nullish(),
+  registerId: z.string().min(1).nullish(),
+  notes: z.string().max(500).nullish(),
+});
+
 const SettleSchema = z.object({
   id: z.string().min(1).max(100),
   grossSalary: z.number().nonnegative().nullish(),
@@ -173,6 +181,7 @@ export function registerEmployeeRoutes(app, { prisma, io }) {
         if (!advance) throw new Error('Vale não encontrado.');
         if (advance.status === 'voided') return { alreadyVoided: true, advance };
         if (advance.status === 'settled') throw new Error('Este vale já foi descontado num fechamento e não pode ser anulado.');
+        if (advance.status === 'repaid') throw new Error('Este vale já foi pago pelo funcionário e não pode ser anulado.');
 
         if (advance.cashFlowId) {
           const original = await tx.cashFlow.findUnique({ where: { id: advance.cashFlowId } });
@@ -226,6 +235,89 @@ export function registerEmployeeRoutes(app, { prisma, io }) {
       res.json({ success: true, ...result });
     } catch (error) {
       console.error('[EMPLOYEE ADVANCE VOID]', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Finaliza UM vale em aberto:
+  //  - 'deducted': descontado do salário (status settled, sem mexer em dinheiro
+  //    — o vale já saiu do caixa quando foi dado);
+  //  - 'repaid': o funcionário devolveu o dinheiro (status repaid) e entra no
+  //    livro-caixa, no caixa escolhido ou "fora do caixa" (registerId null).
+  // Idempotente: finalizar de novo um vale já finalizado só devolve o estado.
+  app.post('/api/employee-advances/:id/finalize', ...guard, async (req, res) => {
+    const parsed = FinalizeSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: zodError(parsed.error) });
+    const { mode, paymentMethod, registerId, notes } = parsed.data;
+    if (mode === 'repaid' && !paymentMethod) {
+      return res.status(400).json({ error: 'Informe como o funcionário pagou (Dinheiro ou Pix).' });
+    }
+    const id = req.params.id.toString();
+    const session = req.sessionData;
+
+    try {
+      const result = await withSerializableRetry(() => prisma.$transaction(async (tx) => {
+        const advance = await tx.employeeAdvance.findUnique({ where: { id }, include: { employee: true } });
+        if (!advance) throw new Error('Vale não encontrado.');
+        if (advance.status === 'settled' || advance.status === 'repaid') {
+          const { employee, ...plain } = advance;
+          return { alreadyFinalized: true, advance: plain };
+        }
+        if (advance.status === 'voided') throw new Error('Este vale foi anulado e não pode ser finalizado.');
+
+        const finalizedAt = new Date();
+        const finalizedBy = session?.username || null;
+
+        if (mode === 'deducted') {
+          const updated = await tx.employeeAdvance.update({
+            where: { id },
+            data: { status: 'settled', finalizeMode: 'deducted', finalizedAt, finalizedBy },
+          });
+          return { alreadyFinalized: false, advance: updated };
+        }
+
+        let register = null;
+        if (registerId) {
+          register = await tx.cashRegister.findUnique({ where: { id: registerId } });
+          if (!register || register.status !== 'open') throw new Error('O caixa selecionado não está aberto.');
+        }
+        // Vale atualizado ANTES da entrada de caixa (mesmo motivo do POST de
+        // vale: numa corrida, o conflito cai no retry e não em unique violation)
+        const cashFlowId = `cf_vale_pago_${id}`;
+        const updated = await tx.employeeAdvance.update({
+          where: { id },
+          data: {
+            status: 'repaid', finalizeMode: 'repaid', finalizedAt, finalizedBy,
+            repaidMethod: paymentMethod, repaidCashFlowId: cashFlowId,
+          },
+        });
+        await tx.cashFlow.create({
+          data: {
+            id: cashFlowId,
+            type: 'in',
+            amount: advance.amount,
+            description: `Devolução de vale: ${advance.employee.name}${notes ? ` — ${notes}` : ''}`,
+            registerId: register?.id || null,
+            operatorId: register?.operatorId || session?.userId || null,
+            paymentMethod,
+            cashType: paymentToCashType(paymentMethod),
+          },
+        });
+        return { alreadyFinalized: false, advance: updated };
+      }, { isolationLevel: 'Serializable', timeout: 15000 }));
+
+      if (!result.alreadyFinalized) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'EMPLOYEE_ADVANCE_FINALIZED', entityType: 'employeeAdvance', entityId: id,
+          newValue: { mode, paymentMethod: paymentMethod || null, registerId: registerId || null, amount: result.advance.amount }, ip: req.ip,
+        });
+        io.emit('data:changed', { model: 'employeeAdvance' });
+        if (mode === 'repaid') io.emit('data:changed', { model: 'cashFlow' });
+      }
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error('[EMPLOYEE ADVANCE FINALIZE]', error.message);
       res.status(400).json({ error: error.message });
     }
   });

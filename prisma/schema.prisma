@@ -694,8 +694,15 @@ model EmployeeAdvance {
   notes         String?
   registerId    String? // caixa de onde o dinheiro saiu (null = pago fora do caixa)
   cashFlowId    String?
-  status        String    @default("open") // open | settled | voided
+  status        String    @default("open") // open | settled | repaid | voided
   settlementId  String?
+  // Finalizado um a um: 'deducted' (descontado do salário → status settled)
+  // ou 'repaid' (funcionário pagou → status repaid, entrada no caixa)
+  finalizeMode     String?
+  finalizedAt      DateTime?
+  finalizedBy      String?
+  repaidMethod     String? // Dinheiro | Pix
+  repaidCashFlowId String?
   createdBy     String?
   authorizedBy  String?
   voidedAt      DateTime?
