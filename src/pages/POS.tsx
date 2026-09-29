@@ -2932,6 +2932,51 @@ export default function POS() {
             ) : (
               <>
                 <div className="flex flex-wrap items-end gap-1.5">
+                  {/* Quantidade primeiro (antes das faixas de preço): é o que o
+                      operador digita logo depois de escolher o produto */}
+                  <div className="pos-add-field">
+                    <span className="pos-add-label">Quantidade</span>
+                    <div className="pos-qty-stepper">
+                      <button type="button" aria-label="Diminuir quantidade" onClick={() => adjustAddQuantity(-1)}><Minus className="w-4 h-4" /></button>
+                      <Input
+                        id="add-quantity-input"
+                        type="number"
+                        placeholder="1"
+                        min={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
+                        step={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
+                        max={priceMode === 'box' || priceMode === 'wholesaleBox' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
+                        value={addQuantity || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAddQuantity(val);
+                          const qty = parseFloat(val);
+                          if (!priceModeLocked && !isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
+                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
+                            setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+                            setPriceMode(nextTier.mode);
+                          }
+                        }}
+                        className="pos-qty-input"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const modeToId: Record<string, string> = {
+                              promo: 'price-btn-promo',
+                              unit: 'price-btn-varejo',
+                              wholesale: 'price-btn-atacado',
+                              atacarejo: 'price-btn-atacarejo',
+                              box: 'price-btn-caixa',
+                              wholesaleBox: 'price-btn-wholesale-box',
+                              kit: 'price-btn-kit',
+                            };
+                            const btnId = modeToId[priceMode] || 'price-btn-varejo';
+                            (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
+                          }
+                        }}
+                      />
+                      <button type="button" aria-label="Aumentar quantidade" onClick={() => adjustAddQuantity(1)}><Plus className="w-4 h-4" /></button>
+                    </div>
+                  </div>
                   {(() => {
                     const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
                       if (e.key === 'Enter') {
@@ -3003,49 +3048,6 @@ export default function POS() {
                       )}
                     </div>);
                   })()}
-                  <div className="pos-add-field">
-                    <span className="pos-add-label">Quantidade</span>
-                    <div className="pos-qty-stepper">
-                      <button type="button" aria-label="Diminuir quantidade" onClick={() => adjustAddQuantity(-1)}><Minus className="w-4 h-4" /></button>
-                      <Input
-                        id="add-quantity-input"
-                        type="number"
-                        placeholder="1"
-                        min={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
-                        step={priceMode === 'box' || priceMode === 'wholesaleBox' ? "0.5" : "1"}
-                        max={priceMode === 'box' || priceMode === 'wholesaleBox' ? selectedProductForAdd.stock / (selectedProductForAdd.boxQuantity || 1) : selectedProductForAdd.stock}
-                        value={addQuantity || ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setAddQuantity(val);
-                          const qty = parseFloat(val);
-                          if (!priceModeLocked && !isNaN(qty) && priceMode !== 'box' && priceMode !== 'wholesaleBox' && priceMode !== 'kit') {
-                            const nextTier = calculatePrice({ product: selectedProductForAdd, quantity: qty, preferWholesale: isWholesaleCustomer });
-                            setAddPrice(Number(nextTier.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-                            setPriceMode(nextTier.mode);
-                          }
-                        }}
-                        className="pos-qty-input"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const modeToId: Record<string, string> = {
-                              promo: 'price-btn-promo',
-                              unit: 'price-btn-varejo',
-                              wholesale: 'price-btn-atacado',
-                              atacarejo: 'price-btn-atacarejo',
-                              box: 'price-btn-caixa',
-                              wholesaleBox: 'price-btn-wholesale-box',
-                              kit: 'price-btn-kit',
-                            };
-                            const btnId = modeToId[priceMode] || 'price-btn-varejo';
-                            (document.getElementById(btnId) || document.getElementById('price-btn-varejo'))?.focus();
-                          }
-                        }}
-                      />
-                      <button type="button" aria-label="Aumentar quantidade" onClick={() => adjustAddQuantity(1)}><Plus className="w-4 h-4" /></button>
-                    </div>
-                  </div>
                   <div className="pos-add-field">
                     <label className="pos-add-label">
                       {priceMode === 'box'
