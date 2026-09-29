@@ -830,8 +830,8 @@ export default function POS() {
   // fillPaymentMethod (mesmo cálculo de taxa/valor do modal completo) — só
   // adiciona uma confirmação leve (2º clique) antes de chamar
   // handleCheckout(), sem alterar nem recalcular nada por conta própria.
-  // Dinheiro, split e fiado continuam exigindo o modal completo
-  // ("Finalizar Venda"). Chamada tanto pelo carrinho mobile quanto pelo
+  // Dinheiro tem botão próprio que abre o modal já em Dinheiro (precisa do
+  // valor recebido pro troco); split e fiado seguem pelo "Finalizar Venda". Chamada tanto pelo carrinho mobile quanto pelo
   // desktop — ver os dois pontos de uso mais abaixo.
   const QUICK_PAY_KEYS: PaymentKey[] = ['Pix', 'Débito', 'Crédito', 'Crédito Parcelado'];
 
@@ -875,7 +875,31 @@ export default function POS() {
     return (
       <div className="px-4 pb-2">
         {label}
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-5 gap-1.5">
+          {/* Dinheiro precisa do valor recebido (troco): abre a janela de
+              pagamento já em Dinheiro, com o cursor no valor recebido */}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              setIsFiado(false);
+              setIsSplitPayment(false);
+              setPaymentMethod('Dinheiro');
+              setAmountReceived('');
+              setPaymentEntries([{ method: 'Dinheiro', amount: '' }]);
+              // Marca o Dinheiro ANTES de abrir: senão o foco cai primeiro no
+              // Pix (posição anterior) e o onFocus dele troca a forma pra Pix
+              setFocusedPaymentIndex(PAYMENT_MODAL_KEYS.indexOf('Dinheiro'));
+              setIsPaymentModalOpen(true);
+            }}
+            className={`h-12 rounded-lg text-[10px] font-bold border transition-colors flex flex-col items-center justify-center gap-0.5 ${disabled
+              ? 'bg-blue-900 border-blue-800 text-blue-500 cursor-not-allowed'
+              : 'bg-blue-950 border-blue-700 text-blue-200 hover:border-amber-400 hover:text-amber-300'
+              }`}
+          >
+            <Banknote className="w-3.5 h-3.5" />
+            Dinheiro
+          </button>
           {QUICK_PAY_KEYS.map(key => {
             const Icon = key === 'Pix' ? QrCode : key === 'Crédito Parcelado' ? Wallet : CreditCard;
             return (
@@ -2187,8 +2211,35 @@ export default function POS() {
     }
   };
 
+  // Tela "Venda finalizada": se ninguém clicar em 5 min, volta sozinha pra
+  // nova venda (o PDV não fica parado nela). Ref pra sempre chamar o resetPOS
+  // atual sem reiniciar o cronômetro a cada renderização.
+  const AUTO_NEW_SALE_MS = 5 * 60 * 1000;
+  const resetPOSRef = useRef(resetPOS);
+  resetPOSRef.current = resetPOS;
+  const showingFinished = isCompleted || isPreFinalized;
+  const [autoNewSaleLeft, setAutoNewSaleLeft] = useState(AUTO_NEW_SALE_MS);
+  useEffect(() => {
+    if (!showingFinished) return;
+    const deadline = Date.now() + AUTO_NEW_SALE_MS;
+    setAutoNewSaleLeft(AUTO_NEW_SALE_MS);
+    const tick = setInterval(() => {
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        clearInterval(tick);
+        resetPOSRef.current();
+      } else {
+        setAutoNewSaleLeft(left);
+      }
+    }, 1000);
+    return () => clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showingFinished]);
+
   if (isCompleted || isPreFinalized) {
     const pendingConfirmation = isPreFinalized && !isCompleted;
+    const autoSecs = Math.ceil(autoNewSaleLeft / 1000);
+    const autoLabel = `${Math.floor(autoSecs / 60)}:${String(autoSecs % 60).padStart(2, '0')}`;
     return (
       <>
         <div className="flex flex-col items-center justify-center h-[80vh] space-y-6 animate-in zoom-in duration-300 bg-blue-950 text-white">
@@ -2231,6 +2282,9 @@ export default function POS() {
             <Button onClick={resetPOS} className="h-14 text-lg rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
               Nova Venda
             </Button>
+            <p className="text-center text-sm font-semibold text-blue-300 tabular-nums" aria-live="off">
+              Nova venda automática em {autoLabel}
+            </p>
           </div>
         </div>
 
