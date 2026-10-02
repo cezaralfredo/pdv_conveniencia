@@ -3477,7 +3477,7 @@ export default function POS() {
                         <AnimatePresence>
                           {showCustomerDropdown && filteredCustomers.length > 0 && (
                             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                              className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-40 overflow-y-auto">
+                              className="pos-customer-dropdown absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-40 overflow-y-auto">
                               {filteredCustomers.map(c => (
                                 <button key={c.id} onClick={() => handleSelectRegisteredCustomer(c)}
                                   className="w-full px-3 py-2 text-left hover:bg-mr-red/5 flex items-center gap-2 text-xs border-b border-gray-50 last:border-0">

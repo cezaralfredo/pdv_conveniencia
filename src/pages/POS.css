@@ -178,6 +178,10 @@
 .pos-neutral .pos-side-panel { background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow-y: auto; gap: 14px; }
 .pos-side-sections { display: flex; flex-direction: column; gap: 14px; }
 .pos-side-card { border: 1px solid var(--pos-line); border-radius: 20px; background: #fff; overflow: hidden; }
+/* Lista de clientes abre PARA FORA do card: com overflow hidden ela ficava
+   cortada e escondida atrás do card "Entrega" — não dava pra escolher. */
+.pos-side-card:has(.pos-customer-dropdown) { overflow: visible; position: relative; z-index: 30; }
+.pos-side-card:has(.pos-customer-dropdown) > .pos-side-toggle { border-radius: 19px 19px 0 0; }
 .pos-side-card:has(.pos-side-toggle.bg-amber-500\/10) { border-color: #fcd34d; }
 .pos-neutral .pos-side-toggle { padding: 16px 18px; border: 0 !important; background: transparent !important; text-align: left; }
 .pos-neutral .pos-side-toggle:hover { background: #fafaf9 !important; }
