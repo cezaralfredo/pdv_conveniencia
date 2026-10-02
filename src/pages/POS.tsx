@@ -928,6 +928,56 @@ export default function POS() {
     );
   };
 
+  // Crédito do cliente selecionado — antes só aparecia dentro do card
+  // "Desconto" (fechado), e o operador não achava. Agora fica visível embaixo
+  // do Cliente e na janela de pagamento.
+  const selectedCustomerCredit = (() => {
+    const c = customers.find(cu => cu.id === selectedCustomer);
+    return c ? roundCurrency(c.credit || 0) : 0;
+  })();
+
+  const applyCustomerCredit = (on: boolean) => {
+    setUsedCredit(on ? roundCurrency(Math.min(selectedCustomerCredit, baseTotal + cardFee)) : 0);
+    // Valores já preenchidos foram calculados sobre o total antigo
+    setAmountReceived('');
+    setPaymentEntries(prev => [{ method: prev[0].method, amount: '' }]);
+  };
+
+  const renderCustomerCredit = (variant: 'side' | 'modal') => {
+    if (!selectedCustomer || selectedCustomerCredit <= 0 || tradeFromSaleId) return null;
+    const wrap = variant === 'modal' ? 'mx-5 mb-3' : 'mt-2';
+    if (usedCredit > 0) {
+      return (
+        <div className={`${wrap} flex items-center justify-between gap-2 rounded-xl border px-3 py-2`} style={{ background: '#f0fdf4', borderColor: '#86efac' }}>
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold" style={{ color: '#166534' }}>Crédito aplicado: −{formatCurrency(usedCredit)}</p>
+            <p className="text-[11px] font-semibold" style={{ color: '#3f6212' }}>
+              Saldo depois da venda: {formatCurrency(Math.max(0, selectedCustomerCredit - usedCredit))}
+            </p>
+          </div>
+          <button type="button" onClick={() => applyCustomerCredit(false)}
+            className="shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold hover:opacity-80"
+            style={{ background: '#ffffff', borderColor: '#86efac', color: '#166534' }}>
+            Remover
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className={wrap}>
+        <button type="button" onClick={() => applyCustomerCredit(true)}
+          className="flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-opacity hover:opacity-90"
+          style={{ background: '#fffbeb', borderColor: '#fcd34d' }}>
+          <span className="min-w-0">
+            <span className="block text-[11px] font-bold uppercase tracking-wide" style={{ color: '#92400e' }}>Cliente tem crédito</span>
+            <span className="block text-sm font-extrabold" style={{ color: '#18181b' }}>{formatCurrency(selectedCustomerCredit)} disponível</span>
+          </span>
+          <span className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-extrabold" style={{ background: '#f59e0b', color: '#18181b' }}>Usar crédito</span>
+        </button>
+      </div>
+    );
+  };
+
   const handleSelectRegisteredCustomer = (customer: Customer) => {
     setSelectedCustomer(customer.id);
     setCustomerName(customer.name);
@@ -3453,6 +3503,7 @@ export default function POS() {
                   </motion.div>
                 )}
               </AnimatePresence>
+              {renderCustomerCredit('side')}
             </div>
 
             {/* Entrega */}
@@ -3521,23 +3572,6 @@ export default function POS() {
                         <Input id="pos-discount-input" type="text" inputMode="numeric" className="h-8 text-sm rounded-lg border-blue-700"
                           value={discount || ''} onChange={(e) => setDiscount(formatCurrencyInput(e.target.value))} placeholder="0,00" />
                       </div>
-                      {(() => {
-                        const c = customers.find(cu => cu.id === selectedCustomer);
-                        const avail = c ? (c.credit || 0) : 0;
-                        if (!c || avail <= 0) return null;
-                        return usedCredit > 0 ? (
-                          <div className="flex items-center justify-between bg-green-500/10 border border-green-500/30 rounded-lg px-3 py-2">
-                            <span className="text-xs font-bold text-green-300">Crédito: -{formatCurrency(usedCredit)}</span>
-                            <button onClick={() => setUsedCredit(0)} className="text-green-300 hover:text-green-100"><X size={13} /></button>
-                          </div>
-                        ) : (
-                          <button onClick={() => setUsedCredit(roundCurrency(Math.min(avail, baseTotal + cardFee)))}
-                            className="w-full flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 hover:bg-amber-500/15 transition-colors">
-                            <span className="text-xs font-bold text-amber-200">Crédito disponível: {formatCurrency(avail)}</span>
-                            <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded">Usar</span>
-                          </button>
-                        );
-                      })()}
                     </div>
                   </motion.div>
                 )}
@@ -3951,6 +3985,8 @@ export default function POS() {
                   <p className="text-xs text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod}: +{formatCurrency(cardFee)}</p>
                 )}
               </div>
+
+              {renderCustomerCredit('modal')}
 
               {/* Lista de formas de pagamento */}
               <div className="flex-1 overflow-y-auto border-t border-blue-800 min-h-0">
