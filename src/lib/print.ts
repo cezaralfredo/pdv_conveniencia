@@ -524,6 +524,10 @@ export const buildReceiptLines = (data: {
   discount?: number;
   deliveryFee?: number;
   amountReceived?: number;
+  /** Crédito do cliente abatido do total */
+  usedCredit?: number;
+  /** Saldo de crédito do cliente depois da venda */
+  creditBalance?: number;
 }): string[] => {
   const width = 32;
   const sep = '='.repeat(width);
@@ -550,14 +554,22 @@ export const buildReceiptLines = (data: {
   if (data.discount && data.discount > 0) {
     lines.push(`DESCONTO: -${data.discount.toFixed(2).replace('.', ',')}`);
   }
-  lines.push(`TOTAL: ${data.total.toFixed(2).replace('.', ',')}`);
-  lines.push(`PGTO: ${String(data.paymentMethod).toUpperCase()}`);
+  const credit = data.usedCredit && data.usedCredit > 0 ? data.usedCredit : 0;
+  if (credit > 0) {
+    lines.push(`SUBTOTAL: ${(data.total + credit).toFixed(2).replace('.', ',')}`);
+    lines.push(`CREDITO CLIENTE: -${credit.toFixed(2).replace('.', ',')}`);
+  }
+  lines.push(`${credit > 0 ? 'A PAGAR' : 'TOTAL'}: ${data.total.toFixed(2).replace('.', ',')}`);
+  lines.push(`PGTO: ${credit > 0 && data.total <= 0.005 ? 'CREDITO DO CLIENTE' : String(data.paymentMethod).toUpperCase()}`);
 
   if (data.amountReceived && data.amountReceived > 0) {
     lines.push(`PAGO: ${data.amountReceived.toFixed(2).replace('.', ',')}`);
     if (data.amountReceived > data.total) {
       lines.push(`TROCO: ${(data.amountReceived - data.total).toFixed(2).replace('.', ',')}`);
     }
+  }
+  if (data.creditBalance != null && (credit > 0 || data.creditBalance > 0)) {
+    lines.push(`SALDO CREDITO: ${data.creditBalance.toFixed(2).replace('.', ',')}`);
   }
 
   lines.push(sep);

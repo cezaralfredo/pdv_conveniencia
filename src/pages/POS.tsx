@@ -84,6 +84,8 @@ export default function POS() {
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [addChangeAsCredit, setAddChangeAsCredit] = useState(false);
   const [usedCredit, setUsedCredit] = useState(0);
+  // Saldo de crédito do cliente depois da venda — só pro cupom
+  const [receiptCreditBalance, setReceiptCreditBalance] = useState<number | null>(null);
   const [orderPreviouslyPaid, setOrderPreviouslyPaid] = useState(0);
   const [orderPreviousPaymentsLabel, setOrderPreviousPaymentsLabel] = useState('');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -1951,6 +1953,8 @@ export default function POS() {
         // servidor já aplicou) em vez de reler o cache desatualizado.
         const correctedCredit = roundCurrency(Math.max(0, (customer.credit || 0) - usedCredit));
         void saveCustomerFast({ ...customer, credit: correctedCredit, purchases: (customer.purchases || 0) + 1 });
+        // Pro cupom: crédito usado e saldo que sobrou (inclui troco virado crédito)
+        setReceiptCreditBalance(roundCurrency(correctedCredit + creditToAdd));
       }
     }
 
@@ -2159,6 +2163,10 @@ export default function POS() {
       ...(orderCardFee > 0 ? { cardFee: orderCardFee } : {}),
       ...(orderPayMethod ? { paymentMethod: orderPayMethod } : {}),
       ...(orderPayMethod === 'Dinheiro' && cashAmount != null ? { amountReceived: cashAmount } : {}),
+      // O total já vem com o crédito abatido: sem gravar quanto foi, ao
+      // reabrir o pedido o crédito sumia e o total ficava errado. O crédito
+      // só é debitado do cliente quando o pedido é finalizado.
+      ...(usedCredit > 0 ? { usedCredit } : {}),
       status: 'pending',
       stockReserved: true,
     };
@@ -2194,6 +2202,7 @@ export default function POS() {
     setAmountReceived('');
     setAddChangeAsCredit(false);
     setUsedCredit(0);
+    setReceiptCreditBalance(null);
     setOrderPreviouslyPaid(0);
     setOrderPreviousPaymentsLabel('');
     setTradeFromSaleId(null);
@@ -2223,6 +2232,8 @@ export default function POS() {
         discount: parseCurrency(discount) || 0,
         deliveryFee: parseCurrency(deliveryFee) || 0,
         amountReceived: paymentMethod === 'Dinheiro' && !isSplitPayment ? parseCurrency(amountReceived) : undefined,
+        usedCredit: usedCredit > 0 ? usedCredit : undefined,
+        creditBalance: selectedCustomer && receiptCreditBalance != null ? receiptCreditBalance : undefined,
       });
       await printViaBluetooth(lines);
       setBtStatus('done');
@@ -2251,6 +2262,8 @@ export default function POS() {
         discount: parseCurrency(discount) || 0,
         deliveryFee: parseCurrency(deliveryFee) || 0,
         amountReceived: paymentMethod === 'Dinheiro' && !isSplitPayment ? parseCurrency(amountReceived) : undefined,
+        usedCredit: usedCredit > 0 ? usedCredit : undefined,
+        creditBalance: selectedCustomer && receiptCreditBalance != null ? receiptCreditBalance : undefined,
       });
       await printViaUSBSerial(lines);
       setUsbStatus('done');
@@ -2411,13 +2424,30 @@ export default function POS() {
                 <span>+{formatCurrency(cardFee)}</span>
               </div>
             )}
+            {usedCredit > 0 && (
+              <>
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>SUBTOTAL:</span>
+                  <span>{formatCurrency(roundCurrency(total + usedCredit))}</span>
+                </div>
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>CRÉDITO DO CLIENTE:</span>
+                  <span>-{formatCurrency(usedCredit)}</span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between font-black text-[14px] mt-1">
-              <span>TOTAL GERAL:</span>
+              <span>{usedCredit > 0 ? 'TOTAL A PAGAR:' : 'TOTAL GERAL:'}</span>
               <span>{formatCurrency(total)}</span>
             </div>
 
             <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-              {isSplitPayment ? (
+              {usedCredit > 0 && totalToPay <= 0.005 ? (
+                <div className="flex justify-between font-black">
+                  <span>PAGO COM CRÉDITO:</span>
+                  <span>{formatCurrency(usedCredit)}</span>
+                </div>
+              ) : isSplitPayment ? (
                 <>
                   {paymentEntries.filter(e => parseCurrency(e.amount) > 0).map(e => (
                     <div key={e.method} className="flex justify-between">
@@ -2443,6 +2473,12 @@ export default function POS() {
                 <div className="flex justify-between font-black">
                   <span>PAGO ({paymentMethod.toUpperCase()}):</span>
                   <span>{formatCurrency(totalToPay)}</span>
+                </div>
+              )}
+              {selectedCustomer && receiptCreditBalance != null && (usedCredit > 0 || receiptCreditBalance > 0) && (
+                <div className="flex justify-between mt-1 pt-1 border-t border-dashed border-black">
+                  <span>SALDO DE CRÉDITO:</span>
+                  <span>{formatCurrency(receiptCreditBalance)}</span>
                 </div>
               )}
             </div>

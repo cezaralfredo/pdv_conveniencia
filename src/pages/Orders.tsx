@@ -154,8 +154,20 @@ function OrderReceiptBody({
             <span className="uppercase">{order.paymentMethod}</span>
           </div>
         ) : null}
+        {Number(order.usedCredit) > 0 ? (
+          <>
+            <div className="flex justify-between text-[11px] font-bold">
+              <span>SUBTOTAL:</span>
+              <span>{formatCurrency(order.total + Number(order.usedCredit))}</span>
+            </div>
+            <div className="flex justify-between text-[11px] font-bold">
+              <span>CRÉDITO DO CLIENTE:</span>
+              <span>- {formatCurrency(Number(order.usedCredit))}</span>
+            </div>
+          </>
+        ) : null}
         <div className="flex justify-between font-black text-[14px] mt-1">
-          <span>TOTAL PEDIDO:</span>
+          <span>{Number(order.usedCredit) > 0 ? 'TOTAL A PAGAR:' : 'TOTAL PEDIDO:'}</span>
           <span>{formatCurrency(order.total)}</span>
         </div>
         {order.splitAmount1 != null && order.splitAmount2 != null ? (() => {

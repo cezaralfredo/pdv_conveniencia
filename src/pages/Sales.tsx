@@ -835,13 +835,30 @@ export default function Sales() {
                   <span>+{formatCurrency((receiptSale as any).cardFee)}</span>
                 </div>
               ) : null}
+              {Number((receiptSale as any).usedCredit) > 0 && (
+                <>
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span>SUBTOTAL:</span>
+                    <span>{formatCurrency(receiptSale.total + Number((receiptSale as any).usedCredit))}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span>CRÉDITO DO CLIENTE:</span>
+                    <span>-{formatCurrency(Number((receiptSale as any).usedCredit))}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between font-black text-[14px] mt-1">
-                <span>TOTAL GERAL:</span>
+                <span>{Number((receiptSale as any).usedCredit) > 0 ? 'TOTAL A PAGAR:' : 'TOTAL GERAL:'}</span>
                 <span>{formatCurrency(receiptSale.total)}</span>
               </div>
 
               <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
-                {receiptSale.splitAmount1 != null && receiptSale.splitAmount2 != null ? (() => {
+                {Number((receiptSale as any).usedCredit) > 0 && receiptSale.total <= 0.005 ? (
+                  <div className="flex justify-between font-black">
+                    <span>PAGO COM CRÉDITO:</span>
+                    <span>{formatCurrency(Number((receiptSale as any).usedCredit))}</span>
+                  </div>
+                ) : receiptSale.splitAmount1 != null && receiptSale.splitAmount2 != null ? (() => {
                   const parts = receiptSale.paymentMethod.split(' + ');
                   const method1 = (parts[0] || '').toUpperCase();
                   const method2 = (parts[1] || '').toUpperCase();
