@@ -18,7 +18,7 @@ import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
 import html2canvas from 'html2canvas';
 import { toPng } from 'html-to-image';
-import { Capacitor } from '@capacitor/core';
+import { isNativeApp, canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 import { getElectronAPI } from '@/lib/electronBridge';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
@@ -243,7 +243,7 @@ export default function Orders() {
   const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
   // Imagem do comprovante gerada pelo "Compartilhar": mostrada numa janela
   // pra conferir, já copiada pra colar no WhatsApp.
-  const [sharePreview, setSharePreview] = useState<{ order: Order; blob: Blob; url: string; fileName: string; copied: boolean } | null>(null);
+  const [sharePreview, setSharePreview] = useState<{ order: Order; blob: Blob; url: string; fileName: string; copied: boolean; native?: boolean } | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
@@ -451,13 +451,28 @@ export default function Orders() {
     try {
       const blobPromise = renderShareImage(order);
 
-      // App do celular (Capacitor): menu de compartilhar do próprio celular,
-      // onde a integração com WhatsApp é confiável.
-      if (Capacitor.isNativePlatform()) {
+      // App Android (Capacitor): no WebView do app não há navigator.share,
+      // a cópia de imagem não funciona e o download não baixa. Usa o menu de
+      // compartilhar nativo (plugins Share + Filesystem, APK 1.0.4+).
+      if (isNativeApp()) {
+        const blob = await blobPromise;
+        if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
+        if (canShareNatively()) {
+          await shareFileNatively(blob, fileName, 'Comprovante de Pedido');
+          return;
+        }
+        // APK antigo, sem os plugins: mostra a imagem e pede pra atualizar
+        setSharePreview({ order, blob, url: URL.createObjectURL(blob), fileName, copied: false, native: true });
+        return;
+      }
+
+      // Navegador do celular: menu de compartilhar do próprio navegador
+      const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+      if (isTouch && navigator.share) {
         const blob = await blobPromise;
         if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
         const file = new File([blob], fileName, { type: 'image/png' });
-        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        if (navigator.canShare?.({ files: [file] })) {
           try {
             await navigator.share({ files: [file], title: 'Comprovante de Pedido' });
           } catch (err: any) {
@@ -482,6 +497,11 @@ export default function Orders() {
       setSharingOrderId(null);
     }
   };
+
+  // No celular (app ou navegador) abre o menu de compartilhar; no computador copia
+  const shareButtonLabel = isNativeApp() || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && !!navigator.share)
+    ? 'Enviar imagem'
+    : 'Copiar imagem';
 
   const closeSharePreview = () => {
     setSharePreview(prev => {
@@ -811,7 +831,7 @@ export default function Orders() {
                         onClick={() => handleShare(order)}
                       >
                         <ImageIcon className="w-4 h-4" />
-                        {sharingOrderId === order.id ? 'Gerando...' : 'Copiar imagem'}
+                        {sharingOrderId === order.id ? 'Gerando...' : shareButtonLabel}
                       </button>
                       <button type="button" className={orderBtn} onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
                         <Edit className="w-4 h-4" />
@@ -1170,7 +1190,7 @@ export default function Orders() {
                       onClick={() => handleShare(viewingOrder)}
                     >
                       <ImageIcon className="w-4 h-4 mr-2" />
-                      {sharingOrderId === viewingOrder.id ? 'Gerando...' : 'Copiar imagem'}
+                      {sharingOrderId === viewingOrder.id ? 'Gerando...' : shareButtonLabel}
                     </Button>
                   </div>
                 </div>
@@ -1311,7 +1331,12 @@ export default function Orders() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {sharePreview.copied ? (
+            {sharePreview.native ? (
+              <div className="mx-5 mt-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] font-bold text-amber-900">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>Esta versão do app não consegue enviar a imagem. Atualize o app (feche e abra de novo para aparecer a atualização) — enquanto isso, tire um print desta tela.</span>
+              </div>
+            ) : sharePreview.copied ? (
               <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2.5 text-[13px] font-extrabold text-green-800">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 Imagem copiada — abra a conversa no WhatsApp e cole (Ctrl+V).
@@ -1325,6 +1350,11 @@ export default function Orders() {
             <div className="min-h-0 flex-1 overflow-y-auto bg-[#f4f3ef] mx-5 my-4 rounded-2xl p-3">
               <img src={sharePreview.url} alt="Comprovante do pedido" className="mx-auto w-full max-w-[320px] rounded-lg bg-white shadow-sm" />
             </div>
+            {sharePreview.native ? (
+              <div className="flex gap-2 border-t border-[#f0eee9] px-5 py-3.5">
+                <button type="button" onClick={closeSharePreview} className="h-11 flex-1 rounded-xl bg-zinc-900 text-sm font-extrabold text-stone-50">Fechar</button>
+              </div>
+            ) : (
             <div className="flex gap-2 border-t border-[#f0eee9] px-5 py-3.5">
               <button type="button" onClick={downloadSharePreview} className="h-11 flex-1 rounded-xl bg-[#f4f3ef] text-sm font-extrabold text-zinc-800 hover:bg-[#e7e5df] inline-flex items-center justify-center gap-1.5">
                 <Download className="h-4 w-4" /> Baixar
@@ -1333,6 +1363,7 @@ export default function Orders() {
                 <Copy className="h-4 w-4 text-amber-400" /> {sharePreview.copied ? 'Copiar de novo' : 'Copiar imagem'}
               </button>
             </div>
+            )}
           </div>
         </div>
       )}
