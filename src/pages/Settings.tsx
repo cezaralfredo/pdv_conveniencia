@@ -1379,9 +1379,10 @@ export default function Settings() {
                         <p className="text-xs text-gray-400 italic">Nenhuma faixa cadastrada. Adicione abaixo.</p>
                       )}
                       <div className="space-y-2">
-                        {[...deliveryTiers]
-                          .sort((a, b) => a.maxKm - b.maxKm)
-                          .map((tier, idx) => (
+                        {/* Na ordem gravada: o idx precisa ser o mesmo do array que
+                            é editado (antes ordenava só na tela e a edição caía em
+                            outra faixa). Ordena ao sair do campo de km. */}
+                        {deliveryTiers.map((tier, idx) => (
                             <div key={idx} className="flex items-center gap-2 bg-white rounded-xl border border-green-100 px-3 py-2">
                               <span className="text-xs text-gray-500 shrink-0">Até</span>
                               <input
@@ -1393,6 +1394,7 @@ export default function Settings() {
                                   const updated = deliveryTiers.map((t, i) => i === idx ? { ...t, maxKm: parseFloat(e.target.value) || 0 } : t);
                                   updateDeliveryTiers(updated);
                                 }}
+                                onBlur={() => updateDeliveryTiers([...deliveryTiers].sort((a, b) => a.maxKm - b.maxKm))}
                                 className="w-16 h-8 text-center text-sm font-bold border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-1 focus:ring-green-400"
                               />
                               <span className="text-xs text-gray-500 shrink-0">km →</span>
@@ -1402,6 +1404,7 @@ export default function Settings() {
                                 min="0"
                                 step="0.01"
                                 value={tier.fee || ''}
+                                placeholder="Grátis"
                                 onChange={e => {
                                   const updated = deliveryTiers.map((t, i) => i === idx ? { ...t, fee: parseFloat(e.target.value) || 0 } : t);
                                   updateDeliveryTiers(updated);

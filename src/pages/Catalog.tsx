@@ -618,6 +618,7 @@ export default function Catalog() {
       });
       message += `\n*Subtotal:* ${formatCurrency(cartSubtotal)}`;
       if (fee > 0) message += `\n*Frete:* ${formatCurrency(fee)}`;
+      else if (deliveryMethod === 'delivery' && deliveryFee === 0) message += `\n*Frete:* Grátis`;
       if (cardFee > 0) {
         message += `\n*Taxa do cartão:* ${formatCurrency(cardFee)}`;
         message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee + cardFee)}`;
@@ -739,7 +740,7 @@ export default function Catalog() {
       {firstDeliveryTier && (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-3 py-1.5 text-xs font-bold text-stone-200">
           <Bike className="h-3.5 w-3.5" />
-          Entrega {formatCurrency(firstDeliveryTier.fee)} até {firstDeliveryTier.maxKm} km
+          Entrega {firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até {firstDeliveryTier.maxKm} km
         </span>
       )}
       <span className="inline-flex items-center rounded-full bg-zinc-800 px-3 py-1.5 text-xs font-bold text-stone-200">Retirada grátis</span>
@@ -1265,7 +1266,7 @@ export default function Catalog() {
                           />
                           {deliveryEnabled && !deliveryOutOfRange && deliveryFee != null && (
                             <div className="flex items-center gap-2 rounded-xl bg-green-50 px-2.5 py-2 text-xs font-bold text-green-800">
-                              <Bike className="h-4 w-4" /> Entrega: {formatCurrency(deliveryFee)}
+                              <Bike className="h-4 w-4" /> Entrega: {deliveryFee > 0 ? formatCurrency(deliveryFee) : 'Grátis'}
                             </div>
                           )}
                           {deliveryEnabled && deliveryOutOfRange && (
@@ -1324,6 +1325,8 @@ export default function Catalog() {
                     <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Retirada na loja</span><span className="font-bold text-green-700">Grátis</span></div>
                   ) : deliveryFee != null && deliveryFee > 0 ? (
                     <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Entrega</span><span className="whitespace-nowrap">{formatCurrency(deliveryFee)}</span></div>
+                  ) : deliveryFee === 0 ? (
+                    <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Entrega</span><span className="font-bold text-green-700">Grátis</span></div>
                   ) : null}
                   {cardFee > 0 && (
                     <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Taxa do cartão ({paymentMethod})</span><span className="whitespace-nowrap">{formatCurrency(cardFee)}</span></div>
