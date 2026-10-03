@@ -20,6 +20,9 @@ test('leitura: Pix recebido com valor e pagador, em variações comuns do texto'
     [{ title: 'Você recebeu um Pix', text: 'R$ 1.234,56 de Maria Souza Lima' }, 1234.56, 'Maria Souza Lima'],
     [{ title: 'Pix recebido!', text: 'Chegou R$ 7,00 de BAR DO SITONIO via Pix' }, 7, 'BAR DO SITONIO'],
     [{ title: 'Itaú', text: 'Pix de R$ 12,00 recebido de Darlison em 03/10 às 10:42' }, 12, 'Darlison'],
+    // Texto real do Itaú (out/2026)
+    [{ title: 'Pix recebido', text: 'Você recebeu R$ 0,01 de Miguel, CPF XXX.165.743-XX.' }, 0.01, 'Miguel'],
+    [{ title: 'Pix recebido', text: 'Você recebeu R$ 0,02 de 40.004.026 ANTONIO, CNPJ 40.004.026/0001.22.' }, 0.02, 'ANTONIO'],
   ];
   for (const [n, amount, payer] of cases) {
     const r = parsePixNotification(n);

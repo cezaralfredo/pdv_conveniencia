@@ -31,11 +31,22 @@ export function parsePixNotification({ title, text }) {
   // Pagador: "... de FULANO" — pula o "de R$ 10,00"; para em "via", "no valor",
   // "em dd/mm", "às", pontuação ou fim do texto.
   let payerName = null;
+  // Formato real do Itaú: "Você recebeu R$ 0,01 de NOME, CPF XXX..." ou
+  // "... de 40.004.026 ANTONIO, CNPJ 40.004.026/0001.22." (MEI: começo do
+  // CNPJ antes do nome)
+  const itau = all.match(/R\$\s*[\d.]+,\d{2}\s+de\s+(.+?),\s*(?:CPF|CNPJ)\b/i);
+  if (itau) {
+    const name = norm(itau[1]).replace(/^[\d.\/-]+\s+/, '');
+    if (name && !/^[\d.\/\s-]+$/.test(name)) {
+      return { kind: isReceived && amount != null ? 'received' : 'other', amount, payerName: isReceived ? name : null };
+    }
+  }
   const re = /\bde\s+(?!R\$)([^.,;!\n]+?)(?=\s+(?:via\b|no valor\b|em\s+\d|[àa]s\s+\d|com\s|pelo\b|pela\b)|[.,;!\n]|$)/gi;
   let m;
   while ((m = re.exec(all)) !== null) {
-    const candidate = norm(m[1]);
-    if (!candidate || /^(um|uma)?\s*pix$/i.test(candidate) || /^\d/.test(candidate)) continue;
+    // MEI vem com o começo do CNPJ antes do nome: "40.004.026 ANTONIO" → "ANTONIO"
+    const candidate = norm(m[1]).replace(/^[\d.\/-]+\s+/, '');
+    if (!candidate || /^(um|uma)?\s*pix$/i.test(candidate) || /^[\d.\/\s-]+$/.test(candidate)) continue;
     payerName = candidate;
   }
 

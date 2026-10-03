@@ -105,7 +105,11 @@ export function registerPixRoutes(app, { prisma, io }) {
       const end = req.query.end ? new Date(String(req.query.end)) : new Date(Date.now() + 60_000);
       const where = { postedAt: { gte: start, lte: end }, ...(req.query.all === '1' ? {} : { kind: 'received' }) };
       const rows = await prisma.pixNotification.findMany({ where, orderBy: { postedAt: 'desc' }, take: 1000 });
-      res.json(rows);
+      // Leitura melhorou depois de gravar? Mostra o pagador relido do texto
+      // original (não altera o banco).
+      res.json(rows.map(r => (r.kind === 'received' && !r.payerName
+        ? { ...r, payerName: parsePixNotification(r).payerName }
+        : r)));
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
 }
