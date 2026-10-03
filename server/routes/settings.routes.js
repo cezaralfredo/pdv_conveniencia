@@ -136,6 +136,8 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         showUsbPrint:          body.showUsbPrint ?? existing.showUsbPrint ?? false,
         deliveryEnabled:       body.deliveryEnabled ?? existing.deliveryEnabled ?? false,
         deliveryTiers:         keep('deliveryTiers'),
+        // Vazio = sem limite de horário (por isso não usa keep(), que mantém o antigo)
+        deliveryUntil:         body.deliveryUntil !== undefined ? (body.deliveryUntil || null) : (existing.deliveryUntil ?? null),
         storeLatitude:         body.storeLatitude  != null ? body.storeLatitude  : (existing.storeLatitude  ?? null),
         storeLongitude:        body.storeLongitude != null ? body.storeLongitude : (existing.storeLongitude ?? null),
         priceFieldsConfig:     keep('priceFieldsConfig'),

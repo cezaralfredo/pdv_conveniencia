@@ -122,6 +122,8 @@ export async function applyMigrations(prisma) {
     );
     console.log(`✅ packagesConfig padrão aplicado em ${filled} produto(s) sem configuração.`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "packagesGlobalConfig" TEXT`);
+    // Horário limite da entrega no catálogo ("22:00"); depois disso é combinada com o atendente
+    await prisma.$executeRawUnsafe(`ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "deliveryUntil" TEXT`);
     // Pedido com forma de pagamento e taxa de cartão embutida
     // Aditiva com defaults — rollback: basta ignorar as colunas (nunca dropar)
     await prisma.$executeRawUnsafe(`

@@ -304,6 +304,20 @@ export default function Catalog() {
   const isClosedByHours = storeStatus !== null && !storeStatus.open;
   const isOrderingBlocked = isOffline || isClosedByHours;
 
+  // Entrega só até deliveryUntil (ex.: 22:00). Depois disso o pedido ainda
+  // sai, mas a entrega é combinada com o atendente (sem taxa automática).
+  // A madrugada (até 06:00) conta como "depois do horário".
+  const deliveryUntil = /^\d{1,2}:\d{2}$/.test((settings?.deliveryUntil || '').trim()) ? settings!.deliveryUntil!.trim() : null;
+  const isAfterDeliveryHours = useMemo(() => {
+    if (!deliveryUntil) return false;
+    const [h, m] = deliveryUntil.split(':').map(Number);
+    const limit = h * 60 + m;
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const EARLY = 6 * 60;
+    return limit < EARLY ? (nowMins >= limit && nowMins < EARLY) : (nowMins >= limit || nowMins < EARLY);
+  }, [deliveryUntil, clockTick]);
+
   const offlineToast = () => {
     if (isOffline) {
       toast('🔒 Pedidos temporariamente indisponíveis. Em breve voltamos!', { duration: 3000 });
@@ -458,7 +472,10 @@ export default function Catalog() {
   };
 
   const cartSubtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const cartTotal = cartSubtotal + (deliveryMethod === 'delivery' && deliveryFee != null ? deliveryFee : 0);
+  // Depois do horário de entrega a taxa é combinada com o atendente → não entra no total
+  const deliveryToCombine = deliveryMethod === 'delivery' && isAfterDeliveryHours;
+  const chargedDeliveryFee = deliveryMethod === 'delivery' && deliveryFee != null && !deliveryToCombine ? deliveryFee : 0;
+  const cartTotal = cartSubtotal + chargedDeliveryFee;
   // Taxa de cartão (débito/crédito) — informativa: o pedido é salvo sem a taxa,
   // que é aplicada de novo no PDV ao finalizar a venda no cartão
   const cardFee = (paymentMethod === 'Débito' || paymentMethod === 'Crédito') && settings
@@ -595,7 +612,7 @@ export default function Catalog() {
         : customerAddress
       : 'Retirada no local';
 
-    const fee = deliveryMethod === 'delivery' && deliveryFee != null ? deliveryFee : 0;
+    const fee = chargedDeliveryFee;
 
     const newOrder: Order = {
       id: Date.now().toString(),
@@ -631,13 +648,14 @@ export default function Catalog() {
         message += `${item.quantity}x ${item.name} - ${formatCurrency(item.price * item.quantity)}\n`;
       });
       message += `\n*Subtotal:* ${formatCurrency(cartSubtotal)}`;
-      if (fee > 0) message += `\n*Frete:* ${formatCurrency(fee)}`;
+      if (deliveryToCombine) message += `\n*Frete:* a combinar (entrega após ${deliveryUntil})`;
+      else if (fee > 0) message += `\n*Frete:* ${formatCurrency(fee)}`;
       else if (deliveryMethod === 'delivery' && deliveryFee === 0) message += `\n*Frete:* Grátis`;
       if (cardFee > 0) {
         message += `\n*Taxa do cartão:* ${formatCurrency(cardFee)}`;
-        message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee + cardFee)}`;
+        message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee + cardFee)}${deliveryToCombine ? ' + frete' : ''}`;
       } else {
-        message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee)}`;
+        message += `\n*Total do Pedido:* ${formatCurrency(cartSubtotal + fee)}${deliveryToCombine ? ' + frete' : ''}`;
       }
 
       const encodedMessage = encodeURIComponent(message);
@@ -754,7 +772,9 @@ export default function Catalog() {
       {firstDeliveryTier && (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-3 py-1.5 text-xs font-bold text-stone-200">
           <Bike className="h-3.5 w-3.5" />
-          Entrega {firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até {firstDeliveryTier.maxKm} km
+          {isAfterDeliveryHours
+            ? `Entrega após ${deliveryUntil}: combinar no WhatsApp`
+            : `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km${deliveryUntil ? ` · até as ${deliveryUntil}` : ''}`}
         </span>
       )}
       <span className="inline-flex items-center rounded-full bg-zinc-800 px-3 py-1.5 text-xs font-bold text-stone-200">Retirada grátis</span>
@@ -1278,13 +1298,18 @@ export default function Catalog() {
                             onChange={e => setHouseNumber(e.target.value)}
                             className={`h-11 rounded-xl bg-stone-50 px-3 text-sm font-semibold placeholder:text-stone-400 focus:outline-none focus:ring-2 ${houseNumber.trim() ? 'focus:ring-zinc-900/15' : 'ring-1 ring-red-300 focus:ring-red-300'}`}
                           />
-                          {deliveryEnabled && !deliveryOutOfRange && deliveryFee != null && (
+                          {deliveryEnabled && !deliveryOutOfRange && deliveryFee != null && !deliveryToCombine && (
                             <div className="flex items-center gap-2 rounded-xl bg-green-50 px-2.5 py-2 text-xs font-bold text-green-800">
                               <Bike className="h-4 w-4" /> Entrega: {deliveryFee > 0 ? formatCurrency(deliveryFee) : 'Grátis'}
                             </div>
                           )}
                           {deliveryEnabled && deliveryOutOfRange && (
                             <div className="rounded-xl bg-red-50 px-2.5 py-2 text-xs font-bold text-red-800">Ainda não entregamos na sua região.</div>
+                          )}
+                          {deliveryToCombine && !deliveryOutOfRange && (
+                            <div className="rounded-xl bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900">
+                              Entregamos até as {deliveryUntil}. Depois desse horário a entrega e a taxa são combinadas com o atendente pelo WhatsApp.
+                            </div>
                           )}
                         </div>
                       )}
@@ -1337,6 +1362,8 @@ export default function Catalog() {
                   <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Produtos</span><span className="whitespace-nowrap">{formatCurrency(cartSubtotal)}</span></div>
                   {deliveryMethod === 'pickup' ? (
                     <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Retirada na loja</span><span className="font-bold text-green-700">Grátis</span></div>
+                  ) : deliveryToCombine ? (
+                    <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Entrega</span><span className="font-bold text-amber-800">A combinar</span></div>
                   ) : deliveryFee != null && deliveryFee > 0 ? (
                     <div className="flex justify-between text-[13px] font-semibold text-stone-600"><span>Entrega</span><span className="whitespace-nowrap">{formatCurrency(deliveryFee)}</span></div>
                   ) : deliveryFee === 0 ? (

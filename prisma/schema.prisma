@@ -411,6 +411,7 @@ model CompanySettings {
   showUsbPrint               Boolean  @default(false)
   deliveryEnabled            Boolean  @default(false)
   deliveryTiers              String?
+  deliveryUntil              String?
   storeLatitude              Float?
   storeLongitude             Float?
   priceFieldsConfig          String?

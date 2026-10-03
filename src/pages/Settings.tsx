@@ -1372,6 +1372,33 @@ export default function Settings() {
                       )}
                     </div>
 
+                    {/* Horário limite da entrega */}
+                    <div className="space-y-2">
+                      <label className="text-xs font-extrabold text-zinc-700">Entrega até</label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="time"
+                          value={settings.deliveryUntil || ''}
+                          onChange={e => setSettings(s => ({ ...s, deliveryUntil: e.target.value }))}
+                          className="h-10 w-32 rounded-xl bg-white border-green-200 focus:border-green-400 focus:ring-green-300"
+                        />
+                        {settings.deliveryUntil && (
+                          <button
+                            type="button"
+                            onClick={() => setSettings(s => ({ ...s, deliveryUntil: '' }))}
+                            className="text-xs font-semibold text-gray-400 hover:text-red-500"
+                          >
+                            Sem limite
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-400">
+                        {settings.deliveryUntil
+                          ? `Depois das ${settings.deliveryUntil} o catálogo ainda aceita o pedido, mas a entrega e a taxa ficam "a combinar" com o atendente.`
+                          : 'Vazio = entrega com taxa automática em todo o horário de funcionamento.'}
+                      </p>
+                    </div>
+
                     {/* Delivery Tiers */}
                     <div className="space-y-2">
                       <label className="text-xs font-extrabold text-zinc-700">Faixas de Entrega</label>

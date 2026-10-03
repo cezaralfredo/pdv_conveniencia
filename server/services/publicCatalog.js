@@ -36,7 +36,7 @@ export async function buildPublicCatalogPayload(prisma) {
       select: {
         name: true, subtitle: true, phone: true, address: true,
         businessHours: true, acceptedPayments: true, businessDescription: true,
-        deliveryEnabled: true, deliveryTiers: true,
+        deliveryEnabled: true, deliveryTiers: true, deliveryUntil: true,
         storeLatitude: true, storeLongitude: true,
         catalogOnline: true,
         debitoFeeType: true, debitoFeeValue: true,

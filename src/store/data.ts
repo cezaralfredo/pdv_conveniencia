@@ -395,6 +395,7 @@ export type CompanySettings = {
   showUsbPrint?: boolean;
   deliveryEnabled?: boolean;
   deliveryTiers?: string; // JSON: [{maxKm: number, fee: number}]
+  deliveryUntil?: string | null; // "22:00" — depois disso a entrega do catálogo é combinada com o atendente
   storeLatitude?: number;
   storeLongitude?: number;
   priceFieldsConfig?: string; // JSON: PriceFieldConfig[]
