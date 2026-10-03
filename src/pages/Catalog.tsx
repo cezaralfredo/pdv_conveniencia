@@ -503,6 +503,11 @@ export default function Catalog() {
         // vinha no centro de Fortaleza, ~11 km — e o cliente a ~1 km da loja
         // recebia "Ainda não entregamos na sua região"). A da BrasilAPI só
         // entra se a rua não for achada.
+        //
+        // A rua costuma vir em vários trechos (sem número de casa no OSM) e a
+        // ordem deles varia — a mesma rua dava 0,75 km numa consulta e 1,18 km
+        // na outra. Usa o trecho mais próximo da loja, só entre os trechos
+        // perto do primeiro resultado (rua homônima em outro bairro não conta).
         let custLat: number | undefined;
         let custLng: number | undefined;
         try {
@@ -512,13 +517,22 @@ export default function Catalog() {
           ].map(p => p.filter(Boolean)).filter(p => p.length >= 3 && data.street);
           for (const parts of queries) {
             const q = encodeURIComponent(parts.join(', '));
-            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=br`, {
+            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=10&countrycodes=br`, {
               headers: { 'Accept-Language': 'pt-BR' }
             });
             const nomData = await nomRes.json();
-            if (nomData?.[0]?.lat && nomData?.[0]?.lon) {
-              custLat = parseFloat(nomData[0].lat);
-              custLng = parseFloat(nomData[0].lon);
+            const points = (Array.isArray(nomData) ? nomData : [])
+              .map((r: any) => ({ lat: parseFloat(r.lat), lng: parseFloat(r.lon) }))
+              .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+            if (points.length > 0) {
+              const first = points[0];
+              const nearest = points
+                .filter(p => haversineKm(first.lat, first.lng, p.lat, p.lng) <= 2)
+                .reduce((best, p) =>
+                  haversineKm(settings!.storeLatitude!, settings!.storeLongitude!, p.lat, p.lng)
+                    < haversineKm(settings!.storeLatitude!, settings!.storeLongitude!, best.lat, best.lng) ? p : best, first);
+              custLat = nearest.lat;
+              custLng = nearest.lng;
               break;
             }
           }
