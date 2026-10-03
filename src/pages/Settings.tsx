@@ -139,25 +139,33 @@ export default function Settings() {
       const res = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
-      let lat = data?.location?.coordinates?.latitude;
-      let lng = data?.location?.coordinates?.longitude;
-
-      // Fallback: BrasilAPI não tem coordenadas → tenta Nominatim com o endereço
-      if (!lat || !lng) {
-        const parts = [data.street, data.neighborhood, data.city, data.state, 'Brasil'].filter(Boolean);
-        if (parts.length >= 2) {
+      // Primeiro a RUA no OpenStreetMap — a coordenada da BrasilAPI às vezes
+      // é um ponto genérico do município (mesmo problema do catálogo); a dela
+      // só entra se a rua não for achada.
+      let lat: number | undefined;
+      let lng: number | undefined;
+      if (data.street) {
+        for (const parts of [
+          [data.street, data.neighborhood, data.city, data.state, 'Brasil'],
+          [data.street, data.city, data.state, 'Brasil'],
+        ].map(p => p.filter(Boolean))) {
           try {
             const q = encodeURIComponent(parts.join(', '));
-            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1`, {
+            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=br`, {
               headers: { 'Accept-Language': 'pt-BR' }
             });
             const nomData = await nomRes.json();
             if (nomData?.[0]?.lat && nomData?.[0]?.lon) {
               lat = parseFloat(nomData[0].lat);
               lng = parseFloat(nomData[0].lon);
+              break;
             }
-          } catch { /* ignora — mostrará erro abaixo */ }
+          } catch { /* tenta a próxima / BrasilAPI */ }
         }
+      }
+      if (!lat || !lng) {
+        lat = data?.location?.coordinates?.latitude ? Number(data.location.coordinates.latitude) : undefined;
+        lng = data?.location?.coordinates?.longitude ? Number(data.location.coordinates.longitude) : undefined;
       }
 
       if (lat && lng) {

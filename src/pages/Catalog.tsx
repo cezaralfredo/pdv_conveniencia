@@ -498,25 +498,35 @@ export default function Catalog() {
       setCepData(cd);
 
       if (deliveryEnabled) {
-        let custLat = data?.location?.coordinates?.latitude;
-        let custLng = data?.location?.coordinates?.longitude;
-
-        // Fallback: BrasilAPI sem coordenadas → Nominatim
-        if (!custLat || !custLng) {
-          try {
-            const parts = [data.street, data.neighborhood, data.city, data.state, 'Brasil'].filter(Boolean);
-            if (parts.length >= 2) {
-              const q = encodeURIComponent(parts.join(', '));
-              const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1`, {
-                headers: { 'Accept-Language': 'pt-BR' }
-              });
-              const nomData = await nomRes.json();
-              if (nomData?.[0]?.lat && nomData?.[0]?.lon) {
-                custLat = parseFloat(nomData[0].lat);
-                custLng = parseFloat(nomData[0].lon);
-              }
+        // Primeiro a RUA no OpenStreetMap: a coordenada da BrasilAPI às vezes
+        // é um ponto genérico do município (ex.: CEP 60833-096, Sapiranga,
+        // vinha no centro de Fortaleza, ~11 km — e o cliente a ~1 km da loja
+        // recebia "Ainda não entregamos na sua região"). A da BrasilAPI só
+        // entra se a rua não for achada.
+        let custLat: number | undefined;
+        let custLng: number | undefined;
+        try {
+          const queries = [
+            [data.street, data.neighborhood, data.city, data.state, 'Brasil'],
+            [data.street, data.city, data.state, 'Brasil'],
+          ].map(p => p.filter(Boolean)).filter(p => p.length >= 3 && data.street);
+          for (const parts of queries) {
+            const q = encodeURIComponent(parts.join(', '));
+            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=br`, {
+              headers: { 'Accept-Language': 'pt-BR' }
+            });
+            const nomData = await nomRes.json();
+            if (nomData?.[0]?.lat && nomData?.[0]?.lon) {
+              custLat = parseFloat(nomData[0].lat);
+              custLng = parseFloat(nomData[0].lon);
+              break;
             }
-          } catch { /* segue sem coordenadas */ }
+          }
+        } catch { /* segue pra coordenada da BrasilAPI */ }
+
+        if (!custLat || !custLng) {
+          custLat = data?.location?.coordinates?.latitude ? Number(data.location.coordinates.latitude) : undefined;
+          custLng = data?.location?.coordinates?.longitude ? Number(data.location.coordinates.longitude) : undefined;
         }
 
         if (custLat && custLng) {
