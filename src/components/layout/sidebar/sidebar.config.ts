@@ -5,7 +5,7 @@ import {
   Wallet, TrendingDown, TrendingUp, Activity, Coffee, HandCoins,
   FileText, BarChart2,
   CreditCard, Settings as SettingsIcon, Shield,
-  Globe, Store, Server, ClipboardPlus,
+  Globe, Store, Server, ClipboardPlus, QrCode,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Permission } from '@/store/data';
@@ -69,6 +69,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
       { id: 'caixa',          label: 'Caixa',            path: '/painel/caixa',          icon: Wallet,       permission: 'caixa'   },
       { id: 'contas-pagar',   label: 'Contas a Pagar',   path: '/painel/contas-pagar',   icon: TrendingDown, permission: 'caixa'   },
       { id: 'contas-receber', label: 'Contas a Receber', path: '/painel/contas-receber', icon: TrendingUp,   permission: 'caixa'   },
+      { id: 'recebimentos-pix', label: 'Pix Recebidos',  path: '/painel/recebimentos-pix', icon: QrCode,     permission: 'caixa'   },
       { id: 'fluxo-caixa',    label: 'Fluxo de Caixa',  path: '/painel/fluxo-caixa',    icon: Activity,     permission: 'caixa'   },
       { id: 'vales',          label: 'Vales',            path: '/painel/vales',          icon: HandCoins,    permission: 'vales'   },
       { id: 'consumo',        label: 'Consumo',          path: '/painel/consumo',        icon: Coffee,       permission: 'consumo' },

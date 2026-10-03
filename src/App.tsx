@@ -58,6 +58,7 @@ const EmployeeAdvances = lazyPage(() => import('./pages/EmployeeAdvances'));
 const Receivables = lazyPage(() => import('./pages/Receivables'));
 const CashFlowForecast = lazyPage(() => import('./pages/CashFlowForecast'));
 const PurchaseOrder = lazyPage(() => import('./pages/PurchaseOrder'));
+const PixReceipts = lazyPage(() => import('./pages/PixReceipts'));
 
 const PageLoader = () => (
   <div className="flex items-center justify-center h-64">
@@ -241,6 +242,7 @@ export default function App() {
           <Route path="contas-pagar" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Payables /></Suspense>)}</PrivateRoute>} />
           <Route path="contas-receber" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Receivables /></Suspense>)}</PrivateRoute>} />
           <Route path="vales" element={<PrivateRoute permission="vales">{wrap(<Suspense fallback={<PageLoader />}><EmployeeAdvances /></Suspense>)}</PrivateRoute>} />
+          <Route path="recebimentos-pix" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><PixReceipts /></Suspense>)}</PrivateRoute>} />
           <Route path="fluxo-caixa"element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><CashFlowForecast /></Suspense>)}</PrivateRoute>} />
           <Route path="relatorios" element={<PrivateRoute permission="relatorios">{wrap(<Suspense fallback={<PageLoader />}><Reports /></Suspense>)}</PrivateRoute>} />
           <Route path="consumo" element={<PrivateRoute permission="consumo">{wrap(<Suspense fallback={<PageLoader />}><InternalConsumption /></Suspense>)}</PrivateRoute>} />

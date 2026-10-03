@@ -668,6 +668,36 @@ model UploadedFile {
 // ─── Funcionários e Vales ──────────────────────────────────────────────────
 // Funcionário não é necessariamente usuário do sistema (entregador, ajudante)
 // — userId é só um vínculo opcional. Nunca é apagado, só desativado.
+// Celular autorizado a mandar as notificações de Pix do app do banco
+model PixDevice {
+  id         String    @id
+  name       String
+  tokenHash  String    @unique
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime?
+  revokedAt  DateTime?
+}
+
+// Notificação do app do banco (Itaú) lida no celular. kind = 'received'
+// quando é Pix recebido (com valor/pagador extraídos); 'other' guarda o
+// texto original pra ajustar a leitura.
+model PixNotification {
+  id          String   @id
+  deviceId    String
+  dedupKey    String   @unique
+  packageName String
+  title       String?
+  text        String?
+  postedAt    DateTime
+  kind        String   @default("other")
+  amount      Float?
+  payerName   String?
+  createdAt   DateTime @default(now())
+
+  @@index([postedAt])
+}
+
 model Employee {
   id         String   @id @default(uuid())
   name       String

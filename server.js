@@ -74,6 +74,7 @@ import { registerCrudRoutes } from './server/routes/crud.routes.js';
 // ─── Grupo 18b — Contas a Pagar / Receber (ações atômicas) ───────────────────
 import { registerFinanceAccountsRoutes } from './server/routes/financeAccounts.routes.js';
 import { registerEmployeeRoutes } from './server/routes/employees.routes.js';
+import { registerPixRoutes } from './server/routes/pix.routes.js';
 
 // ─── Grupo 19 — inicialização do banco ────────────────────────────────────────
 import { applyMigrations } from './server/db/migrations.js';
@@ -174,6 +175,7 @@ registerSalesRoutes(app, { prisma, io });
 registerCrudRoutes(app, { prisma, io, emitPush });
 registerFinanceAccountsRoutes(app, { prisma, io });
 registerEmployeeRoutes(app, { prisma, io });
+registerPixRoutes(app, { prisma, io });
 
 registerCashRegisterRoutes(app, { prisma, io });
 

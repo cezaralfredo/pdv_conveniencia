@@ -588,6 +588,38 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(`ALTER TABLE "Presale" ADD COLUMN IF NOT EXISTS "stockReserved" BOOLEAN`)
       .catch(err => console.warn('⚠️ Presale.stockReserved:', err.message));
 
+    // ── Pix recebidos lidos das notificações do app do banco (celular) ──────
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "PixDevice" (
+        "id"         TEXT NOT NULL PRIMARY KEY,
+        "name"       TEXT NOT NULL,
+        "tokenHash"  TEXT NOT NULL,
+        "createdBy"  TEXT,
+        "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "lastSeenAt" TIMESTAMP(3),
+        "revokedAt"  TIMESTAMP(3)
+      )
+    `).catch(err => console.warn('⚠️ PixDevice table:', err.message));
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "PixDevice_tokenHash_key" ON "PixDevice"("tokenHash")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "PixNotification" (
+        "id"          TEXT NOT NULL PRIMARY KEY,
+        "deviceId"    TEXT NOT NULL,
+        "dedupKey"    TEXT NOT NULL,
+        "packageName" TEXT NOT NULL,
+        "title"       TEXT,
+        "text"        TEXT,
+        "postedAt"    TIMESTAMP(3) NOT NULL,
+        "kind"        TEXT NOT NULL DEFAULT 'other',
+        "amount"      DOUBLE PRECISION,
+        "payerName"   TEXT,
+        "createdAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(err => console.warn('⚠️ PixNotification table:', err.message));
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "PixNotification_dedupKey_key" ON "PixNotification"("dedupKey")`).catch(() => {});
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PixNotification_postedAt_idx" ON "PixNotification"("postedAt")`).catch(() => {});
+    console.log('✅ PixDevice / PixNotification: tabelas aplicadas.');
+
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);
   }

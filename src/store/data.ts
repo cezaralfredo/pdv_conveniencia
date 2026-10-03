@@ -961,6 +961,11 @@ const refreshSingleModel = async (model: string) => {
     if (_cashflowLoaded) void ensureCashFlowLoaded(true); else _cashflowLoaded = false;
     return;
   }
+  // Pix novo lido do celular: a tela "Pix Recebidos" busca de novo
+  if (model === 'pixNotification') {
+    window.dispatchEvent(new Event('pixNotificationsUpdated'));
+    return;
+  }
   if (model === 'managerAuthLog') {
     if (_logsLoaded) void ensureLogsLoaded(true); else _logsLoaded = false;
     return;
@@ -2822,6 +2827,52 @@ export const settleEmployee = async (employeeId: string, payload: {
   await ensureEmployeesLoaded(true);
   if (r.body.payable) void ensurePayablesLoaded(true);
   return { ok: true, settlement: r.body.settlement, payable: r.body.payable };
+};
+
+// ─── Pix recebidos (notificações do app do banco, lidas no celular) ──────────
+export type PixNotification = {
+  id: string;
+  deviceId: string;
+  packageName: string;
+  title?: string | null;
+  text?: string | null;
+  postedAt: string;
+  kind: 'received' | 'other';
+  amount?: number | null;
+  payerName?: string | null;
+};
+
+export type PixDevice = { id: string; name: string; createdAt: string; createdBy?: string | null; lastSeenAt?: string | null };
+
+export const fetchPixNotifications = async (opts: { start?: string; end?: string; all?: boolean } = {}): Promise<PixNotification[]> => {
+  const params = new URLSearchParams();
+  if (opts.start) params.set('start', opts.start);
+  if (opts.end) params.set('end', opts.end);
+  if (opts.all) params.set('all', '1');
+  try {
+    const res = await apiFetch(`/api/pix-notifications?${params.toString()}`, { timeoutMs: 15000 });
+    if (!res.ok) return [];
+    return await res.json();
+  } catch { return []; }
+};
+
+export const fetchPixDevices = async (): Promise<PixDevice[]> => {
+  try {
+    const res = await apiFetch('/api/pix-devices', { timeoutMs: 15000 });
+    return res.ok ? await res.json() : [];
+  } catch { return []; }
+};
+
+export const createPixDevice = async (name: string): Promise<{ ok: boolean; error?: string; token?: string }> => {
+  const r = await postJson<{ token: string }>('/api/pix-devices', { name }, 'Erro ao ativar o celular');
+  return r.ok ? { ok: true, token: r.body.token } : r;
+};
+
+export const revokePixDevice = async (id: string): Promise<boolean> => {
+  try {
+    const res = await apiFetch(`/api/pix-devices/${id}`, { method: 'DELETE' });
+    return res.ok;
+  } catch { return false; }
 };
 
 // ─── Contas a Receber ────────────────────────────────────────────────────────
