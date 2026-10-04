@@ -232,6 +232,56 @@ test('pedido público: produto sem preço de atacado é recusado; loja offline n
   }
 }));
 
+test('pedido do catálogo de varejo grava sem login, com preço do cadastro (promoção) e taxa só se for de uma faixa', () => withSettingsLock(async () => {
+  const product = await createTestProduct({ stock: 10, sellPrice: 10, promoPrice: 8, promoActive: true });
+  const before = await prisma.companySettings.findUnique({ where: { id: 'company' } });
+  await prisma.companySettings.update({
+    where: { id: 'company' },
+    data: { catalogOnline: true, deliveryTiers: JSON.stringify([{ maxKm: 1, fee: 0 }, { maxKm: 3, fee: 5 }]), deliveryUntil: null },
+  });
+  const presaleIds = [];
+  try {
+    const ok = await publicCall('POST', '/api/public/catalog-order', {
+      customerName: 'Cliente Varejo', customerPhone: '85999990001', customerAddress: 'Rua A, 1, Bairro, Fortaleza/CE',
+      deliveryMethod: 'delivery', deliveryFee: 5, paymentMethod: 'Pix',
+      items: [{ productId: product.id, quantity: 3, price: 0.01 }],
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    presaleIds.push(ok.json.orderId);
+    const presale = await prisma.presale.findUnique({ where: { id: ok.json.orderId }, include: { items: true } });
+    assert.equal(presale.source, 'catalog');
+    assert.equal(presale.stockReserved, false, 'pedido do catálogo não baixa estoque ao chegar');
+    assert.equal(presale.items[0].unitPrice, 8, 'preço promocional do cadastro');
+    assert.equal(presale.deliveryFee, 5);
+    assert.equal(presale.total, 29);
+    assert.equal(presale.paymentMethod, 'Pix');
+
+    const fakeFee = await publicCall('POST', '/api/public/catalog-order', {
+      customerName: 'Cliente Varejo', customerPhone: '85999990001', deliveryMethod: 'delivery', deliveryFee: 0.5,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+    assert.equal(fakeFee.status, 200, JSON.stringify(fakeFee.json));
+    presaleIds.push(fakeFee.json.orderId);
+    assert.equal((await prisma.presale.findUnique({ where: { id: fakeFee.json.orderId } })).deliveryFee, 0, 'taxa fora das faixas não é aceita');
+
+    await prisma.product.update({ where: { id: product.id }, data: { hideFromCatalog: true } });
+    const hidden = await publicCall('POST', '/api/public/catalog-order', {
+      customerName: 'Cliente Varejo', customerPhone: '85999990001', items: [{ productId: product.id, quantity: 1 }],
+    });
+    assert.equal(hidden.status, 400, 'produto fora do catálogo não entra');
+  } finally {
+    for (const id of presaleIds.filter(Boolean)) {
+      await prisma.presaleItem.deleteMany({ where: { presaleId: id } });
+      await prisma.presale.delete({ where: { id } });
+    }
+    await prisma.companySettings.update({
+      where: { id: 'company' },
+      data: { catalogOnline: before.catalogOnline, deliveryTiers: before.deliveryTiers, deliveryUntil: before.deliveryUntil },
+    });
+    await cleanupProduct(product.id);
+  }
+}));
+
 test('pedido público tem limite de envios por IP', async () => {
   const ip = `10.99.${Math.floor(Math.random() * 250)}.1`;
   const statuses = [];

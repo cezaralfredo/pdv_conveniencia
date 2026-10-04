@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
-import { Product, CompanySettings, getOrders, saveOrders, Order, SaleItem, computeCardFee } from '@/store/data';
+import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
 import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle } from 'lucide-react';
 import { formatCurrency, companyLogoUrl, formatPhone } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
@@ -614,23 +614,30 @@ export default function Catalog() {
 
     const fee = chargedDeliveryFee;
 
-    const newOrder: Order = {
-      id: Date.now().toString(),
-      date: new Date().toISOString(),
-      items: cart,
-      total: cartSubtotal + fee,
-      deliveryFee: fee > 0 ? fee : undefined,
-      customerName,
-      customerPhone,
-      customerAddress: finalAddress,
-      ...(paymentMethod ? { paymentMethod } : {}),
-      status: 'pending',
-      source: 'catalog',
-    };
-
-    // Save to system
-    const currentOrders = getOrders();
-    saveOrders([...currentOrders, newOrder]);
+    // Grava no sistema pela rota PÚBLICA (o cliente não tem login — antes
+    // usava o sync do painel e o pedido nunca chegava). keepalive + sem await:
+    // o WhatsApp abre logo abaixo no mesmo clique (popup bloqueado se esperar).
+    fetch('/api/public/catalog-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        customerName,
+        customerPhone,
+        customerAddress: deliveryToCombine ? `${finalAddress} (entrega após ${deliveryUntil} — frete a combinar)` : finalAddress,
+        deliveryMethod,
+        deliveryFee: fee,
+        paymentMethod,
+        items: cart.map(item => ({ productId: item.productId, quantity: item.quantity })),
+      }),
+    }).then(async res => {
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        toast.error(body.error || 'Não conseguimos registrar o pedido no sistema — envie a mensagem do WhatsApp mesmo assim.');
+      }
+    }).catch(() => {
+      toast.error('Sem conexão para registrar o pedido — envie a mensagem do WhatsApp mesmo assim.');
+    });
 
     // Send to WhatsApp
     if (settings?.phone) {

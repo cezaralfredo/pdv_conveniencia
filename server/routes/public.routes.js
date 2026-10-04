@@ -39,6 +39,21 @@ const makeRateLimiter = (max, windowMs) => {
 };
 const allowPublicOrder = makeRateLimiter(5, 10 * 60_000);
 const allowCustomerLookup = makeRateLimiter(20, 10 * 60_000);
+const allowCatalogOrder = makeRateLimiter(5, 10 * 60_000);
+
+// Mesma regra do catálogo (Catalog.tsx): depois de deliveryUntil, e na
+// madrugada até 06:00, a entrega é combinada com o atendente. Hora da loja
+// (o servidor roda em UTC).
+const isAfterDeliveryCutoff = (deliveryUntil, now = new Date()) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(deliveryUntil || '').trim());
+  if (!m) return false;
+  const limit = Number(m[1]) * 60 + Number(m[2]);
+  const [h, min] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(now).split(':').map(Number);
+  const nowMins = h * 60 + min;
+  const EARLY = 6 * 60;
+  return limit < EARLY ? (nowMins >= limit && nowMins < EARLY) : (nowMins >= limit || nowMins < EARLY);
+};
 
 const MAX_ORDER_ITEMS = 100;
 const MAX_ITEM_QTY = 10_000;
@@ -141,6 +156,103 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       res.json({ success: true, orderId: presale.id });
     } catch (error) {
       console.error('[PUBLIC ORDER]', error);
+      res.status(500).json({ error: 'Erro ao registrar pedido.' });
+    }
+  });
+
+  // Pedido público do catálogo de VAREJO (/catalogo). Antes a página gravava
+  // pelo sync do painel (/api/presale/sync, exige login) — pro cliente sem
+  // sessão falhava calado e o pedido só existia na mensagem do WhatsApp.
+  // Preço vem do CADASTRO (promoção ativa ou preço de varejo); a taxa de
+  // entrega só é aceita se for uma das faixas configuradas, e depois do
+  // horário de entrega (deliveryUntil) ela fica a combinar (0).
+  app.post('/api/public/catalog-order', async (req, res) => {
+    if (!allowCatalogOrder(req)) {
+      return res.status(429).json({ error: 'Muitos pedidos em sequência. Aguarde alguns minutos.' });
+    }
+    try {
+      const { customerName, customerPhone, customerAddress, deliveryMethod, deliveryFee, paymentMethod, items } = req.body || {};
+      if (!customerName || !customerPhone || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: 'Dados incompletos.' });
+      }
+      if (items.length > MAX_ORDER_ITEMS) {
+        return res.status(400).json({ error: `Pedido com itens demais (máximo ${MAX_ORDER_ITEMS}).` });
+      }
+
+      const settings = await prisma.companySettings.findUnique({
+        where: { id: 'company' },
+        select: { catalogOnline: true, deliveryTiers: true, deliveryUntil: true },
+      });
+      if (settings?.catalogOnline === false) {
+        return res.status(403).json({ error: 'A loja não está recebendo pedidos no momento.' });
+      }
+
+      const productIds = [...new Set(items.map(i => i?.productId).filter(Boolean).map(String))];
+      const products = productIds.length > 0
+        ? await prisma.product.findMany({
+            where: { id: { in: productIds } },
+            select: {
+              id: true, name: true, code: true, sellPrice: true, promoPrice: true, promoActive: true,
+              isActive: true, hideFromCatalog: true, imageUrl: true, unit: { select: { abbreviation: true } },
+            },
+          })
+        : [];
+      const productsById = new Map(products.map(p => [p.id, p]));
+
+      const orderItems = [];
+      for (const item of items) {
+        const product = productsById.get(String(item?.productId || ''));
+        const quantity = Math.floor(Number(item?.quantity));
+        const unitPrice = product
+          ? (product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice)
+          : 0;
+        if (!product || product.isActive === false || product.hideFromCatalog === true || !(unitPrice > 0)) {
+          return res.status(400).json({ error: 'Um dos produtos não está mais disponível. Atualize a página.' });
+        }
+        if (!(quantity >= 1 && quantity <= MAX_ITEM_QTY)) {
+          return res.status(400).json({ error: 'Quantidade inválida.' });
+        }
+        orderItems.push({
+          productId: product.id,
+          productName: product.name.slice(0, 300),
+          quantity,
+          unitPrice,
+          total: Math.round(unitPrice * quantity * 100) / 100,
+          unit: product.unit?.abbreviation || 'UN',
+          code: product.code ?? null,
+          imageUrl: product.imageUrl && !product.imageUrl.startsWith('data:') ? product.imageUrl.slice(0, 1000) : null,
+        });
+      }
+      const subtotal = Math.round(orderItems.reduce((s, i) => s + i.total, 0) * 100) / 100;
+
+      let fee = 0;
+      if (deliveryMethod === 'delivery' && !isAfterDeliveryCutoff(settings?.deliveryUntil)) {
+        let tierFees = [];
+        try { tierFees = (JSON.parse(settings?.deliveryTiers || '[]') || []).map(t => Number(t?.fee) || 0); } catch {}
+        const asked = Math.round((Number(deliveryFee) || 0) * 100) / 100;
+        fee = tierFees.some(f => Math.round(f * 100) / 100 === asked) ? asked : 0;
+      }
+
+      const presale = await prisma.presale.create({
+        data: {
+          status: 'pending',
+          source: 'catalog',
+          stockReserved: false,
+          customerName: String(customerName).slice(0, 200),
+          customerPhone: String(customerPhone).slice(0, 50),
+          customerAddress: customerAddress ? String(customerAddress).slice(0, 400) : null,
+          paymentMethod: paymentMethod ? String(paymentMethod).slice(0, 50) : null,
+          subtotal,
+          deliveryFee: fee,
+          total: Math.round((subtotal + fee) * 100) / 100,
+          items: { create: orderItems },
+        },
+        include: { items: true },
+      });
+      io.emit('data:changed', { model: 'presale' }); // notifica todos os clientes em tempo real
+      res.json({ success: true, orderId: presale.id, total: presale.total });
+    } catch (error) {
+      console.error('[PUBLIC CATALOG ORDER]', error);
       res.status(500).json({ error: 'Erro ao registrar pedido.' });
     }
   });
