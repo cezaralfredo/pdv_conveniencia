@@ -37,8 +37,23 @@
 .pos-neutral .text-purple-300 { color: #7e22ce; }
 .pos-neutral :is(.hover\:bg-blue-800, .hover\:bg-blue-900):hover { background-color: #f0eee9; }
 .pos-neutral .hover\:text-white:hover { color: var(--pos-ink); }
-.pos-neutral :is(.bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-orange-500, .bg-amber-600, .bg-red-600, .bg-blue-500, .bg-blue-600),
-.pos-neutral :is(.bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-orange-500, .bg-amber-600, .bg-red-600, .bg-blue-500, .bg-blue-600) .text-white { color: #fff; }
+/* Fundo que CONTINUA escuro/colorido (não é convertido acima) mantém o texto
+   branco — inclusive os modais renderizados dentro do PDV (senha de gerente:
+   botão bg-mr-red = grafite ficava com texto grafite, invisível). */
+.pos-neutral :is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700,
+  .bg-orange-500, .bg-orange-600, .bg-amber-600, .bg-amber-700, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-600,
+  .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-sky-600, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700,
+  .bg-purple-600, .bg-violet-600, .bg-teal-600, .bg-cyan-600,
+  .bg-mr-red, .bg-mr-red-dark, .bg-black, .bg-zinc-700, .bg-zinc-800, .bg-zinc-900, .bg-zinc-950,
+  .bg-stone-800, .bg-stone-900, .bg-neutral-800, .bg-neutral-900, .bg-gray-700, .bg-gray-800, .bg-gray-900,
+  .bg-slate-700, .bg-slate-800, .bg-slate-900),
+.pos-neutral :is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700,
+  .bg-orange-500, .bg-orange-600, .bg-amber-600, .bg-amber-700, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-600,
+  .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-sky-600, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700,
+  .bg-purple-600, .bg-violet-600, .bg-teal-600, .bg-cyan-600,
+  .bg-mr-red, .bg-mr-red-dark, .bg-black, .bg-zinc-700, .bg-zinc-800, .bg-zinc-900, .bg-zinc-950,
+  .bg-stone-800, .bg-stone-900, .bg-neutral-800, .bg-neutral-900, .bg-gray-700, .bg-gray-800, .bg-gray-900,
+  .bg-slate-700, .bg-slate-800, .bg-slate-900) .text-white { color: #fff; }
 .pos-neutral kbd { background: var(--pos-ground); border-color: var(--pos-line-strong); color: var(--pos-ink); font-family: inherit; font-weight: 800; }
 .pos-neutral :is(input, button, [tabindex]):focus-visible { outline: 2px solid var(--pos-amber); outline-offset: 2px; }
 .pos-neutral .tabular-nums, .pos-neutral :is(.pos-line-total, .pos-fin-stat, .pos-add-subtotal, .pos-result-prices, .pos-pay-total) { font-variant-numeric: tabular-nums; }
