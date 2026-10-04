@@ -904,10 +904,10 @@ export default function Catalog() {
           <span className="cat-display whitespace-nowrap text-[28px] font-extrabold leading-none text-amber-400 lg:text-[34px]">{formatCurrency(priceOf(product))}</span>
         </div>
       </div>
-      <div className="relative w-[104px] shrink-0 rounded-2xl bg-stone-50 lg:w-[130px]">
+      <div className="relative w-[116px] shrink-0 rounded-2xl bg-stone-50 lg:w-[150px]">
         <button type="button" onClick={() => openModal(product)} aria-label={`Ver detalhes de ${product.name}`} className="flex h-full w-full items-center justify-center rounded-2xl">
           {product.imageUrl && (
-            <img src={withWidth(product.imageUrl, 320)} srcSet={imgSrcSet(product.imageUrl)} sizes={CARD_IMG_SIZES} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[130px] w-[88px] object-contain mix-blend-multiply lg:h-[140px] lg:w-[104px]" />
+            <img src={withWidth(product.imageUrl, 320)} srcSet={imgSrcSet(product.imageUrl)} sizes={CARD_IMG_SIZES} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[148px] w-[108px] object-contain mix-blend-multiply lg:h-[164px] lg:w-[140px]" />
           )}
         </button>
         <button
