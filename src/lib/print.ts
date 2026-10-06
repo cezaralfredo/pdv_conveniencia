@@ -313,6 +313,18 @@ const runPrintInWindow = (html: string) => {
 // ETIQUETAS DE GÔNDOLA — folha A4, 16 etiquetas de 8 × 3,5 cm
 // ─────────────────────────────────────────────
 
+// Cores da etiqueta (escolhidas na tela de Etiquetas). Usadas na impressão
+// (HTML) e no PDF (labelsPdf.ts).
+export type LabelTheme = 'preto' | 'amarelo' | 'vermelho' | 'amarelo-preto';
+export type LabelColors = { bg: string; band: string; bandInk: string; price: string; tag: string; tagInk: string; line: string };
+export const LABEL_THEMES: { id: LabelTheme; name: string; colors: LabelColors }[] = [
+  { id: 'preto', name: 'Preto', colors: { bg: '#ffffff', band: '#000000', bandInk: '#ffffff', price: '#000000', tag: '#000000', tagInk: '#ffffff', line: '#000000' } },
+  { id: 'amarelo', name: 'Amarelo e vermelho', colors: { bg: '#ffd400', band: '#d50000', bandInk: '#ffffff', price: '#000000', tag: '#d50000', tagInk: '#ffffff', line: '#000000' } },
+  { id: 'vermelho', name: 'Vermelho', colors: { bg: '#ffffff', band: '#d50000', bandInk: '#ffffff', price: '#d50000', tag: '#d50000', tagInk: '#ffffff', line: '#d50000' } },
+  { id: 'amarelo-preto', name: 'Amarelo e preto', colors: { bg: '#ffd400', band: '#000000', bandInk: '#ffd400', price: '#000000', tag: '#000000', tagInk: '#ffd400', line: '#000000' } },
+];
+export const labelColors = (theme?: LabelTheme) => (LABEL_THEMES.find(t => t.id === theme) || LABEL_THEMES[0]).colors;
+
 export type PriceLabel = {
   name: string;
   price: number;
@@ -321,29 +333,40 @@ export type PriceLabel = {
   promoStart?: string | null; // "AAAA-MM-DD"
   promoEnd?: string | null;
   barcode?: string | null;
+  theme?: LabelTheme;
 };
 
-const shortDate = (iso?: string | null) => {
+// "2026-10-11" → "11/10/2026"
+const labelDate = (iso?: string | null) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
-  return m ? `${m[3]}/${m[2]}` : '';
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 };
 
-// 2 colunas x 8 linhas, com um espaço pequeno entre as etiquetas
+export const labelPriceText = (price: number) =>
+  price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Rodapé: validade da oferta (quando tem data de fim) e código de barras
+export const labelFooterParts = (l: PriceLabel): string[] => {
+  const start = labelDate(l.promoStart);
+  const end = labelDate(l.promoEnd);
+  const validity = l.isPromo && end ? `OFERTA VÁLIDA ${start ? `DE ${start} ` : ''}ATÉ ${end}` : '';
+  return [validity, (l.barcode || '').trim()].filter(Boolean);
+};
+
+// 2 colunas x 8 linhas, com um espaço pequeno entre as etiquetas (mm)
 export const LABELS_PER_SHEET = 16;
+export const LABEL_LAYOUT = { w: 80, h: 35, cols: 2, rows: 8, gapX: 3, gapY: 1, marginX: 23.5, marginY: 5 };
 
 export const printPriceLabelsA4 = (labels: PriceLabel[]) => {
   if (labels.length === 0) return;
-  const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const labelHtml = (l: PriceLabel) => {
-    const start = shortDate(l.promoStart);
-    const end = shortDate(l.promoEnd);
-    // Rodapé: validade da oferta (quando tem data) à esquerda, código de barras à direita
-    const left = l.isPromo && end ? `OFERTA VÁLIDA ${start ? `DE ${start} ` : ''}ATÉ ${end}` : '';
-    const right = (l.barcode || '').trim();
-    return `<div class="label">
+    const c = labelColors(l.theme);
+    const foot = labelFooterParts(l);
+    const vars = `--bg:${c.bg};--band:${c.band};--band-ink:${c.bandInk};--price:${c.price};--tag:${c.tag};--tag-ink:${c.tagInk};--line:${c.line}`;
+    return `<div class="label" style="${vars}">
       <div class="name">${escapeHtml(l.name)}</div>
-      <div class="price${l.price >= 1000 ? ' long' : ''}"><small>R$</small>${brl(l.price)}<span class="side">${l.unit ? `<span class="unit">${escapeHtml(l.unit)}</span>` : ''}${l.isPromo ? '<span class="promo">OFERTA</span>' : ''}</span></div>
-      ${left || right ? `<div class="foot"><span>${escapeHtml(left)}</span><span>${escapeHtml(right)}</span></div>` : ''}
+      <div class="price${l.price >= 1000 ? ' long' : ''}"><small>R$</small>${labelPriceText(l.price)}<span class="side">${l.unit ? `<span class="unit">${escapeHtml(l.unit)}</span>` : ''}${l.isPromo ? '<span class="promo">OFERTA</span>' : ''}</span></div>
+      ${foot.length ? `<div class="foot">${foot.map(t => `<span>${escapeHtml(t)}</span>`).join('')}</div>` : ''}
     </div>`;
   };
   const sheets: string[] = [];
@@ -367,16 +390,16 @@ export const printPriceLabelsA4 = (labels: PriceLabel[]) => {
         grid-template-columns: repeat(2, 80mm); grid-auto-rows: 35mm; column-gap: 3mm; row-gap: 1mm; align-content: start;
         page-break-after: always; break-after: page; }
       .sheet:last-child { page-break-after: auto; break-after: auto; }
-      .label { width: 80mm; height: 35mm; border: 0.2mm dashed #a8a29e; display: flex; flex-direction: column; overflow: hidden; }
-      .name { background: #000; color: #fff; height: 10mm; padding: 1mm 2mm; display: flex; align-items: center; justify-content: center;
+      .label { width: 80mm; height: 35mm; border: 0.2mm dashed #a8a29e; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+      .name { background: var(--band); color: var(--band-ink); height: 10mm; padding: 1mm 2mm; display: flex; align-items: center; justify-content: center;
         text-align: center; font-weight: 700; font-size: 10.5pt; line-height: 1.1; text-transform: uppercase; overflow: hidden; }
-      .price { flex: 1; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 38pt; letter-spacing: -0.5pt; white-space: nowrap; }
+      .price { flex: 1; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 38pt; letter-spacing: -0.5pt; white-space: nowrap; color: var(--price); }
       .price.long { font-size: 30pt; }
       .price small { font-size: 16pt; font-weight: 800; margin-right: 1.5mm; }
       .side { display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; margin-left: 2mm; letter-spacing: 0; }
-      .unit { border: 0.25mm solid #000; font-size: 7pt; font-weight: 800; line-height: 1; padding: 0.4mm 1mm; border-radius: 0.8mm; }
-      .promo { background: #000; color: #fff; font-size: 7pt; font-weight: 700; padding: 0.3mm 1.5mm; border-radius: 1mm; }
-      .foot { display: flex; justify-content: space-between; gap: 2mm; margin: 0 2.5mm; padding: 0.6mm 0 1mm; border-top: 0.3mm solid #000; font-size: 7.5pt; font-weight: 700; }
+      .unit { border: 0.25mm solid currentColor; font-size: 7pt; font-weight: 800; line-height: 1; padding: 0.4mm 1mm; border-radius: 0.8mm; }
+      .promo { background: var(--tag); color: var(--tag-ink); font-size: 9.5pt; font-weight: 800; line-height: 1; padding: 0.8mm 1.8mm; border-radius: 1.2mm; }
+      .foot { display: flex; justify-content: center; gap: 4mm; margin: 0 2.5mm; padding: 0.6mm 0 1mm; border-top: 0.3mm solid var(--line); font-size: 7.5pt; font-weight: 700; color: #000; }
     </style>
   </head>
   <body>${sheets.join('')}</body>

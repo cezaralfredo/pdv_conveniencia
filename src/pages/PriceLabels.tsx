@@ -3,16 +3,22 @@ import { useNavigate } from 'react-router-dom';
 import { getProducts, setPromoDates, type Product } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, saleUnitOf, formatShortDate, localToday } from '@/lib/utils';
-import { printPriceLabelsA4, LABELS_PER_SHEET, type PriceLabel } from '@/lib/print';
+import { printPriceLabelsA4, LABELS_PER_SHEET, LABEL_THEMES, type PriceLabel, type LabelTheme } from '@/lib/print';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Printer, Search, Tag, Pencil, Loader2 } from 'lucide-react';
+import { ArrowLeft, Printer, Search, Tag, Pencil, Loader2, FileDown, Check } from 'lucide-react';
 import { toast } from 'sonner';
 
 // Etiquetas de gôndola: folha A4 com 16 etiquetas de 8 × 3,5 cm (nome em
 // faixa preta, preço grande, unidade, validade da oferta e código de barras
 // quando houver). Escolhe os produtos e quantas cópias de cada uma, e dá pra
 // definir a validade das ofertas aqui mesmo (em lote ou produto a produto).
+
+// Última cor escolhida fica salva neste navegador
+const THEME_KEY = 'priceLabels.theme';
+const PROMO_ONLY_KEY = 'priceLabels.colorPromoOnly';
+const readPref = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const writePref = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* sem storage */ } };
 
 const isPromo = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const labelPrice = (p: Product) => (isPromo(p) ? p.promoPrice! : p.sellPrice);
@@ -31,6 +37,15 @@ export default function PriceLabels() {
   // Validade de um produto (editor aberto na linha)
   const [editing, setEditing] = useState<{ id: string; start: string; end: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [theme, setTheme] = useState<LabelTheme>(() => {
+    const saved = readPref(THEME_KEY);
+    return LABEL_THEMES.some(t => t.id === saved) ? saved as LabelTheme : 'preto';
+  });
+  // true = cor escolhida só nas ofertas; os outros saem no preto
+  const [colorPromoOnly, setColorPromoOnly] = useState(() => readPref(PROMO_ONLY_KEY) === '1');
+  const [makingPdf, setMakingPdf] = useState(false);
+  const chooseTheme = (t: LabelTheme) => { setTheme(t); writePref(THEME_KEY, t); };
+  const togglePromoOnly = () => setColorPromoOnly(v => { writePref(PROMO_ONLY_KEY, v ? '0' : '1'); return !v; });
 
   const syncEvents = useMemo(() => ['productsUpdated'], []);
   useDataSync(syncEvents, useCallback(() => setProducts(getProducts()), []));
@@ -90,12 +105,31 @@ export default function PriceLabels() {
     return next;
   });
 
+  const buildLabels = (): PriceLabel[] => selected.flatMap(p =>
+    Array.from({ length: copies[p.id] }, () => ({
+      name: p.name, price: labelPrice(p), unit: saleUnitOf(p), isPromo: isPromo(p),
+      promoStart: p.promoStart, promoEnd: p.promoEnd, barcode: p.barcode,
+      theme: colorPromoOnly && !isPromo(p) ? 'preto' : theme,
+    }))
+  );
+
   const handlePrint = () => {
     if (totalLabels === 0) { toast.warning('Marque pelo menos um produto.'); return; }
-    const labels: PriceLabel[] = selected.flatMap(p =>
-      Array.from({ length: copies[p.id] }, () => ({ name: p.name, price: labelPrice(p), unit: saleUnitOf(p), isPromo: isPromo(p), promoStart: p.promoStart, promoEnd: p.promoEnd, barcode: p.barcode }))
-    );
-    printPriceLabelsA4(labels);
+    printPriceLabelsA4(buildLabels());
+  };
+
+  const handlePdf = async () => {
+    if (totalLabels === 0) { toast.warning('Marque pelo menos um produto.'); return; }
+    setMakingPdf(true);
+    try {
+      const { downloadPriceLabelsPdf } = await import('@/lib/labelsPdf');
+      await downloadPriceLabelsPdf(buildLabels(), `etiquetas-${localToday()}.pdf`);
+    } catch (err) {
+      console.error('PDF das etiquetas:', err);
+      toast.error('Não foi possível gerar o PDF.');
+    } finally {
+      setMakingPdf(false);
+    }
   };
 
   return (
@@ -137,6 +171,34 @@ export default function PriceLabels() {
         >
           <Tag className="h-4 w-4" /> Só ofertas
         </button>
+      </div>
+
+      <div className="rounded-2xl bg-white border border-stone-200 px-4 py-3 flex flex-col lg:flex-row lg:items-center gap-3">
+        <span className="text-sm font-extrabold text-zinc-900 shrink-0">Cor da etiqueta</span>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Cor da etiqueta">
+          {LABEL_THEMES.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={theme === t.id}
+              onClick={() => chooseTheme(t.id)}
+              className={`flex items-center gap-2 h-11 pl-1.5 pr-3 rounded-xl border-2 text-[13px] font-extrabold transition-colors ${theme === t.id ? 'border-zinc-900 bg-stone-50' : 'border-stone-200 bg-white hover:bg-stone-50'}`}
+            >
+              {/* Miniatura: faixa + fundo + preço */}
+              <span className="w-10 h-7 rounded-md overflow-hidden border border-stone-300 flex flex-col shrink-0" style={{ background: t.colors.bg }} aria-hidden="true">
+                <span className="h-2.5" style={{ background: t.colors.band }} />
+                <span className="flex-1 flex items-center justify-center text-[9px] font-black leading-none" style={{ color: t.colors.price }}>R$</span>
+              </span>
+              {t.name}
+              {theme === t.id && <Check className="h-4 w-4" />}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-[13px] font-bold text-zinc-800 lg:ml-auto cursor-pointer">
+          <input type="checkbox" checked={colorPromoOnly} onChange={togglePromoOnly} className="h-4 w-4 accent-zinc-900" />
+          Colorido só nas ofertas
+        </label>
       </div>
 
       {selectedPromos.length > 0 && (
@@ -252,9 +314,15 @@ export default function PriceLabels() {
         <span className="text-sm font-bold text-zinc-800">
           {totalLabels > 0 ? `${totalLabels} etiqueta(s) · ${sheets} folha(s) A4` : 'Nenhuma etiqueta marcada'}
         </span>
-        <Button onClick={handlePrint} disabled={totalLabels === 0} className="h-11 px-5 rounded-[14px] font-extrabold">
-          <Printer className="h-[18px] w-[18px] text-amber-400 mr-1.5" /> Imprimir
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={handlePdf} disabled={totalLabels === 0 || makingPdf} className="h-11 px-4 rounded-[14px] font-extrabold bg-white">
+            {makingPdf ? <Loader2 className="h-[18px] w-[18px] animate-spin mr-1.5" /> : <FileDown className="h-[18px] w-[18px] mr-1.5" />}
+            <span className="hidden sm:inline">Baixar PDF</span><span className="sm:hidden">PDF</span>
+          </Button>
+          <Button onClick={handlePrint} disabled={totalLabels === 0} className="h-11 px-5 rounded-[14px] font-extrabold">
+            <Printer className="h-[18px] w-[18px] text-amber-400 mr-1.5" /> Imprimir
+          </Button>
+        </div>
       </div>
     </div>
   );
