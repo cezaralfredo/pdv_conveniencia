@@ -1,17 +1,18 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getProducts, type Product } from '@/store/data';
+import { getProducts, setPromoDates, type Product } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, saleUnitOf, formatShortDate } from '@/lib/utils';
+import { formatCurrency, saleUnitOf, formatShortDate, localToday } from '@/lib/utils';
 import { printPriceLabelsA4, LABELS_PER_SHEET, type PriceLabel } from '@/lib/print';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Printer, Search, Tag } from 'lucide-react';
+import { ArrowLeft, Printer, Search, Tag, Pencil, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 // Etiquetas de gôndola: folha A4 com 16 etiquetas de 8 × 3,5 cm (nome em
-// faixa preta, preço grande, preço por litro e código de barras quando houver).
-// Escolhe os produtos e quantas cópias de cada uma.
+// faixa preta, preço grande, unidade, validade da oferta e código de barras
+// quando houver). Escolhe os produtos e quantas cópias de cada uma, e dá pra
+// definir a validade das ofertas aqui mesmo (em lote ou produto a produto).
 
 const isPromo = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const labelPrice = (p: Product) => (isPromo(p) ? p.promoPrice! : p.sellPrice);
@@ -24,6 +25,12 @@ export default function PriceLabels() {
   const [onlyPromo, setOnlyPromo] = useState(false);
   // productId → cópias
   const [copies, setCopies] = useState<Record<string, number>>({});
+  // Validade em lote (ofertas marcadas)
+  const [bulkStart, setBulkStart] = useState(() => localToday());
+  const [bulkEnd, setBulkEnd] = useState('');
+  // Validade de um produto (editor aberto na linha)
+  const [editing, setEditing] = useState<{ id: string; start: string; end: string } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const syncEvents = useMemo(() => ['productsUpdated'], []);
   useDataSync(syncEvents, useCallback(() => setProducts(getProducts()), []));
@@ -48,6 +55,27 @@ export default function PriceLabels() {
   const selected = sellable.filter(p => (copies[p.id] || 0) > 0);
   const totalLabels = selected.reduce((s, p) => s + copies[p.id], 0);
   const sheets = Math.ceil(totalLabels / LABELS_PER_SHEET);
+  const selectedPromos = selected.filter(isPromo);
+
+  const saveDates = async (ids: string[], start: string, end: string) => {
+    if (start && end && start > end) { toast.warning('A data inicial é depois da final.'); return false; }
+    setSaving(true);
+    const result = await setPromoDates(ids, start, end);
+    setSaving(false);
+    if (!result.ok) { toast.error(result.error || 'Não foi possível salvar a validade.'); return false; }
+    const today = localToday();
+    toast.success(
+      start && start > today
+        ? `Oferta agendada em ${result.count} produto(s): liga em ${formatShortDate(start)}.`
+        : `Validade salva em ${result.count} oferta(s).`
+    );
+    return true;
+  };
+
+  const applyBulk = async () => {
+    if (!bulkEnd) { toast.warning('Escolha até quando a oferta vale.'); return; }
+    await saveDates(selectedPromos.map(p => p.id), bulkStart, bulkEnd);
+  };
 
   const setCopy = (id: string, n: number) =>
     setCopies(c => {
@@ -111,6 +139,32 @@ export default function PriceLabels() {
         </button>
       </div>
 
+      {selectedPromos.length > 0 && (
+        <div className="rounded-2xl bg-zinc-900 text-stone-50 px-4 py-3.5 flex flex-col lg:flex-row lg:items-center gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold">Validade das ofertas marcadas</p>
+            <p className="text-xs font-semibold text-stone-400">
+              {selectedPromos.length} produto(s) marcado(s) em oferta — os outros não mudam
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap lg:ml-auto">
+            <span className="text-xs font-bold text-stone-300">de</span>
+            <Input type="date" value={bulkStart} max={bulkEnd || undefined} onChange={e => setBulkStart(e.target.value)} aria-label="Início da oferta" className="h-10 w-[150px] bg-white text-zinc-900 font-bold" />
+            <span className="text-xs font-bold text-stone-300">até</span>
+            <Input type="date" value={bulkEnd} min={bulkStart || undefined} onChange={e => setBulkEnd(e.target.value)} aria-label="Fim da oferta" className="h-10 w-[150px] bg-white text-zinc-900 font-bold" />
+            <button
+              type="button"
+              onClick={applyBulk}
+              disabled={saving}
+              className="h-10 px-4 rounded-xl bg-amber-500 text-zinc-900 text-sm font-extrabold hover:bg-amber-400 disabled:opacity-60 flex items-center gap-1.5"
+            >
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Aplicar {selectedPromos.length === 1 ? 'na oferta' : `nas ${selectedPromos.length} ofertas`}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-2 text-sm">
         <span className="font-semibold text-stone-600">{filtered.length} produto(s)</span>
         <div className="flex gap-2">
@@ -123,8 +177,10 @@ export default function PriceLabels() {
         {filtered.length === 0 && <p className="p-6 text-center text-sm text-stone-500">Nenhum produto encontrado.</p>}
         {filtered.map(p => {
           const n = copies[p.id] || 0;
+          const isEditing = editing?.id === p.id;
           return (
-            <div key={p.id} className={`flex items-center gap-3 px-3 py-2.5 ${n > 0 ? 'bg-amber-50' : ''}`}>
+            <React.Fragment key={p.id}>
+            <div className={`flex items-center gap-3 px-3 py-2.5 ${n > 0 ? 'bg-amber-50' : ''}`}>
               <input
                 type="checkbox"
                 checked={n > 0}
@@ -140,7 +196,19 @@ export default function PriceLabels() {
               </div>
               <div className="text-right shrink-0">
                 <p className="text-sm font-extrabold text-zinc-900">{formatCurrency(labelPrice(p))}</p>
-                {isPromo(p) && <p className="text-[10px] font-extrabold text-amber-700">OFERTA{p.promoEnd ? ` até ${formatShortDate(p.promoEnd)}` : ''}</p>}
+                {isPromo(p) && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(isEditing ? null : { id: p.id, start: p.promoStart || localToday(), end: p.promoEnd || '' })}
+                    title="Editar a validade desta oferta"
+                    className={`mt-0.5 inline-flex items-center gap-1 rounded-lg border border-dashed px-1.5 py-0.5 text-[10px] font-extrabold ${p.promoEnd ? 'border-amber-500 text-amber-700' : 'border-stone-300 text-stone-500'} hover:bg-white`}
+                  >
+                    OFERTA · {p.promoEnd
+                      ? `${p.promoStart ? `${formatShortDate(p.promoStart)} ` : ''}até ${formatShortDate(p.promoEnd)}`
+                      : 'sem validade'}
+                    <Pencil className="h-2.5 w-2.5" />
+                  </button>
+                )}
               </div>
               <Input
                 type="number"
@@ -153,6 +221,29 @@ export default function PriceLabels() {
                 className="h-9 w-16 text-center rounded-lg shrink-0"
               />
             </div>
+            {isEditing && editing && (
+              <div className="mx-3 mb-3 sm:ml-11 rounded-2xl border-2 border-zinc-900 bg-white p-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-zinc-900 truncate max-w-full">{p.name} — oferta válida</span>
+                <span className="text-xs font-semibold text-stone-600">de</span>
+                <Input type="date" value={editing.start} max={editing.end || undefined} onChange={e => setEditing({ ...editing, start: e.target.value })} aria-label="Início da oferta" className="h-10 w-[150px]" />
+                <span className="text-xs font-semibold text-stone-600">até</span>
+                <Input type="date" value={editing.end} min={editing.start || undefined} onChange={e => setEditing({ ...editing, end: e.target.value })} aria-label="Fim da oferta" className="h-10 w-[150px]" />
+                <Button
+                  size="sm"
+                  disabled={saving}
+                  // "até" vazio tira a validade (início junto)
+                  onClick={async () => { if (await saveDates([p.id], editing.end ? editing.start : '', editing.end)) setEditing(null); }}
+                  className="h-10 px-4 rounded-xl font-extrabold"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setEditing(null)} className="h-10 px-4 rounded-xl">Cancelar</Button>
+                <p className="w-full text-[11px] font-semibold text-stone-500">
+                  Salva no cadastro do produto: sai na etiqueta e a oferta desliga sozinha depois da data final. Deixe "até" vazio para tirar a validade.
+                </p>
+              </div>
+            )}
+            </React.Fragment>
           );
         })}
       </div>

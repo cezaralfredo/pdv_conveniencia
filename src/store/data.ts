@@ -2103,11 +2103,38 @@ export const disableAllPromotions = async (): Promise<{ ok: boolean; count?: num
       return { ok: false, error: body.error || 'Erro ao desativar promoções' };
     }
     const body = await res.json();
-    state.products = state.products.map((p: any) => p.promoActive ? { ...p, promoActive: false } : p);
+    state.products = state.products.map((p: any) => (p.promoActive || p.promoStart)
+      ? { ...p, promoActive: false, promoStart: null, promoEnd: null } : p);
     window.dispatchEvent(new Event('productsUpdated'));
     return { ok: true, count: body.count };
   } catch (err) {
     console.error('disableAllPromotions:', err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
+// Validade da oferta ("AAAA-MM-DD" ou vazio) em vários produtos de uma vez —
+// só os que estão em oferta mudam. Grava só as datas (UPDATE parcial, nunca
+// reenvia o produto inteiro). Início no futuro deixa a oferta agendada.
+export const setPromoDates = async (
+  ids: string[],
+  promoStart: string,
+  promoEnd: string
+): Promise<{ ok: boolean; count?: number; error?: string }> => {
+  try {
+    const res = await apiFetch('/api/products/promotions/dates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, promoStart, promoEnd }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || 'Erro ao salvar a validade' };
+    const changed = new Map<string, any>((body.products || []).map((p: any) => [p.id, p]));
+    state.products = state.products.map((p: any) => changed.has(p.id) ? { ...p, ...changed.get(p.id) } : p);
+    window.dispatchEvent(new Event('productsUpdated'));
+    return { ok: true, count: changed.size };
+  } catch (err) {
+    console.error('setPromoDates:', err);
     return { ok: false, error: 'Erro de conexão com o servidor' };
   }
 };

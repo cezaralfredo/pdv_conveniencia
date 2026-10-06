@@ -174,7 +174,7 @@ export default function Layout() {
     // Subpáginas conhecidas (ex.: cadastro de produto)
     const rest = path.slice(best.path.length);
     const detail = best.path === '/painel/produtos' && rest
-      ? (rest.startsWith('/novo') ? 'Novo produto' : 'Editar produto')
+      ? (rest.startsWith('/novo') ? 'Novo produto' : rest.startsWith('/etiquetas') ? 'Etiquetas' : 'Editar produto')
       : '';
     return { group: best.group, label: best.label, detail };
   }, [location.pathname, companySettings?.name]);

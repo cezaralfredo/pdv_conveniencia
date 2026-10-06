@@ -3,7 +3,7 @@ import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { zodError } from '../utils/formatting.js';
 import { reportProductSaveServerDebug } from '../utils/debug.js';
-import { getSyncCache } from '../middleware/cache.js';
+import { getSyncCache, invalidateSyncCache } from '../middleware/cache.js';
 import { getRequestSessionId } from '../middleware/session.js';
 import { safeParseFloat, safeParseInt } from '../utils/parsing.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
@@ -300,6 +300,35 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       res.json({ success: true, count: result.count });
     } catch (error) {
       console.error('[PRODUCTS DISABLE ALL PROMOTIONS]', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Validade da oferta em lote (tela de Etiquetas): grava só promoStart/promoEnd
+  // dos produtos EM OFERTA da lista — os outros não mudam. Início no futuro
+  // deixa a oferta agendada; fim já passado desliga (mesma regra do cadastro).
+  app.post('/api/products/promotions/dates', requireAuth, requirePermission('editar_produto'), async (req, res) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(String))].slice(0, 2000) : [];
+      if (ids.length === 0) return res.status(400).json({ error: 'Nenhum produto informado.' });
+      const promoStart = normalizePromoDate(req.body.promoStart);
+      const promoEnd = normalizePromoDate(req.body.promoEnd);
+      if (promoStart && promoEnd && promoStart > promoEnd) {
+        return res.status(400).json({ error: 'A data inicial é depois da final.' });
+      }
+      const { promoActive } = applyPromoSchedule({ promoActive: true, promoStart, promoEnd });
+      const where = { id: { in: ids }, promoActive: true, promoPrice: { gt: 0 } };
+      const targets = await prisma.product.findMany({ where, select: { id: true } });
+      const targetIds = targets.map(t => t.id);
+      if (targetIds.length > 0) {
+        await prisma.product.updateMany({ where: { id: { in: targetIds } }, data: { promoStart, promoEnd, promoActive } });
+        invalidateSyncCache();
+        io.emit('data:changed', { model: 'products' });
+        purgeCatalog();
+      }
+      res.json({ success: true, products: targetIds.map(id => ({ id, promoStart, promoEnd, promoActive })) });
+    } catch (error) {
+      console.error('[PRODUCTS PROMO DATES]', error.message);
       res.status(400).json({ error: error.message });
     }
   });
