@@ -310,6 +310,75 @@ const runPrintInWindow = (html: string) => {
 };
 
 // ─────────────────────────────────────────────
+// ETIQUETAS DE GÔNDOLA — folha A4, 16 etiquetas de 8 × 3,5 cm
+// ─────────────────────────────────────────────
+
+export type PriceLabel = {
+  name: string;
+  price: number;
+  isPromo?: boolean;
+  barcode?: string | null;
+};
+
+// Volume no nome ("350ML", "1L", "2,5 L") → litros, para o "1 LITRO R$ …"
+export const litersFromName = (name: string): number | null => {
+  const m = /(\d+(?:[.,]\d+)?)\s*(ml|l|lt|litros?)\b/i.exec(name || '');
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(',', '.'));
+  if (!(n > 0)) return null;
+  return m[2].toLowerCase() === 'ml' ? n / 1000 : n;
+};
+
+const LABELS_PER_SHEET = 16;
+
+export const printPriceLabelsA4 = (labels: PriceLabel[]) => {
+  if (labels.length === 0) return;
+  const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const labelHtml = (l: PriceLabel) => {
+    const liters = litersFromName(l.name);
+    const perLiter = liters ? `1 LITRO R$ ${brl(l.price / liters)}` : '';
+    const barcode = (l.barcode || '').trim();
+    return `<div class="label">
+      <div class="name">${escapeHtml(l.name)}</div>
+      <div class="price${l.price >= 1000 ? ' long' : ''}"><small>R$</small>${brl(l.price)}${l.isPromo ? '<span class="promo">OFERTA</span>' : ''}</div>
+      ${perLiter || barcode ? `<div class="foot"><span>${escapeHtml(perLiter)}</span><span>${escapeHtml(barcode)}</span></div>` : ''}
+    </div>`;
+  };
+  const sheets: string[] = [];
+  for (let i = 0; i < labels.length; i += LABELS_PER_SHEET) {
+    sheets.push(`<div class="sheet">${labels.slice(i, i + LABELS_PER_SHEET).map(labelHtml).join('')}</div>`);
+  }
+
+  runPrintInWindow(`<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <title>Etiquetas de preço</title>
+    <style>
+      @page { size: A4; margin: 0; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      /* 2 colunas x 80 mm = 160 mm; 8 linhas x 35 mm = 280 mm */
+      .sheet { width: 210mm; height: 297mm; padding: 8.5mm 25mm; display: grid;
+        grid-template-columns: repeat(2, 80mm); grid-auto-rows: 35mm; align-content: start;
+        page-break-after: always; break-after: page; }
+      .sheet:last-child { page-break-after: auto; break-after: auto; }
+      .label { width: 80mm; height: 35mm; border: 0.2mm dashed #a8a29e; display: flex; flex-direction: column; overflow: hidden; }
+      .name { background: #000; color: #fff; height: 10mm; padding: 1mm 2mm; display: flex; align-items: center; justify-content: center;
+        text-align: center; font-weight: 700; font-size: 10.5pt; line-height: 1.1; text-transform: uppercase; overflow: hidden; }
+      .price { flex: 1; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 38pt; letter-spacing: -0.5pt; white-space: nowrap; }
+      .price.long { font-size: 30pt; }
+      .price small { font-size: 16pt; font-weight: 800; margin-right: 1.5mm; }
+      .promo { background: #000; color: #fff; font-size: 7pt; font-weight: 700; padding: 0.3mm 1.5mm; border-radius: 1mm; margin-left: 2mm; letter-spacing: 0; }
+      .foot { display: flex; justify-content: space-between; gap: 2mm; margin: 0 2.5mm; padding: 0.6mm 0 1mm; border-top: 0.3mm solid #000; font-size: 7.5pt; font-weight: 700; }
+    </style>
+  </head>
+  <body>${sheets.join('')}</body>
+</html>`);
+};
+
+// ─────────────────────────────────────────────
 // ETIQUETA NORMAL (HTML)
 // ─────────────────────────────────────────────
 

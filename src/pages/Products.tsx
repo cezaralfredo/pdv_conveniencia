@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { CategoryOrderCard } from '@/components/CategoryOrderCard';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2 } from 'lucide-react';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2, Printer } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -1514,6 +1514,14 @@ export default function Products() {
                 : <span className="hidden sm:inline">Comprimir {uncompressedCount}</span>}
             </Button>
           )}
+          <Button
+            variant="outline"
+            onClick={() => navigate('/painel/produtos/etiquetas')}
+            className="h-11 px-3 sm:px-4 rounded-[14px] text-[15px] font-extrabold bg-white"
+            title="Imprimir etiquetas de preço (folha A4)"
+          >
+            <Printer className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Etiquetas</span>
+          </Button>
           <Button
             onClick={() => {
               const user = getCurrentUser();
