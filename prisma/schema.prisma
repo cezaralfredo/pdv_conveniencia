@@ -55,6 +55,8 @@ model Product {
   ifoodCommission    Float?   @default(0)
   promoPrice         Float?   @default(0)
   promoActive        Boolean  @default(false)
+  promoStart         String? // "AAAA-MM-DD" — etiqueta "Oferta válida de … a …"
+  promoEnd           String? // "AAAA-MM-DD" — depois dela a oferta é desligada sozinha
   superPromo         Boolean  @default(false)
   isActive           Boolean  @default(true)
   // Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal

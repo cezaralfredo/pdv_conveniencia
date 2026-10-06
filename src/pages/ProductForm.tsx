@@ -4,7 +4,7 @@ import {
   getProducts, saveProductFast, uploadProductImage, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate } from '@/lib/utils';
 import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -188,6 +188,8 @@ export default function ProductForm() {
   const [ifoodUseDelivery, setIfoodUseDelivery] = useState(false); // true = entregador do iFood (plano entrega)
   const [promoPriceInput, setPromoPriceInput] = useState('');
   const [promoActive, setPromoActive] = useState(false);
+  const [promoStart, setPromoStart] = useState(''); // "AAAA-MM-DD"
+  const [promoEnd, setPromoEnd] = useState('');
   const [superPromo, setSuperPromo] = useState(false);
   const [isActive,    setIsActive]    = useState(true);
   const [hideFromCatalog, setHideFromCatalog] = useState(false);
@@ -360,7 +362,10 @@ export default function ProductForm() {
       setIfoodUseDelivery(Math.abs(p.ifoodCommission - deliveryTotal) < Math.abs(p.ifoodCommission - basicTotal));
     }
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
-    setPromoActive(!!p.promoActive);
+    // Agendada (desligada no cadastro, início no futuro) aparece como ligada
+    setPromoActive(!!p.promoActive || (!!p.promoStart && p.promoStart > localToday()));
+    setPromoStart(p.promoStart || '');
+    setPromoEnd(p.promoEnd || '');
     setSuperPromo(!!p.superPromo);
     setIsActive(p.isActive !== false); // default true
     setHideFromCatalog(!!p.hideFromCatalog);
@@ -701,6 +706,9 @@ export default function ProductForm() {
       ifoodCommission: Math.round(ifoodActivePct * 100) / 100,
       promoPrice: parseCurrency(promoPriceInput) || 0,
       promoActive,
+      // Promoção desligada não guarda datas (o servidor religaria pelas datas)
+      promoStart: promoActive && promoStart ? promoStart : null,
+      promoEnd: promoActive && promoEnd ? promoEnd : null,
       superPromo,
       isActive,
       hideFromCatalog,
@@ -1417,7 +1425,11 @@ export default function ProductForm() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setPromoActive(v => !v)}
+                    onClick={() => {
+                      // Desligar à mão limpa a validade
+                      if (promoActive) { setPromoStart(''); setPromoEnd(''); }
+                      setPromoActive(!promoActive);
+                    }}
                     aria-pressed={promoActive}
                     className={`h-11 px-4 rounded-xl text-[13px] font-extrabold border transition-colors whitespace-nowrap ${
                       promoActive
@@ -1439,6 +1451,45 @@ export default function ProductForm() {
                   return null;
                 })()}
                 {boxTotalHint(parseCurrency(promoPriceInput))}
+                {promoActive && (
+                  <div className="mt-3 rounded-xl border border-[#e7e5df] bg-[#f4f3ef] p-3">
+                    <p className="text-xs font-extrabold text-zinc-700 mb-2">Validade da oferta <span className="font-semibold text-stone-500">(opcional)</span></p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-stone-600">de</span>
+                      <Input
+                        type="date"
+                        value={promoStart}
+                        max={promoEnd || undefined}
+                        onChange={e => setPromoStart(e.target.value)}
+                        aria-label="Início da oferta"
+                        className="h-10 w-[150px] bg-white"
+                      />
+                      <span className="text-xs font-semibold text-stone-600">até</span>
+                      <Input
+                        type="date"
+                        value={promoEnd}
+                        min={promoStart || undefined}
+                        onChange={e => setPromoEnd(e.target.value)}
+                        aria-label="Fim da oferta"
+                        className="h-10 w-[150px] bg-white"
+                      />
+                      {(promoStart || promoEnd) && (
+                        <button type="button" onClick={() => { setPromoStart(''); setPromoEnd(''); }} className="text-xs font-semibold text-stone-500 hover:text-red-600">
+                          Sem validade
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-stone-500 mt-2">
+                      {(() => {
+                        const today = localToday();
+                        if (promoEnd && promoEnd < today) return `Essa data já passou — ao salvar, a oferta fica desligada.`;
+                        if (promoStart && promoStart > today) return `Agendada: liga sozinha em ${formatShortDate(promoStart)}${promoEnd ? ` e desliga depois de ${formatShortDate(promoEnd)}` : ''}.`;
+                        if (promoEnd) return `Desliga sozinha depois de ${formatShortDate(promoEnd)}. Sai na etiqueta: "Oferta válida${promoStart ? ` de ${formatShortDate(promoStart)}` : ''} até ${formatShortDate(promoEnd)}".`;
+                        return 'Sem data: a oferta fica ligada até você desligar.';
+                      })()}
+                    </p>
+                  </div>
+                )}
                 {promoActive && (
                   <button
                     type="button"

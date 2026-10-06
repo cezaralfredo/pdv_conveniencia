@@ -281,6 +281,11 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "hideFromCatalog" BOOLEAN NOT NULL DEFAULT false`);
     console.log('✅ Product.hideFromCatalog: coluna aplicada.');
 
+    // ── Validade da oferta (promoStart/promoEnd, "AAAA-MM-DD") ──────────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "promoStart" TEXT`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "promoEnd" TEXT`);
+    console.log('✅ Product.promoStart/promoEnd: colunas aplicadas.');
+
     // ── splitAmount em Sale (pagamento dividido) ──────────────────────────────
     await prisma.$executeRawUnsafe(`ALTER TABLE "Sale" ADD COLUMN IF NOT EXISTS "splitAmount1" DOUBLE PRECISION`).catch(() => {});
     await prisma.$executeRawUnsafe(`ALTER TABLE "Sale" ADD COLUMN IF NOT EXISTS "splitAmount2" DOUBLE PRECISION`).catch(() => {});

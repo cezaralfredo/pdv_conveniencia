@@ -61,6 +61,26 @@ const _reNonNum = /[^0-9.-]/g;
 
 export const formatCurrency = (value: number) => _fmtBRL.format(value);
 
+// Hoje na loja, "AAAA-MM-DD" (mesmo formato de promoStart/promoEnd)
+export const localToday = (now = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+// "2026-10-05" → "05/10"
+export const formatShortDate = (isoDate?: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+  return m ? `${m[3]}/${m[2]}` : '';
+};
+
+// Como o produto é vendido: KIT, ou a unidade cadastrada (UN, CX, KG…); sem
+// unidade = UN. Usado no catálogo e nas etiquetas de preço.
+const UNIT_ALIASES: Record<string, string> = { UND: 'UN', UNID: 'UN', UNIDADE: 'UN', CAIXA: 'CX' };
+export const saleUnitOf = (p: { isKit?: boolean; category?: string | null; unit?: string | null }) => {
+  // Kits cadastrados só pela categoria "Kit" (sem marcar isKit) também contam
+  if (p.isKit || String(p.category || '').trim().toUpperCase() === 'KIT') return 'KIT';
+  const u = String(p.unit || '').trim().toUpperCase().replace(/\.$/, '');
+  return UNIT_ALIASES[u] || u || 'UN';
+};
+
 export const parseCurrency = (value: string | number) => {
   if (typeof value === 'number') return value;
   if (!value) return 0;

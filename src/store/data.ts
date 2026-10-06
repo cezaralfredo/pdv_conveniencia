@@ -86,6 +86,10 @@ export type Product = {
   ifoodCommission?: number;
   promoPrice?: number;
   promoActive?: boolean;
+  // Validade da oferta, "AAAA-MM-DD" (hora da loja). O servidor liga a oferta
+  // no início e desliga depois do fim (server/services/promoExpiry.js).
+  promoStart?: string | null;
+  promoEnd?: string | null;
   superPromo?: boolean;
   isActive?: boolean;
   /** Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal */

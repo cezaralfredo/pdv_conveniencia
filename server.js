@@ -81,6 +81,7 @@ import { applyMigrations } from './server/db/migrations.js';
 import { seedDefaultData, warmSyncCache } from './server/db/seed.js';
 import { warmPublicCatalog } from './server/services/publicCatalog.js';
 import { purgeCatalog } from './server/utils/cloudflare.js';
+import { startPromoExpiryJob } from './server/services/promoExpiry.js';
 
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
 import {
@@ -269,6 +270,7 @@ applyMigrations(prisma)
     // públicas (catálogo/logo) continuam servindo a resposta antiga da borda
     // até alguém salvar um produto ou configuração (purge sob demanda)
     purgeCatalog();
+    startPromoExpiryJob({ prisma, io });
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 API Express + Socket.io rodando em: http://localhost:${PORT}`);
       console.log(`🔌 Conectado ao banco: ${process.env.DATABASE_URL?.split('@')[1] || process.env.DATABASE_URL}`);

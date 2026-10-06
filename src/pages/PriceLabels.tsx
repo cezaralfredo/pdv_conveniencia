@@ -2,8 +2,8 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getProducts, type Product } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency } from '@/lib/utils';
-import { printPriceLabelsA4, type PriceLabel } from '@/lib/print';
+import { formatCurrency, saleUnitOf, formatShortDate } from '@/lib/utils';
+import { printPriceLabelsA4, LABELS_PER_SHEET, type PriceLabel } from '@/lib/print';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Printer, Search, Tag } from 'lucide-react';
@@ -15,7 +15,6 @@ import { toast } from 'sonner';
 
 const isPromo = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const labelPrice = (p: Product) => (isPromo(p) ? p.promoPrice! : p.sellPrice);
-const LABELS_PER_SHEET = 16;
 
 export default function PriceLabels() {
   const navigate = useNavigate();
@@ -66,7 +65,7 @@ export default function PriceLabels() {
   const handlePrint = () => {
     if (totalLabels === 0) { toast.warning('Marque pelo menos um produto.'); return; }
     const labels: PriceLabel[] = selected.flatMap(p =>
-      Array.from({ length: copies[p.id] }, () => ({ name: p.name, price: labelPrice(p), isPromo: isPromo(p), barcode: p.barcode }))
+      Array.from({ length: copies[p.id] }, () => ({ name: p.name, price: labelPrice(p), unit: saleUnitOf(p), isPromo: isPromo(p), promoStart: p.promoStart, promoEnd: p.promoEnd, barcode: p.barcode }))
     );
     printPriceLabelsA4(labels);
   };
@@ -84,7 +83,7 @@ export default function PriceLabels() {
         </button>
         <div className="min-w-0">
           <h1 className="text-[28px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Etiquetas de preço</h1>
-          <p className="text-sm font-semibold text-stone-600 mt-1">Folha A4 · 16 etiquetas de 8 × 3,5 cm</p>
+          <p className="text-sm font-semibold text-stone-600 mt-1">Folha A4 · {LABELS_PER_SHEET} etiquetas de 8 × 3,5 cm</p>
         </div>
       </div>
 
@@ -141,7 +140,7 @@ export default function PriceLabels() {
               </div>
               <div className="text-right shrink-0">
                 <p className="text-sm font-extrabold text-zinc-900">{formatCurrency(labelPrice(p))}</p>
-                {isPromo(p) && <p className="text-[10px] font-extrabold text-amber-700">OFERTA</p>}
+                {isPromo(p) && <p className="text-[10px] font-extrabold text-amber-700">OFERTA{p.promoEnd ? ` até ${formatShortDate(p.promoEnd)}` : ''}</p>}
               </div>
               <Input
                 type="number"

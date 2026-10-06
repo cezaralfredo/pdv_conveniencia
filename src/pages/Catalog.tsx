@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
 import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle } from 'lucide-react';
-import { formatCurrency, companyLogoUrl, formatPhone } from '@/lib/utils';
+import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
@@ -39,14 +39,6 @@ const prettyCategory = (c: string) => {
 
 const promoOf = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const priceOf = (p: Product) => (promoOf(p) ? p.promoPrice! : p.sellPrice);
-// Como o produto é vendido: KIT, ou a unidade cadastrada (UN, CX, KG…); sem unidade = UN.
-const UNIT_ALIASES: Record<string, string> = { UND: 'UN', UNID: 'UN', UNIDADE: 'UN', CAIXA: 'CX' };
-const saleUnitOf = (p: Product) => {
-  // Kits cadastrados só pela categoria "Kit" (sem marcar isKit) também contam
-  if (p.isKit || String(p.category || '').trim().toUpperCase() === 'KIT') return 'KIT';
-  const u = String(p.unit || '').trim().toUpperCase().replace(/\.$/, '');
-  return UNIT_ALIASES[u] || u || 'UN';
-};
 const UnitTag = ({ product, dark = false }: { product: Product; dark?: boolean }) => (
   <span className={`inline-block shrink-0 rounded-md px-1.5 py-1 text-[10px] font-extrabold leading-none tracking-wide ${dark ? 'bg-white/10 text-stone-300' : 'bg-white text-zinc-700 shadow-[0_1px_2px_rgba(24,24,27,0.08)]'}`}>
     {saleUnitOf(product)}

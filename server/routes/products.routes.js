@@ -8,6 +8,7 @@ import { getRequestSessionId } from '../middleware/session.js';
 import { safeParseFloat, safeParseInt } from '../utils/parsing.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
 import { getKitComponentsMap } from '../services/kits.js';
+import { normalizePromoDate, applyPromoSchedule } from '../services/promoExpiry.js';
 
 const ProductPutSchema = z.object({
   name: z.string().min(1).max(500),
@@ -104,7 +105,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
           // Resolve Unidade por abreviação ou nome (usa mapa pré-carregado)
           const unitId = unitMap.get(item.unit) ?? null;
 
-          const productData = {
+          const productData = applyPromoSchedule({
             name: item.name,
             code: item.code ? safeParseInt(item.code) : undefined,
             description: item.description || '',
@@ -137,9 +138,12 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
             isActive: item.isActive !== false,
             // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
             ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
+            // Idem validade da oferta: quem salva sem os campos não apaga as datas
+            ...(item.promoStart !== undefined && { promoStart: normalizePromoDate(item.promoStart) }),
+            ...(item.promoEnd !== undefined && { promoEnd: normalizePromoDate(item.promoEnd) }),
             categoryId,
             unitId
-          };
+          });
 
           const updateData = { ...productData };
           if (!item.packagesConfig) delete updateData.packagesConfig;
@@ -286,8 +290,10 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
   app.post('/api/products/promotions/disable-all', requireAuth, requirePermission('editar_produto'), async (req, res) => {
     try {
       const result = await prisma.product.updateMany({
-        where: { promoActive: true },
-        data: { promoActive: false },
+        // Inclui as agendadas (desligadas, com data de início)
+        where: { OR: [{ promoActive: true }, { promoStart: { not: null } }] },
+        // Limpa as datas também, senão a oferta religaria sozinha (promoExpiry.js)
+        data: { promoActive: false, promoStart: null, promoEnd: null },
       });
       io.emit('data:changed', { model: 'products' });
       purgeCatalog();
@@ -382,7 +388,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       }
       const unitFinishedAt = performance.now();
 
-      const productData = {
+      const productData = applyPromoSchedule({
         name: item.name,
         code: item.code ? safeParseInt(item.code) : undefined,
         description: item.description || '',
@@ -418,9 +424,12 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         isActive: item.isActive !== false,
         // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
         ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
+        // Idem validade da oferta: quem salva sem os campos não apaga as datas
+        ...(item.promoStart !== undefined && { promoStart: normalizePromoDate(item.promoStart) }),
+        ...(item.promoEnd !== undefined && { promoEnd: normalizePromoDate(item.promoEnd) }),
         categoryId,
         unitId,
-      };
+      });
 
       const putUpdateData = { ...productData };
       if (!item.packagesConfig) delete putUpdateData.packagesConfig;
