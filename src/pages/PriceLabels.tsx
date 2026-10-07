@@ -71,6 +71,15 @@ export default function PriceLabels() {
   const totalLabels = selected.reduce((s, p) => s + copies[p.id], 0);
   const sheets = Math.ceil(totalLabels / LABELS_PER_SHEET);
   const selectedPromos = selected.filter(isPromo);
+  // "Cerveja lata (19), Energetico (4)" — o que vai sair na impressão
+  const selectedByCategory = useMemo(() => {
+    const counts = new Map<string, number>();
+    selected.forEach(p => {
+      const c = p.category || 'Sem categoria';
+      counts.set(c, (counts.get(c) || 0) + copies[p.id]);
+    });
+    return [...counts].map(([c, n]) => `${c} (${n})`).join(', ');
+  }, [selected, copies]);
 
   const saveDates = async (ids: string[], start: string, end: string) => {
     if (start && end && start > end) { toast.warning('A data inicial é depois da final.'); return false; }
@@ -113,9 +122,22 @@ export default function PriceLabels() {
     }))
   );
 
+  // Depois de imprimir/baixar, a seleção é limpa — senão as etiquetas já
+  // impressas (ex.: cerveja lata) entravam junto na próxima categoria.
+  // "Desfazer" no aviso devolve a seleção pra reimprimir.
+  const clearAfterOutput = (what: string) => {
+    const previous = copies;
+    setCopies({});
+    toast.success(`${what} Seleção limpa.`, {
+      action: { label: 'Desfazer', onClick: () => setCopies(previous) },
+      duration: 8000,
+    });
+  };
+
   const handlePrint = () => {
     if (totalLabels === 0) { toast.warning('Marque pelo menos um produto.'); return; }
     printPriceLabelsA4(buildLabels());
+    clearAfterOutput(`${totalLabels} etiqueta(s) enviada(s) para impressão.`);
   };
 
   const handlePdf = async () => {
@@ -124,6 +146,7 @@ export default function PriceLabels() {
     try {
       const { downloadPriceLabelsPdf } = await import('@/lib/labelsPdf');
       await downloadPriceLabelsPdf(buildLabels(), `etiquetas-${localToday()}.pdf`);
+      clearAfterOutput(`PDF com ${totalLabels} etiqueta(s) gerado.`);
     } catch (err) {
       console.error('PDF das etiquetas:', err);
       toast.error('Não foi possível gerar o PDF.');
@@ -311,9 +334,17 @@ export default function PriceLabels() {
       </div>
 
       <div className="sticky bottom-0 z-30 rounded-2xl bg-white border border-stone-200 shadow-[0_-6px_20px_rgba(24,24,27,0.06)] px-4 py-3 flex items-center justify-between gap-3">
-        <span className="text-sm font-bold text-zinc-800">
-          {totalLabels > 0 ? `${totalLabels} etiqueta(s) · ${sheets} folha(s) A4` : 'Nenhuma etiqueta marcada'}
-        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-zinc-800">
+            {totalLabels > 0 ? `${totalLabels} etiqueta(s) · ${sheets} folha(s) A4` : 'Nenhuma etiqueta marcada'}
+          </p>
+          {totalLabels > 0 && (
+            <p className="text-xs font-semibold text-stone-500 truncate" title={selectedByCategory}>
+              {selectedByCategory}
+              <button type="button" onClick={() => setCopies({})} className="ml-2 font-extrabold text-zinc-700 underline hover:text-red-600">Limpar</button>
+            </p>
+          )}
+        </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={handlePdf} disabled={totalLabels === 0 || makingPdf} className="h-11 px-4 rounded-[14px] font-extrabold bg-white">
             {makingPdf ? <Loader2 className="h-[18px] w-[18px] animate-spin mr-1.5" /> : <FileDown className="h-[18px] w-[18px] mr-1.5" />}
