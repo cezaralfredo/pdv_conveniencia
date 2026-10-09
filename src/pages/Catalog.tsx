@@ -49,6 +49,8 @@ export default function Catalog() {
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [shuffleSeed] = useState(() => Math.random());
+  // Bloco Ofertas: além dos destaques, abre as demais promoções
+  const [showAllOffers, setShowAllOffers] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   // Foto grande do detalhe já carregou (id do produto) — até lá fica a do card
@@ -681,15 +683,20 @@ export default function Catalog() {
   // atalhos que rolam até o bloco. Com busca, vira uma lista única.
   const isSearching = !!deferredSearch.trim();
   const blocks = useMemo(() => {
-    if (isSearching) return [] as { key: string; title: string; products: Product[]; deals: Product[] }[];
-    const list: { key: string; title: string; products: Product[]; deals: Product[] }[] = [];
-    // Ofertas: até 4 cards grandes (fecham a grade 2×2 no computador),
-    // super ofertas primeiro. As demais promoções continuam aparecendo no
-    // bloco da categoria delas, com o selo de desconto.
+    type Block = { key: string; title: string; products: Product[]; deals: Product[]; more?: number };
+    if (isSearching) return [] as Block[];
+    const list: Block[] = [];
+    // Ofertas: TODAS as marcadas "Destaque em Ofertas" em cards grandes
+    // (antes eram só 4 e uma oferta nova com destaque podia não aparecer).
+    // Sem nenhum destaque, as 4 primeiras promoções. As outras promoções
+    // aparecem no "Ver todas as ofertas" e no bloco da categoria delas.
     const promos = filteredProducts.filter(p => promoOf(p));
     if (promos.length > 0) {
-      const deals = [...promos.filter(p => p.superPromo), ...promos.filter(p => !p.superPromo)].slice(0, 4);
-      list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: [] });
+      const featured = promos.filter(p => p.superPromo);
+      const deals = featured.length > 0 ? featured : promos.slice(0, 4);
+      const dealIds = new Set(deals.map(p => p.id));
+      const others = promos.filter(p => !dealIds.has(p.id));
+      list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: showAllOffers ? others : [], more: others.length });
     }
     const kits = filteredProducts.filter(p => p.isKit);
     if (kits.length > 0 && categories.includes('Kit')) list.push({ key: 'Kit', title: 'Kits', deals: [], products: kits });
@@ -700,7 +707,7 @@ export default function Catalog() {
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredProducts, categories, isSearching]);
+  }, [filteredProducts, categories, isSearching, showAllOffers]);
   const productCount = filteredProducts.length;
 
   const blockId = (key: string) => `bloco-${key.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}`;
@@ -1125,6 +1132,20 @@ export default function Catalog() {
                 {block.products.length > 0 && (
                   <div className={`grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-0 xl:grid-cols-4 xl:gap-4 ${block.deals.length > 0 ? 'mt-4' : ''}`}>
                     {block.products.map(renderProductCard)}
+                  </div>
+                )}
+                {!!block.more && (
+                  <div className="mt-4 px-4 lg:px-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllOffers(v => !v)}
+                      aria-expanded={showAllOffers}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-zinc-900 bg-white text-[15px] font-extrabold text-zinc-900 transition-colors hover:bg-amber-50"
+                    >
+                      {showAllOffers
+                        ? 'Mostrar só os destaques'
+                        : `Ver todas as ofertas (${block.deals.length + block.more})`}
+                    </button>
                   </div>
                 )}
               </section>
