@@ -1640,6 +1640,34 @@ export default function Cashier() {
                   )}
                 </RcptSection>
 
+                {/* Resultado: o total vendido de novo, no fim, e o lucro real.
+                    Taxa de cartão vai pra operadora (não é receita da loja);
+                    custo = receita dos itens − lucro dos itens (custo da venda).
+                    Desconto na venda já sai do total, então entra no lucro. */}
+                {(() => {
+                  const itemsRevenue = (Number(d.totalVarejo) || 0) + (Number(d.totalAtacado) || 0) + (Number(d.totalFardo) || 0);
+                  const itemsProfit = (Number(d.profitVarejo) || 0) + (Number(d.profitAtacado) || 0) + (Number(d.profitFardo) || 0);
+                  const cost = Math.max(0, itemsRevenue - itemsProfit);
+                  const cardFees = Number(d.totalCardFees) || 0;
+                  const netSales = salesTotal - cardFees;
+                  const realProfit = netSales - cost;
+                  const margin = netSales > 0 ? (realProfit / netSales) * 100 : 0;
+                  return (
+                    <RcptSection title="5. Resultado do caixa">
+                      <RcptRow label={<span className="font-black">Total vendido</span>} value={<span className="font-black">{formatCurrency(salesTotal)}</span>} />
+                      {cardFees > 0 && <RcptRow label="− Taxa de cartão" value={formatCurrency(cardFees)} />}
+                      <RcptRow label="− Custo dos produtos" value={formatCurrency(cost)} />
+                      <div className="mt-1 border-2 border-black px-1.5 py-1">
+                        <RcptRow
+                          label={<span className="text-[13px] font-black uppercase">Lucro real</span>}
+                          value={<span className="text-[13px] font-black">{formatCurrency(realProfit)}</span>}
+                        />
+                        <p className="text-right text-[10px] font-bold">margem {margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</p>
+                      </div>
+                    </RcptSection>
+                  );
+                })()}
+
                 <div className="mt-8 grid grid-cols-2 gap-4 text-center">
                   <div>
                     <div className="h-px bg-black" />
