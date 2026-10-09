@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole } from '@/store/data';
+import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -68,6 +68,11 @@ export default function Sales() {
   // Sempre abre já filtrado em "Hoje" — o operador quer ver o resumo do dia
   // corrente por padrão, não o histórico completo.
   const [selectedDate, setSelectedDate] = useState<string>(() => todayStr());
+  // Filtros do administrador: vendedor (operatorId) e caixa (registerId)
+  const [sellerFilter, setSellerFilter] = useState('');
+  const [registerFilter, setRegisterFilter] = useState('');
+  const [users, setUsers] = useState<User[]>(() => getUsers());
+  const [registers, setRegisters] = useState(() => getRegisters());
 
   // Return/exchange modal state
   // F11 (auditoria de estoque): id gerado UMA vez por tentativa de devolução
@@ -100,8 +105,10 @@ export default function Sales() {
     setCurrentRegister(getCurrentRegister());
   }, []);
 
-  const syncEvents = useMemo(() => ['salesUpdated', 'customersUpdated', 'settingsUpdated', 'productsUpdated', 'cashRegisterUpdated'], []);
+  const syncEvents = useMemo(() => ['salesUpdated', 'customersUpdated', 'settingsUpdated', 'productsUpdated', 'cashRegisterUpdated', 'usersUpdated'], []);
   useDataSync(syncEvents, () => {
+    setUsers(getUsers());
+    setRegisters(getRegisters());
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -272,8 +279,41 @@ export default function Sales() {
     setReturnExchangeItems([]);
   };
 
-  const filteredSales = useMemo(() => sales.filter(sale => {
-    if (selectedDate) {
+  // Nome do vendedor: usuário do operatorId; venda antiga sem ele usa o login (createdBy)
+  const userNameById = useMemo(() => new Map(users.map(u => [u.id, u.name])), [users]);
+  const sellerKeyOf = (sale: Sale) => sale.operatorId || (sale.createdBy ? `login:${sale.createdBy}` : '');
+  const sellerNameOf = (sale: Sale) =>
+    (sale.operatorId && userNameById.get(sale.operatorId)) || sale.createdBy || 'Sem vendedor';
+
+  // Caixas que aparecem nas vendas carregadas: "Miguel · 02/10 17:39 → 04/10 23:16".
+  // Usa o caixa do cadastro quando ele já foi carregado; senão monta pelas vendas.
+  const registerOptions = useMemo(() => {
+    const byId = new Map<string, { id: string; first: number; last: number; seller: string }>();
+    sales.forEach(s => {
+      if (!s.registerId) return;
+      const t = new Date(s.date).getTime();
+      const cur = byId.get(s.registerId);
+      if (!cur) byId.set(s.registerId, { id: s.registerId, first: t, last: t, seller: sellerNameOf(s) });
+      else { cur.first = Math.min(cur.first, t); cur.last = Math.max(cur.last, t); }
+    });
+    const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return [...byId.values()].map(r => {
+      const reg: any = registers.find((x: any) => x.id === r.id);
+      const opened = reg?.openedAt ? new Date(reg.openedAt).getTime() : r.first;
+      const closed = reg?.closedAt ? new Date(reg.closedAt).getTime() : null;
+      const name = reg?.operatorName || r.seller;
+      // Caixa fora do cadastro carregado: período das vendas dele
+      const end = closed ? fmt(closed) : reg ? (reg.status === 'open' ? 'aberto' : fmt(r.last)) : fmt(r.last);
+      const label = `${name} · ${fmt(opened)} → ${end}`;
+      return { id: r.id, label, sortKey: opened };
+    }).sort((a, b) => b.sortKey - a.sortKey);
+  }, [sales, registers, userNameById]);
+
+  // Data/caixa/busca — sem o filtro de vendedor (o resumo "por vendedor" usa esta lista)
+  const baseSales = useMemo(() => sales.filter(sale => {
+    if (registerFilter && sale.registerId !== registerFilter) return false;
+    // Caixa escolhido mostra o caixa inteiro (pode passar de um dia)
+    if (selectedDate && !registerFilter) {
       const saleDate = toLocalDateStr(new Date(sale.date));
       if (saleDate !== selectedDate) return false;
     }
@@ -282,6 +322,7 @@ export default function Sales() {
     return (
       !searchLower ||
       customerName.includes(searchLower) ||
+      sellerNameOf(sale).toLowerCase().includes(searchLower) ||
       sale.paymentMethod.toLowerCase().includes(searchLower) ||
       new Date(sale.date).toLocaleDateString('pt-BR').includes(searchLower) ||
       sale.items.some(rawItem => {
@@ -289,11 +330,43 @@ export default function Sales() {
         return (item.name || '').toLowerCase().includes(searchLower) || String(item.code ?? '').includes(searchLower);
       })
     );
-  }), [sales, selectedDate, search, products]);
+  }), [sales, selectedDate, search, products, registerFilter, userNameById]);
+
+  const filteredSales = useMemo(
+    () => sellerFilter ? baseSales.filter(s => sellerKeyOf(s) === sellerFilter) : baseSales,
+    [baseSales, sellerFilter]
+  );
+
+  // Resumo por vendedor no período/caixa atual (canceladas fora)
+  const bySeller = useMemo(() => {
+    const productMap = new Map(products.map(p => [p.id, p]));
+    const m = new Map<string, { id: string; name: string; count: number; total: number; profit: number }>();
+    baseSales.forEach(sale => {
+      if (sale.status === 'cancelled') return;
+      const id = sellerKeyOf(sale) || 'none';
+      const row = m.get(id) || { id, name: sellerNameOf(sale), count: 0, total: 0, profit: 0 };
+      row.count += 1;
+      row.total += sale.total;
+      sale.items.forEach(rawItem => {
+        const item = resolveItemData(rawItem);
+        const buyPrice = Number((item as any).buyPriceAtSale ?? productMap.get(item.productId)?.buyPrice ?? 0);
+        row.profit += (item.price - buyPrice) * item.quantity;
+      });
+      m.set(id, row);
+    });
+    return [...m.values()].sort((a, b) => b.total - a.total);
+  }, [baseSales, products, userNameById]);
 
   useEffect(() => {
     setVisibleCount(SALES_PAGE_SIZE);
-  }, [search, selectedDate, sales.length]);
+  }, [search, selectedDate, sales.length, sellerFilter, registerFilter]);
+
+  // Vendedores para o filtro: os que aparecem nas vendas carregadas
+  const sellerOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    sales.forEach(s => { const k = sellerKeyOf(s); if (k && !m.has(k)) m.set(k, sellerNameOf(s)); });
+    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }, [sales, userNameById]);
 
   // Resumo financeiro (total/líquido/lucro) só é visível para admin/gerente
   // — vendedores não devem ver margem/lucro da loja.
@@ -342,7 +415,10 @@ export default function Sales() {
   const returnBalance = returnedTotal - exchangeTotal;
 
   const yesterdayStr = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return toLocalDateStr(d); })();
-  const periodLabel = !selectedDate ? 'Todo o período'
+  // Escolher data solta o filtro de caixa (caixa = período próprio)
+  const pickDate = (d: string) => { setSelectedDate(d); setRegisterFilter(''); };
+  const periodLabel = registerFilter ? 'Caixa selecionado'
+    : !selectedDate ? 'Todo o período'
     : selectedDate === todayStr() ? 'Hoje'
     : selectedDate === yesterdayStr ? 'Ontem'
     : selectedDate.split('-').reverse().join('/');
@@ -383,7 +459,9 @@ export default function Sales() {
       {isManagerialUser && (
         <section aria-label="Resumo" className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-3.5">
           <div className="col-span-2 sm:col-span-1 rounded-[20px] bg-zinc-900 text-stone-50 px-5 py-4 flex flex-col gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-zinc-400">Valor total · {periodLabel}</span>
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-zinc-400">
+              Valor total · {periodLabel}{sellerFilter ? ` · ${sellerOptions.find(o => o.id === sellerFilter)?.name || ''}` : ''}
+            </span>
             <span className="font-display text-[34px] leading-none font-extrabold tabular-nums text-amber-400">{formatCurrency(salesSummary.total)}</span>
             <span className="text-xs font-bold text-zinc-400">{salesCountLabel}</span>
           </div>
@@ -404,6 +482,42 @@ export default function Sales() {
         </section>
       )}
 
+      {/* Por vendedor (admin/gerente): total e lucro de cada um no período/caixa;
+          clicar filtra a lista por ele */}
+      {isManagerialUser && bySeller.length > 0 && (
+        <section aria-label="Vendas por vendedor" className="rounded-[20px] bg-white border border-[#e7e5df] px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-stone-600">Por vendedor · {periodLabel}</span>
+            {sellerFilter && (
+              <button type="button" onClick={() => setSellerFilter('')} className="text-xs font-extrabold text-zinc-700 underline">Ver todos</button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {bySeller.map(row => {
+              const active = sellerFilter === row.id;
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSellerFilter(active ? '' : row.id)}
+                  className={`text-left rounded-2xl border-2 px-3.5 py-2.5 transition-colors ${active ? 'border-zinc-900 bg-amber-50' : 'border-[#e7e5df] hover:bg-[#faf9f6]'}`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-extrabold text-zinc-900 truncate">{row.name}</span>
+                    <span className="text-xs font-bold text-stone-500 shrink-0">{row.count} {row.count === 1 ? 'venda' : 'vendas'}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="font-display text-lg font-extrabold tabular-nums text-zinc-900">{formatCurrency(row.total)}</span>
+                    <span className={`text-xs font-extrabold tabular-nums ${row.profit < 0 ? 'text-red-700' : 'text-green-700'}`}>lucro {formatCurrency(row.profit)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <Card className="rounded-[22px] overflow-hidden">
         <div className="px-4 py-3.5 border-b border-[#f0eee9]">
           <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
@@ -418,23 +532,46 @@ export default function Sales() {
               />
             </div>
             <div role="group" aria-label="Período" className="flex items-center gap-1 max-w-full overflow-x-auto no-scrollbar rounded-xl bg-[#f4f3ef] p-1 [&>*]:shrink-0">
-              <button type="button" onClick={() => setSelectedDate(todayStr())} className={periodBtn(selectedDate === todayStr())}>
+              <button type="button" onClick={() => pickDate(todayStr())} className={periodBtn(!registerFilter && selectedDate === todayStr())}>
                 Hoje
               </button>
-              <button type="button" onClick={() => setSelectedDate(yesterdayStr)} className={periodBtn(selectedDate === yesterdayStr)}>
+              <button type="button" onClick={() => pickDate(yesterdayStr)} className={periodBtn(!registerFilter && selectedDate === yesterdayStr)}>
                 Ontem
               </button>
-              <button type="button" onClick={() => setSelectedDate('')} className={periodBtn(!selectedDate)}>
+              <button type="button" onClick={() => pickDate('')} className={periodBtn(!registerFilter && !selectedDate)}>
                 Todos
               </button>
               <input
                 type="date"
                 aria-label="Escolher data"
                 value={selectedDate}
-                onChange={e => setSelectedDate(e.target.value)}
+                onChange={e => pickDate(e.target.value)}
                 className={`${periodBtn(!!selectedDate && selectedDate !== todayStr() && selectedDate !== yesterdayStr)} outline-none focus-visible:ring-2 focus-visible:ring-amber-500 [color-scheme:light]`}
               />
             </div>
+            {isManagerialUser && (
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <select
+                  aria-label="Vendedor"
+                  value={sellerFilter}
+                  onChange={e => setSellerFilter(e.target.value)}
+                  className={`h-11 rounded-xl border px-3 text-[13px] font-extrabold max-w-[200px] ${sellerFilter ? 'border-zinc-900 bg-amber-50 text-zinc-900' : 'border-transparent bg-[#f4f3ef] text-zinc-700'}`}
+                >
+                  <option value="">Todos os vendedores</option>
+                  {sellerOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+                <select
+                  aria-label="Caixa"
+                  value={registerFilter}
+                  // Caixa vale pelo caixa inteiro (pode passar de um dia): solta o filtro de data
+                  onChange={e => { setRegisterFilter(e.target.value); if (e.target.value) setSelectedDate(''); }}
+                  className={`h-11 rounded-xl border px-3 text-[13px] font-extrabold max-w-[300px] ${registerFilter ? 'border-zinc-900 bg-amber-50 text-zinc-900' : 'border-transparent bg-[#f4f3ef] text-zinc-700'}`}
+                >
+                  <option value="">Todos os caixas</option>
+                  {registerOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </select>
+              </div>
+            )}
             <div className="text-[13px] font-bold text-zinc-500 sm:ml-auto">
               {visibleSales.length < filteredSales.length ? `${visibleSales.length} de ${salesCountLabel}` : salesCountLabel}
             </div>
@@ -448,7 +585,7 @@ export default function Sales() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-bold text-zinc-900">{getCustomerName(sale)}</p>
-                  <p className="text-xs font-semibold text-zinc-500 mt-0.5">{new Date(sale.date).toLocaleString('pt-BR')}</p>
+                  <p className="text-xs font-semibold text-zinc-500 mt-0.5">{new Date(sale.date).toLocaleString('pt-BR')} · {sellerNameOf(sale)}</p>
                 </div>
                 <span className={`font-extrabold tabular-nums text-base ${sale.status === 'cancelled' ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
               </div>
@@ -493,6 +630,7 @@ export default function Sales() {
               <tr>
                 <th className="px-5 py-2.5">Horário</th>
                 <th className="px-3 py-2.5">Cliente</th>
+                <th className="px-3 py-2.5">Vendedor</th>
                 <th className="px-3 py-2.5">Itens</th>
                 <th className="px-3 py-2.5">Pagamento</th>
                 <th className="px-3 py-2.5 text-right">Total</th>
@@ -521,6 +659,9 @@ export default function Sales() {
                   </td>
                   <td className="px-3 py-3">
                     <span className="text-sm font-bold text-zinc-700">{getCustomerName(sale)}</span>
+                  </td>
+                  <td className="px-3 py-3">
+                    <span className="text-sm font-semibold text-zinc-600 whitespace-nowrap">{sellerNameOf(sale)}</span>
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex flex-col gap-0.5">
