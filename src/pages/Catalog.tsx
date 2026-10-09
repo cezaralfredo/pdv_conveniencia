@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
-import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle } from 'lucide-react';
+import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
@@ -39,6 +39,73 @@ const prettyCategory = (c: string) => {
 
 const promoOf = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const priceOf = (p: Product) => (promoOf(p) ? p.promoPrice! : p.sellPrice);
+// Faixa dos destaques de Ofertas: uma linha que passa pro lado (2 cards
+// visíveis no computador, setas ‹ ›; arrastar no celular). Passa sozinha a
+// cada 4 s e para enquanto o cliente mexe (mouse em cima, toque, foco) ou se
+// o sistema pede menos animação; no fim volta pro começo.
+const DEALS_AUTOPLAY_MS = 4000;
+function DealsCarousel({ count, children }: { count: number; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pausedRef = useRef(false);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+
+  const updateArrows = () => {
+    const el = ref.current;
+    if (!el) return;
+    setCanPrev(el.scrollLeft > 4);
+    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
+
+  const step = (dir: 1 | -1) => {
+    const el = ref.current;
+    const card = el?.querySelector('article') as HTMLElement | null;
+    if (!el || !card) return;
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 12;
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    if (dir === 1 && atEnd) el.scrollTo({ left: 0, behavior: 'smooth' });
+    else el.scrollBy({ left: dir * (card.offsetWidth + gap), behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    updateArrows();
+    const onResize = () => updateArrows();
+    window.addEventListener('resize', onResize);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = reduce ? undefined : window.setInterval(() => {
+      const el = ref.current;
+      if (!el || pausedRef.current || document.visibilityState !== 'visible') return;
+      if (el.scrollWidth <= el.clientWidth + 4) return; // tudo cabe: não anda
+      step(1);
+    }, DEALS_AUTOPLAY_MS);
+    return () => { window.removeEventListener('resize', onResize); if (timer) clearInterval(timer); };
+  }, [count]);
+
+  const pause = () => { pausedRef.current = true; };
+  const resume = () => { pausedRef.current = false; };
+  const arrow = 'absolute top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-zinc-900 shadow-[0_4px_14px_rgba(24,24,27,0.25)] transition-opacity hover:bg-amber-400 lg:flex';
+
+  return (
+    <div className="relative" onMouseEnter={pause} onMouseLeave={resume} onFocusCapture={pause} onBlurCapture={resume}>
+      <div
+        ref={ref}
+        onScroll={updateArrows}
+        onTouchStart={pause}
+        onTouchEnd={() => setTimeout(resume, 6000)}
+        className="cat-scroll flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 lg:scroll-px-0 lg:gap-4 lg:px-0"
+      >
+        {children}
+      </div>
+      <button type="button" aria-label="Ofertas anteriores" onClick={() => step(-1)} className={`${arrow} -left-4 ${canPrev ? '' : 'pointer-events-none opacity-0'}`}>
+        <ChevronLeft className="h-5 w-5" strokeWidth={2.6} />
+      </button>
+      <button type="button" aria-label="Próximas ofertas" onClick={() => step(1)} className={`${arrow} -right-4 ${canNext ? '' : 'pointer-events-none opacity-0'}`}>
+        <ChevronRight className="h-5 w-5" strokeWidth={2.6} />
+      </button>
+    </div>
+  );
+}
+
 const UnitTag = ({ product, dark = false }: { product: Product; dark?: boolean }) => (
   <span className={`inline-block shrink-0 rounded-md px-1.5 py-1 text-[10px] font-extrabold leading-none tracking-wide ${dark ? 'bg-white/10 text-stone-300' : 'bg-white text-zinc-700 shadow-[0_1px_2px_rgba(24,24,27,0.08)]'}`}>
     {saleUnitOf(product)}
@@ -887,7 +954,7 @@ export default function Catalog() {
   };
 
   const renderSuperDeal = (product: Product) => (
-    <article key={product.id} className="flex h-[190px] w-[290px] shrink-0 gap-3 rounded-[22px] bg-zinc-900 p-4 text-stone-50 lg:h-[196px] lg:w-auto lg:p-5">
+    <article key={product.id} className="flex h-[190px] w-[290px] shrink-0 snap-start gap-3 rounded-[22px] bg-zinc-900 p-4 text-stone-50 lg:h-[196px] lg:w-[calc(50%-8px)] lg:p-5">
       <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div className="flex flex-col gap-2">
           <span className="self-start rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-zinc-900">
@@ -1125,9 +1192,9 @@ export default function Catalog() {
               >
                 <h2 className="cat-display px-4 pb-3 text-[22px] font-extrabold lg:px-0 lg:text-[26px]">{block.title}</h2>
                 {block.deals.length > 0 && (
-                  <div className="cat-scroll flex gap-3 overflow-x-auto px-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:overflow-visible lg:px-0">
+                  <DealsCarousel count={block.deals.length}>
                     {block.deals.map(renderSuperDeal)}
-                  </div>
+                  </DealsCarousel>
                 )}
                 {block.products.length > 0 && (
                   <div className={`grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-0 xl:grid-cols-4 xl:gap-4 ${block.deals.length > 0 ? 'mt-4' : ''}`}>
