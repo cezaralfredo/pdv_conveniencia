@@ -69,6 +69,12 @@
   background: var(--pos-ink-2); color: #fafaf9 !important;
 }
 .pos-neutral .pos-neutral-header > button:hover { background: var(--pos-ink-3) !important; }
+/* "Abrir Caixa" não é botão de ícone: largura do texto (antes ficava 44 px e cortava) */
+.pos-neutral .pos-neutral-header > button.pos-open-register {
+  width: auto; height: 44px; padding: 0 16px; border: 1px solid var(--pos-amber) !important;
+  background: transparent; color: #fcd34d !important; font-weight: 800;
+}
+.pos-neutral .pos-neutral-header > button.pos-open-register:hover { background: var(--pos-amber) !important; color: var(--pos-ink) !important; }
 .pos-title-block { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; min-width: 96px; }
 .pos-screen-title { color: #fafaf9; font-family: var(--pos-display); font-size: 26px; font-weight: 800; line-height: 1; }
 .pos-title-block small { font-size: 12px; font-weight: 600; color: #a1a1aa; white-space: nowrap; }
@@ -142,6 +148,7 @@
 .pos-neutral .pos-tier-group [id^="price-btn-"][aria-pressed="true"] { background: var(--pos-amber) !important; }
 .pos-neutral .pos-tier-group [id^="price-btn-"][aria-pressed="true"] span { color: var(--pos-ink) !important; }
 .pos-add-field { display: flex; flex-direction: column; gap: 4px; }
+.pos-add-hint { max-width: 160px; font-size: 11px; font-weight: 700; line-height: 1.25; color: var(--pos-muted); }
 .pos-add-label { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--pos-muted); white-space: nowrap; }
 .pos-neutral .pos-price-input { height: 44px; width: 120px; border-radius: 12px; border-color: var(--pos-line-strong); font-size: 17px; font-weight: 800; }
 .pos-qty-stepper { display: flex; align-items: center; height: 44px; border: 1px solid var(--pos-line-strong); border-radius: 12px; background: #fff; }
@@ -288,6 +295,20 @@
 @media (max-width: 1440px) {
   .pos-add-product { width: 220px; }
   .pos-add-subtotal strong { font-size: 24px; }
+}
+/* Notebook / zoom do navegador (1280–1440): tudo numa linha só — antes
+   Subtotal/Limpar/Adicionar caíam pra baixo, desalinhados */
+@media (min-width: 1280px) and (max-width: 1500px) {
+  .pos-add-inner { gap: 14px; }
+  .pos-add-inner > .flex-wrap { flex-wrap: nowrap; gap: 12px; }
+  .pos-add-product { width: 190px; }
+  .pos-add-actions { gap: 8px; }
+  .pos-add-subtotal { margin-right: 4px; }
+  .pos-neutral .pos-tier-group [id^="price-btn-"] { padding: 0 10px !important; }
+  .pos-neutral .pos-price-input { width: 104px; }
+  .pos-neutral .pos-add-clear { padding: 0 14px; }
+  .pos-neutral .pos-add-confirm { padding: 0 16px; }
+  .pos-neutral .pos-add-confirm kbd { display: none; }
 }
 @media (max-width: 1279px) {
   .pos-screen-title { font-size: 20px; }

@@ -2965,7 +2965,7 @@ export default function POS() {
         <span className="pos-register-state"><i className={currentRegister ? 'open' : ''}/>{currentRegister ? 'Caixa aberto' : 'Caixa fechado'}</span>
         {!currentRegister && (
           <Button variant="outline" size="sm" onClick={() => navigate('/painel/caixa')}
-            className="h-12 shrink-0 border-amber-500 text-amber-300 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent rounded-xl">
+            className="pos-open-register h-12 shrink-0 border-amber-500 text-amber-300 hover:bg-amber-500 hover:text-white whitespace-nowrap bg-transparent rounded-xl">
             <Lock className="w-4 h-4 mr-1.5" /> Abrir Caixa
           </Button>
         )}
@@ -3199,20 +3199,22 @@ export default function POS() {
                             : `Preço ${priceLabels.retail} (R$)`}
                     </label>
                     <Input id="add-price-input" type="text" inputMode="numeric" value={addPrice || ''} onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))} className="pos-price-input" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }} />
+                    {/* Dica do mínimo do atacado embaixo do preço — ao lado ocupava
+                        largura e empurrava Subtotal/Adicionar pra outra linha */}
+                    {(() => {
+                      const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
+                      const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
+                      const hints: string[] = [];
+                      if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
+                        hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
+                      }
+                      if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
+                        hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
+                      }
+                      if (hints.length === 0) return null;
+                      return <p className="pos-add-hint">{hints.join(' · ')}</p>;
+                    })()}
                   </div>
-                  {(() => {
-                    const atacarejoMinQty = Number(selectedProductForAdd.atacarejoMinQty || 0);
-                    const wholesaleMinQty = Number(selectedProductForAdd.wholesaleMinQty || 0);
-                    const hints: string[] = [];
-                    if (atacarejoMinQty > 0 && selectedProductForAdd.atacarejoPrice && selectedProductForAdd.atacarejoPrice > 0) {
-                      hints.push(`${priceLabels.atacarejo}: a partir de ${atacarejoMinQty} un`);
-                    }
-                    if (wholesaleMinQty > 0 && selectedProductForAdd.wholesalePrice && selectedProductForAdd.wholesalePrice > 0) {
-                      hints.push(`${priceLabels.wholesale}: a partir de ${wholesaleMinQty} un`);
-                    }
-                    if (hints.length === 0) return null;
-                    return <p className="text-xs text-blue-300">{hints.join(' | ')}</p>;
-                  })()}
                   <div className="pos-add-actions">
                     <div className="pos-add-subtotal"><span>Subtotal</span><strong>{formatCurrency(activeItemSubtotal)}</strong></div>
                     <Button
