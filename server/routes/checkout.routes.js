@@ -1,14 +1,14 @@
 import crypto from 'crypto';
 import { presaleReservesStock } from '../services/presaleStock.js';
 import { z } from 'zod';
-import { requireAuth, getAccessScope } from '../middleware/auth.js';
+import { requireAuth, getAccessScope, requirePermission } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { auditLog } from '../services/audit.js';
 import { runTradeTransaction } from '../services/tradeTransaction.js';
 import { assertOverridesAuthorized } from '../services/priceAuth.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { requireManagerApproval } from '../services/managerApproval.js';
-import { zodError, paymentToCashType } from '../utils/formatting.js';
+import { zodError, paymentToCashType, formatRecordWithItems } from '../utils/formatting.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
@@ -853,6 +853,39 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
   // de status "já cancelado?" usada em /api/sales/:id/cancel (idempotente) e
   // a mesma expansão de kit (server/services/kits.js) usada no checkout.
   // ============================================================
+  // Pedidos cancelados (aba "Cancelados" em Pedidos). O GET genérico de
+  // presale só devolve os ativos — este traz os cancelados dos últimos N dias
+  // (máx. 90), com quem cancelou e quando (do AuditLog PRESALE_CANCELLED).
+  app.get('/api/presales/cancelled', requireAuth, requirePermission('pedidos'), async (req, res) => {
+    try {
+      const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90);
+      const since = new Date(Date.now() - days * 864e5);
+      const rows = await prisma.presale.findMany({
+        where: { status: 'cancelled', updatedAt: { gte: since } },
+        include: { items: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 500,
+      });
+      const logs = rows.length
+        ? await prisma.auditLog.findMany({
+            where: { action: 'PRESALE_CANCELLED', entityId: { in: rows.map(r => r.id) } },
+            select: { entityId: true, username: true, createdAt: true },
+          })
+        : [];
+      const logById = new Map(logs.map(l => [l.entityId, l]));
+      res.json(rows.map(r => {
+        const log = logById.get(r.id);
+        return {
+          ...formatRecordWithItems(r, { stripImageUrl: true }),
+          cancelledAt: (log?.createdAt || r.updatedAt).toISOString(),
+          cancelledBy: log?.username || null,
+        };
+      }));
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post('/api/presales/:id/cancel', requireAuth, async (req, res) => {
     const id = req.params.id.toString();
     const session = req.sessionData;

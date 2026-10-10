@@ -2113,6 +2113,20 @@ export const disableAllPromotions = async (): Promise<{ ok: boolean; count?: num
   }
 };
 
+// Pedidos cancelados dos últimos N dias (não ficam no estado: o sync só traz
+// os ativos). Usado na aba "Cancelados" de Pedidos.
+export type CancelledOrder = Order & { cancelledAt: string; cancelledBy: string | null; source?: string | null };
+export const fetchCancelledOrders = async (days = 30): Promise<CancelledOrder[] | null> => {
+  try {
+    const res = await apiFetch(`/api/presales/cancelled?days=${days}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error('fetchCancelledOrders:', err);
+    return null;
+  }
+};
+
 // Validade da oferta ("AAAA-MM-DD" ou vazio) em vários produtos de uma vez —
 // só os que estão em oferta mudam. Grava só as datas (UPDATE parcial, nunca
 // reenvia o produto inteiro). Início no futuro deixa a oferta agendada.

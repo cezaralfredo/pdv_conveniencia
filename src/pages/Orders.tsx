@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale, fetchCancelledOrders, type CancelledOrder } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -226,7 +226,93 @@ function OrderReceiptBody({
   );
 }
 
+const SOURCE_LABEL: Record<string, string> = { catalog: 'Catálogo', atacado: 'Atacado', ifood: 'iFood', ze: 'Zé Delivery', pos: 'PDV', local: 'PDV' };
+
+// Aba "Cancelados": pedidos cancelados nos últimos N dias, com quem cancelou
+// e quando. Só leitura (o cancelamento já devolveu o estoque reservado).
+function CancelledOrdersList({ search }: { search: string }) {
+  const [days, setDays] = useState(7);
+  const [rows, setRows] = useState<CancelledOrder[] | null>(null);
+  const [error, setError] = useState(false);
+
+  const load = useCallback(async () => {
+    const data = await fetchCancelledOrders(days);
+    if (data) { setRows(data); setError(false); } else setError(true);
+  }, [days]);
+
+  useEffect(() => { setRows(null); void load(); }, [load]);
+  // Cancelou um pedido em outra tela/terminal: atualiza
+  useDataSync(useMemo(() => ['ordersUpdated'], []), () => { void load(); });
+
+  const lc = search.toLowerCase();
+  const list = (rows || []).filter(o =>
+    !lc || (o.customerName || '').toLowerCase().includes(lc) || o.id.toLowerCase().includes(lc) || (o.cancelledBy || '').toLowerCase().includes(lc));
+  const total = list.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const fmt = (d: string) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const dayBtn = (active: boolean) =>
+    `h-9 px-3.5 rounded-[9px] text-[13px] font-extrabold transition-colors ${active ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Período" className="flex items-center gap-1 rounded-xl bg-[#f4f3ef] p-1">
+          {[1, 7, 30, 90].map(d => (
+            <button key={d} type="button" onClick={() => setDays(d)} className={dayBtn(days === d)}>
+              {d === 1 ? 'Hoje' : `${d} dias`}
+            </button>
+          ))}
+        </div>
+        {rows && (
+          <span className="text-[13px] font-bold text-zinc-600">
+            {list.length} {list.length === 1 ? 'pedido cancelado' : 'pedidos cancelados'} · {formatCurrency(total)}
+          </span>
+        )}
+      </div>
+
+      {error ? (
+        <p className="py-10 text-center text-sm font-bold text-red-700">Não foi possível carregar os cancelados. Tente de novo.</p>
+      ) : !rows ? (
+        <p className="py-10 text-center text-sm font-bold text-zinc-500">Carregando...</p>
+      ) : list.length === 0 ? (
+        <div className="py-12 text-center">
+          <X className="mx-auto mb-3 h-10 w-10 text-zinc-300" />
+          <p className="text-base font-extrabold text-zinc-700">Nenhum pedido cancelado no período</p>
+        </div>
+      ) : (
+        list.map(o => (
+          <div key={o.id} className="rounded-[18px] border border-red-100 bg-red-50/40 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-white px-1.5 py-0.5 text-xs font-extrabold tabular-nums text-zinc-600">#{o.id.slice(-6)}</span>
+                  <span className="rounded-md bg-red-100 px-2 py-0.5 text-[11px] font-extrabold uppercase text-red-800">Cancelado</span>
+                  {o.source && SOURCE_LABEL[o.source] && (
+                    <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-extrabold text-zinc-600">{SOURCE_LABEL[o.source]}</span>
+                  )}
+                </div>
+                <h3 className="truncate text-lg font-extrabold text-zinc-900">{o.customerName || 'Cliente Padrão'}</h3>
+                <p className="text-xs font-semibold text-zinc-600">
+                  Feito em {fmt(o.date)} · <b className="text-red-800">cancelado em {fmt(o.cancelledAt)}{o.cancelledBy ? ` por ${o.cancelledBy}` : ''}</b>
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {(o.items || []).map((it: any, i: number) => (
+                    <span key={i} className="rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-zinc-700">
+                      {Number(it.quantity)}× {it.name || it.productName}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <span className="font-display text-[22px] font-extrabold tabular-nums text-red-700 line-through decoration-2">{formatCurrency(Number(o.total) || 0)}</span>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 export default function Orders() {
+  const [tab, setTab] = useState<'open' | 'cancelled'>('open');
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -703,10 +789,21 @@ export default function Orders() {
       <Card className="rounded-[22px] overflow-hidden">
         <div className="px-4 sm:px-5 py-3.5 border-b border-[#f0eee9]">
           <div className="flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
-            <h2 className="flex items-center gap-2 font-display text-[19px] font-extrabold text-zinc-900">
-              <Clock className="w-5 h-5 text-amber-500" />
-              Em aberto
-            </h2>
+            <div role="tablist" aria-label="Pedidos" className="flex items-center gap-1 rounded-xl bg-[#f4f3ef] p-1">
+              <button
+                type="button" role="tab" aria-selected={tab === 'open'} onClick={() => setTab('open')}
+                className={`h-10 px-4 rounded-[10px] text-[14px] font-extrabold inline-flex items-center gap-2 transition-colors ${tab === 'open' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
+              >
+                <Clock className="w-4 h-4 text-amber-500" /> Em aberto
+                {filteredOrders.length > 0 && <span className="rounded-md bg-amber-500 px-1.5 text-[11px] text-zinc-900">{filteredOrders.length}</span>}
+              </button>
+              <button
+                type="button" role="tab" aria-selected={tab === 'cancelled'} onClick={() => setTab('cancelled')}
+                className={`h-10 px-4 rounded-[10px] text-[14px] font-extrabold inline-flex items-center gap-2 transition-colors ${tab === 'cancelled' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
+              >
+                <X className="w-4 h-4 text-red-500" /> Cancelados
+              </button>
+            </div>
             <div className="relative w-full md:w-80">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
               <Input
@@ -720,7 +817,9 @@ export default function Orders() {
           </div>
         </div>
         <div className="p-3 sm:p-4">
-          {dataLoading ? (
+          {tab === 'cancelled' ? (
+            <CancelledOrdersList search={search} />
+          ) : dataLoading ? (
             <div className="text-center py-12 text-zinc-500">
               <p className="text-base font-bold">Carregando pedidos...</p>
             </div>
