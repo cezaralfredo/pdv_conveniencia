@@ -4,9 +4,26 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, startTestServer, stopTestServer, testId } from './_testHarness.js';
 import prisma from '../db/client.js';
+import { createSession } from '../middleware/session.js';
+import { hashPassword } from '../utils/crypto.js';
 
 before(async () => { await startTestServer(); });
 after(async () => { await stopTestServer(); });
+
+test('vendedor (mesmo com permissão de pedidos) não vê os cancelados', async () => {
+  const roleId = testId('role');
+  await prisma.role.create({ data: { id: roleId, name: `Vendedor Pedidos ${roleId}`, permissions: ['pdv', 'pedidos'] } });
+  const user = await prisma.user.create({ data: { id: testId('user'), name: 'Vendedor', username: testId('vend'), password: hashPassword('x'), roleId } });
+  try {
+    const sessionId = await createSession(user.id, user.username, '127.0.0.1');
+    const res = await api('GET', '/api/presales/cancelled', undefined, { sessionId });
+    assert.equal(res.status, 403);
+  } finally {
+    await prisma.session.deleteMany({ where: { userId: user.id } }).catch(() => {});
+    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.role.delete({ where: { id: roleId } });
+  }
+});
 
 test('lista pedidos cancelados com quem cancelou; ativos e antigos ficam fora', async () => {
   const cancelled = testId('pre');

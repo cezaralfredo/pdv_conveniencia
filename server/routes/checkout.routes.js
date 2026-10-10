@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { presaleReservesStock } from '../services/presaleStock.js';
 import { z } from 'zod';
-import { requireAuth, getAccessScope, requirePermission } from '../middleware/auth.js';
+import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { auditLog } from '../services/audit.js';
 import { runTradeTransaction } from '../services/tradeTransaction.js';
@@ -856,8 +856,11 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
   // Pedidos cancelados (aba "Cancelados" em Pedidos). O GET genérico de
   // presale só devolve os ativos — este traz os cancelados dos últimos N dias
   // (máx. 90), com quem cancelou e quando (do AuditLog PRESALE_CANCELLED).
-  app.get('/api/presales/cancelled', requireAuth, requirePermission('pedidos'), async (req, res) => {
+  // Só administrador e gerente (pedido do dono: vendedor não vê cancelados).
+  app.get('/api/presales/cancelled', requireAuth, async (req, res) => {
     try {
+      const scope = await getAccessScope(req);
+      if (!scope.isAdmin) return res.status(403).json({ error: 'Só administrador ou gerente pode ver os pedidos cancelados.' });
       const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90);
       const since = new Date(Date.now() - days * 864e5);
       const rows = await prisma.presale.findMany({

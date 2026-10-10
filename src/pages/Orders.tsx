@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale, fetchCancelledOrders, type CancelledOrder } from '@/store/data';
+import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale, fetchCancelledOrders, isManagerialRole, type CancelledOrder } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -313,6 +313,8 @@ function CancelledOrdersList({ search }: { search: string }) {
 
 export default function Orders() {
   const [tab, setTab] = useState<'open' | 'cancelled'>('open');
+  // Aba "Cancelados" só para administrador e gerente (o servidor também barra)
+  const canSeeCancelled = isManagerialRole(getCurrentUser()?.roleId || '');
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -797,12 +799,14 @@ export default function Orders() {
                 <Clock className="w-4 h-4 text-amber-500" /> Em aberto
                 {filteredOrders.length > 0 && <span className="rounded-md bg-amber-500 px-1.5 text-[11px] text-zinc-900">{filteredOrders.length}</span>}
               </button>
-              <button
-                type="button" role="tab" aria-selected={tab === 'cancelled'} onClick={() => setTab('cancelled')}
-                className={`h-10 px-4 rounded-[10px] text-[14px] font-extrabold inline-flex items-center gap-2 transition-colors ${tab === 'cancelled' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
-              >
-                <X className="w-4 h-4 text-red-500" /> Cancelados
-              </button>
+              {canSeeCancelled && (
+                <button
+                  type="button" role="tab" aria-selected={tab === 'cancelled'} onClick={() => setTab('cancelled')}
+                  className={`h-10 px-4 rounded-[10px] text-[14px] font-extrabold inline-flex items-center gap-2 transition-colors ${tab === 'cancelled' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
+                >
+                  <X className="w-4 h-4 text-red-500" /> Cancelados
+                </button>
+              )}
             </div>
             <div className="relative w-full md:w-80">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
@@ -817,7 +821,7 @@ export default function Orders() {
           </div>
         </div>
         <div className="p-3 sm:p-4">
-          {tab === 'cancelled' ? (
+          {tab === 'cancelled' && canSeeCancelled ? (
             <CancelledOrdersList search={search} />
           ) : dataLoading ? (
             <div className="text-center py-12 text-zinc-500">
