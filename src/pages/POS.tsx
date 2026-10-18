@@ -1417,6 +1417,152 @@ export default function POS() {
     }
   })();
 
+  // Feedback visual de lucro e margem ao vivo conforme o operador digita o preço
+  const renderProfitFeedback = () => {
+    if (!selectedProductForAdd) return null;
+
+    const product = selectedProductForAdd;
+    const isKit = !!product.isKit;
+    const isWeighted = !!product.isWeighted;
+    const boxQty = Number(product.boxQuantity) || 1;
+    const hasBox = boxQty > 1;
+    const boxLabel = product.boxType === 'caixa' ? 'Caixa' : product.boxType === 'maço' ? 'Maço' : 'Fardo';
+    const isBoxMode = priceMode === 'box' || priceMode === 'wholesaleBox';
+
+    // Custo unitário ou do kit
+    let unitCost = Number(product.buyPrice) || 0;
+    if (isKit && product.kitItems && product.kitItems.length > 0) {
+      unitCost = product.kitItems.reduce((acc, item) => {
+        const p = products.find(prod => prod.id === item.productId);
+        return acc + (Number(p?.buyPrice) || 0) * item.quantity;
+      }, 0);
+    }
+
+    const currentPrice = parseCurrency(addPrice);
+
+    if (!unitCost || unitCost <= 0) {
+      return (
+        <div className="pos-profit-card neutral" title="Preço de custo não cadastrado para este produto">
+          <span className="text-[11px] font-semibold text-stone-500">Custo não cadastrado</span>
+        </div>
+      );
+    }
+
+    if (!currentPrice || currentPrice <= 0) return null;
+
+    if (isKit) {
+      const profit = Math.round((currentPrice - unitCost) * 100) / 100;
+      const margin = (profit / currentPrice) * 100;
+      const isPositive = profit >= 0;
+
+      return (
+        <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+          <div className="pos-profit-row">
+            <span className="pos-profit-title">Ganho no Kit:</span>
+            <span className="pos-profit-val">{formatCurrency(profit)}</span>
+            {isPositive && <span className="pos-profit-margin">~{margin.toFixed(0)}% margem</span>}
+          </div>
+          <div className="pos-profit-row secondary">
+            <span className="pos-profit-cost-info">Custo total do kit: {formatCurrency(unitCost)}</span>
+          </div>
+        </div>
+      );
+    }
+
+    if (isWeighted) {
+      const profitKg = Math.round((currentPrice - unitCost) * 100) / 100;
+      const marginKg = (profitKg / currentPrice) * 100;
+      const isPositive = profitKg >= 0;
+
+      return (
+        <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+          <div className="pos-profit-row">
+            <span className="pos-profit-title">Ganho por Kg:</span>
+            <span className="pos-profit-val">{formatCurrency(profitKg)}</span>
+            {isPositive && <span className="pos-profit-margin">~{marginKg.toFixed(0)}% margem</span>}
+          </div>
+          <div className="pos-profit-row secondary">
+            <span className="pos-profit-cost-info">Custo/Kg: {formatCurrency(unitCost)}</span>
+          </div>
+        </div>
+      );
+    }
+
+    if (hasBox) {
+      const boxCost = unitCost * boxQty;
+
+      if (isBoxMode) {
+        // Preço informado é do fardo/caixa inteiro
+        const profitBox = Math.round((currentPrice - boxCost) * 100) / 100;
+        const marginBox = (profitBox / currentPrice) * 100;
+        const profitUnit = Math.round((profitBox / boxQty) * 100) / 100;
+        const isPositive = profitBox >= 0;
+
+        return (
+          <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+            <div className="pos-profit-row">
+              <span className="pos-profit-title">No {boxLabel}:</span>
+              <span className="pos-profit-val">{formatCurrency(profitBox)}</span>
+              {isPositive && <span className="pos-profit-margin">~{marginBox.toFixed(0)}% margem</span>}
+            </div>
+            <div className="pos-profit-row secondary">
+              <span>Na unidade:</span>
+              <strong className={profitUnit >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
+                {formatCurrency(profitUnit)}
+              </strong>
+              <span className="pos-profit-cost-info">
+                (Custo {boxLabel.toLowerCase()}: {formatCurrency(boxCost)})
+              </span>
+            </div>
+          </div>
+        );
+      } else {
+        // Preço informado é da unidade
+        const profitUnit = Math.round((currentPrice - unitCost) * 100) / 100;
+        const marginUnit = (profitUnit / currentPrice) * 100;
+        const profitBox = Math.round((profitUnit * boxQty) * 100) / 100;
+        const isPositive = profitUnit >= 0;
+
+        return (
+          <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+            <div className="pos-profit-row">
+              <span className="pos-profit-title">Na unidade:</span>
+              <span className="pos-profit-val">{formatCurrency(profitUnit)}</span>
+              {isPositive && <span className="pos-profit-margin">~{marginUnit.toFixed(0)}% margem</span>}
+            </div>
+            <div className="pos-profit-row secondary">
+              <span>No {boxLabel} ({boxQty} un):</span>
+              <strong className={profitBox >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
+                {formatCurrency(profitBox)}
+              </strong>
+              <span className="pos-profit-cost-info">
+                (Custo un: {formatCurrency(unitCost)})
+              </span>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Unidade simples
+    const profitUnit = Math.round((currentPrice - unitCost) * 100) / 100;
+    const marginUnit = (profitUnit / currentPrice) * 100;
+    const isPositive = profitUnit >= 0;
+
+    return (
+      <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+        <div className="pos-profit-row">
+          <span className="pos-profit-title">Na unidade:</span>
+          <span className="pos-profit-val">{formatCurrency(profitUnit)}</span>
+          {isPositive && <span className="pos-profit-margin">~{marginUnit.toFixed(0)}% margem</span>}
+        </div>
+        <div className="pos-profit-row secondary">
+          <span className="pos-profit-cost-info">Custo unitário: {formatCurrency(unitCost)}</span>
+        </div>
+      </div>
+    );
+  };
+
   // Dropdown de busca — todo produto abre a faixa de quantidade/preço
   // (Confirmar) e mantém o nome na busca.
   const handleSearchResultClick = (product: Product) => {
@@ -3072,6 +3218,7 @@ export default function POS() {
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }}
                   />
                 </div>
+                {renderProfitFeedback()}
                 <div className="text-sm text-blue-200">
                   {(() => {
                     const peso = weightInputMode === 'grams'
@@ -3242,6 +3389,7 @@ export default function POS() {
                       return <p className="pos-add-hint">{hints.join(' · ')}</p>;
                     })()}
                   </div>
+                  {renderProfitFeedback()}
                   <div className="pos-add-actions">
                     <div className="pos-add-subtotal"><span>Subtotal</span><strong>{formatCurrency(activeItemSubtotal)}</strong></div>
                     <Button

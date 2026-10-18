@@ -151,6 +151,83 @@
 .pos-add-hint { max-width: 160px; font-size: 11px; font-weight: 700; line-height: 1.25; color: var(--pos-muted); }
 .pos-add-label { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--pos-muted); white-space: nowrap; }
 .pos-neutral .pos-price-input { height: 44px; width: 120px; border-radius: 12px; border-color: var(--pos-line-strong); font-size: 17px; font-weight: 800; }
+
+/* ── Feedback de lucro/margem ao vivo ───────────────────────────────── */
+.pos-profit-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  min-height: 44px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.pos-profit-card.negative {
+  border-color: #fecdd3;
+  background: #fff1f2;
+}
+.pos-profit-card.neutral {
+  border-color: var(--pos-line);
+  background: #fafaf9;
+}
+.pos-profit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.pos-profit-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #166534;
+}
+.pos-profit-card.negative .pos-profit-title {
+  color: #9f1239;
+}
+.pos-profit-val {
+  font-family: var(--pos-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: #15803d;
+}
+.pos-profit-card.negative .pos-profit-val {
+  color: #e11d48;
+}
+.pos-profit-margin {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 800;
+}
+.pos-profit-card.negative .pos-profit-margin {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+.pos-profit-row.secondary {
+  font-size: 11px;
+  color: #15803d;
+  font-weight: 600;
+}
+.pos-profit-card.negative .pos-profit-row.secondary {
+  color: #e11d48;
+}
+.pos-profit-cost-info {
+  font-size: 10px;
+  color: #78716c;
+  font-weight: 600;
+  margin-left: 2px;
+}
 .pos-qty-stepper { display: flex; align-items: center; height: 44px; border: 1px solid var(--pos-line-strong); border-radius: 12px; background: #fff; }
 .pos-qty-stepper > button { width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--pos-ink); border-radius: 11px; }
 .pos-qty-stepper > button:hover { background: var(--pos-ground); }
