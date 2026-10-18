@@ -104,7 +104,7 @@ function OrderReceiptBody({
           ver comentário de SolidDivider sobre por que não há linhas. */}
       <SolidDivider spacing={2} />
       <div style={{ fontSize: '11px', fontWeight: 'bold' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '31px 134px 38px 47px 62px', padding: '1px 0 4px', backgroundColor: '#e5e5e5' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '10% 38% 14% 18% 20%', padding: '1px 0 4px', backgroundColor: '#e5e5e5' }}>
           <div style={{ textAlign: 'left' }}>CÓD</div>
           <div style={{ textAlign: 'left' }}>DESCRIÇÃO</div>
           <div style={{ textAlign: 'center' }}>QT</div>
@@ -116,7 +116,7 @@ function OrderReceiptBody({
           return (
             <div
               key={idx}
-              style={{ display: 'grid', gridTemplateColumns: '31px 134px 38px 47px 62px', alignItems: 'center', padding: '1px 0 4px', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
+              style={{ display: 'grid', gridTemplateColumns: '10% 38% 14% 18% 20%', alignItems: 'center', padding: '1px 0 4px', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
             >
               <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
               <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
@@ -1475,7 +1475,7 @@ export default function Orders() {
         <div style={{ position: 'fixed', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' }}>
           <div
             id="printable-order-receipt-share"
-            style={{ width: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
+            style={{ width: '320px', maxWidth: '100%', boxSizing: 'border-box', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
             className="p-1 text-black text-[12px] leading-[1.3]"
           >
             <OrderReceiptBody order={sharingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
