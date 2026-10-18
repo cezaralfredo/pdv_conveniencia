@@ -518,7 +518,7 @@ export default function Orders() {
       // de forma consistente e que nenhum ajuste de CSS conseguia corrigir.
       if (!blob) {
         try {
-          const dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff' });
+          const dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', width: 320 });
           blob = await (await fetch(dataUrl)).blob();
           if (import.meta.env.DEV) console.log('[handleShare] comprovante gerado via html-to-image');
         } catch (err) {
@@ -531,6 +531,8 @@ export default function Orders() {
       if (!blob) {
         const canvas = await html2canvas(el, {
           scale: 3,
+          width: 320,
+          windowWidth: 320,
           backgroundColor: '#ffffff',
           useCORS: true,
           logging: false,
@@ -1532,10 +1534,10 @@ export default function Orders() {
       )}
 
       {sharingOrder && createPortal(
-        <div style={{ position: 'fixed', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '320px', height: 0, overflow: 'hidden', pointerEvents: 'none' }}>
           <div
             id="printable-order-receipt-share"
-            style={{ width: '320px', maxWidth: '100%', boxSizing: 'border-box', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
+            style={{ width: '320px', minWidth: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
             className="p-1 text-black text-[12px] leading-[1.3]"
           >
             <OrderReceiptBody order={sharingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
