@@ -2050,6 +2050,7 @@ export default function POS() {
         registerId: activeRegister?.id,
         status: 'awaiting_confirmation',
         stockReserved: true,
+        ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
         ...(isSplitPayment ? (() => {
           // Mesma convenção da Sale: se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
           const amt1 = parseCurrency(splitAmount1);
@@ -2167,6 +2168,7 @@ export default function POS() {
       // reabrir o pedido o crédito sumia e o total ficava errado. O crédito
       // só é debitado do cliente quando o pedido é finalizado.
       ...(usedCredit > 0 ? { usedCredit } : {}),
+      ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
       status: 'pending',
       stockReserved: true,
     };
@@ -2234,6 +2236,8 @@ export default function POS() {
         amountReceived: paymentMethod === 'Dinheiro' && !isSplitPayment ? parseCurrency(amountReceived) : undefined,
         usedCredit: usedCredit > 0 ? usedCredit : undefined,
         creditBalance: selectedCustomer && receiptCreditBalance != null ? receiptCreditBalance : undefined,
+        orderPreviouslyPaid: orderPreviouslyPaid > 0 ? orderPreviouslyPaid : undefined,
+        orderPreviousPaymentsLabel: orderPreviouslyPaid > 0 ? orderPreviousPaymentsLabel : undefined,
       });
       await printViaBluetooth(lines);
       setBtStatus('done');
@@ -2264,6 +2268,8 @@ export default function POS() {
         amountReceived: paymentMethod === 'Dinheiro' && !isSplitPayment ? parseCurrency(amountReceived) : undefined,
         usedCredit: usedCredit > 0 ? usedCredit : undefined,
         creditBalance: selectedCustomer && receiptCreditBalance != null ? receiptCreditBalance : undefined,
+        orderPreviouslyPaid: orderPreviouslyPaid > 0 ? orderPreviouslyPaid : undefined,
+        orderPreviousPaymentsLabel: orderPreviouslyPaid > 0 ? orderPreviousPaymentsLabel : undefined,
       });
       await printViaUSBSerial(lines);
       setUsbStatus('done');
@@ -2441,6 +2447,19 @@ export default function POS() {
               <span>{formatCurrency(total)}</span>
             </div>
 
+            {orderPreviouslyPaid > 0 && (
+              <>
+                <div className="flex justify-between text-[11px] font-bold">
+                  <span>PAGO ANTERIOR{orderPreviousPaymentsLabel ? ` (${orderPreviousPaymentsLabel.toUpperCase()})` : ''}:</span>
+                  <span>{formatCurrency(orderPreviouslyPaid)}</span>
+                </div>
+                <div className="flex justify-between font-black text-[13px] mt-0.5">
+                  <span>RESTANTE A PAGAR:</span>
+                  <span>{formatCurrency(totalToPay)}</span>
+                </div>
+              </>
+            )}
+
             <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
               {usedCredit > 0 && totalToPay <= 0.005 ? (
                 <div className="flex justify-between font-black">
@@ -2483,6 +2502,14 @@ export default function POS() {
               )}
             </div>
           </div>
+
+          {isPreFinalized && (
+            <div className="flex justify-center mt-2">
+              <div style={{ border: '2px solid black', borderRadius: '4px', padding: '2px 8px', fontWeight: 'bold', fontSize: '11px', textTransform: 'uppercase' }}>
+                Aguardando Confirmação
+              </div>
+            </div>
+          )}
 
           <div className="text-center mt-3 pt-2 border-t border-dashed border-black text-[12px] font-black">
             <p>Obrigado pela preferência!</p>

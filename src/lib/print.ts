@@ -625,6 +625,10 @@ export const buildReceiptLines = (data: {
   usedCredit?: number;
   /** Saldo de crédito do cliente depois da venda */
   creditBalance?: number;
+  /** Pagamento parcial prévio (caso venha de pedido parcialmente recebido) */
+  orderPreviouslyPaid?: number;
+  /** Rótulo das formas pagas anteriormente */
+  orderPreviousPaymentsLabel?: string;
 }): string[] => {
   const width = 32;
   const sep = '='.repeat(width);
@@ -657,12 +661,20 @@ export const buildReceiptLines = (data: {
     lines.push(`CREDITO CLIENTE: -${credit.toFixed(2).replace('.', ',')}`);
   }
   lines.push(`${credit > 0 ? 'A PAGAR' : 'TOTAL'}: ${data.total.toFixed(2).replace('.', ',')}`);
+
+  const dueToPay = Math.max(0, data.total - (data.orderPreviouslyPaid || 0));
+  if (data.orderPreviouslyPaid && data.orderPreviouslyPaid > 0) {
+    const prevLbl = data.orderPreviousPaymentsLabel ? ` (${data.orderPreviousPaymentsLabel.toUpperCase().slice(0, 15)})` : '';
+    lines.push(`PAGO ANTERIOR${prevLbl}: ${data.orderPreviouslyPaid.toFixed(2).replace('.', ',')}`);
+    lines.push(`RESTANTE: ${dueToPay.toFixed(2).replace('.', ',')}`);
+  }
+
   lines.push(`PGTO: ${credit > 0 && data.total <= 0.005 ? 'CREDITO DO CLIENTE' : String(data.paymentMethod).toUpperCase()}`);
 
   if (data.amountReceived && data.amountReceived > 0) {
     lines.push(`PAGO: ${data.amountReceived.toFixed(2).replace('.', ',')}`);
-    if (data.amountReceived > data.total) {
-      lines.push(`TROCO: ${(data.amountReceived - data.total).toFixed(2).replace('.', ',')}`);
+    if (data.amountReceived > dueToPay) {
+      lines.push(`TROCO: ${(data.amountReceived - dueToPay).toFixed(2).replace('.', ',')}`);
     }
   }
   if (data.creditBalance != null && (credit > 0 || data.creditBalance > 0)) {

@@ -170,44 +170,73 @@ function OrderReceiptBody({
           <span>{Number(order.usedCredit) > 0 ? 'TOTAL A PAGAR:' : 'TOTAL PEDIDO:'}</span>
           <span>{formatCurrency(order.total)}</span>
         </div>
-        {order.splitAmount1 != null && order.splitAmount2 != null ? (() => {
-          const parts = (order.paymentMethod || '').split(' + ');
+        {(() => {
+          const payments = order.payments || [];
+          const paidSoFar = payments.reduce((s, p) => s + (p.amount || 0), 0);
+          const hasPayments = payments.length > 0;
+          const isSplit = order.splitAmount1 != null && order.splitAmount2 != null;
+          const hasCashReceived = order.amountReceived != null && !isSplit;
+
+          if (!hasPayments && !isSplit && !hasCashReceived) return null;
+
+          const dueAtPreFinalizacao = Math.max(0, order.total - paidSoFar);
+          const remaining = Math.max(0, order.total - paidSoFar - (isSplit ? (order.splitAmount1! + order.splitAmount2!) : (hasCashReceived ? Math.min(order.amountReceived!, dueAtPreFinalizacao) : 0)));
+
           return (
             <>
               <SolidDivider spacing={4} />
               <div className="text-[11px] font-bold">
-                <div className="flex justify-between">
-                  <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
-                  <span>{formatCurrency(order.splitAmount1)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
-                  <span>{formatCurrency(order.splitAmount2)}</span>
-                </div>
-              </div>
-            </>
-          );
-        })() : order.amountReceived != null ? (() => {
-          const alreadyPaid = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-          const dueAtPreFinalizacao = order.total - alreadyPaid;
-          return (
-            <>
-              <SolidDivider spacing={4} />
-              <div className="text-[11px] font-bold">
-                <div className="flex justify-between">
-                  <span>PAGO ({(order.paymentMethod || '').toUpperCase()}):</span>
-                  <span>{formatCurrency(order.amountReceived!)}</span>
-                </div>
-                {order.amountReceived! > dueAtPreFinalizacao && (
-                  <div className="flex justify-between font-black">
-                    <span>TROCO:</span>
-                    <span>{formatCurrency(order.amountReceived! - dueAtPreFinalizacao)}</span>
+                {/* Pagamentos parciais já recebidos (via botão "Receber") */}
+                {payments.map((p, idx) => (
+                  <div key={p.id || idx} className="flex justify-between">
+                    <span>PAGO ({(p.paymentMethod || 'PARCIAL').toUpperCase()}):</span>
+                    <span>{formatCurrency(p.amount)}</span>
                   </div>
+                ))}
+
+                {/* Pagamento em 2 formas (quando pré-finalizado) */}
+                {isSplit && (() => {
+                  const parts = (order.paymentMethod || '').split(' + ');
+                  return (
+                    <>
+                      <div className="flex justify-between">
+                        <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
+                        <span>{formatCurrency(order.splitAmount1!)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
+                        <span>{formatCurrency(order.splitAmount2!)}</span>
+                      </div>
+                    </>
+                  );
+                })()}
+
+                {/* Pagamento em dinheiro com troco (quando pré-finalizado) */}
+                {hasCashReceived && (
+                  <>
+                    <div className="flex justify-between">
+                      <span>PAGO ({(order.paymentMethod || 'DINHEIRO').toUpperCase()}):</span>
+                      <span>{formatCurrency(order.amountReceived!)}</span>
+                    </div>
+                    {order.amountReceived! > dueAtPreFinalizacao && (
+                      <div className="flex justify-between font-black">
+                        <span>TROCO:</span>
+                        <span>{formatCurrency(order.amountReceived! - dueAtPreFinalizacao)}</span>
+                      </div>
+                    )}
+                  </>
                 )}
+
+                {/* Linha de saldo restante ou Quitado */}
+                <SolidDivider spacing={3} />
+                <div className="flex justify-between font-black text-[12px]">
+                  <span>{remaining <= 0.009 ? 'STATUS:' : 'RESTANTE A PAGAR:'}</span>
+                  <span>{remaining <= 0.009 ? 'QUITADO' : formatCurrency(remaining)}</span>
+                </div>
               </div>
             </>
           );
-        })() : null}
+        })()}
       </div>
 
       {order.status === 'awaiting_confirmation' && (
@@ -1202,45 +1231,76 @@ export default function Orders() {
                         <span>{viewingOrder.paymentMethod}</span>
                       </div>
                     ) : null}
-                    {viewingOrder.splitAmount1 != null && viewingOrder.splitAmount2 != null ? (() => {
-                      const parts = (viewingOrder.paymentMethod || '').split(' + ');
-                      return (
-                        <>
-                          <div className="flex justify-between text-sm text-gray-600">
-                            <span>Pago ({parts[0] || '?'})</span>
-                            <span>{formatCurrency(viewingOrder.splitAmount1!)}</span>
-                          </div>
-                          <div className="flex justify-between text-sm text-gray-600">
-                            <span>Pago ({parts[1] || '?'})</span>
-                            <span>{formatCurrency(viewingOrder.splitAmount2!)}</span>
-                          </div>
-                        </>
-                      );
-                    })() : viewingOrder.amountReceived != null ? (() => {
-                      // Se o pedido já tinha pagamento parcial (via "Receber") antes de
-                      // ser pré-finalizado, o valor recebido cobre só o que faltava —
-                      // não o total cheio do pedido.
-                      const alreadyPaid = (viewingOrder.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-                      const dueAtPreFinalizacao = viewingOrder.total - alreadyPaid;
-                      return (
-                        <>
-                          <div className="flex justify-between text-sm text-gray-600">
-                            <span>Valor Recebido</span>
-                            <span>{formatCurrency(viewingOrder.amountReceived!)}</span>
-                          </div>
-                          {viewingOrder.amountReceived! > dueAtPreFinalizacao && (
-                            <div className="flex justify-between text-sm font-bold text-amber-600">
-                              <span>Troco a devolver</span>
-                              <span>{formatCurrency(viewingOrder.amountReceived! - dueAtPreFinalizacao)}</span>
-                            </div>
-                          )}
-                        </>
-                      );
-                    })() : null}
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
-                      <span className="font-bold text-gray-900">Total Geral</span>
+                      <span className="font-bold text-gray-900">Total do Pedido</span>
                       <span className="text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
                     </div>
+
+                    {(() => {
+                      const payments = viewingOrder.payments || [];
+                      const paidSoFar = payments.reduce((s, p) => s + (p.amount || 0), 0);
+                      const isSplit = viewingOrder.splitAmount1 != null && viewingOrder.splitAmount2 != null;
+                      const hasCashReceived = viewingOrder.amountReceived != null && !isSplit;
+                      const hasPaymentsOrPre = payments.length > 0 || isSplit || hasCashReceived;
+                      if (!hasPaymentsOrPre) return null;
+
+                      const dueAtPreFinalizacao = Math.max(0, viewingOrder.total - paidSoFar);
+                      const remaining = Math.max(0, viewingOrder.total - paidSoFar - (isSplit ? (viewingOrder.splitAmount1! + viewingOrder.splitAmount2!) : (hasCashReceived ? Math.min(viewingOrder.amountReceived!, dueAtPreFinalizacao) : 0)));
+
+                      return (
+                        <div className="pt-2 border-t border-gray-200 space-y-2">
+                          {payments.length > 0 && (
+                            <div className="space-y-1">
+                              <p className="text-xs font-bold text-gray-500 uppercase">Pagamentos Recebidos</p>
+                              {payments.map((p, idx) => (
+                                <div key={p.id || idx} className="flex justify-between text-sm text-green-700 font-semibold">
+                                  <span>Pago ({p.paymentMethod || 'Valor'})</span>
+                                  <span>{formatCurrency(p.amount)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {isSplit ? (() => {
+                            const parts = (viewingOrder.paymentMethod || '').split(' + ');
+                            return (
+                              <div className="space-y-1">
+                                <div className="flex justify-between text-sm text-gray-600">
+                                  <span>Pago ({parts[0] || '?'})</span>
+                                  <span>{formatCurrency(viewingOrder.splitAmount1!)}</span>
+                                </div>
+                                <div className="flex justify-between text-sm text-gray-600">
+                                  <span>Pago ({parts[1] || '?'})</span>
+                                  <span>{formatCurrency(viewingOrder.splitAmount2!)}</span>
+                                </div>
+                              </div>
+                            );
+                          })() : hasCashReceived ? (
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-sm text-gray-600">
+                                <span>Valor Recebido</span>
+                                <span>{formatCurrency(viewingOrder.amountReceived!)}</span>
+                              </div>
+                              {viewingOrder.amountReceived! > dueAtPreFinalizacao && (
+                                <div className="flex justify-between text-sm font-bold text-amber-600">
+                                  <span>Troco a devolver</span>
+                                  <span>{formatCurrency(viewingOrder.amountReceived! - dueAtPreFinalizacao)}</span>
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+
+                          <div className="flex justify-between text-sm font-black pt-1 border-t border-gray-200">
+                            <span className={remaining <= 0.009 ? 'text-green-800' : 'text-orange-700'}>
+                              {remaining <= 0.009 ? 'Status' : 'Saldo Restante a Pagar'}
+                            </span>
+                            <span className={remaining <= 0.009 ? 'text-green-800 uppercase' : 'text-orange-700'}>
+                              {remaining <= 0.009 ? 'Quitado' : formatCurrency(remaining)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
