@@ -1442,8 +1442,11 @@ export default function POS() {
 
     if (!unitCost || unitCost <= 0) {
       return (
-        <div className="pos-profit-card neutral" title="Preço de custo não cadastrado para este produto">
-          <span className="text-[11px] font-semibold text-stone-500">Custo não cadastrado</span>
+        <div className="pos-add-field">
+          <span className="pos-add-label">Lucro / Margem</span>
+          <div className="pos-profit-card neutral" title="Preço de custo não cadastrado para este produto">
+            <span className="text-[11px] font-semibold text-stone-500">Custo não cadastrado</span>
+          </div>
         </div>
       );
     }
@@ -1456,14 +1459,17 @@ export default function POS() {
       const isPositive = profit >= 0;
 
       return (
-        <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
-          <div className="pos-profit-row">
-            <span className="pos-profit-title">Ganho no Kit:</span>
-            <span className="pos-profit-val">{formatCurrency(profit)}</span>
-            {isPositive && <span className="pos-profit-margin">~{margin.toFixed(0)}% margem</span>}
-          </div>
-          <div className="pos-profit-row secondary">
-            <span className="pos-profit-cost-info">Custo total do kit: {formatCurrency(unitCost)}</span>
+        <div className="pos-add-field">
+          <span className="pos-add-label">Lucro / Margem</span>
+          <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+            <div className="pos-profit-row">
+              <span className="pos-profit-title">Ganho no Kit:</span>
+              <span className="pos-profit-val">{formatCurrency(profit)}</span>
+              {isPositive && <span className="pos-profit-margin">~{margin.toFixed(0)}% margem</span>}
+            </div>
+            <div className="pos-profit-row secondary">
+              <span className="pos-profit-cost-info">Custo total do kit: {formatCurrency(unitCost)}</span>
+            </div>
           </div>
         </div>
       );
@@ -1475,14 +1481,17 @@ export default function POS() {
       const isPositive = profitKg >= 0;
 
       return (
-        <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
-          <div className="pos-profit-row">
-            <span className="pos-profit-title">Ganho por Kg:</span>
-            <span className="pos-profit-val">{formatCurrency(profitKg)}</span>
-            {isPositive && <span className="pos-profit-margin">~{marginKg.toFixed(0)}% margem</span>}
-          </div>
-          <div className="pos-profit-row secondary">
-            <span className="pos-profit-cost-info">Custo/Kg: {formatCurrency(unitCost)}</span>
+        <div className="pos-add-field">
+          <span className="pos-add-label">Lucro / Margem</span>
+          <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+            <div className="pos-profit-row">
+              <span className="pos-profit-title">Ganho por Kg:</span>
+              <span className="pos-profit-val">{formatCurrency(profitKg)}</span>
+              {isPositive && <span className="pos-profit-margin">~{marginKg.toFixed(0)}% margem</span>}
+            </div>
+            <div className="pos-profit-row secondary">
+              <span className="pos-profit-cost-info">Custo/Kg: {formatCurrency(unitCost)}</span>
+            </div>
           </div>
         </div>
       );
@@ -1499,20 +1508,23 @@ export default function POS() {
         const isPositive = profitBox >= 0;
 
         return (
-          <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
-            <div className="pos-profit-row">
-              <span className="pos-profit-title">No {boxLabel}:</span>
-              <span className="pos-profit-val">{formatCurrency(profitBox)}</span>
-              {isPositive && <span className="pos-profit-margin">~{marginBox.toFixed(0)}% margem</span>}
-            </div>
-            <div className="pos-profit-row secondary">
-              <span>Na unidade:</span>
-              <strong className={profitUnit >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
-                {formatCurrency(profitUnit)}
-              </strong>
-              <span className="pos-profit-cost-info">
-                (Custo {boxLabel.toLowerCase()}: {formatCurrency(boxCost)})
-              </span>
+          <div className="pos-add-field">
+            <span className="pos-add-label">Lucro / Margem</span>
+            <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+              <div className="pos-profit-row">
+                <span className="pos-profit-title">No {boxLabel}:</span>
+                <span className="pos-profit-val">{formatCurrency(profitBox)}</span>
+                {isPositive && <span className="pos-profit-margin">~{marginBox.toFixed(0)}% margem</span>}
+              </div>
+              <div className="pos-profit-row secondary">
+                <span>Na unidade:</span>
+                <strong className={profitUnit >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
+                  {formatCurrency(profitUnit)}
+                </strong>
+                <span className="pos-profit-cost-info">
+                  (Custo {boxLabel.toLowerCase()}: {formatCurrency(boxCost)})
+                </span>
+              </div>
             </div>
           </div>
         );
@@ -1524,20 +1536,23 @@ export default function POS() {
         const isPositive = profitUnit >= 0;
 
         return (
-          <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
-            <div className="pos-profit-row">
-              <span className="pos-profit-title">Na unidade:</span>
-              <span className="pos-profit-val">{formatCurrency(profitUnit)}</span>
-              {isPositive && <span className="pos-profit-margin">~{marginUnit.toFixed(0)}% margem</span>}
-            </div>
-            <div className="pos-profit-row secondary">
-              <span>No {boxLabel} ({boxQty} un):</span>
-              <strong className={profitBox >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
-                {formatCurrency(profitBox)}
-              </strong>
-              <span className="pos-profit-cost-info">
-                (Custo un: {formatCurrency(unitCost)})
-              </span>
+          <div className="pos-add-field">
+            <span className="pos-add-label">Lucro / Margem</span>
+            <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+              <div className="pos-profit-row">
+                <span className="pos-profit-title">Na unidade:</span>
+                <span className="pos-profit-val">{formatCurrency(profitUnit)}</span>
+                {isPositive && <span className="pos-profit-margin">~{marginUnit.toFixed(0)}% margem</span>}
+              </div>
+              <div className="pos-profit-row secondary">
+                <span>No {boxLabel} ({boxQty} un):</span>
+                <strong className={profitBox >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
+                  {formatCurrency(profitBox)}
+                </strong>
+                <span className="pos-profit-cost-info">
+                  (Custo un: {formatCurrency(unitCost)})
+                </span>
+              </div>
             </div>
           </div>
         );
@@ -1550,14 +1565,17 @@ export default function POS() {
     const isPositive = profitUnit >= 0;
 
     return (
-      <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
-        <div className="pos-profit-row">
-          <span className="pos-profit-title">Na unidade:</span>
-          <span className="pos-profit-val">{formatCurrency(profitUnit)}</span>
-          {isPositive && <span className="pos-profit-margin">~{marginUnit.toFixed(0)}% margem</span>}
-        </div>
-        <div className="pos-profit-row secondary">
-          <span className="pos-profit-cost-info">Custo unitário: {formatCurrency(unitCost)}</span>
+      <div className="pos-add-field">
+        <span className="pos-add-label">Lucro / Margem</span>
+        <div className={`pos-profit-card ${isPositive ? 'positive' : 'negative'}`}>
+          <div className="pos-profit-row">
+            <span className="pos-profit-title">Na unidade:</span>
+            <span className="pos-profit-val">{formatCurrency(profitUnit)}</span>
+            {isPositive && <span className="pos-profit-margin">~{marginUnit.toFixed(0)}% margem</span>}
+          </div>
+          <div className="pos-profit-row secondary">
+            <span className="pos-profit-cost-info">Custo unitário: {formatCurrency(unitCost)}</span>
+          </div>
         </div>
       </div>
     );
@@ -3168,17 +3186,17 @@ export default function POS() {
               </div>
             </div>
             {selectedProductForAdd.isWeighted ? (
-              <div className="flex flex-wrap items-end gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-blue-300 mb-1">Modo</label>
-                  <div className="flex gap-1">
-                    <Button type="button" variant="outline" size="sm" className={weightInputMode === 'grams' ? 'border-amber-400 text-amber-300 bg-amber-500/10' : 'bg-blue-950 border-blue-700 text-blue-200 hover:bg-blue-800 hover:text-white'} onClick={() => setWeightInputMode('grams')}>Gramas</Button>
-                    <Button type="button" variant="outline" size="sm" disabled={!selectedProductForAdd.packageWeightGrams || selectedProductForAdd.packageWeightGrams <= 0} className={weightInputMode === 'package' ? 'border-amber-400 text-amber-300 bg-amber-500/10' : 'bg-blue-950 border-blue-700 text-blue-200 hover:bg-blue-800 hover:text-white'} onClick={() => setWeightInputMode('package')}>Pacotes</Button>
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="pos-add-field">
+                  <span className="pos-add-label">Modo</span>
+                  <div className="flex gap-1 h-[44px] items-center">
+                    <Button type="button" variant="outline" size="sm" className={`h-full rounded-xl px-3 font-bold text-xs ${weightInputMode === 'grams' ? 'border-amber-400 text-amber-900 bg-amber-400' : 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200'}`} onClick={() => setWeightInputMode('grams')}>Gramas</Button>
+                    <Button type="button" variant="outline" size="sm" disabled={!selectedProductForAdd.packageWeightGrams || selectedProductForAdd.packageWeightGrams <= 0} className={`h-full rounded-xl px-3 font-bold text-xs ${weightInputMode === 'package' ? 'border-amber-400 text-amber-900 bg-amber-400' : 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200'}`} onClick={() => setWeightInputMode('package')}>Pacotes</Button>
                   </div>
                 </div>
                 {weightInputMode === 'grams' ? (
-                  <div>
-                    <label className="block text-xs font-semibold text-blue-300 mb-1">Peso (g)</label>
+                  <div className="pos-add-field">
+                    <span className="pos-add-label">Peso (g)</span>
                     <Input
                       id="add-weight-grams-input"
                       type="number"
@@ -3187,13 +3205,14 @@ export default function POS() {
                       max={Math.floor(Number(selectedProductForAdd.stock || 0) * 1000)}
                       value={addWeightGrams || ''}
                       onChange={(e) => setAddWeightGrams(e.target.value)}
-                      className="h-10 w-28"
+                      className="pos-price-input"
+                      style={{ width: '110px' }}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('add-price-input')?.focus(); } }}
                     />
                   </div>
                 ) : (
-                  <div>
-                    <label className="block text-xs font-semibold text-blue-300 mb-1">Pacotes de {formatWeightLabel(selectedProductForAdd.packageWeightGrams)}</label>
+                  <div className="pos-add-field">
+                    <span className="pos-add-label">Pacotes ({formatWeightLabel(selectedProductForAdd.packageWeightGrams)})</span>
                     <Input
                       id="add-package-count-input"
                       type="number"
@@ -3201,32 +3220,34 @@ export default function POS() {
                       step="1"
                       value={addPackageCount || ''}
                       onChange={(e) => setAddPackageCount(e.target.value)}
-                      className="h-10 w-24"
+                      className="pos-price-input"
+                      style={{ width: '100px' }}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('add-price-input')?.focus(); } }}
                     />
                   </div>
                 )}
-                <div>
-                  <label className="block text-xs font-semibold text-blue-300 mb-1">Preço/Kg (R$)</label>
+                <div className="pos-add-field">
+                  <span className="pos-add-label">Preço/Kg (R$)</span>
                   <Input
                     id="add-price-input"
                     type="text"
                     inputMode="numeric"
                     value={addPrice || ''}
                     onChange={(e) => setAddPrice(formatCurrencyInput(e.target.value))}
-                    className="h-10 w-28"
+                    className="pos-price-input"
+                    style={{ width: '110px' }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmAddToCart(); } }}
                   />
+                  <div className="pos-add-hint">
+                    {(() => {
+                      const peso = weightInputMode === 'grams'
+                        ? formatWeightLabel(Number(addWeightGrams || 0))
+                        : formatWeightLabel((Number(addPackageCount || 0) * Number(selectedProductForAdd.packageWeightGrams || 0)));
+                      return <>{peso}</>;
+                    })()}
+                  </div>
                 </div>
                 {renderProfitFeedback()}
-                <div className="text-sm text-blue-200">
-                  {(() => {
-                    const peso = weightInputMode === 'grams'
-                      ? formatWeightLabel(Number(addWeightGrams || 0))
-                      : formatWeightLabel((Number(addPackageCount || 0) * Number(selectedProductForAdd.packageWeightGrams || 0)));
-                    return <>{peso}</>;
-                  })()}
-                </div>
                 <div className="pos-add-actions">
                   <div className="pos-add-subtotal"><span>Subtotal</span><strong>{formatCurrency(activeItemSubtotal)}</strong></div>
                   <Button
@@ -3245,7 +3266,7 @@ export default function POS() {
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-end gap-1.5">
+                <div className="flex flex-wrap items-start gap-2.5">
                   {/* Quantidade primeiro (antes das faixas de preço): é o que o
                       operador digita logo depois de escolher o produto */}
                   <div className="pos-add-field">
@@ -3291,77 +3312,71 @@ export default function POS() {
                       <button type="button" aria-label="Aumentar quantidade" onClick={() => adjustAddQuantity(1)}><Plus className="w-4 h-4" /></button>
                     </div>
                   </div>
-                  {(() => {
-                    const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-                      if (e.key === 'Enter') {
-                        // Enter só seleciona a camada (igual clique/Espaço) —
-                        // antes também confirmava e adicionava ao carrinho na
-                        // hora, o que parecia "não deixar selecionar" (o
-                        // painel fechava antes do usuário ver a seleção).
-                        e.preventDefault();
-                        e.currentTarget.click();
-                      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        const allBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[id^="price-btn-"]'));
-                        const idx = allBtns.indexOf(e.currentTarget);
-                        const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
-                          ? allBtns[(idx + 1) % allBtns.length]
-                          : allBtns[(idx - 1 + allBtns.length) % allBtns.length];
-                        next?.focus();
-                      }
-                    };
-                    // Pedido do usuário: depois de ajustar a quantidade, não
-                    // dava pra saber qual camada de preço estava selecionada
-                    // — o destaque anterior (borda + fundo translúcido/15)
-                    // era sutil demais. Agora a camada ativa ganha um FUNDO
-                    // SÓLIDO na cor do tier (bem mais óbvio à distância),
-                    // com um ✓ ao lado do rótulo pra reforçar; as demais
-                    // continuam no visual neutro de sempre.
-                    return (<div className="pos-tier-group" role="group" aria-label="Tabela de preço">
-                      {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
-                        <Button id="price-btn-promo" aria-pressed={priceMode === 'promo'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none ${priceMode === 'promo' ? 'border-amber-300 bg-amber-400 shadow-lg shadow-amber-500/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400 hover:bg-amber-500/10'}`} onClick={() => selectPriceMode('promo', selectedProductForAdd.promoPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'promo' ? 'text-amber-950' : 'text-amber-300'}`}>
-                            {priceMode === 'promo' ? <CheckCircle2 className="w-3 h-3" /> : <TrendingUp className="w-3 h-3" />} Promocional
-                          </span>
-                          <span className={`font-black text-sm ${priceMode === 'promo' ? 'text-amber-950' : 'text-amber-300'}`}>{formatCurrency(selectedProductForAdd.promoPrice)}</span>
-                        </Button>
-                      )}
-                      <Button id="price-btn-varejo" aria-pressed={priceMode === 'unit'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-400 focus:outline-none ${priceMode === 'unit' ? 'border-amber-300 bg-amber-400 shadow-lg shadow-amber-500/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('unit', selectedProductForAdd.sellPrice)} onKeyDown={priceBtnKeyDown}>
-                        <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'unit' ? 'text-amber-950' : 'text-blue-300'}`}>{priceMode === 'unit' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.retail}</span>
-                        <span className={`font-bold text-sm ${priceMode === 'unit' ? 'text-amber-950' : 'text-white'}`}>{formatCurrency(selectedProductForAdd.sellPrice)}</span>
-                      </Button>
-                      {selectedProductForAdd.wholesalePrice > 0 && (
-                        <Button id="price-btn-atacado" aria-pressed={priceMode === 'wholesale'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-blue-400 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-300 bg-blue-400 shadow-lg shadow-blue-500/30' : 'border-blue-700 bg-blue-950 hover:border-blue-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesale', selectedProductForAdd.wholesalePrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'wholesale' ? 'text-blue-950' : 'text-blue-300'}`}>{priceMode === 'wholesale' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.wholesale}</span>
-                          <span className={`font-bold text-sm ${priceMode === 'wholesale' ? 'text-blue-950' : 'text-blue-300'}`}>{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
-                        </Button>
-                      )}
-                      {selectedProductForAdd.atacarejoPrice > 0 && (
-                        <Button id="price-btn-atacarejo" aria-pressed={priceMode === 'atacarejo'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-cyan-400 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-300 bg-cyan-400 shadow-lg shadow-cyan-500/30' : 'border-blue-700 bg-blue-950 hover:border-cyan-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('atacarejo', selectedProductForAdd.atacarejoPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'atacarejo' ? 'text-cyan-950' : 'text-blue-300'}`}>{priceMode === 'atacarejo' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.atacarejo}</span>
-                          <span className={`font-bold text-sm ${priceMode === 'atacarejo' ? 'text-cyan-950' : 'text-cyan-300'}`}>{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
-                        </Button>
-                      )}
-                      {selectedProductForAdd.boxPrice > 0 && (
-                        <Button id="price-btn-caixa" aria-pressed={priceMode === 'box'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-green-400 focus:outline-none ${priceMode === 'box' ? 'border-green-300 bg-green-400 shadow-lg shadow-green-500/30' : 'border-blue-700 bg-blue-950 hover:border-green-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('box', selectedProductForAdd.boxPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'box' ? 'text-green-950' : 'text-blue-300'}`}>{priceMode === 'box' && <CheckCircle2 className="w-3 h-3" />} {selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
-                          <span className={`font-bold text-sm ${priceMode === 'box' ? 'text-green-950' : 'text-green-300'}`}>{formatCurrency(selectedProductForAdd.boxPrice)}</span>
-                        </Button>
-                      )}
-                      {selectedProductForAdd.wholesaleBoxPrice > 0 && (
-                        <Button id="price-btn-wholesale-box" aria-pressed={priceMode === 'wholesaleBox'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-orange-400 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-300 bg-orange-400 shadow-lg shadow-orange-500/30' : 'border-blue-700 bg-blue-950 hover:border-orange-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesaleBox', selectedProductForAdd.wholesaleBoxPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'wholesaleBox' ? 'text-orange-950' : 'text-blue-300'}`}>{priceMode === 'wholesaleBox' && <CheckCircle2 className="w-3 h-3" />} {selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
-                          <span className={`font-bold text-sm ${priceMode === 'wholesaleBox' ? 'text-orange-950' : 'text-orange-300'}`}>{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
-                        </Button>
-                      )}
-                      {selectedProductForAdd.kitPrice > 0 && (
-                        <Button id="price-btn-kit" aria-pressed={priceMode === 'kit'} variant="outline" className={`h-auto py-1.5 px-3 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-purple-400 focus:outline-none ${priceMode === 'kit' ? 'border-purple-300 bg-purple-400 shadow-lg shadow-purple-500/30' : 'border-blue-700 bg-blue-950 hover:border-purple-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('kit', selectedProductForAdd.kitPrice)} onKeyDown={priceBtnKeyDown}>
-                          <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'kit' ? 'text-purple-950' : 'text-blue-300'}`}>{priceMode === 'kit' && <CheckCircle2 className="w-3 h-3" />} Kit / Combo</span>
-                          <span className={`font-bold text-sm ${priceMode === 'kit' ? 'text-purple-950' : 'text-purple-300'}`}>{formatCurrency(selectedProductForAdd.kitPrice)}</span>
-                        </Button>
-                      )}
-                    </div>);
-                  })()}
+                  <div className="pos-add-field">
+                    <span className="pos-add-label">Tabela de Preço</span>
+                    {(() => {
+                      const priceBtnKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.currentTarget.click();
+                        } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const allBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[id^="price-btn-"]'));
+                          const idx = allBtns.indexOf(e.currentTarget);
+                          const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
+                            ? allBtns[(idx + 1) % allBtns.length]
+                            : allBtns[(idx - 1 + allBtns.length) % allBtns.length];
+                          next?.focus();
+                        }
+                      };
+                      return (
+                        <div className="pos-tier-group" role="group" aria-label="Tabela de preço">
+                          {selectedProductForAdd.promoActive && selectedProductForAdd.promoPrice > 0 && (
+                            <Button id="price-btn-promo" aria-pressed={priceMode === 'promo'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-500 focus:outline-none ${priceMode === 'promo' ? 'border-amber-300 bg-amber-400 shadow-lg shadow-amber-500/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400 hover:bg-amber-500/10'}`} onClick={() => selectPriceMode('promo', selectedProductForAdd.promoPrice)} onKeyDown={priceBtnKeyDown}>
+                              <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'promo' ? 'text-amber-950' : 'text-amber-300'}`}>
+                                {priceMode === 'promo' ? <CheckCircle2 className="w-3 h-3" /> : <TrendingUp className="w-3 h-3" />} Promocional
+                              </span>
+                              <span className={`font-black text-sm ${priceMode === 'promo' ? 'text-amber-950' : 'text-amber-300'}`}>{formatCurrency(selectedProductForAdd.promoPrice)}</span>
+                            </Button>
+                          )}
+                          <Button id="price-btn-varejo" aria-pressed={priceMode === 'unit'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-amber-400 focus:outline-none ${priceMode === 'unit' ? 'border-amber-300 bg-amber-400 shadow-lg shadow-amber-500/30' : 'border-blue-700 bg-blue-950 hover:border-amber-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('unit', selectedProductForAdd.sellPrice)} onKeyDown={priceBtnKeyDown}>
+                            <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'unit' ? 'text-amber-950' : 'text-blue-300'}`}>{priceMode === 'unit' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.retail}</span>
+                            <span className={`font-bold text-sm ${priceMode === 'unit' ? 'text-amber-950' : 'text-white'}`}>{formatCurrency(selectedProductForAdd.sellPrice)}</span>
+                          </Button>
+                          {selectedProductForAdd.wholesalePrice > 0 && (
+                            <Button id="price-btn-atacado" aria-pressed={priceMode === 'wholesale'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-blue-400 focus:outline-none ${priceMode === 'wholesale' ? 'border-blue-300 bg-blue-400 shadow-lg shadow-blue-500/30' : 'border-blue-700 bg-blue-950 hover:border-blue-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesale', selectedProductForAdd.wholesalePrice)} onKeyDown={priceBtnKeyDown}>
+                              <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'wholesale' ? 'text-blue-950' : 'text-blue-300'}`}>{priceMode === 'wholesale' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.wholesale}</span>
+                              <span className={`font-bold text-sm ${priceMode === 'wholesale' ? 'text-blue-950' : 'text-blue-300'}`}>{formatCurrency(selectedProductForAdd.wholesalePrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.atacarejoPrice > 0 && (
+                            <Button id="price-btn-atacarejo" aria-pressed={priceMode === 'atacarejo'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-cyan-400 focus:outline-none ${priceMode === 'atacarejo' ? 'border-cyan-300 bg-cyan-400 shadow-lg shadow-cyan-500/30' : 'border-blue-700 bg-blue-950 hover:border-cyan-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('atacarejo', selectedProductForAdd.atacarejoPrice)} onKeyDown={priceBtnKeyDown}>
+                              <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'atacarejo' ? 'text-cyan-950' : 'text-blue-300'}`}>{priceMode === 'atacarejo' && <CheckCircle2 className="w-3 h-3" />} {priceLabels.atacarejo}</span>
+                              <span className={`font-bold text-sm ${priceMode === 'atacarejo' ? 'text-cyan-950' : 'text-cyan-300'}`}>{formatCurrency(selectedProductForAdd.atacarejoPrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.boxPrice > 0 && (
+                            <Button id="price-btn-caixa" aria-pressed={priceMode === 'box'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-green-400 focus:outline-none ${priceMode === 'box' ? 'border-green-300 bg-green-400 shadow-lg shadow-green-500/30' : 'border-blue-700 bg-blue-950 hover:border-green-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('box', selectedProductForAdd.boxPrice)} onKeyDown={priceBtnKeyDown}>
+                              <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'box' ? 'text-green-950' : 'text-blue-300'}`}>{priceMode === 'box' && <CheckCircle2 className="w-3 h-3" />} {selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Varejo</span>
+                              <span className={`font-bold text-sm ${priceMode === 'box' ? 'text-green-950' : 'text-green-300'}`}>{formatCurrency(selectedProductForAdd.boxPrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.wholesaleBoxPrice > 0 && (
+                            <Button id="price-btn-wholesale-box" aria-pressed={priceMode === 'wholesaleBox'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-orange-400 focus:outline-none ${priceMode === 'wholesaleBox' ? 'border-orange-300 bg-orange-400 shadow-lg shadow-orange-500/30' : 'border-blue-700 bg-blue-950 hover:border-orange-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('wholesaleBox', selectedProductForAdd.wholesaleBoxPrice)} onKeyDown={priceBtnKeyDown}>
+                              <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'wholesaleBox' ? 'text-orange-950' : 'text-blue-300'}`}>{priceMode === 'wholesaleBox' && <CheckCircle2 className="w-3 h-3" />} {selectedProductForAdd.boxType === 'caixa' ? 'Caixa' : 'Fardo'} Atacado</span>
+                              <span className={`font-bold text-sm ${priceMode === 'wholesaleBox' ? 'text-orange-950' : 'text-orange-300'}`}>{formatCurrency(selectedProductForAdd.wholesaleBoxPrice)}</span>
+                            </Button>
+                          )}
+                          {selectedProductForAdd.kitPrice > 0 && (
+                            <Button id="price-btn-kit" aria-pressed={priceMode === 'kit'} variant="outline" className={`h-auto py-1 px-2.5 flex flex-col items-center gap-0.5 rounded-lg border-2 transition-all focus:ring-2 focus:ring-purple-400 focus:outline-none ${priceMode === 'kit' ? 'border-purple-300 bg-purple-400 shadow-lg shadow-purple-500/30' : 'border-blue-700 bg-blue-950 hover:border-purple-400/60 hover:bg-blue-800'}`} onClick={() => selectPriceMode('kit', selectedProductForAdd.kitPrice)} onKeyDown={priceBtnKeyDown}>
+                              <span className={`text-[9px] uppercase font-bold flex items-center gap-1 ${priceMode === 'kit' ? 'text-purple-950' : 'text-blue-300'}`}>{priceMode === 'kit' && <CheckCircle2 className="w-3 h-3" />} Kit / Combo</span>
+                              <span className={`font-bold text-sm ${priceMode === 'kit' ? 'text-purple-950' : 'text-purple-300'}`}>{formatCurrency(selectedProductForAdd.kitPrice)}</span>
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
                   <div className="pos-add-field">
                     <label className="pos-add-label">
                       {priceMode === 'box'
