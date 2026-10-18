@@ -146,7 +146,11 @@
   border-radius: 12px;
   background: var(--pos-ground);
   align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.pos-tier-group::-webkit-scrollbar { display: none; }
 .pos-neutral .pos-tier-group [id^="price-btn-"] {
   height: 40px !important;
   padding: 0 12px !important;
@@ -157,6 +161,8 @@
   align-items: flex-start !important;
   justify-content: center !important;
   gap: 1px !important;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
 }
 .pos-neutral .pos-tier-group [id^="price-btn-"]:hover { background: #fff !important; }
 .pos-neutral .pos-tier-group [id^="price-btn-"] span { color: var(--pos-ink) !important; }
@@ -387,44 +393,110 @@
 .pos-neutral .pos-pay-confirm.bg-emerald-600 { background: var(--pos-amber) !important; color: var(--pos-ink) !important; }
 .pos-neutral .pos-pay-confirm.bg-emerald-600:hover { background: #fbbf24 !important; }
 
-/* ── Telas menores ──────────────────────────────────────────────────── */
-@media (min-width: 1280px) and (max-height: 800px) {
-  .pos-main-panels { padding: 14px 20px; }
-  .pos-sale-head { padding: 14px 18px 10px; }
-  .pos-cart-row { padding: 8px 18px; }
-  .pos-neutral .pos-side-toggle { padding: 12px 16px; }
-  .pos-neutral .pos-financial-footer { padding: 12px 22px; }
-  .pos-neutral .pos-fin-stat.is-total p:last-child { font-size: 38px; }
-}
-@media (max-width: 1440px) {
-  .pos-add-product { width: 220px; }
-  .pos-add-subtotal strong { font-size: 24px; }
-}
-/* Notebook / zoom do navegador (1280–1440): tudo numa linha só — antes
-   Subtotal/Limpar/Adicionar caíam pra baixo, desalinhados */
-@media (min-width: 1280px) and (max-width: 1500px) {
-  .pos-add-inner { gap: 14px; }
-  .pos-add-inner > .flex-wrap { flex-wrap: nowrap; gap: 12px; }
-  .pos-add-product { width: 190px; }
-  .pos-add-actions { gap: 8px; }
-  .pos-add-subtotal { margin-right: 4px; }
-  .pos-neutral .pos-tier-group [id^="price-btn-"] { padding: 0 10px !important; }
-  .pos-neutral .pos-price-input { width: 104px; }
-  .pos-neutral .pos-add-clear { padding: 0 14px; }
-  .pos-neutral .pos-add-confirm { padding: 0 16px; }
+/* ── Ajustes de densidade para notebooks e telas menores (1366x768, 1280x800, etc) ── */
+@media (max-width: 1536px), (max-height: 860px) {
+  /* Cabeçalho */
+  .pos-neutral .pos-neutral-header { padding: 6px 16px; gap: 8px; }
+  .pos-screen-title { font-size: 22px; }
+  .pos-header-search input { height: 40px !important; }
+  .pos-neutral .pos-neutral-header > button { width: 40px; height: 40px; }
+  .pos-open-register { height: 40px !important; padding: 0 12px !important; font-size: 13px !important; }
+
+  /* Barra do produto adicionado */
+  .pos-add-bar { padding: 6px 16px; }
+  .pos-add-inner { gap: 10px; }
+  .pos-add-inner > .flex-wrap { flex-wrap: nowrap; gap: 8px; }
+  .pos-add-product { width: 170px; gap: 8px; }
+  .pos-add-thumb { width: 40px; height: 40px; }
+  .pos-add-name { font-size: 13px; -webkit-line-clamp: 1; }
+  .pos-add-meta { font-size: 11px; margin-top: 1px; }
+
+  /* Campos em 38px */
+  .pos-tier-group { height: 38px; padding: 2px; gap: 2px; }
+  .pos-neutral .pos-tier-group [id^="price-btn-"] { height: 34px !important; padding: 0 8px !important; }
+  .pos-neutral .pos-tier-group [id^="price-btn-"] span:first-child { font-size: 9px !important; line-height: 1 !important; }
+  .pos-neutral .pos-tier-group [id^="price-btn-"] span:last-child { font-size: 13px !important; line-height: 1 !important; }
+
+  .pos-qty-stepper { height: 38px; }
+  .pos-qty-stepper > button { width: 34px; height: 34px; }
+  .pos-neutral .pos-qty-input { width: 44px; height: 34px; font-size: 15px; }
+
+  .pos-neutral .pos-price-input { height: 38px; width: 92px; font-size: 15px; }
+
+  .pos-profit-card { height: 38px; padding: 2px 8px; }
+  .pos-profit-row { font-size: 10px; gap: 4px; line-height: 1.15; }
+  .pos-profit-title { font-size: 9px; }
+  .pos-profit-val { font-size: 12px; }
+  .pos-profit-margin { font-size: 9px; padding: 0 4px; }
+  .pos-profit-cost-info { font-size: 9px; }
+
+  .pos-add-actions { gap: 6px; }
+  .pos-add-subtotal { margin-right: 2px; }
+  .pos-add-subtotal span { font-size: 10px; line-height: 12px; }
+  .pos-add-subtotal strong { font-size: 22px; height: 38px; line-height: 38px; }
+  .pos-neutral .pos-add-clear { height: 38px; padding: 0 12px; font-size: 13px; }
+  .pos-neutral .pos-add-confirm { height: 38px; padding: 0 14px; font-size: 13px; }
   .pos-neutral .pos-add-confirm kbd { display: none; }
+
+  /* Painéis principais (Lista de Venda + Barra Lateral) */
+  .pos-main-panels {
+    padding: 8px 16px 6px;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 20vw, 340px) !important;
+  }
+  .pos-sale-panel { border-radius: 16px; }
+  .pos-sale-head { padding: 8px 14px 6px; }
+  .pos-sale-head h2 { font-size: 18px; }
+  .pos-count { font-size: 11px; padding: 2px 8px; }
+  .pos-cart-head { padding: 6px 14px; font-size: 10px; }
+  .pos-cart-row { padding: 6px 14px; }
+  .pos-line-name { font-size: 13px; }
+  .pos-empty-state { padding: 14px; gap: 6px; }
+  .pos-empty-icon { width: 48px; height: 48px; border-radius: 16px; }
+  .pos-empty-icon svg { width: 24px; height: 24px; }
+  .pos-empty-title { font-size: 18px; }
+  .pos-empty-sub { font-size: 12px; }
+
+  /* Barra lateral (Cliente / Entrega / Desconto) */
+  .pos-side-sections { gap: 6px; }
+  .pos-side-card { border-radius: 14px; }
+  .pos-neutral .pos-side-toggle { padding: 8px 12px; }
+  .pos-side-toggle > div:first-child { gap: 8px !important; }
+  .pos-side-toggle > div:first-child > svg { width: 14px; height: 14px; padding: 6px; border-radius: 8px; }
+  .pos-side-toggle > div:first-child > span:first-of-type { font-size: 10px !important; }
+  .pos-section-value { font-size: 13px; margin-top: 1px; max-width: 170px; }
+
+  /* Card de atalhos — proporcional, nunca cortado */
+  .pos-shortcuts-card { padding: 8px 12px; border-radius: 14px; margin-top: auto; }
+  .pos-shortcuts-card p { font-size: 10px !important; margin: 0; }
+  .pos-shortcuts { gap: 3px 8px; margin-top: 4px; }
+  .pos-shortcuts span { font-size: 10px !important; }
+  .pos-neutral .pos-shortcuts kbd { min-width: 32px; padding: 1px 4px; font-size: 9px; }
+
+  /* Rodapé financeiro */
+  .pos-neutral .pos-financial-footer { padding: 8px 16px; gap: 14px; }
+  .pos-fin-stats { gap: 16px !important; }
+  .pos-fin-stat + .pos-fin-stat { padding-left: 16px; }
+  .pos-neutral .pos-fin-stat p:first-child { font-size: 10px; }
+  .pos-neutral .pos-fin-stat p:last-child { font-size: 20px; }
+  .pos-neutral .pos-fin-stat.is-total p:last-child { font-size: 30px; }
+  .pos-neutral .pos-financial-footer > div:last-child { gap: 8px; }
+  .pos-neutral .pos-financial-footer > div:last-child > button { min-height: 44px; padding: 0 16px; font-size: 14px; border-radius: 12px; }
+  .pos-neutral .pos-finalize { min-width: 160px; font-size: 15px !important; }
 }
+
 @media (max-width: 1279px) {
   .pos-screen-title { font-size: 20px; }
   .pos-title-block small { display: none; }
   .pos-register-state { font-size: 12px; height: 32px; padding: 0 10px; }
-  .pos-neutral .pos-neutral-header { padding: 10px 16px; gap: 10px; }
-  .pos-add-bar { padding: 10px 16px; }
-  .pos-add-inner { flex-direction: column; align-items: stretch; gap: 10px; }
+  .pos-neutral .pos-neutral-header { padding: 8px 14px; gap: 8px; }
+  .pos-add-bar { padding: 8px 14px; }
+  .pos-add-inner { flex-direction: column; align-items: stretch; gap: 8px; }
   .pos-add-product { width: auto; }
   .pos-add-actions { margin-left: 0; flex-wrap: wrap; }
   .pos-result-prices { display: none; }
 }
+
 @media (max-width: 600px) {
   .pos-register-state { display: none; }
   .pos-title-block { display: none; }
