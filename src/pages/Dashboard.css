@@ -1,0 +1,114 @@
+/* Dashboard — Otimização de densidade para notebooks e resoluções menores */
+
+@media (max-width: 1536px), (max-height: 860px) {
+  /* Espaçamento geral entre os blocos */
+  .dash-container {
+    gap: 12px !important;
+  }
+
+  /* ── Faixa principal (Hero com resumo e gráfico) ── */
+  .dash-hero {
+    padding: 14px 20px !important;
+    gap: 14px !important;
+    border-radius: 18px !important;
+  }
+  .dash-hero h1 {
+    font-size: 20px !important;
+  }
+  .dash-hero-total {
+    font-size: 34px !important;
+    line-height: 1 !important;
+  }
+  .dash-hero button {
+    height: 32px !important;
+    font-size: 12px !important;
+  }
+  .dash-chart-container {
+    height: 110px !important;
+  }
+
+  /* ── Caixas de hoje ── */
+  .dash-registers-section {
+    gap: 8px !important;
+  }
+  .dash-registers-section h2 {
+    font-size: 17px !important;
+  }
+  .dash-register-card {
+    padding: 10px 14px !important;
+    gap: 8px !important;
+    border-radius: 14px !important;
+  }
+  .dash-register-card .w-10.h-10 {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 13px !important;
+    border-radius: 9px !important;
+  }
+  .dash-register-sales {
+    font-size: 20px !important;
+  }
+  .dash-register-card .text-\[15px\] {
+    font-size: 13px !important;
+  }
+  .dash-register-card .rounded-lg.px-2.py-1 {
+    padding: 2px 6px !important;
+    font-size: 11px !important;
+  }
+
+  /* ── Blocos de Números (Lucro Bruto, Pedidos, Ticket Médio, Caixa Atual) ── */
+  .dash-stats-grid {
+    gap: 8px !important;
+  }
+  .dash-stat-card {
+    padding: 10px 14px !important;
+    gap: 4px !important;
+    border-radius: 14px !important;
+  }
+  .dash-stat-card span:first-child {
+    font-size: 10px !important;
+  }
+  .dash-stat-value {
+    font-size: 20px !important;
+  }
+  .dash-stat-card span.rounded-md {
+    font-size: 11px !important;
+    padding: 1px 6px !important;
+  }
+
+  /* ── Faixa de reposição / estoque baixo ── */
+  .dash-banner {
+    padding: 8px 14px !important;
+    border-radius: 14px !important;
+    gap: 8px !important;
+  }
+  .dash-banner .w-10.h-10 {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .dash-banner p {
+    font-size: 13px !important;
+  }
+  .dash-banner button {
+    height: 32px !important;
+    font-size: 12px !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  /* ── Blocos inferiores (Mais vendidos e Estoque crítico) ── */
+  .dash-bottom-grid {
+    gap: 10px !important;
+  }
+  .dash-bottom-grid section {
+    padding: 12px 14px !important;
+    border-radius: 14px !important;
+  }
+  .dash-bottom-grid h2 {
+    font-size: 16px !important;
+  }
+  .dash-bottom-grid .w-11.h-11 {
+    width: 34px !important;
+    height: 34px !important;
+  }
+}

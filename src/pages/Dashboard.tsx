@@ -7,6 +7,7 @@ import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/ut
 import { useDataSync } from '@/hooks/useDataSync';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import './Dashboard.css';
 
 
 const getProductColor = (name: string) => {
@@ -594,7 +595,7 @@ export default function Dashboard() {
   );
 
   const lowStockBanner = productsReady && lowStock > 0 && (
-    <section aria-label="Reposição" className="flex flex-col gap-3 rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3.5 sm:flex-row sm:items-center">
+    <section aria-label="Reposição" className="flex flex-col gap-3 rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3.5 sm:flex-row sm:items-center dash-banner">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><AlertTriangle className="h-5 w-5" /></span>
         <p className="text-[15px] font-extrabold text-amber-900">{lowStock} {lowStock === 1 ? 'produto precisa' : 'produtos precisam'} de reposição</p>
@@ -636,11 +637,11 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="flex flex-col gap-5 text-zinc-900" style={{ fontFamily: 'Manrope, system-ui, -apple-system, sans-serif' }}>
+    <div className="flex flex-col gap-5 text-zinc-900 dash-container" style={{ fontFamily: 'Manrope, system-ui, -apple-system, sans-serif' }}>
       {showSalesView ? (
         <>
           {/* Faixa principal: vendas do período + gráfico */}
-          <section aria-label="Resumo" className="grid gap-6 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)]">
+          <section aria-label="Resumo" className="grid gap-6 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)] dash-hero">
             <div className="flex min-w-0 flex-col gap-3">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h1 className="m-0 text-2xl font-extrabold sm:text-[26px]" style={display}>{greeting}, {firstName}</h1>
@@ -648,7 +649,7 @@ export default function Dashboard() {
               </div>
               <span className="mt-1 text-xs font-extrabold tracking-[0.06em] text-zinc-400">{periodSalesLabel}</span>
               {metricsReady ? (
-                <span className="text-[44px] font-extrabold leading-[0.95] tabular-nums text-amber-400 sm:text-[60px]" style={display}>{formatCurrency(periodTotal)}</span>
+                <span className="text-[44px] font-extrabold leading-[0.95] tabular-nums text-amber-400 sm:text-[60px] dash-hero-total" style={display}>{formatCurrency(periodTotal)}</span>
               ) : <Skeleton className="h-14 w-64 bg-zinc-800" />}
               <div className="flex flex-wrap items-center gap-2.5">
                 {salesDelta !== null && metricsReady && (
@@ -685,12 +686,12 @@ export default function Dashboard() {
                 </div>}
               </div>
               {chartEmpty ? (
-                <div className="flex h-[168px] flex-col items-center justify-center rounded-2xl bg-zinc-800/60 text-zinc-500">
+                <div className="flex h-[168px] flex-col items-center justify-center rounded-2xl bg-zinc-800/60 text-zinc-500 dash-chart-container">
                   <TrendingUp className="mb-2 h-8 w-8 opacity-50" />
                   <p className="text-sm font-semibold">Nenhuma venda no período</p>
                 </div>
               ) : (
-                <div className="flex h-[168px] items-end gap-1" aria-label={`Vendas por ${period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}`}>
+                <div className="flex h-[168px] items-end gap-1 dash-chart-container" aria-label={`Vendas por ${period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}`}>
                   {periodChartData.map((entry, i) => {
                     const value = Number(entry.total) || 0;
                     const isPeak = !!periodPeakEntry && entry.name === periodPeakEntry.name;
@@ -713,14 +714,14 @@ export default function Dashboard() {
 
           {/* Caixas abertos: quanto cada um faturou (admin/gerente) */}
           {isManagerUser && perRegister.length > 0 && (
-            <section aria-label="Caixas de hoje" className="flex flex-col gap-3">
+            <section aria-label="Caixas de hoje" className="flex flex-col gap-3 dash-registers-section">
               <div className="flex items-baseline justify-between">
                 <h2 className="m-0 text-xl font-extrabold" style={display}>Caixas de hoje</h2>
                 {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver caixa</button>}
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {perRegister.map(r => (
-                  <div key={r.id} className={`${cardCls} flex flex-col gap-3 p-4 sm:p-5`}>
+                  <div key={r.id} className={`${cardCls} flex flex-col gap-3 p-4 sm:p-5 dash-register-card`}>
                     <div className="flex items-center gap-3">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-[15px] font-extrabold text-amber-400">{(r.operator || '?').trim().charAt(0).toUpperCase()}</span>
                       <div className="min-w-0 flex-1">
@@ -738,7 +739,7 @@ export default function Dashboard() {
                     <div className="flex items-end justify-between gap-3">
                       <div className="flex flex-col gap-1">
                         <span className={labelCls}>FATURADO</span>
-                        <span className="text-[28px] font-extrabold leading-none tabular-nums" style={display}>{formatCurrency(r.sales)}</span>
+                        <span className="text-[28px] font-extrabold leading-none tabular-nums dash-register-sales" style={display}>{formatCurrency(r.sales)}</span>
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         <span className={labelCls}>{r.open ? 'NA GAVETA' : 'FECHOU COM'}</span>
@@ -765,7 +766,7 @@ export default function Dashboard() {
           )}
 
           {/* Números */}
-          <section aria-label="Números" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <section aria-label="Números" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4 dash-stats-grid">
             {[
               isManagerUser ? {
                 label: 'LUCRO BRUTO', value: formatCurrency(periodProfit),
@@ -796,11 +797,11 @@ export default function Dashboard() {
                 type="button"
                 onClick={() => stat.to && navigate(stat.to)}
                 disabled={!stat.to}
-                className={`${cardCls} flex flex-col items-start gap-2 p-4 text-left transition-colors enabled:hover:border-stone-300 sm:px-5 sm:py-[18px]`}
+                className={`${cardCls} flex flex-col items-start gap-2 p-4 text-left transition-colors enabled:hover:border-stone-300 sm:px-5 sm:py-[18px] dash-stat-card`}
               >
                 <span className={labelCls}>{stat.label}</span>
                 {metricsReady ? (
-                  <span className="text-2xl font-extrabold leading-none tabular-nums sm:text-[30px]" style={display}>{stat.value}</span>
+                  <span className="text-2xl font-extrabold leading-none tabular-nums sm:text-[30px] dash-stat-value" style={display}>{stat.value}</span>
                 ) : <Skeleton className="h-7 w-28" />}
                 <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${stat.tone === 'up' ? 'bg-green-100 text-green-800' : stat.tone === 'down' ? 'bg-red-100 text-red-700' : 'bg-[#f4f3ef] text-stone-700'}`}>{stat.note}</span>
               </button>
@@ -809,7 +810,7 @@ export default function Dashboard() {
 
           {lowStockBanner}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2 dash-bottom-grid">
             {/* Mais vendidos */}
             <section aria-label="Mais vendidos" className={`${cardCls} flex flex-col gap-1 p-5`}>
               <div className="flex items-baseline justify-between pb-1.5">
