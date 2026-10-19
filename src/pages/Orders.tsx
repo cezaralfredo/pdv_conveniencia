@@ -1047,91 +1047,96 @@ export default function Orders() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 z-[150] flex items-center justify-center p-4"
+              className="fixed inset-0 bg-black/60 z-[150] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
               onClick={(e) => { if (e.target === e.currentTarget) setPaymentOrderId(null); }}
             >
               <motion.div
                 initial={{ scale: 0.95, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
-                className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+                className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-4 sm:p-6 max-h-[92vh] flex flex-col my-auto"
               >
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center justify-between shrink-0 mb-3 sm:mb-4">
                   <div className="flex items-center gap-2">
                     <CreditCard className="w-5 h-5 text-green-600" />
-                    <h3 className="text-lg font-black text-gray-900">Receber Pagamento</h3>
+                    <h3 className="text-base sm:text-lg font-black text-gray-900">Receber Pagamento</h3>
                   </div>
-                  <button onClick={() => setPaymentOrderId(null)} className="text-gray-400 hover:text-gray-600">
+                  <button onClick={() => setPaymentOrderId(null)} className="p-1 -mr-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <div className="bg-gray-50 rounded-xl p-3 mb-4 text-sm space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Pedido</span>
-                    <span className="font-bold">#{order.id.slice(-6).toUpperCase()}</span>
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+                  <div className="bg-gray-50 rounded-xl p-3 text-sm space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Pedido</span>
+                      <span className="font-bold">#{order.id.slice(-6).toUpperCase()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Cliente</span>
+                      <span className="font-bold">{order.customerName || 'Consumidor'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Total do Pedido</span>
+                      <span className="font-bold">{formatCurrency(order.total)}</span>
+                    </div>
+                    {paidSoFar > 0 && (
+                      <div className="flex justify-between text-green-600">
+                        <span>Já pago</span>
+                        <span className="font-bold">{formatCurrency(paidSoFar)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-orange-600 border-t border-gray-200 pt-1 mt-1">
+                      <span className="font-bold">Saldo a receber</span>
+                      <span className="font-black">{formatCurrency(remaining)}</span>
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Cliente</span>
-                    <span className="font-bold">{order.customerName || 'Consumidor'}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Total do Pedido</span>
-                    <span className="font-bold">{formatCurrency(order.total)}</span>
-                  </div>
-                  {paidSoFar > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>Já pago</span>
-                      <span className="font-bold">{formatCurrency(paidSoFar)}</span>
+
+                  {(order.payments || []).length > 0 && (
+                    <div>
+                      <p className="text-xs font-bold text-gray-500 uppercase mb-2">Histórico de Pagamentos</p>
+                      <div className="space-y-1">
+                        {(order.payments || []).map(p => (
+                          <div key={p.id} className="flex justify-between text-xs bg-green-50 rounded-lg px-3 py-1.5">
+                            <span className="text-gray-500">{new Date(p.date).toLocaleDateString('pt-BR')} {new Date(p.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — {p.paymentMethod}</span>
+                            <span className="font-bold text-green-700">{formatCurrency(p.amount)}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
-                  <div className="flex justify-between text-orange-600 border-t border-gray-200 pt-1 mt-1">
-                    <span className="font-bold">Saldo a receber</span>
-                    <span className="font-black">{formatCurrency(remaining)}</span>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Valor a receber agora</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="w-full h-11 text-lg font-bold text-center border-2 border-gray-200 rounded-xl focus:outline-none focus:border-green-400"
+                        value={paymentAmount}
+                        onChange={e => setPaymentAmount(formatCurrencyInput(e.target.value))}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Forma de Pagamento</label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Cartão', 'Pagar Depois'].map(m => (
+                          <button
+                            key={m}
+                            onClick={() => setPaymentMethod(m)}
+                            className={`h-9 rounded-xl text-xs sm:text-sm font-bold border-2 transition-colors ${paymentMethod === m ? 'bg-green-600 border-green-600 text-white' : 'border-gray-200 text-gray-600 hover:border-green-300'}`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                {(order.payments || []).length > 0 && (
-                  <div className="mb-4">
-                    <p className="text-xs font-bold text-gray-500 uppercase mb-2">Histórico de Pagamentos</p>
-                    <div className="space-y-1">
-                      {(order.payments || []).map(p => (
-                        <div key={p.id} className="flex justify-between text-xs bg-green-50 rounded-lg px-3 py-1.5">
-                          <span className="text-gray-500">{new Date(p.date).toLocaleDateString('pt-BR')} {new Date(p.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — {p.paymentMethod}</span>
-                          <span className="font-bold text-green-700">{formatCurrency(p.amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Valor a receber agora</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className="w-full h-12 text-lg font-bold text-center border-2 border-gray-200 rounded-xl focus:outline-none focus:border-green-400"
-                      value={paymentAmount}
-                      onChange={e => setPaymentAmount(formatCurrencyInput(e.target.value))}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-600 uppercase mb-1 block">Forma de Pagamento</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Cartão', 'Pagar Depois'].map(m => (
-                        <button
-                          key={m}
-                          onClick={() => setPaymentMethod(m)}
-                          className={`h-10 rounded-xl text-sm font-bold border-2 transition-colors ${paymentMethod === m ? 'bg-green-600 border-green-600 text-white' : 'border-gray-200 text-gray-600 hover:border-green-300'}`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                <div className="shrink-0 pt-3 mt-2 border-t border-gray-100">
                   <Button
-                    className="w-full h-12 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl text-base"
+                    className="w-full h-11 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl text-base"
                     onClick={handleConfirmPayment}
                   >
                     <CheckCircle2 className="w-5 h-5 mr-2" />
@@ -1151,7 +1156,7 @@ export default function Orders() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
             onClick={(e) => {
               if (e.target === e.currentTarget) setViewingOrder(null);
             }}
@@ -1160,82 +1165,85 @@ export default function Orders() {
               initial={{ scale: 0.95, y: 20 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 20 }}
-              className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl"
+              className="bg-white rounded-2xl p-4 sm:p-6 w-full max-w-lg shadow-2xl max-h-[92vh] flex flex-col my-auto"
             >
-              <div className="flex justify-between items-start mb-6">
+              <div className="flex justify-between items-start shrink-0 mb-3 sm:mb-4">
                 <div>
-                  <h3 className="text-xl font-bold text-gray-900">Detalhes do Pedido</h3>
-                  <p className="text-sm text-gray-500 font-mono">#{viewingOrder.id.slice(-6)}</p>
+                  <h3 className="text-lg sm:text-xl font-bold text-gray-900">Detalhes do Pedido</h3>
+                  <p className="text-xs sm:text-sm text-gray-500 font-mono">#{viewingOrder.id.slice(-6)}</p>
                 </div>
-                <button onClick={() => setViewingOrder(null)} className="text-gray-400 hover:text-gray-600">
-                  <X className="w-6 h-6" />
+                <button 
+                  onClick={() => setViewingOrder(null)} 
+                  className="p-1 -mr-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                >
+                  <X className="w-5 h-5 sm:w-6 sm:h-6" />
                 </button>
               </div>
 
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Cliente</p>
-                    <p className="font-bold text-gray-900">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3 sm:space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+                  <div className="bg-gray-50 p-2.5 sm:p-3 rounded-xl border border-gray-100">
+                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-0.5">Cliente</p>
+                    <p className="font-bold text-sm sm:text-base text-gray-900 leading-tight">
                       {viewingOrder.customerName || (customers.find(c => c.id === viewingOrder.customerId)?.name || 'Cliente Padrão')}
                     </p>
-                    {viewingOrder.customerPhone && <p className="text-xs text-gray-500">{viewingOrder.customerPhone}</p>}
+                    {viewingOrder.customerPhone && <p className="text-xs text-gray-500 mt-0.5">{viewingOrder.customerPhone}</p>}
                   </div>
-                  <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Data/Hora</p>
-                    <p className="font-bold text-gray-900">
+                  <div className="bg-gray-50 p-2.5 sm:p-3 rounded-xl border border-gray-100">
+                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-0.5">Data/Hora</p>
+                    <p className="font-bold text-sm sm:text-base text-gray-900 leading-tight">
                       {new Date(viewingOrder.date).toLocaleDateString('pt-BR')} {new Date(viewingOrder.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
                 </div>
 
                 {viewingOrder.customerAddress && (
-                  <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Endereço de Entrega</p>
-                    <p className="text-sm text-gray-700">{viewingOrder.customerAddress}</p>
+                  <div className="bg-gray-50 p-2.5 sm:p-3 rounded-xl border border-gray-100">
+                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-0.5">Endereço de Entrega</p>
+                    <p className="text-xs sm:text-sm text-gray-700 leading-relaxed">{viewingOrder.customerAddress}</p>
                   </div>
                 )}
 
                 <div className="border rounded-xl overflow-hidden">
-                  <div className="bg-gray-50 px-4 py-2 border-b text-[10px] font-bold text-gray-500 uppercase flex justify-between">
+                  <div className="bg-gray-50 px-3 sm:px-4 py-2 border-b text-[10px] font-bold text-gray-500 uppercase flex justify-between">
                     <span>Item</span>
                     <span>Subtotal</span>
                   </div>
-                  <div className="max-h-48 overflow-y-auto divide-y">
+                  <div className="max-h-36 sm:max-h-48 overflow-y-auto divide-y">
                     {viewingOrder.items.map((rawItem, idx) => {
                       const item = resolveItemData(rawItem);
                       return (
-                        <div key={idx} className="px-4 py-3 flex justify-between items-center">
+                        <div key={idx} className="px-3 sm:px-4 py-2.5 flex justify-between items-center">
                           <div>
-                            <p className="text-sm font-semibold text-gray-900">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
-                            <p className="text-xs text-gray-500">{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)} x {formatCurrency(item.price)}</p>
+                            <p className="text-xs sm:text-sm font-semibold text-gray-900">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
+                            <p className="text-[11px] sm:text-xs text-gray-500">{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)} x {formatCurrency(item.price)}</p>
                           </div>
-                          <span className="font-bold text-gray-900">{formatCurrency(item.price * item.quantity)}</span>
+                          <span className="font-bold text-xs sm:text-sm text-gray-900">{formatCurrency(item.price * item.quantity)}</span>
                         </div>
                       );
                     })}
                   </div>
-                  <div className="bg-gray-50 p-4 space-y-2 border-t">
+                  <div className="bg-gray-50 p-3 sm:p-4 space-y-1.5 sm:space-y-2 border-t text-xs sm:text-sm">
                     {viewingOrder.deliveryFee ? (
-                      <div className="flex justify-between text-sm text-gray-600">
+                      <div className="flex justify-between text-gray-600">
                         <span>Taxa de Entrega</span>
                         <span>{formatCurrency(viewingOrder.deliveryFee)}</span>
                       </div>
                     ) : null}
                     {(viewingOrder.cardFee || 0) > 0 ? (
-                      <div className="flex justify-between text-sm text-gray-600">
+                      <div className="flex justify-between text-gray-600">
                         <span>Taxa do Cartão{viewingOrder.paymentMethod ? ` (${viewingOrder.paymentMethod})` : ''}</span>
                         <span>{formatCurrency(viewingOrder.cardFee!)}</span>
                       </div>
                     ) : viewingOrder.paymentMethod ? (
-                      <div className="flex justify-between text-sm text-gray-600">
+                      <div className="flex justify-between text-gray-600">
                         <span>Pagamento</span>
                         <span>{viewingOrder.paymentMethod}</span>
                       </div>
                     ) : null}
                     <div className="flex justify-between items-center pt-2 border-t border-gray-200">
                       <span className="font-bold text-gray-900">Total do Pedido</span>
-                      <span className="text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
+                      <span className="text-lg sm:text-xl font-black text-mr-red">{formatCurrency(viewingOrder.total)}</span>
                     </div>
 
                     {(() => {
@@ -1305,63 +1313,63 @@ export default function Orders() {
                     })()}
                   </div>
                 </div>
+              </div>
 
-                <div className="space-y-2">
-                  {viewingOrder.status === 'awaiting_confirmation' ? (
-                    <Button
-                      className="w-full h-12 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
-                      disabled={confirmingOrderId === viewingOrder.id}
-                      onClick={() => {
-                        const order = viewingOrder;
-                        setViewingOrder(null);
-                        confirmPreFinalizedOrder(order);
-                      }}
-                    >
-                      <CheckCircle2 className="w-4 h-4 mr-2" />
-                      Confirmar Pagamento
-                    </Button>
-                  ) : (
-                    <Button
-                      className="w-full h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white"
-                      onClick={() => {
-                        setViewingOrder(null);
-                        navigate('/painel/pdv', { state: { editOrder: viewingOrder } });
-                      }}
-                    >
-                      <CheckCircle2 className="w-4 h-4 mr-2" />
-                      Finalizar no PDV
-                    </Button>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="flex-1 h-12 rounded-xl"
-                      onClick={() => setViewingOrder(null)}
-                    >
-                      Fechar
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="flex-1 h-12 rounded-xl text-gray-600"
-                      onClick={() => handlePrint(viewingOrder)}
-                    >
-                      <Printer className="w-4 h-4 mr-2" />
-                      Imprimir
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="flex-1 h-12 rounded-xl text-gray-600"
-                      disabled={sharingOrderId === viewingOrder.id}
-                      onClick={() => handleShare(viewingOrder)}
-                    >
-                      <ImageIcon className="w-4 h-4 mr-2" />
-                      {sharingOrderId === viewingOrder.id ? 'Gerando...' : shareButtonLabel}
-                    </Button>
-                  </div>
+              <div className="shrink-0 pt-3 mt-2 border-t border-gray-100 space-y-2">
+                {viewingOrder.status === 'awaiting_confirmation' ? (
+                  <Button
+                    className="w-full h-10 sm:h-11 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+                    disabled={confirmingOrderId === viewingOrder.id}
+                    onClick={() => {
+                      const order = viewingOrder;
+                      setViewingOrder(null);
+                      confirmPreFinalizedOrder(order);
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                    Confirmar Pagamento
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full h-10 sm:h-11 rounded-xl bg-green-600 hover:bg-green-700 text-white"
+                    onClick={() => {
+                      setViewingOrder(null);
+                      navigate('/painel/pdv', { state: { editOrder: viewingOrder } });
+                    }}
+                  >
+                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                    Finalizar no PDV
+                  </Button>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-10 sm:h-11 rounded-xl text-xs sm:text-sm"
+                    onClick={() => setViewingOrder(null)}
+                  >
+                    Fechar
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-10 sm:h-11 rounded-xl text-xs sm:text-sm text-gray-600"
+                    onClick={() => handlePrint(viewingOrder)}
+                  >
+                    <Printer className="w-4 h-4 mr-1.5 sm:mr-2" />
+                    Imprimir
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-10 sm:h-11 rounded-xl text-xs sm:text-sm text-gray-600"
+                    disabled={sharingOrderId === viewingOrder.id}
+                    onClick={() => handleShare(viewingOrder)}
+                  >
+                    <ImageIcon className="w-4 h-4 mr-1.5 sm:mr-2" />
+                    {sharingOrderId === viewingOrder.id ? 'Gerando...' : shareButtonLabel}
+                  </Button>
                 </div>
                 {viewingOrder.status === 'awaiting_confirmation' && (
                   <button
-                    className="w-full text-center text-xs font-semibold text-gray-400 hover:text-red-500 underline underline-offset-2"
+                    className="w-full text-center text-xs font-semibold text-gray-400 hover:text-red-500 underline underline-offset-2 pt-1"
                     onClick={() => {
                       const order = viewingOrder;
                       setViewingOrder(null);
