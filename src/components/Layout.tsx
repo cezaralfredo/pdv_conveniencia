@@ -334,7 +334,7 @@ export default function Layout() {
         )}
         {/* Desktop Topbar — some no PDV (tela cheia) */}
         {!isPdvRoute && (
-        <header className="hidden md:flex h-16 app-header bg-white border-b border-[#e7e5df] items-center justify-between gap-4 px-7 shrink-0 z-10">
+        <header className="hidden md:flex h-16 bg-white border-b border-[#e7e5df] items-center justify-between gap-4 px-7 shrink-0 z-10">
           <nav aria-label="Você está em" className="flex min-w-0 items-center gap-2 text-sm font-bold text-stone-500">
             {pageInfo.group && pageInfo.group !== pageInfo.label && pageInfo.group !== 'Principal' && (
               <><span className="truncate">{pageInfo.group}</span><span className="text-stone-300">/</span></>
