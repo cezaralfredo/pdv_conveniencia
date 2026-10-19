@@ -35,7 +35,7 @@ export const Sidebar = memo(function Sidebar({
         'hidden md:flex flex-col text-white shadow-2xl z-20',
         'bg-gradient-to-b from-mr-red to-black',
         'border-r border-white/[0.05]',
-        'transition-[width] duration-300 ease-in-out overflow-hidden shrink-0',
+        'transition-[width] duration-300 ease-in-out overflow-hidden shrink-0 app-sidebar',
         isSidebarCollapsed ? 'w-16' : 'w-64',
       )}
     >
