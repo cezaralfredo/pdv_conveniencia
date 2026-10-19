@@ -947,7 +947,7 @@ export default function POS() {
 
   const renderCustomerCredit = (variant: 'side' | 'modal') => {
     if (!selectedCustomer || selectedCustomerCredit <= 0 || tradeFromSaleId) return null;
-    const wrap = variant === 'modal' ? 'mx-5 mb-3' : 'mt-2';
+    const wrap = variant === 'modal' ? 'mx-3.5 mb-2' : 'mt-2';
     if (usedCredit > 0) {
       return (
         <div className={`${wrap} flex items-center justify-between gap-2 rounded-xl border px-3 py-2`} style={{ background: '#f0fdf4', borderColor: '#86efac' }}>
@@ -4188,29 +4188,29 @@ export default function POS() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: '100%', opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-              className="pos-pay-modal bg-blue-950 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] text-white"
+              className="pos-pay-modal bg-blue-950 w-full sm:max-w-[460px] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] text-white"
             >
               {/* Topo: X */}
-              <div className="flex items-center justify-end px-4 pt-3 pb-0 shrink-0">
-                <button onClick={() => setIsPaymentModalOpen(false)} className="p-1.5 rounded-lg hover:bg-blue-900 text-blue-300 transition-colors">
-                  <X className="w-5 h-5" />
+              <div className="flex items-center justify-end px-3.5 pt-2 pb-0 shrink-0">
+                <button onClick={() => setIsPaymentModalOpen(false)} className="p-1 rounded-lg hover:bg-blue-900 text-blue-300 transition-colors">
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Total centralizado */}
-              <div className="text-center px-5 pb-4 shrink-0">
+              <div className="text-center px-4 pb-2 shrink-0">
                 <p className="pos-pay-total"><span>Total a pagar</span><strong>{formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}</strong></p>
                 {orderPreviouslyPaid > 0 && (
-                  <p className="text-xs text-amber-300 font-semibold mt-1">
+                  <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
                     Total pedido: {formatCurrency(total)} · Pago anteriormente: {formatCurrency(orderPreviouslyPaid)}
                     {orderPreviousPaymentsLabel && ` (${orderPreviousPaymentsLabel})`}
                   </p>
                 )}
                 {customerName && (
-                  <p className="text-xs text-blue-300 font-semibold mt-1">{customerName}{usedCredit > 0 ? ` · -${formatCurrency(usedCredit)} crédito` : ''}</p>
+                  <p className="text-[11px] text-blue-300 font-semibold mt-0.5">{customerName}{usedCredit > 0 ? ` · -${formatCurrency(usedCredit)} crédito` : ''}</p>
                 )}
                 {(cardFee > 0) && (
-                  <p className="text-xs text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod}: +{formatCurrency(cardFee)}</p>
+                  <p className="text-[11px] text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod}: +{formatCurrency(cardFee)}</p>
                 )}
               </div>
 
@@ -4240,9 +4240,6 @@ export default function POS() {
                       value = paymentEntries[entryIdx].amount || '';
                       handleChange = (e) => {
                         const v = formatCurrencyInput(e.target.value);
-                        // Campos independentes: digitar numa forma NÃO altera a outra
-                        // (antes reescrevia o outro campo a cada tecla e travava a edição).
-                        // O rótulo "Faltam / Valor completo" guia; o botão Exato completa.
                         setPaymentEntries(prev => prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en));
                       };
                     }
@@ -4257,7 +4254,6 @@ export default function POS() {
                         return;
                       }
                       setPaymentEntries(prev => {
-                        // Adiciona a forma como entrada independente — sem reescrever a primeira
                         const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
                         return [...me, { method: key, amount: v }];
                       });
@@ -4274,27 +4270,24 @@ export default function POS() {
                       onClick={() => {
                         setFocusedPaymentIndex(idx);
                         setPendingPaymentSelectAllKey(key);
-                        // Preenche o campo com o valor que fecha a venda
-                        // (cartão com taxa) — valor entra selecionado para
-                        // digitar por cima; não sobrescreve valor digitado
                         fillPaymentMethod(key);
                       }}
-                      className={`flex items-center gap-3 px-4 py-3 border-b border-blue-800 cursor-pointer transition-colors ${focused ? 'bg-blue-800' : 'hover:bg-blue-900'}`}
+                      className={`flex items-center gap-2.5 px-3.5 py-1.5 sm:py-2 border-b border-blue-800 cursor-pointer transition-colors ${focused ? 'bg-blue-800' : 'hover:bg-blue-900'}`}
                     >
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${focused ? 'bg-amber-500/20' : 'bg-blue-800'}`}>
-                        <Icon className={`w-5 h-5 ${focused ? 'text-amber-300' : 'text-blue-300'}`} />
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${focused ? 'bg-amber-500/20' : 'bg-blue-800'}`}>
+                        <Icon className={`w-4 h-4 ${focused ? 'text-amber-300' : 'text-blue-300'}`} />
                       </div>
                       {(() => {
                         const isCardKey = key === 'Débito' || key === 'Crédito' || key === 'Crédito Parcelado';
                         const cardHint = isCardKey && !hasAmount ? cardChargeForRemaining(key) : 0;
                         return (
                           <div className="flex-1 min-w-0">
-                            <span className="text-[15px] font-semibold text-blue-100 leading-tight">{label}</span>
+                            <span className="text-sm font-semibold text-blue-100 leading-tight block">{label}</span>
                             {cardHint > 0 && (
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setFocusedPaymentIndex(idx); setCardAmount(key, cardHint); }}
-                                className="block text-[13px] font-semibold text-purple-300 hover:text-purple-200 mt-0.5 text-left whitespace-nowrap"
+                                className="block text-xs font-semibold text-purple-300 hover:text-purple-200 mt-0 text-left whitespace-nowrap"
                               >
                                 c/ taxa: {formatCurrency(cardHint)}
                               </button>
@@ -4303,15 +4296,15 @@ export default function POS() {
                         );
                       })()}
                       <div
-                        className={`flex items-center gap-1 border-2 rounded-xl px-2.5 h-11 w-[142px] shrink-0 bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-blue-300'}`}
+                        className={`flex items-center gap-1 border-2 rounded-lg px-2 h-9 w-[130px] shrink-0 bg-white transition-colors ${focused ? 'border-blue-500' : hasAmount ? 'border-emerald-400' : 'border-blue-300'}`}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="text-gray-400 text-sm font-medium">R$</span>
+                        <span className="text-gray-400 text-xs font-medium">R$</span>
                         <input
                           type="text"
                           inputMode="numeric"
                           data-payment-key={key}
-                          className="w-full bg-transparent text-right text-lg font-bold text-gray-800 outline-none"
+                          className="w-full bg-transparent text-right text-base font-bold text-gray-800 outline-none"
                           value={value}
                           onChange={handleChange}
                           onFocus={() => {
@@ -4332,19 +4325,19 @@ export default function POS() {
               </div>
 
               {/* Botoes rapidos */}
-              <div className="px-4 py-3 border-t border-blue-800 shrink-0">
-                <div className="grid grid-cols-3 gap-2">
+              <div className="px-3.5 py-2 border-t border-blue-800 shrink-0">
+                <div className="grid grid-cols-6 gap-1.5">
                   {([10, 20, 50, 100, 200] as const).map(amt => (
                     <button key={amt} type="button"
                       onClick={() => handleQuickAmount(amt)}
-                      className="py-2.5 bg-blue-900 hover:bg-blue-800 active:bg-blue-700 border border-blue-700 rounded-xl text-sm font-bold text-blue-100 transition-colors"
+                      className="py-1.5 bg-blue-900 hover:bg-blue-800 active:bg-blue-700 border border-blue-700 rounded-lg text-xs font-bold text-blue-100 transition-colors"
                     >
                       R$ {amt}
                     </button>
                   ))}
                   <button type="button"
                     onClick={() => handleQuickAmount('exato')}
-                    className="py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-xl text-sm font-bold text-white transition-colors"
+                    className="py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-lg text-xs font-bold text-white transition-colors"
                   >
                     Exato
                   </button>
@@ -4358,22 +4351,22 @@ export default function POS() {
                 const faltam = roundCurrency(Math.max(0, totalToPay - effectiveEntered));
                 const troco = roundCurrency(Math.max(0, effectiveEntered - totalToPay));
                 if (faltam > 0.005) return (
-                  <div className="flex items-center justify-between px-5 py-3 bg-red-500/10 border-t border-red-500/30 shrink-0">
-                    <span className="text-sm font-bold text-red-300">Faltam</span>
-                    <span className="text-xl font-black text-red-300">{formatCurrency(faltam)}</span>
+                  <div className="flex items-center justify-between px-4 py-2 bg-red-500/10 border-t border-red-500/30 shrink-0">
+                    <span className="text-xs sm:text-sm font-bold text-red-300">Faltam</span>
+                    <span className="text-base sm:text-lg font-black text-red-300">{formatCurrency(faltam)}</span>
                   </div>
                 );
                 if (troco > 0.005) {
                   const c = customers.find(cu => cu.id === selectedCustomer);
                   return (
-                    <div className="px-4 py-3 bg-emerald-500/10 border-t border-emerald-500/30 shrink-0 space-y-2">
+                    <div className="px-4 py-2 bg-emerald-500/10 border-t border-emerald-500/30 shrink-0 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-emerald-300">Troco</span>
-                        <span className="text-xl font-black text-emerald-300">{formatCurrency(troco)}</span>
+                        <span className="text-xs sm:text-sm font-bold text-emerald-300">Troco</span>
+                        <span className="text-base sm:text-lg font-black text-emerald-300">{formatCurrency(troco)}</span>
                       </div>
                       {c && (
                         <button onClick={() => setAddChangeAsCredit(v => !v)}
-                          className={`w-full text-left px-3 py-2 rounded-lg border text-xs font-bold flex items-center gap-2 transition-all ${addChangeAsCredit ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-blue-900 border-blue-700 text-blue-200'}`}>
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-2 transition-all ${addChangeAsCredit ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-blue-900 border-blue-700 text-blue-200'}`}>
                           <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${addChangeAsCredit ? 'border-white bg-white' : 'border-blue-400'}`}>
                             {addChangeAsCredit && <span className="text-emerald-600 text-[8px] font-black leading-none">&#10003;</span>}
                           </span>
@@ -4384,22 +4377,22 @@ export default function POS() {
                   );
                 }
                 return (
-                  <div className="flex items-center justify-between px-5 py-3 bg-emerald-500/10 border-t border-emerald-500/30 shrink-0">
-                    <span className="text-sm font-bold text-emerald-300">Valor completo</span>
-                    <span className="text-xl font-black text-emerald-300">&#10003;</span>
+                  <div className="flex items-center justify-between px-4 py-2 bg-emerald-500/10 border-t border-emerald-500/30 shrink-0">
+                    <span className="text-xs sm:text-sm font-bold text-emerald-300">Valor completo</span>
+                    <span className="text-base sm:text-lg font-black text-emerald-300">&#10003;</span>
                   </div>
                 );
               })()}
 
               {/* Rodapé: Fiado + Concluir */}
-              <div className="px-4 pt-3 pb-5 shrink-0 space-y-3 border-t border-blue-800">
+              <div className="px-3.5 pt-2 pb-3 shrink-0 space-y-2 border-t border-blue-800">
                 {/* Fiado */}
                 {selectedCustomer && (
                   <button
                     onClick={() => setPaymentMethod(paymentMethod === 'Pagar Depois' ? 'Pix' : 'Pagar Depois')}
-                    className={`flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl border text-sm font-semibold transition-all ${paymentMethod === 'Pagar Depois' ? 'bg-orange-500/10 border-orange-400 text-orange-300' : 'border-blue-700 text-blue-300 hover:border-blue-500'}`}
+                    className={`flex items-center gap-2 w-full px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all ${paymentMethod === 'Pagar Depois' ? 'bg-orange-500/10 border-orange-400 text-orange-300' : 'border-blue-700 text-blue-300 hover:border-blue-500'}`}
                   >
-                    <span className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'Pagar Depois' ? 'border-orange-500 bg-orange-500' : 'border-blue-500'}`}>
+                    <span className={`w-3.5 h-3.5 rounded border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'Pagar Depois' ? 'border-orange-500 bg-orange-500' : 'border-blue-500'}`}>
                       {paymentMethod === 'Pagar Depois' && <span className="text-white text-[8px] font-black leading-none">✓</span>}
                     </span>
                     Fiado (pagar depois) — {customerName}
@@ -4411,7 +4404,7 @@ export default function POS() {
                 )}
 
                 <Button
-                  className={`pos-pay-confirm w-full h-13 rounded-xl font-black text-base text-white tracking-wide transition-all ${paymentMethod === 'Pagar Depois' ? 'bg-orange-500 hover:bg-orange-600'
+                  className={`pos-pay-confirm w-full h-11 rounded-xl font-black text-sm sm:text-base text-white tracking-wide transition-all ${paymentMethod === 'Pagar Depois' ? 'bg-orange-500 hover:bg-orange-600'
                     : isCheckoutProcessing ? 'bg-blue-800 cursor-not-allowed'
                       : tradeFromSaleId ? 'bg-amber-600 hover:bg-amber-700'
                         : 'bg-emerald-600 hover:bg-emerald-700'
@@ -4425,7 +4418,7 @@ export default function POS() {
                 {!tradeFromSaleId && paymentMethod !== 'Pagar Depois' && (
                   <Button
                     variant="outline"
-                    className="w-full h-11 rounded-xl font-bold text-sm text-amber-300 bg-blue-900 border-amber-500/40 hover:bg-amber-500/10"
+                    className="w-full h-9 rounded-xl font-bold text-xs sm:text-sm text-amber-300 bg-blue-900 border-amber-500/40 hover:bg-amber-500/10"
                     disabled={isCheckoutProcessing || !currentRegister}
                     onClick={() => { setIsPaymentModalOpen(false); handlePreFinalize(); }}
                     title="Salva com comprovante completo; confirme depois com o troco ou a maquininha em Pedidos"

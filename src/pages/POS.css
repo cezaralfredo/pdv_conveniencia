@@ -372,24 +372,24 @@
 .pos-neutral .pos-finalize.bg-blue-800 { background: var(--pos-ink-3) !important; color: #a1a1aa !important; }
 
 /* ── Janela de pagamento ────────────────────────────────────────────── */
-.pos-neutral .pos-pay-modal { border: 0; border-radius: 24px; overflow: hidden; background: #fff; }
+.pos-neutral .pos-pay-modal { border: 0; border-radius: 20px; overflow: hidden; background: #fff; }
 /* Topo escuro inteiro: linha do X + bloco do total (e avisos logo abaixo) */
-.pos-neutral .pos-pay-modal > div:nth-child(1) { padding-top: 14px; background: var(--pos-ink); }
+.pos-neutral .pos-pay-modal > div:nth-child(1) { padding-top: 8px; background: var(--pos-ink); }
 .pos-neutral .pos-pay-modal > div:nth-child(1) button { color: #d4d4d8; }
 .pos-neutral .pos-pay-modal > div:nth-child(1) button:hover { background: var(--pos-ink-2); color: #fff; }
-.pos-neutral .pos-pay-modal > div:nth-child(2) { padding-bottom: 20px; background: var(--pos-ink); }
+.pos-neutral .pos-pay-modal > div:nth-child(2) { padding-bottom: 10px; background: var(--pos-ink); }
 .pos-neutral .pos-pay-modal > div:nth-child(2) .text-amber-300 { color: #fcd34d; }
 .pos-neutral .pos-pay-modal > div:nth-child(2) .text-blue-300 { color: #d4d4d8; }
 .pos-neutral .pos-pay-modal > div:nth-child(2) .text-purple-300 { color: #d8b4fe; }
-.pos-pay-total { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; }
-.pos-pay-total span { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #a1a1aa; }
-.pos-pay-total strong { font-family: var(--pos-display); font-size: 44px; font-weight: 800; line-height: 1; color: #fbbf24; }
+.pos-pay-total { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; }
+.pos-pay-total span { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #a1a1aa; }
+.pos-pay-total strong { font-family: var(--pos-display); font-size: 32px; font-weight: 800; line-height: 1; color: #fbbf24; }
 .pos-neutral .pos-pay-modal .border-blue-800 { border-color: #f0eee9; }
 .pos-neutral .pos-pay-modal .bg-blue-800 { background: var(--pos-amber-soft); }
 .pos-neutral .pos-pay-modal .bg-amber-500\/20 { background: #fef3c7; }
 .pos-neutral .pos-pay-modal .text-blue-100 { color: var(--pos-ink); font-weight: 700; }
 .pos-neutral .pos-pay-modal .border-blue-500 { border-color: var(--pos-ink); }
-.pos-neutral .pos-pay-confirm { height: 56px; border-radius: 16px; font-size: 17px; }
+.pos-neutral .pos-pay-confirm { height: 44px; border-radius: 12px; font-size: 15px; }
 .pos-neutral .pos-pay-confirm.bg-emerald-600 { background: var(--pos-amber) !important; color: var(--pos-ink) !important; }
 .pos-neutral .pos-pay-confirm.bg-emerald-600:hover { background: #fbbf24 !important; }
 
