@@ -1109,8 +1109,9 @@ export default function Catalog() {
               )}
               <div className="flex flex-col">
                 <div className="flex items-baseline">
-                  <span className="cat-display text-[20px] font-black tracking-tight text-stone-900">Geladão</span>
-                  <span className="cat-display text-[20px] font-black tracking-tight text-amber-500 ml-1">Sul</span>
+                  <span className="cat-display text-[20px] font-black tracking-tight text-stone-950">
+                    {settings?.name || 'Geladão Sul'}
+                  </span>
                 </div>
                 {settings?.subtitle && <p className="text-[11px] font-medium text-stone-500 -mt-0.5">{settings.subtitle}</p>}
               </div>
