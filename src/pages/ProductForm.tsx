@@ -553,6 +553,37 @@ export default function ProductForm() {
     }
   };
 
+  const handleSuggestKitName = () => {
+    if (!isKit || kitItems.length === 0) {
+      toast.warning('Adicione produtos na composição do kit primeiro.');
+      return;
+    }
+    // Ordena do item de maior valor para o menor (Bebida principal -> Acompanhamento/Mixer -> Gelo)
+    const sorted = [...kitItems].sort((a, b) => {
+      const compA = products.find(p => p.id === a.productId);
+      const compB = products.find(p => p.id === b.productId);
+      const priceA = Number(compA?.sellPrice || compA?.buyPrice || 0);
+      const priceB = Number(compB?.sellPrice || compB?.buyPrice || 0);
+      return priceB - priceA;
+    });
+
+    const parts = sorted
+      .map(item => {
+        const comp = products.find(p => p.id === item.productId);
+        if (!comp?.name) return '';
+        const qtyPrefix = item.quantity > 1 ? `${item.quantity}X ` : '';
+        return `${qtyPrefix}${comp.name.trim()}`;
+      })
+      .filter(Boolean);
+
+    if (parts.length === 0) return;
+
+    const suggested = `COMBO ${parts.join(' + ')}`.toUpperCase();
+    setName(suggested);
+    if (errorField === 'name') setErrorField(null);
+    toast.success('Nome do combo sugerido aplicado!');
+  };
+
   // ── Taxas iFood (globais em Configurações → Integrações) ──
   const ifoodCfg = getCompanySettings();
   const atacarejoEnabled = getCompanySettings().atacarejoEnabled !== false;
@@ -1137,7 +1168,20 @@ export default function ProductForm() {
               <Button type="button" variant="outline" className="mt-2 h-9 w-32 rounded-[10px] text-[13px] font-extrabold" disabled={isUploadingImage || isSaving} onClick={() => imageInputRef.current?.click()}><Upload className="h-4 w-4"/>{isUploadingImage ? 'Enviando...' : imageUrl ? 'Trocar foto' : 'Enviar foto'}</Button><p className="text-[11px] font-semibold text-stone-500 mt-2 max-w-32">JPG, PNG ou WebP · até 10 MB. Conclua em Salvar produto.</p>
             </div>
             <div className="flex-1">
-              <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">Nome do Produto *</label>
+              <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                <label className="block text-xs font-extrabold text-zinc-700">Nome do Produto *</label>
+                {isKit && kitItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSuggestKitName}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-amber-500/15 text-amber-900 hover:bg-amber-500/25 border border-amber-300 text-[11px] font-extrabold transition-colors cursor-pointer shadow-xs active:scale-95"
+                    title="Gerar nome automático com base nos itens do combo"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                    Sugerir Nome do Combo
+                  </button>
+                )}
+              </div>
               <Input
                 ref={nameRef}
                 value={name}
@@ -1282,9 +1326,22 @@ export default function ProductForm() {
                     </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300/60">
-                  {kitItems.length} {kitItems.length === 1 ? 'item' : 'itens'}
-                </span>
+                <div className="flex items-center gap-2">
+                  {kitItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleSuggestKitName}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-500 text-zinc-950 hover:bg-amber-400 transition-colors shadow-xs active:scale-95 cursor-pointer"
+                      title="Gerar nome do produto a partir dos itens do combo"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Sugerir Nome
+                    </button>
+                  )}
+                  <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300/60">
+                    {kitItems.length} {kitItems.length === 1 ? 'item' : 'itens'}
+                  </span>
+                </div>
               </div>
 
               {/* Campo de Busca de Produtos para o Kit */}
