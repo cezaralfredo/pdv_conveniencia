@@ -218,7 +218,7 @@ export default function Customers() {
 
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
               {/* cabeçalho da tabela */}
-              <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100 text-[11px] uppercase font-bold text-gray-400 tracking-wider">
+              <div className="hidden md:grid grid-cols-[2.2fr_1fr_1.1fr_1fr_auto] gap-3 px-4 py-2.5 bg-gray-50 border-b border-gray-100 text-[11px] uppercase font-bold text-gray-400 tracking-wider">
                 <span>Cliente</span>
                 <span>Compras</span>
                 <span>Total Gasto</span>
@@ -239,7 +239,7 @@ export default function Customers() {
                   return (
                     <div
                       key={customer.id}
-                      className={`group flex flex-col md:grid md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-center gap-3 md:gap-4 px-5 py-4 hover:bg-gray-50 transition-colors cursor-pointer${idx !== 0 ? ' border-t border-gray-100' : ''}`}
+                      className={`group flex flex-col md:grid md:grid-cols-[2.2fr_1fr_1.1fr_1fr_auto] md:items-center gap-2.5 md:gap-3 px-4 py-2.5 sm:py-3 hover:bg-gray-50 transition-colors cursor-pointer${idx !== 0 ? ' border-t border-gray-100' : ''}`}
                       onClick={() => { setCurrentCustomer(customer); setCreditInput(customer.credit ? String(customer.credit).replace('.', ',') : ''); setIsEditing(true); }}
                     >
                       {/* nome + telefone + endereço */}

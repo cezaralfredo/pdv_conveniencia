@@ -130,47 +130,47 @@ export default function Stock() {
 
         {/* Tabela */}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+          <table className="w-full text-xs sm:text-sm text-left">
             <thead>
               <tr className="text-[10px] font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-100">
-                <th className="px-6 py-3">Produto</th>
-                <th className="px-6 py-3">Categoria</th>
-                <th className="px-6 py-3">Preço</th>
-                <th className="px-6 py-3 text-right">Estoque Atual</th>
+                <th className="px-3 sm:px-4 py-2">Produto</th>
+                <th className="px-3 sm:px-4 py-2">Categoria</th>
+                <th className="px-3 sm:px-4 py-2">Preço</th>
+                <th className="px-3 sm:px-4 py-2 text-right">Estoque Atual</th>
               </tr>
             </thead>
             <tbody>
               {lowStockProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-6 py-12 text-center text-gray-400 font-medium">
+                  <td colSpan={4} className="px-4 py-8 text-center text-gray-400 font-medium">
                     Nenhum produto com estoque baixo.
                   </td>
                 </tr>
               ) : (
                 lowStockProducts.map(product => (
                   <tr key={product.id} onClick={() => openStockModal(product)} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors cursor-pointer">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden flex items-center justify-center">
+                    <td className="px-3 sm:px-4 py-2 sm:py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-gray-50 border border-gray-100 shrink-0 overflow-hidden flex items-center justify-center">
                           {product.imageUrl ? (
                             <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
                           ) : (
                             <div
-                              className="w-full h-full flex items-center justify-center text-white font-black text-[11px]"
+                              className="w-full h-full flex items-center justify-center text-white font-black text-[10px]"
                               style={{ backgroundColor: getProductColor(product.name) }}
                             >{getProductInitials(product.name)}</div>
                           )}
                         </div>
                         <div>
-                          <p className="font-bold text-gray-900">{product.name}</p>
+                          <p className="font-bold text-gray-900 leading-tight">{product.name}</p>
                           {product.code && <p className="text-[10px] font-black text-mr-red mt-0.5">{product.code}</p>}
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-gray-600">{product.category || '-'}</td>
-                    <td className="px-6 py-4 font-medium text-gray-900">{formatCurrency(product.sellPrice)}</td>
-                    <td className="px-6 py-4 text-right">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-black inline-flex items-center justify-center min-w-[80px] ${
+                    <td className="px-3 sm:px-4 py-2 sm:py-2.5 text-gray-600">{product.category || '-'}</td>
+                    <td className="px-3 sm:px-4 py-2 sm:py-2.5 font-medium text-gray-900">{formatCurrency(product.sellPrice)}</td>
+                    <td className="px-3 sm:px-4 py-2 sm:py-2.5 text-right">
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-black inline-flex items-center justify-center min-w-[72px] ${
                         product.stock <= 0
                           ? 'bg-red-100 text-red-700 border border-red-200'
                           : 'bg-orange-100 text-orange-700 border border-orange-200'

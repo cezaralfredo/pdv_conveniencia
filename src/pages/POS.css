@@ -372,7 +372,15 @@
 .pos-neutral .pos-finalize.bg-blue-800 { background: var(--pos-ink-3) !important; color: #a1a1aa !important; }
 
 /* ── Janela de pagamento ────────────────────────────────────────────── */
-.pos-neutral .pos-pay-modal { border: 0; border-radius: 20px; overflow: hidden; background: #fff; }
+.pos-neutral .pos-pay-modal {
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #fff;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
 /* Topo escuro inteiro: linha do X + bloco do total (e avisos logo abaixo) */
 .pos-neutral .pos-pay-modal > div:nth-child(1) { padding-top: 8px; background: var(--pos-ink); }
 .pos-neutral .pos-pay-modal > div:nth-child(1) button { color: #d4d4d8; }
@@ -485,12 +493,23 @@
   .pos-neutral .pos-finalize { min-width: 160px; font-size: 15px !important; }
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1279px) and (min-width: 769px) {
   .pos-screen-title { font-size: 20px; }
   .pos-title-block small { display: none; }
   .pos-register-state { font-size: 12px; height: 32px; padding: 0 10px; }
-  .pos-neutral .pos-neutral-header { padding: 8px 14px; gap: 8px; }
-  .pos-add-bar { padding: 8px 14px; }
+  .pos-neutral .pos-neutral-header { padding: 6px 14px; gap: 8px; }
+  .pos-add-bar { padding: 6px 14px; }
+  .pos-add-inner { flex-direction: row; align-items: center; gap: 8px; }
+  .pos-add-product { width: 170px; }
+  .pos-add-actions { margin-left: auto; }
+}
+
+@media (max-width: 768px) {
+  .pos-screen-title { font-size: 18px; }
+  .pos-title-block small { display: none; }
+  .pos-register-state { font-size: 11px; height: 30px; padding: 0 8px; }
+  .pos-neutral .pos-neutral-header { padding: 6px 12px; gap: 6px; }
+  .pos-add-bar { padding: 8px 12px; }
   .pos-add-inner { flex-direction: column; align-items: stretch; gap: 8px; }
   .pos-add-product { width: auto; }
   .pos-add-actions { margin-left: 0; flex-wrap: wrap; }

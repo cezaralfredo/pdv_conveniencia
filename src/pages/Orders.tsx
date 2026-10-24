@@ -803,15 +803,15 @@ export default function Orders() {
 
   // Botões de ação do cartão: secundários neutros, Cancelar em vermelho
   // suave e a ação principal (Finalizar/Confirmar/Despachar) em grafite.
-  const orderBtn = 'flex-1 lg:flex-none h-10 px-3.5 rounded-xl bg-[#f4f3ef] text-zinc-800 text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-[#e7e5df] transition-colors disabled:opacity-50';
-  const orderMainBtn = 'flex-1 lg:flex-none h-10 px-5 rounded-xl bg-zinc-900 text-stone-50 text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition-colors disabled:opacity-50';
+  const orderBtn = 'flex-1 lg:flex-none h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl bg-[#f4f3ef] text-zinc-800 text-xs lg:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-[#e7e5df] transition-colors disabled:opacity-50 whitespace-nowrap';
+  const orderMainBtn = 'flex-1 lg:flex-none h-8 sm:h-9 px-3.5 sm:px-4 rounded-xl bg-zinc-900 text-stone-50 text-xs lg:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition-colors disabled:opacity-50 whitespace-nowrap';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex justify-between items-end gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[34px] leading-none font-extrabold text-zinc-900">Pedidos</h1>
-          <p className="text-sm font-semibold text-stone-600">
+        <div className="space-y-0.5">
+          <h1 className="text-[26px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Pedidos</h1>
+          <p className="text-xs sm:text-sm font-semibold text-stone-600">
             {!dataLoading && filteredOrders.length > 0
               ? `${filteredOrders.length} ${filteredOrders.length === 1 ? 'pedido em aberto' : 'pedidos em aberto'} · finalize, receba ou despache`
               : 'Pedidos salvos no PDV e recebidos do iFood, Zé e catálogo.'}
@@ -819,32 +819,32 @@ export default function Orders() {
         </div>
       </div>
 
-      <Card className="rounded-[22px] overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-[#f0eee9]">
-          <div className="flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
+      <Card className="rounded-[20px] overflow-hidden">
+        <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-[#f0eee9]">
+          <div className="flex flex-col md:flex-row gap-2.5 justify-between items-start md:items-center">
             <div role="tablist" aria-label="Pedidos" className="flex items-center gap-1 rounded-xl bg-[#f4f3ef] p-1">
               <button
                 type="button" role="tab" aria-selected={tab === 'open'} onClick={() => setTab('open')}
-                className={`h-10 px-4 rounded-[10px] text-[14px] font-extrabold inline-flex items-center gap-2 transition-colors ${tab === 'open' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
+                className={`h-8 sm:h-9 px-3 sm:px-4 rounded-[9px] text-xs sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 sm:gap-2 transition-colors ${tab === 'open' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
               >
-                <Clock className="w-4 h-4 text-amber-500" /> Em aberto
-                {filteredOrders.length > 0 && <span className="rounded-md bg-amber-500 px-1.5 text-[11px] text-zinc-900">{filteredOrders.length}</span>}
+                <Clock className="w-3.5 h-3.5 text-amber-500" /> Em aberto
+                {filteredOrders.length > 0 && <span className="rounded-md bg-amber-500 px-1.5 text-[10px] sm:text-[11px] text-zinc-900">{filteredOrders.length}</span>}
               </button>
               {canSeeCancelled && (
                 <button
                   type="button" role="tab" aria-selected={tab === 'cancelled'} onClick={() => setTab('cancelled')}
-                  className={`h-10 px-4 rounded-[10px] text-[14px] font-extrabold inline-flex items-center gap-2 transition-colors ${tab === 'cancelled' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
+                  className={`h-8 sm:h-9 px-3 sm:px-4 rounded-[9px] text-xs sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 sm:gap-2 transition-colors ${tab === 'cancelled' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
                 >
-                  <X className="w-4 h-4 text-red-500" /> Cancelados
+                  <X className="w-3.5 h-3.5 text-red-500" /> Cancelados
                 </button>
               )}
             </div>
             <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-500" />
               <Input
                 aria-label="Buscar pedidos"
                 placeholder="Buscar por cliente ou número"
-                className="pl-11 h-11 border-transparent bg-[#f4f3ef] focus-visible:bg-white"
+                className="pl-10 h-9 sm:h-10 text-xs sm:text-sm border-transparent bg-[#f4f3ef] focus-visible:bg-white"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />

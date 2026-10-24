@@ -281,7 +281,7 @@ const ProductRowDesktop = React.memo(({
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
     <div
-      className="grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-3 items-center px-3 lg:px-5 py-2.5 hover:bg-[#faf9f6] transition-colors group cursor-pointer border-b border-[#f0eee9]"
+      className="grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 items-center px-3 lg:px-5 py-2.5 hover:bg-[#faf9f6] transition-colors group cursor-pointer border-b border-[#f0eee9]"
       onClick={() => onEditModal ? onEditModal(product) : onEdit(product)}
       style={style}
     >
@@ -308,8 +308,8 @@ const ProductRowDesktop = React.memo(({
                 <span className="text-[10px] px-1.5 py-0.5 bg-stone-200 text-zinc-700 rounded-md font-extrabold shrink-0" title="Não aparece no catálogo online">Fora do catálogo</span>
               )}
             </div>
-            {/* Categoria + Unidade inline (hidden on lg, shown on compact) */}
-            <div className="lg:hidden flex items-center gap-1.5 mt-0.5 flex-wrap">
+            {/* Categoria + Unidade inline (hidden on xl, shown on compact) */}
+            <div className="xl:hidden flex items-center gap-1.5 mt-0.5 flex-wrap">
               {product.category && <span className="text-[11px] font-semibold text-zinc-500 truncate">{product.category}</span>}
               {product.unit && <span className="text-[10px] px-1.5 bg-[#f4f3ef] text-zinc-600 font-bold rounded">{product.unit}</span>}
             </div>
@@ -321,8 +321,8 @@ const ProductRowDesktop = React.memo(({
         </div>
       </div>
 
-      {/* CATEGORIA (lg only) */}
-      <div className="hidden lg:block min-w-0">
+      {/* CATEGORIA (xl only) */}
+      <div className="hidden xl:block min-w-0">
         <p className="text-[13px] font-semibold text-zinc-700 truncate">{product.category || '-'}</p>
       </div>
 
@@ -340,8 +340,8 @@ const ProductRowDesktop = React.memo(({
         <StockBadge product={product} productById={productById} />
       </div>
 
-      {/* CUSTO */}
-      <div className="hidden lg:block">
+      {/* CUSTO (xl only) */}
+      <div className="hidden xl:block">
         <span className="text-[13px] text-stone-600 font-bold tabular-nums whitespace-nowrap">{formatCurrency(product.buyPrice)}</span>
       </div>
 
@@ -355,8 +355,8 @@ const ProductRowDesktop = React.memo(({
         title="Clique para editar apenas os preços"
       >
         <div className="flex flex-col gap-0.5">
-          {/* Em telas menores (sm–lg) não tem coluna Custo separada, então mostra aqui */}
-          <p className="lg:hidden text-xs text-stone-600 font-semibold">Custo: {formatCurrency(product.buyPrice)}</p>
+          {/* Em telas menores (sm–xl) não tem coluna Custo separada, então mostra aqui */}
+          <p className="xl:hidden text-xs text-stone-600 font-semibold">Custo: {formatCurrency(product.buyPrice)}</p>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="font-extrabold text-zinc-900 text-[15px] tabular-nums whitespace-nowrap group-hover/price:text-amber-800 transition-colors">
               {formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}
@@ -3013,16 +3013,16 @@ export default function Products() {
               {activeTab === 'produtos' && (
                 <>
                 {/* Headers and List Container */}
-                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-3 px-3 lg:px-5 py-2.5 text-[11px] font-extrabold tracking-wider text-stone-600 uppercase bg-[#f4f3ef]">
+                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 px-3 lg:px-5 py-2.5 text-[11px] font-extrabold tracking-wider text-stone-600 uppercase bg-[#f4f3ef]">
                   <div>Cód</div>
                   <div>Produto</div>
-                  <div className="hidden lg:block">Categoria</div>
+                  <div className="hidden xl:block">Categoria</div>
                   <div className="hidden lg:block">Embalagem</div>
                   <div className="hidden lg:block">Estoque</div>
-                  <div className="hidden lg:block">Custo</div>
+                  <div className="hidden xl:block">Custo</div>
                   <div>
-                    <span className="lg:hidden">Custo / Preço</span>
-                    <span className="hidden lg:inline">Preço</span>
+                    <span className="xl:hidden">Custo / Preço</span>
+                    <span className="hidden xl:inline">Preço</span>
                   </div>
                   <div className="text-right">Ações</div>
                 </div>

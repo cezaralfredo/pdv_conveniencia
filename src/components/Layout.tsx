@@ -28,7 +28,9 @@ export default function Layout() {
   const [awaitingConfirmationCount, setAwaitingConfirmationCount] = useState(
     () => getOrders().filter(o => o.status === 'awaiting_confirmation').length,
   );
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 1280,
+  );
   const [isTogglingCatalog, setIsTogglingCatalog] = useState(false);
   // Stores group IDs that are currently collapsed (groups default to open)
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
@@ -89,8 +91,13 @@ export default function Layout() {
         const role = roles.find(r => r.id === user.roleId);
         setUserRoleName(role?.name || 'Sem Perfil');
         if (!sidebarPrefsLoaded.current && user.settings) {
-          setIsSidebarCollapsed(false);
-          setCollapsedGroups([]);
+          const isCompact = typeof window !== 'undefined' && window.innerWidth < 1280;
+          setIsSidebarCollapsed(user.settings.sidebarCollapsed !== undefined ? user.settings.sidebarCollapsed : isCompact);
+          setCollapsedGroups(user.settings.sidebarExpandedMenus || []);
+        } else if (!sidebarPrefsLoaded.current) {
+          if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+            setIsSidebarCollapsed(true);
+          }
         }
         sidebarPrefsLoaded.current = true;
       }
@@ -98,6 +105,14 @@ export default function Layout() {
 
     loadSettings();
     loadUser();
+
+    // Auto-recolhe a barra ao redimensionar abaixo de 1280px se não houver preferência explícita
+    const handleWindowResize = () => {
+      if (window.innerWidth < 1280 && !sidebarPrefsLoaded.current) {
+        setIsSidebarCollapsed(true);
+      }
+    };
+    window.addEventListener('resize', handleWindowResize);
 
     const onSyncDone = () => setSyncDone(true);
 
@@ -110,6 +125,7 @@ export default function Layout() {
       window.removeEventListener('settingsUpdated', loadSettings);
       window.removeEventListener('rolesUpdated', loadUser);
       window.removeEventListener('initialSyncComplete', onSyncDone);
+      window.removeEventListener('resize', handleWindowResize);
     };
   }, []);
 
@@ -334,8 +350,8 @@ export default function Layout() {
         )}
         {/* Desktop Topbar — some no PDV (tela cheia) */}
         {!isPdvRoute && (
-        <header className="hidden md:flex h-16 bg-white border-b border-[#e7e5df] items-center justify-between gap-4 px-7 shrink-0 z-10">
-          <nav aria-label="Você está em" className="flex min-w-0 items-center gap-2 text-sm font-bold text-stone-500">
+        <header className="hidden md:flex h-13 lg:h-14 xl:h-16 bg-white border-b border-[#e7e5df] items-center justify-between gap-3 px-4 lg:px-5 xl:px-7 shrink-0 z-10">
+          <nav aria-label="Você está em" className="flex min-w-0 items-center gap-1.5 lg:gap-2 text-xs lg:text-sm font-bold text-stone-500">
             {pageInfo.group && pageInfo.group !== pageInfo.label && pageInfo.group !== 'Principal' && (
               <><span className="truncate">{pageInfo.group}</span><span className="text-stone-300">/</span></>
             )}
@@ -349,12 +365,12 @@ export default function Layout() {
               <span className="truncate text-zinc-900">{pageTitle}</span>
             )}
           </nav>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5 lg:gap-4">
             {hasPermission('configuracoes') && (
               <button
                 onClick={toggleCatalog}
                 disabled={isTogglingCatalog}
-                className={`flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${companySettings?.catalogOnline !== false ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-700 hover:bg-red-200'}`}
+                className={`flex h-8 lg:h-9 items-center gap-1.5 lg:gap-2 rounded-full px-2.5 lg:px-3.5 text-xs lg:text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${companySettings?.catalogOnline !== false ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-700 hover:bg-red-200'}`}
                 title="Ligar/desligar pedidos pelo catálogo"
               >
                 <span className={`w-2 h-2 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-600' : 'bg-red-600'}`} />
@@ -364,18 +380,18 @@ export default function Layout() {
             <div className="relative">
               <button
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="flex items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-[#f4f3ef]"
+                className="flex items-center gap-2 lg:gap-3 rounded-xl p-1 lg:p-1.5 transition-colors hover:bg-[#f4f3ef]"
               >
                 <div className="text-right hidden sm:block">
-                  <p className="text-sm font-extrabold text-zinc-900 leading-tight">{currentUser?.name || 'Admin'}</p>
-                  <p className="text-[11px] font-semibold text-stone-500">{userRoleName || 'Administrador'}</p>
+                  <p className="text-xs lg:text-sm font-extrabold text-zinc-900 leading-tight">{currentUser?.name || 'Admin'}</p>
+                  <p className="text-[10px] lg:text-[11px] font-semibold text-stone-500">{userRoleName || 'Administrador'}</p>
                 </div>
                 <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-amber-500 flex items-center justify-center text-zinc-900 font-extrabold">
+                  <div className="w-8 h-8 lg:w-9 lg:h-9 xl:w-10 xl:h-10 rounded-full bg-amber-500 flex items-center justify-center text-zinc-900 text-xs lg:text-sm font-extrabold">
                     {currentUser?.name?.charAt(0).toUpperCase() || 'AD'}
                   </div>
-                  <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-white rounded-full border border-gray-200 flex items-center justify-center">
-                    <ChevronDown size={12} className={cn('text-gray-400 transition-transform duration-200', isUserMenuOpen && 'rotate-180')} />
+                  <div className="absolute -bottom-1 -right-1 w-4 h-4 lg:w-5 lg:h-5 bg-white rounded-full border border-gray-200 flex items-center justify-center">
+                    <ChevronDown size={11} className={cn('text-gray-400 transition-transform duration-200', isUserMenuOpen && 'rotate-180')} />
                   </div>
                 </div>
               </button>
@@ -415,7 +431,7 @@ export default function Layout() {
         )}
 
         {/* Page Content */}
-        <div id="main-scroll-container" className={isPdvRoute ? 'flex-1 overflow-auto p-3 sm:p-4 pb-8 md:p-0' : 'flex-1 overflow-auto p-3 sm:p-4 md:p-6 pb-8 md:pb-6'}>
+        <div id="main-scroll-container" className={isPdvRoute ? 'flex-1 overflow-auto p-2 sm:p-3 md:p-0' : 'flex-1 overflow-auto p-2.5 sm:p-3 md:p-4 xl:p-6 pb-6 md:pb-6'}>
           <div className="w-full h-full">
             <Outlet />
           </div>

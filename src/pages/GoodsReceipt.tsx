@@ -205,39 +205,39 @@ export default function GoodsReceipt() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className="max-w-3xl mx-auto space-y-3.5 sm:space-y-5">
       {/* Header */}
       <div>
-        <h1 className="text-[28px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Recebimento</h1>
-        <p className="text-sm font-semibold text-stone-600 mt-1.5">Dê entrada nos produtos que chegaram do fornecedor.</p>
+        <h1 className="text-[22px] sm:text-[28px] md:text-[32px] leading-none font-extrabold text-zinc-900">Recebimento</h1>
+        <p className="text-xs sm:text-sm font-semibold text-stone-600 mt-1">Dê entrada nos produtos que chegaram do fornecedor.</p>
       </div>
 
       {/* Data + Fornecedor */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">Data do Recebimento</label>
+          <label className="block text-[11px] sm:text-xs font-semibold text-gray-500 mb-1">Data do Recebimento</label>
           <input
             type="date"
             value={entryDate}
             onChange={e => setEntryDate(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+            className="w-full h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-gray-200 text-xs sm:text-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-gray-500 mb-1">Fornecedor (opcional)</label>
+          <label className="block text-[11px] sm:text-xs font-semibold text-gray-500 mb-1">Fornecedor (opcional)</label>
           <input
             type="text"
             value={supplier}
             onChange={e => setSupplier(e.target.value)}
             placeholder="Ex: Distribuidora Alfa"
-            className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+            className="w-full h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-gray-200 text-xs sm:text-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
           />
         </div>
       </div>
 
       {/* Formulário de entrada */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4 shadow-sm">
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Adicionar Produto</p>
+      <div className="bg-white rounded-2xl border border-gray-100 p-3.5 sm:p-5 space-y-3 sm:space-y-4 shadow-sm">
+        <p className="text-[11px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider">Adicionar Produto</p>
 
         {/* Busca de produto */}
         <div className="relative" ref={dropdownRef}>
@@ -254,7 +254,7 @@ export default function GoodsReceipt() {
               }}
               onFocus={() => { if (search && !selectedProduct) setShowDropdown(true); }}
               placeholder="Buscar por nome ou código de barras..."
-              className="w-full h-10 pl-9 pr-4 rounded-xl border border-gray-200 text-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+              className="w-full h-9 sm:h-10 pl-9 pr-4 rounded-xl border border-gray-200 text-xs sm:text-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
             />
           </div>
           {showDropdown && filtered.length > 0 && (
@@ -265,11 +265,11 @@ export default function GoodsReceipt() {
                   type="button"
                   onMouseDown={e => e.preventDefault()}
                   onClick={() => handleSelectProduct(p)}
-                  className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-blue-50 transition-colors text-left"
+                  className="w-full flex items-center justify-between px-3 sm:px-4 py-2 hover:bg-blue-50 transition-colors text-left"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-gray-800">{p.name}</p>
-                    <p className="text-xs text-gray-400">{p.category}</p>
+                    <p className="text-xs sm:text-sm font-semibold text-gray-800">{p.name}</p>
+                    <p className="text-[11px] text-gray-400">{p.category}</p>
                   </div>
                   <span className="text-xs font-bold text-gray-400 shrink-0 ml-4">{p.stock} UN</span>
                 </button>
@@ -281,13 +281,13 @@ export default function GoodsReceipt() {
         {/* Embalagem + Quantidade + Custo */}
         {selectedProduct && (
           <>
-            <div className="grid grid-cols-3 gap-3 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 items-end">
               <div>
-                <label className="block text-xs font-semibold text-gray-500 mb-1">Embalagem</label>
+                <label className="block text-[11px] sm:text-xs font-semibold text-gray-500 mb-1">Embalagem</label>
                 <select
                   value={selectedPkgId}
                   onChange={e => setSelectedPkgId(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+                  className="w-full h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm font-bold text-gray-800 focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
                 >
                   {selectedPackages.map(pkg => (
                     <option key={pkg.id} value={pkg.id}>
@@ -297,7 +297,7 @@ export default function GoodsReceipt() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-500 mb-1">Quantidade</label>
+                <label className="block text-[11px] sm:text-xs font-semibold text-gray-500 mb-1">Quantidade</label>
                 <input
                   ref={qtyRef}
                   type="number"
@@ -305,11 +305,11 @@ export default function GoodsReceipt() {
                   value={qty}
                   onChange={e => setQty(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm font-mono focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+                  className="w-full h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-500 mb-1">
+                <label className="block text-[11px] sm:text-xs font-semibold text-gray-500 mb-1">
                   Custo por {selectedPkg?.label ?? 'embalagem'} (R$)
                 </label>
                 <input
@@ -319,29 +319,29 @@ export default function GoodsReceipt() {
                   onChange={e => setCostInput(formatCurrencyInput(e.target.value))}
                   onKeyDown={handleKeyDown}
                   placeholder="0,00"
-                  className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm font-mono focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
+                  className="w-full h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono focus:border-blue-400 focus:ring-1 focus:ring-blue-300 outline-none"
                 />
               </div>
             </div>
 
             {/* Preview */}
             {costVal > 0 && (
-              <div className="flex gap-3">
-                <div className="flex-1 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-                  <p className="text-xs text-green-600 font-semibold">Entrará no estoque</p>
-                  <p className="text-xl font-black text-green-700">
-                    {totalUnits} <span className="text-sm font-bold">UN</span>
+              <div className="flex gap-2.5 sm:gap-3">
+                <div className="flex-1 bg-green-50 border border-green-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5">
+                  <p className="text-[11px] sm:text-xs text-green-600 font-semibold">Entrará no estoque</p>
+                  <p className="text-lg sm:text-xl font-black text-green-700">
+                    {totalUnits} <span className="text-xs sm:text-sm font-bold">UN</span>
                   </p>
                   {(selectedPkg?.qty ?? 1) > 1 && (
-                    <p className="text-xs text-green-500 mt-0.5">
+                    <p className="text-[10px] sm:text-xs text-green-500 mt-0.5">
                       {qtyNum} × {selectedPkg?.qty} UN
                     </p>
                   )}
                 </div>
-                <div className="flex-1 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-                  <p className="text-xs text-amber-600 font-semibold">Custo unitário</p>
-                  <p className="text-xl font-black text-amber-700">{formatCurrency(unitCost)}</p>
-                  <p className="text-xs text-amber-500 mt-0.5">
+                <div className="flex-1 bg-amber-50 border border-amber-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5">
+                  <p className="text-[11px] sm:text-xs text-amber-600 font-semibold">Custo unitário</p>
+                  <p className="text-lg sm:text-xl font-black text-amber-700">{formatCurrency(unitCost)}</p>
+                  <p className="text-[10px] sm:text-xs text-amber-500 mt-0.5">
                     {formatCurrency(costVal * qtyNum)} total
                   </p>
                 </div>
@@ -354,7 +354,7 @@ export default function GoodsReceipt() {
           type="button"
           onClick={handleAddToList}
           disabled={!selectedProduct || costVal <= 0}
-          className="w-full h-11 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed text-stone-50 font-extrabold text-sm flex items-center justify-center gap-2 transition-colors"
+          className="w-full h-9 sm:h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed text-stone-50 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
         >
           <Plus className="w-4 h-4" />
           Adicionar à Lista
@@ -402,14 +402,14 @@ export default function GoodsReceipt() {
             ))}
           </ul>
 
-          <div className="px-5 py-4 border-t border-gray-100">
+          <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-t border-gray-100">
             <button
               type="button"
               onClick={handleConfirm}
               disabled={saving}
-              className="w-full h-12 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-base flex items-center justify-center gap-2 transition-colors"
+              className="w-full h-10 sm:h-11 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
             >
-              <CheckCircle className="w-5 h-5" />
+              <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5" />
               {saving
                 ? 'Salvando...'
                 : `Confirmar Recebimento (${pendingItems.length} produto${pendingItems.length !== 1 ? 's' : ''})`}

@@ -426,15 +426,15 @@ export default function Sales() {
   const cardFees = salesSummary.total - salesSummary.netReal;
   const margin = salesSummary.total > 0 ? (salesSummary.profit / salesSummary.total) * 100 : 0;
   const periodBtn = (active: boolean) =>
-    `h-9 px-3.5 rounded-[9px] text-[13px] font-extrabold transition-colors ${active ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`;
-  const actionBtn = 'h-[34px] w-[34px] rounded-[9px] flex items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors';
+    `h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-[9px] text-xs sm:text-[13px] font-extrabold transition-colors ${active ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`;
+  const actionBtn = 'h-[30px] w-[30px] sm:h-[34px] sm:w-[34px] rounded-[8px] sm:rounded-[9px] flex items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors';
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-500 pb-safe">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[34px] leading-none font-extrabold text-zinc-900">Vendas</h1>
-          <p className="text-sm font-semibold text-stone-600">Todas as vendas finalizadas no PDV e nos pedidos.</p>
+    <div className="space-y-4 animate-in fade-in duration-500 pb-safe">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-2.5">
+        <div className="space-y-0.5">
+          <h1 className="text-[26px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Vendas</h1>
+          <p className="text-xs sm:text-sm font-semibold text-stone-600">Todas as vendas finalizadas no PDV e nos pedidos.</p>
         </div>
         {!dataLoading && salesWindowDays > 0 && salesWindowDays < 90 && (
           <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-900">
@@ -625,16 +625,16 @@ export default function Sales() {
 
         {/* Desktop table */}
         <div className="hidden sm:block overflow-x-auto">
-          <table className="w-full text-sm text-left">
+          <table className="w-full text-xs sm:text-sm text-left">
             <thead>
               <tr>
-                <th className="px-5 py-2.5">Horário</th>
-                <th className="px-3 py-2.5">Cliente</th>
-                <th className="px-3 py-2.5">Vendedor</th>
-                <th className="px-3 py-2.5">Itens</th>
-                <th className="px-3 py-2.5">Pagamento</th>
-                <th className="px-3 py-2.5 text-right">Total</th>
-                <th className="px-5 py-2.5 text-right">Ações</th>
+                <th className="px-3 sm:px-4 py-2">Horário</th>
+                <th className="px-2.5 sm:px-3 py-2">Cliente</th>
+                <th className="px-2.5 sm:px-3 py-2">Vendedor</th>
+                <th className="px-2.5 sm:px-3 py-2">Itens</th>
+                <th className="px-2.5 sm:px-3 py-2">Pagamento</th>
+                <th className="px-2.5 sm:px-3 py-2 text-right">Total</th>
+                <th className="px-3 sm:px-4 py-2 text-right">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -649,38 +649,38 @@ export default function Sales() {
                   transition={{ delay: Math.min(index, 12) * 0.03 }}
                   className={`border-b border-[#f0eee9] align-top transition-colors ${cancelled ? 'bg-red-50/50' : 'hover:bg-[#faf9f6]'}`}
                 >
-                  <td className="px-5 py-3 whitespace-nowrap">
+                  <td className="px-3 sm:px-4 py-2 sm:py-2.5 whitespace-nowrap">
                     <div className="flex flex-col">
-                      <span className={`text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-zinc-400' : 'text-zinc-900'}`}>
+                      <span className={`text-[14px] sm:text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-zinc-400' : 'text-zinc-900'}`}>
                         {d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                       </span>
-                      <span className="text-xs font-semibold text-zinc-500">{d.toLocaleDateString('pt-BR')}</span>
+                      <span className="text-[11px] sm:text-xs font-semibold text-zinc-500">{d.toLocaleDateString('pt-BR')}</span>
                     </div>
                   </td>
-                  <td className="px-3 py-3">
-                    <span className="text-sm font-bold text-zinc-700">{getCustomerName(sale)}</span>
+                  <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
+                    <span className="text-xs sm:text-sm font-bold text-zinc-700">{getCustomerName(sale)}</span>
                   </td>
-                  <td className="px-3 py-3">
-                    <span className="text-sm font-semibold text-zinc-600 whitespace-nowrap">{sellerNameOf(sale)}</span>
+                  <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
+                    <span className="text-xs sm:text-sm font-semibold text-zinc-600 whitespace-nowrap">{sellerNameOf(sale)}</span>
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
                     <div className="flex flex-col gap-0.5">
                       {sale.items.map((rawItem, idx) => {
                         const item = resolveItemData(rawItem);
                         return (
-                          <div key={idx} className="text-[13px] font-semibold text-zinc-700">
+                          <div key={idx} className="text-xs sm:text-[13px] font-semibold text-zinc-700">
                             {item.quantity}× {formatProductDisplay(item.name, item.unit, item.boxQuantity)}
                           </div>
                         );
                       })}
                       {sale.deliveryFee ? (
-                        <div className="text-xs font-semibold text-zinc-500 mt-1 pt-1 border-t border-[#f0eee9]">
+                        <div className="text-[11px] sm:text-xs font-semibold text-zinc-500 mt-1 pt-1 border-t border-[#f0eee9]">
                           Taxa de entrega: {formatCurrency(sale.deliveryFee)}
                         </div>
                       ) : null}
                     </div>
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
                     {cancelled ? (
                       <span className="inline-flex items-center rounded-lg bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-800">
                         Cancelada
@@ -689,10 +689,10 @@ export default function Sales() {
                       <PaymentChip method={sale.paymentMethod} />
                     )}
                   </td>
-                  <td className="px-3 py-3 text-right whitespace-nowrap">
-                    <span className={`text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
+                  <td className="px-2.5 sm:px-3 py-2 sm:py-2.5 text-right whitespace-nowrap">
+                    <span className={`text-[14px] sm:text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-3 sm:px-4 py-2 sm:py-2.5">
                     <div className="flex items-center justify-end gap-1">
                       <button type="button" className={actionBtn} onClick={() => setSelectedSale(sale)} title="Ver venda" aria-label="Ver venda">
                         <Eye className="h-4 w-4" />

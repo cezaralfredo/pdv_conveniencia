@@ -852,7 +852,7 @@ export default function Dashboard() {
               </div>
               {hasOpenScope ? (
                 <>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 dash-cash-grid">
                   {[
                     { label: 'SALDO INICIAL', value: cashOpeningBalance, cls: 'text-zinc-900' },
                     { label: 'ENTRADAS', value: totalIn, cls: 'text-green-700' },
@@ -880,7 +880,7 @@ export default function Dashboard() {
                 <h2 className="m-0 text-xl font-extrabold" style={display}>Financeiro</h2>
                 {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/fluxo-caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver fluxo de caixa</button>}
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-3 dash-financial-grid">
                 <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
                   <span className={labelCls}>A RECEBER</span>
                   <span className="text-lg font-extrabold tabular-nums">{formatCurrency(totalPendingReceivables)}</span>

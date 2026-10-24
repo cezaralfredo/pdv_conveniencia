@@ -569,39 +569,39 @@ export default function Settings() {
 
   return (
     <div className="w-full h-full animate-in fade-in duration-500">
-      <div className="mb-6">
-        <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Configurações</h2>
-        <p className="text-sm font-semibold text-stone-600 mt-1.5">Gerencie os dados da sua empresa, usuários, perfis, sistema e integrações.</p>
+      <div className="mb-4 sm:mb-6">
+        <h2 className="text-[22px] sm:text-[28px] md:text-[32px] leading-none font-display font-extrabold text-zinc-900">Configurações</h2>
+        <p className="text-xs sm:text-sm font-semibold text-stone-600 mt-1 sm:mt-1.5">Gerencie os dados da sua empresa, usuários, perfis, sistema e integrações.</p>
       </div>
 
-      <div className="flex space-x-2 mb-6 bg-white p-1 rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
+      <div className="flex space-x-1.5 sm:space-x-2 mb-4 sm:mb-6 bg-white p-1 rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
         <button 
           onClick={() => setActiveTab('empresa')} 
-          className={`flex-1 py-2.5 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-2 ${activeTab === 'empresa' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
+          className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'empresa' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
         >
           <Store className="w-4 h-4" /> Dados da Empresa
         </button>
         <button 
           onClick={() => setActiveTab('usuarios')} 
-          className={`flex-1 py-2.5 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-2 ${activeTab === 'usuarios' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
+          className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'usuarios' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
         >
           <Users className="w-4 h-4" /> Usuários
         </button>
         <button 
           onClick={() => setActiveTab('perfis')} 
-          className={`flex-1 py-2.5 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-2 ${activeTab === 'perfis' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
+          className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'perfis' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
         >
           <Shield className="w-4 h-4" /> Perfis
         </button>
         <button 
           onClick={() => setActiveTab('sistema')} 
-          className={`flex-1 py-2.5 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-2 ${activeTab === 'sistema' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
+          className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'sistema' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
         >
           <Database className="w-4 h-4" /> Sistema
         </button>
         <button 
           onClick={() => setActiveTab('integracoes')} 
-          className={`flex-1 py-2.5 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-2 ${activeTab === 'integracoes' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
+          className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'integracoes' ? 'bg-mr-red text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}
         >
           <Zap className="w-4 h-4" /> Integrações
         </button>
@@ -615,7 +615,7 @@ export default function Settings() {
               Dados da Empresa
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-6">
+          <CardContent className="p-4 sm:p-6">
             <form onSubmit={handleSave} className="space-y-6">
               
               <div className="flex flex-col sm:flex-row gap-6 items-start">
@@ -1494,7 +1494,7 @@ export default function Settings() {
                   {editingCategoryId ? 'Editar Categoria' : 'Nova Categoria'}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-6">
+              <CardContent className="p-4 sm:p-6">
                 <form onSubmit={handleSaveCategory} className="space-y-4">
                   <div className="space-y-2">
                     <label className="text-xs font-extrabold text-zinc-700">Nome da Categoria *</label>
@@ -1588,7 +1588,7 @@ export default function Settings() {
                   {editingUnitId ? 'Editar Unidade' : 'Nova Unidade'}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-6">
+              <CardContent className="p-4 sm:p-6">
                 <form onSubmit={handleSaveUnit} className="space-y-4">
                   <div className="space-y-2">
                     <label className="text-xs font-extrabold text-zinc-700">Nome da Unidade *</label>
@@ -1684,7 +1684,7 @@ export default function Settings() {
                   {editingUserId ? 'Editar Usuário' : 'Novo Usuário'}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-6">
+              <CardContent className="p-4 sm:p-6">
                 <form onSubmit={handleSaveUser} className="space-y-4">
                   <div className="space-y-2">
                     <label className="text-xs font-extrabold text-zinc-700">Nome Completo *</label>
@@ -1831,7 +1831,7 @@ export default function Settings() {
                   {editingRoleId ? 'Editar Perfil' : 'Novo Perfil'}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-6">
+              <CardContent className="p-4 sm:p-6">
                 <form onSubmit={handleSaveRole} className="space-y-4">
                   <div className="space-y-2">
                     <label className="text-xs font-extrabold text-zinc-700">Nome do Perfil *</label>
@@ -1948,7 +1948,7 @@ export default function Settings() {
                 Menu
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-semibold text-gray-900">Mostrar PDV 2 no menu</h3>
@@ -1990,7 +1990,7 @@ export default function Settings() {
                 Sincronização e Organização
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-6 space-y-8">
+            <CardContent className="p-4 sm:p-6 space-y-6 sm:space-y-8">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-lg font-semibold text-gray-900">Renumerar Códigos</h3>
@@ -2037,7 +2037,7 @@ export default function Settings() {
                 Zona de Perigo
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-lg font-semibold text-gray-900">Zerar Dados do Sistema</h3>
@@ -2096,7 +2096,7 @@ export default function Settings() {
                 </button>
               </div>
             </CardHeader>
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-100 flex items-center justify-between gap-4">
                 <div className="flex-1">
                   <h4 className="text-sm font-bold text-red-900 mb-1">Ainda não tem credenciais?</h4>
@@ -2221,7 +2221,7 @@ export default function Settings() {
                 </button>
               </div>
             </CardHeader>
-            <CardContent className="p-6">
+            <CardContent className="p-4 sm:p-6">
               <div className="mb-6 p-4 rounded-xl bg-yellow-50 border border-yellow-200 flex items-center justify-between gap-4">
                 <div className="flex-1">
                   <h4 className="text-sm font-bold text-yellow-900 mb-1">Acesso ao Zé Delivery</h4>

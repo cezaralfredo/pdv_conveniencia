@@ -320,24 +320,24 @@ export default function Reports() {
   })();
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-500 max-w-6xl mx-auto">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Relatórios</h2>
-          <p className="text-sm font-semibold text-stone-600 mt-1.5">Análise de desempenho e métricas do negócio.</p>
+          <h2 className="text-[26px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Relatórios</h2>
+          <p className="text-xs sm:text-sm font-semibold text-stone-600 mt-1">Análise de desempenho e métricas do negócio.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <Button 
             onClick={() => setShowDetailedSales(true)} 
             variant="outline"
-            className="h-11 px-4"
+            className="h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm"
           >
             <FileText className="h-4 w-4" /> Ver vendas
           </Button>
           <Button
             onClick={() => printA4Section('reports-lucro-real-print')}
             variant="outline"
-            className="h-11 px-4"
+            className="h-9 sm:h-10 px-3 sm:px-4 text-xs sm:text-sm"
           >
             <Printer className="h-4 w-4" /> Imprimir lucro real
           </Button>

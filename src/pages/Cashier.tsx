@@ -907,34 +907,34 @@ export default function Cashier() {
           <Button
             onClick={() => setShowHistory(true)}
             variant="outline"
-            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
           >
             <Clock className="h-4 w-4" /> Histórico
           </Button>
           <Button
             onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}
             variant="outline"
-            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
           >
             <FileText className="h-4 w-4" /> Resumo
           </Button>
           <Button
             onClick={() => handlePrintClosedRegister(currentRegister, 'sales')}
             variant="outline"
-            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
           >
             <FileText className="h-4 w-4" /> Lista de vendas
           </Button>
           <Button
             onClick={() => handlePrintClosedRegister(currentRegister, 'both')}
             variant="outline"
-            className="h-10 px-3.5 flex-1 sm:flex-none text-[13px]"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
           >
             <Printer className="h-4 w-4" /> Resumo + vendas
           </Button>
           <Button
             onClick={() => { setCountedCash(''); setIsClosing(true); }}
-            className="h-10 px-4 flex-1 sm:flex-none text-[13px] font-extrabold bg-red-600 text-white hover:bg-red-700"
+            className="h-8 sm:h-9 px-3 sm:px-4 flex-1 sm:flex-none text-xs sm:text-[13px] font-extrabold bg-red-600 text-white hover:bg-red-700"
           >
             <Lock className="h-4 w-4" /> Fechar caixa
           </Button>

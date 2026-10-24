@@ -111,4 +111,19 @@
     width: 34px !important;
     height: 34px !important;
   }
+
+  /* ── Blocos de Caixa e Financeiro ── */
+  .dash-cash-grid,
+  .dash-financial-grid {
+    gap: 8px !important;
+  }
+  .dash-cash-grid > div,
+  .dash-financial-grid > div {
+    padding: 8px 10px !important;
+    border-radius: 12px !important;
+  }
+  .dash-cash-grid .text-lg,
+  .dash-financial-grid .text-lg {
+    font-size: 14px !important;
+  }
 }
