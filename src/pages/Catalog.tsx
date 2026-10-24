@@ -1158,67 +1158,7 @@ export default function Catalog() {
         </div>
       </header>
 
-      {/* ── Categorias (celular) ── */}
-      <nav aria-label="Categorias" className={`sticky top-0 z-30 transition-all bg-white border-b border-stone-200/60 lg:hidden ${scrolled ? 'shadow-[0_2px_10px_rgba(0,0,0,0.06)]' : ''}`}>
-        <div className="cat-scroll flex gap-2 overflow-x-auto px-4 py-2.5">
-          {categories.map(category => {
-            const active = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                ref={el => { if (el) chipRefs.current.set(category, el); else chipRefs.current.delete(category); }}
-                type="button"
-                onClick={() => goToCategory(category)}
-                aria-pressed={active}
-                className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition-all ${
-                  active
-                    ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
-                    : 'border-stone-200/90 bg-white text-stone-700 hover:border-amber-300'
-                }`}
-              >
-                {category === 'Todos' || category === 'Ofertas' || category === 'Kit' ? (category === 'Kit' ? 'Kits e Combos' : category) : prettyCategory(category)}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
       <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-7">
-        {/* ── Categorias (computador) ── */}
-        <nav aria-label="Categorias" className="sticky top-6 hidden max-h-[calc(100vh-48px)] w-[220px] shrink-0 flex-col gap-1 self-start overflow-y-auto pb-6 lg:flex">
-          <span className="px-3 pb-2 text-[11px] font-black tracking-widest text-stone-400 uppercase">CATEGORIAS</span>
-          {categories.map(category => {
-            const active = selectedCategory === category;
-            const count = category === 'Todos'
-              ? filteredProducts.length
-              : category === 'Ofertas'
-              ? filteredProducts.filter(p => promoOf(p)).length
-              : category === 'Kit'
-              ? filteredProducts.filter(p => p.isKit).length
-              : filteredProducts.filter(p => p.category === category).length;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => goToCategory(category)}
-                aria-pressed={active}
-                className={`flex h-10 items-center justify-between rounded-xl px-3 text-left text-xs transition-all ${
-                  active
-                    ? 'bg-amber-500 text-white font-black shadow-sm'
-                    : 'bg-white hover:bg-stone-50 text-stone-700 font-bold border border-stone-200/70'
-                }`}
-              >
-                <span className="truncate">{category === 'Kit' ? 'Kits e Combos' : category === 'Todos' || category === 'Ofertas' ? category : prettyCategory(category)}</span>
-                {count > 0 && (
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-stone-100 text-stone-500'}`}>
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
         <main className="min-w-0 flex-1 pb-32 lg:pb-12">
           {/* Aviso de loja fechada / pedidos pausados */}
           {isOrderingBlocked && (
