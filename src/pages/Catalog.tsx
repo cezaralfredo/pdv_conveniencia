@@ -766,7 +766,7 @@ export default function Catalog() {
       list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: showAllOffers ? others : [], more: others.length });
     }
     const kits = filteredProducts.filter(p => p.isKit);
-    if (kits.length > 0 && categories.includes('Kit')) list.push({ key: 'Kit', title: 'Kits', deals: [], products: kits });
+    if (kits.length > 0) list.push({ key: 'Kit', title: 'Kits e Combos', deals: [], products: kits });
     for (const category of categories) {
       if (category === 'Todos' || category === 'Ofertas' || category === 'Kit') continue;
       const items = filteredProducts.filter(p => p.category === category);
@@ -1128,7 +1128,7 @@ export default function Catalog() {
                 aria-pressed={active}
                 className={`flex h-[42px] items-center justify-between rounded-xl px-3 text-left text-sm transition ${active ? 'bg-white font-extrabold shadow-[0_1px_2px_rgba(24,24,27,0.06)]' : 'font-semibold hover:bg-white/60'}`}
               >
-                <span className="truncate">{category === 'Kit' ? 'Kits' : category === 'Todos' || category === 'Ofertas' ? category : prettyCategory(category)}</span>
+                <span className="truncate">{category === 'Kit' ? 'Kits e Combos' : category === 'Todos' || category === 'Ofertas' ? category : prettyCategory(category)}</span>
               </button>
             );
           })}

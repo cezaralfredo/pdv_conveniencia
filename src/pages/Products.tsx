@@ -111,7 +111,7 @@ const StockBadge = React.memo(({ product, productById }: { product: Product, pro
       }
 
       if (minStock <= 0) return <span className={`${baseClasses} bg-red-100 text-red-800`}>Indisponível</span>;
-      return <span className={`${baseClasses} bg-purple-100 text-purple-800`}>{minStock} kits</span>;
+      return <span className={`${baseClasses} bg-amber-100 text-amber-900 border border-amber-300`}>{minStock} kits</span>;
     }
     const stock = product.stock;
     const label = formatStockDisplay(stock, product.boxQuantity, product.isWeighted, product.boxType).replace(' em estoque', '').toLowerCase();
@@ -155,7 +155,7 @@ const ProductRowMobile = React.memo(({
               {product.code && <span className="text-[10px] font-extrabold text-zinc-500 bg-[#f4f3ef] px-1.5 py-0.5 rounded shrink-0">{product.code}</span>}
               <span className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</span>
               {product.isKit && (
-                <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded-md font-extrabold uppercase shrink-0">Kit</span>
+                <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
               {product.hideFromCatalog && (
                 <span className="text-[10px] px-1.5 py-0.5 bg-stone-200 text-zinc-700 rounded-md font-extrabold shrink-0">Fora do catálogo</span>
@@ -302,7 +302,7 @@ const ProductRowDesktop = React.memo(({
             <div className="flex items-center gap-1.5 min-w-0">
               <p className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</p>
               {product.isKit && (
-                <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded-md font-extrabold uppercase shrink-0">Kit</span>
+                <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
               {product.hideFromCatalog && (
                 <span className="text-[10px] px-1.5 py-0.5 bg-stone-200 text-zinc-700 rounded-md font-extrabold shrink-0" title="Não aparece no catálogo online">Fora do catálogo</span>
@@ -1720,7 +1720,7 @@ export default function Products() {
                       >
                         {tab.label}
                         {tab.id === 'kit' && isKit && (
-                          <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-purple-500 text-white text-[9px] font-black align-middle">{kitItems.length}</span>
+                          <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-zinc-900 text-[9px] font-black align-middle">{kitItems.length}</span>
                         )}
                       </button>
                     ))}
@@ -2020,8 +2020,8 @@ export default function Products() {
                         title="Clique para buscar imagem no Google"
                       >
                         {isUploadingImage ? (
-                          <div className="flex flex-col items-center gap-2 text-purple-400">
-                            <span className="w-8 h-8 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
+                          <div className="flex flex-col items-center gap-2 text-amber-500">
+                            <span className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
                             <span className="text-[10px] font-semibold">Carregando...</span>
                           </div>
                         ) : currentProduct.imageUrl && !imageUrlError ? (
@@ -2071,7 +2071,7 @@ export default function Products() {
                       <div className="space-y-1">
                         <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">
                           URL da Imagem
-                          {isUploadingImage && <span className="ml-1 text-purple-500 normal-case font-normal">resolvendo...</span>}
+                          {isUploadingImage && <span className="ml-1 text-amber-600 normal-case font-normal">resolvendo...</span>}
                         </label>
                         <Input
                           className="h-9 rounded-xl bg-gray-50 border-gray-200 focus:bg-white focus:ring-mr-red focus:border-mr-red transition-colors text-xs"
@@ -2740,7 +2740,7 @@ export default function Products() {
                   <div className="space-y-4 bg-gray-50 p-6 rounded-3xl border border-gray-100">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className={`p-2 rounded-lg ${isKit ? 'bg-purple-100 text-purple-600' : 'bg-gray-100 text-gray-400'}`}>
+                        <div className={`p-2 rounded-lg ${isKit ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-400'}`}>
                           <Package className="w-5 h-5" />
                         </div>
                         <div>
@@ -2751,7 +2751,7 @@ export default function Products() {
                       <button
                         type="button"
                         onClick={() => setIsKit(!isKit)}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${isKit ? 'bg-purple-600' : 'bg-gray-200'}`}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${isKit ? 'bg-amber-500' : 'bg-gray-200'}`}
                       >
                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isKit ? 'translate-x-6' : 'translate-x-1'}`} />
                       </button>
@@ -2781,13 +2781,13 @@ export default function Products() {
                                       }
                                       setKitSearch('');
                                     }}
-                                    className="w-full p-3 text-left hover:bg-purple-50 flex items-center justify-between border-b border-gray-50 last:border-0"
+                                    className="w-full p-3 text-left hover:bg-amber-50 flex items-center justify-between border-b border-gray-50 last:border-0"
                                   >
                                     <div>
                                       <div className="text-sm font-bold">{p.name}</div>
                                       <div className="text-[10px] text-gray-500">Custo: {formatCurrency(p.buyPrice)}</div>
                                     </div>
-                                    <Plus size={14} className="text-purple-600" />
+                                    <Plus size={14} className="text-amber-600" />
                                   </button>
                                 ))}
                             </div>
@@ -2842,7 +2842,7 @@ export default function Products() {
                           const kitProfit = kitSell - kitCost;
                           const kitMargin = kitSell > 0 ? (kitProfit / kitSell) * 100 : 0;
                           return (
-                            <div className="p-4 bg-purple-600 text-white rounded-2xl shadow-lg shadow-purple-600/20 space-y-3">
+                            <div className="p-4 bg-amber-500 text-zinc-900 rounded-2xl shadow-lg shadow-amber-500/20 space-y-3">
                               {/* Custo */}
                               <div className="flex justify-between items-center">
                                 <span className="text-xs font-bold uppercase opacity-80">Custo Total do Kit</span>

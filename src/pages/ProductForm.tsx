@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Tag } from '@/components/ui/tag';
 import { toast } from 'sonner';
 import {
-  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X, Calculator
+  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X, Calculator, Gift, Sparkles, Search, Check, AlertCircle, RefreshCw
 } from 'lucide-react';
 import { QuickPriceModal } from '@/components/QuickPriceModal';
 
@@ -198,6 +198,12 @@ export default function ProductForm() {
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
   const [boxTypeInput, setBoxTypeInput] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
 
+  // ── Kit / Combo State ──
+  const [isKit, setIsKit] = useState<boolean>(() => id ? !!getProducts().find(p => p.id === id)?.isKit : false);
+  const [kitItems, setKitItems] = useState<{ productId: string; quantity: number }[]>([]);
+  const [kitSearch, setKitSearch] = useState('');
+  const [autoSyncCost, setAutoSyncCost] = useState(true);
+
   const [isSaving, setIsSaving] = useState(false);
   const [showQuickPriceModal, setShowQuickPriceModal] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -279,6 +285,10 @@ export default function ProductForm() {
     setIsActive(true);
     setMinStockInput('0');
     setBoxQuantityInput('1');
+    setIsKit(false);
+    setKitItems([]);
+    setKitSearch('');
+    setAutoSyncCost(true);
 
     setIsSaving(false);
     setActiveStep('dados');
@@ -396,8 +406,28 @@ export default function ProductForm() {
       (p.promoPrice && p.promoPrice > 0) ||
       (p.boxQuantity && p.boxQuantity > 1)
     ));
+    setIsKit(!!p.isKit);
+    if (p.isKit && Array.isArray(p.kitItems) && p.kitItems.length > 0) {
+      setKitItems(p.kitItems);
+    } else {
+      setKitItems([]);
+    }
     setLoadError(null);
     setFormReady(true);
+  }, [existingProduct]);
+
+  // Se o kit vier sem kitItems na lista rápida, busca os itens no endpoint individual
+  useEffect(() => {
+    if (existingProduct?.isKit && (!existingProduct.kitItems || existingProduct.kitItems.length === 0)) {
+      apiFetch(`/api/products/${existingProduct.id}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data?.kitItems && Array.isArray(data.kitItems) && data.kitItems.length > 0) {
+            setKitItems(data.kitItems);
+          }
+        })
+        .catch(() => {});
+    }
   }, [existingProduct]);
 
   // Timeout de segurança: se o produto não carregar em 8s (ex: falha de rede), mostra erro
@@ -419,6 +449,109 @@ export default function ProductForm() {
   const atacarejoPrice = parseCurrency(atacarejoPriceInput) || 0;
   const ifoodPrice = parseCurrency(ifoodPriceInput) || 0;
   const promoPrice = parseCurrency(promoPriceInput) || 0;
+
+  // ── Cálculos e Helpers do Kit ──
+  const totalKitCost = useMemo(() => {
+    if (!isKit || kitItems.length === 0) return 0;
+    return kitItems.reduce((acc, item) => {
+      const comp = products.find(p => p.id === item.productId);
+      const unitCost = Number(comp?.buyPrice) || 0;
+      return acc + unitCost * item.quantity;
+    }, 0);
+  }, [isKit, kitItems, products]);
+
+  const kitVirtualStock = useMemo(() => {
+    if (!isKit || kitItems.length === 0) return 0;
+    const batches = kitItems.map(item => {
+      const comp = products.find(p => p.id === item.productId);
+      if (!comp) return 0;
+      const stock = Number(comp.stock) || 0;
+      if (item.quantity <= 0) return 0;
+      return Math.floor(stock / item.quantity);
+    });
+    if (batches.length === 0) return 0;
+    return Math.max(0, Math.min(...batches));
+  }, [isKit, kitItems, products]);
+
+  const kitLimitingComponent = useMemo(() => {
+    if (!isKit || kitItems.length === 0) return null;
+    let minBatch = Infinity;
+    let limiting: { product: Product; maxKits: number; neededPerKit: number } | null = null;
+    for (const item of kitItems) {
+      const comp = products.find(p => p.id === item.productId);
+      if (!comp) continue;
+      const stock = Number(comp.stock) || 0;
+      const maxKits = item.quantity > 0 ? Math.floor(stock / item.quantity) : 0;
+      if (maxKits < minBatch) {
+        minBatch = maxKits;
+        limiting = { product: comp, maxKits, neededPerKit: item.quantity };
+      }
+    }
+    return limiting;
+  }, [isKit, kitItems, products]);
+
+  // Sincroniza o custo do kit no campo buyPriceInput quando autoSyncCost estiver ativo
+  useEffect(() => {
+    if (isKit && autoSyncCost && totalKitCost > 0) {
+      setBuyPriceInput(totalKitCost.toFixed(2).replace('.', ','));
+    }
+  }, [isKit, autoSyncCost, totalKitCost]);
+
+  // Lista de produtos elegíveis para adicionar ao kit (não-kits e diferentes do produto atual)
+  const filteredKitComponents = useMemo(() => {
+    const q = kitSearch.trim().toLowerCase();
+    if (!q) return [];
+    return products.filter(p => {
+      if (p.isKit) return false;
+      if (existingProduct && p.id === existingProduct.id) return false;
+      return (
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q) ||
+        (p.barcode || '').toLowerCase().includes(q) ||
+        (p.code != null && String(p.code).includes(q))
+      );
+    }).slice(0, 10);
+  }, [products, kitSearch, existingProduct]);
+
+  const handleAddKitItem = (comp: Product) => {
+    setKitItems(prev => {
+      const idx = prev.findIndex(item => item.productId === comp.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+        return next;
+      }
+      return [...prev, { productId: comp.id, quantity: 1 }];
+    });
+    setKitSearch('');
+    toast.success(`${comp.name} adicionado ao kit!`);
+  };
+
+  const handleUpdateKitItemQty = (productId: string, val: number, isAbsolute = false) => {
+    setKitItems(prev => {
+      return prev.map(item => {
+        if (item.productId !== productId) return item;
+        const newQty = isAbsolute ? val : item.quantity + val;
+        return { ...item, quantity: Math.max(0.1, Number(newQty.toFixed(2))) };
+      });
+    });
+  };
+
+  const handleRemoveKitItem = (productId: string) => {
+    setKitItems(prev => prev.filter(item => item.productId !== productId));
+  };
+
+  const handleToggleKit = (enabled: boolean) => {
+    setIsKit(enabled);
+    if (enabled) {
+      setBaseUnit('UN');
+      if (!category) {
+        const existingKitCat = categories.find(c => /kit|combo/i.test(c.name));
+        if (existingKitCat) setCategory(existingKitCat.name);
+        else setCategory('Kits e Combos');
+      }
+    }
+  };
 
   // ── Taxas iFood (globais em Configurações → Integrações) ──
   const ifoodCfg = getCompanySettings();
@@ -647,6 +780,11 @@ export default function ProductForm() {
     if (isUploadingImage) { toast.error('Aguarde o envio da foto antes de salvar.'); return; }
     if (isSaving) return;
     if (!name.trim()) { toast.warning('Informe o nome do produto.'); focusField(nameRef, 'name'); return; }
+    if (isKit && kitItems.length === 0) {
+      toast.error('Adicione pelo menos um produto na composição do kit!');
+      setErrorField('kitItems');
+      return;
+    }
     if (!buyPriceInput) { toast.warning('Informe o preço de custo.'); focusField(buyPriceRef, 'buyPrice'); return; }
     if (!sellPriceInput || sellPriceInput === '0' || sellPriceInput === '0,00') {
       toast.warning('Informe o campo obrigatório: Preço Varejo');
@@ -662,7 +800,7 @@ export default function ProductForm() {
     // muito a janela de corrida em relação a formulários abertos por minutos.
     const prevStock = existingProduct?.stock ?? 0;
     let finalStock = currentStock;
-    if (existingProduct && currentStock !== prevStock) {
+    if (existingProduct && currentStock !== prevStock && !isKit) {
       const stockDelta = roundStock(currentStock - prevStock);
       if (stockDelta !== 0) {
         const stockResult = await adjustProductStock([{
@@ -687,12 +825,12 @@ export default function ProductForm() {
       code: existingProduct?.code,
       name: name.trim(),
       description: description.trim() || undefined,
-      category,
-      unit: baseUnit,
+      category: category || (isKit ? 'Kits e Combos' : ''),
+      unit: isKit ? 'UN' : baseUnit,
       buyPrice: parseCurrency(buyPriceInput),
       sellPrice: parseCurrency(sellPriceInput),
-      isWeighted: (['KG','G','L','ML'] as string[]).includes(baseUnit),
-      pricePerKg: (['KG','G','L','ML'] as string[]).includes(baseUnit) ? (parseCurrency(pricePerKgInput) || 0) : 0,
+      isWeighted: !isKit && (['KG','G','L','ML'] as string[]).includes(baseUnit),
+      pricePerKg: !isKit && (['KG','G','L','ML'] as string[]).includes(baseUnit) ? (parseCurrency(pricePerKgInput) || 0) : 0,
       packageWeightGrams: parseFloat(packageWeightGramsInput) || 0,
       wholesalePrice: parseCurrency(wholesalePriceInput),
       wholesaleMinQty: parseInt(wholesaleMinQtyInput) || 0,
@@ -714,12 +852,13 @@ export default function ProductForm() {
       superPromo,
       isActive,
       hideFromCatalog,
-      stock: finalStock,
+      stock: isKit ? kitVirtualStock : finalStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
       imageUrl: imageUrl || undefined,
-      purchaseHistory,
-      isKit: existingProduct?.isKit ?? false,
+      purchaseHistory: isKit ? [] : purchaseHistory,
+      isKit: isKit,
+      kitItems: isKit ? kitItems.map(ki => ({ productId: ki.productId, quantity: Number(ki.quantity) || 1 })) : [],
     };
 
     if (!existingProduct) {
@@ -727,7 +866,7 @@ export default function ProductForm() {
       product.code = maxCode + 1;
       // Produto novo: sem risco de concorrência (registro ainda não existe),
       // grava direto — o ajuste atômico acima só se aplica a produtos existentes.
-      if (currentStock > 0) {
+      if (!isKit && currentStock > 0) {
         (product as any)._movementType   = 'purchase_entry';
         (product as any)._movementReason = purchaseHistory[0]?.supplier || 'Entrada de estoque';
       }
@@ -911,6 +1050,43 @@ export default function ProductForm() {
           </button>
         </div>
 
+        {/* Seletor Tipo: Produto Individual vs Kit / Combo */}
+        <div className="mt-3 flex items-center justify-between flex-wrap gap-3 p-3.5 bg-white rounded-2xl border border-[#e7e5df]">
+          <div className="min-w-0">
+            <span className="text-[11px] font-extrabold text-stone-500 uppercase tracking-wider block">Tipo de Produto</span>
+            <p className="text-sm font-extrabold text-zinc-900">
+              {isKit ? '🎁 Kit / Combo de Bebidas' : '📦 Produto Individual'}
+            </p>
+            <p className="text-xs font-semibold text-stone-500 mt-0.5">
+              {isKit
+                ? 'Composto por outros itens (ex: Gin + Energético + Gelo). Baixa automática no estoque real dos componentes.'
+                : 'Produto vendido individualmente ou em fardo/caixa com estoque próprio.'}
+            </p>
+          </div>
+          <div className="flex p-1 rounded-xl bg-[#f4f3ef] border border-[#e7e5df]">
+            <button
+              type="button"
+              onClick={() => handleToggleKit(false)}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold transition-all ${
+                !isKit ? 'bg-white text-zinc-900 shadow-sm' : 'text-stone-600 hover:text-zinc-900'
+              }`}
+            >
+              <Package className="w-4 h-4" />
+              Produto Individual
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleKit(true)}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold transition-all ${
+                isKit ? 'bg-amber-500 text-zinc-900 shadow-sm' : 'text-stone-600 hover:text-zinc-900'
+              }`}
+            >
+              <Gift className="w-4 h-4" />
+              Kit / Combo
+            </button>
+          </div>
+        </div>
+
         {/* Navegação por seções — só no mobile (no desktop tudo fica visível em 2 colunas) */}
         <div className="lg:hidden sticky top-0 z-20 -mx-1 px-1 py-2 bg-[#f4f3ef]/95 backdrop-blur-sm">
           <div className="flex gap-2 overflow-x-auto hide-scrollbar">
@@ -1030,32 +1206,39 @@ export default function ProductForm() {
             </div>
             <div>
               <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">Unidade de Medida</label>
-              <div role="group" aria-label="Unidade de medida" className="flex gap-1 rounded-xl bg-[#f4f3ef] p-1">
-                {(['UN', 'KG', 'G', 'L', 'ML'] as const).map(u => (
-                  <button
-                    key={u}
-                    type="button"
-                    aria-pressed={baseUnit === u}
-                    onClick={() => handleBaseUnitChange(u)}
-                    className={`flex-1 h-[34px] rounded-[9px] text-[13px] font-extrabold transition-colors ${
-                      baseUnit === u
-                        ? 'bg-zinc-900 text-stone-50'
-                        : 'text-zinc-700 hover:bg-white'
-                    }`}
-                  >
-                    {u}
-                  </button>
-                ))}
-                {!(['UN', 'KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
-                  <button
-                    type="button"
-                    className="flex-1 h-[34px] rounded-[9px] bg-zinc-900 text-stone-50 text-[13px] font-extrabold"
-                    title={`Unidade atual: ${baseUnit}`}
-                  >
-                    {baseUnit}
-                  </button>
-                )}
-              </div>
+              {isKit ? (
+                <div className="h-11 px-3.5 rounded-xl bg-[#f4f3ef] border border-[#d6d3cc] flex items-center justify-between text-xs font-extrabold text-zinc-800">
+                  <span>UN (Unidade)</span>
+                  <span className="text-[10px] text-amber-900 bg-amber-100 font-bold px-2 py-0.5 rounded border border-amber-300">Kit / Combo</span>
+                </div>
+              ) : (
+                <div role="group" aria-label="Unidade de medida" className="flex gap-1 rounded-xl bg-[#f4f3ef] p-1">
+                  {(['UN', 'KG', 'G', 'L', 'ML'] as const).map(u => (
+                    <button
+                      key={u}
+                      type="button"
+                      aria-pressed={baseUnit === u}
+                      onClick={() => handleBaseUnitChange(u)}
+                      className={`flex-1 h-[34px] rounded-[9px] text-[13px] font-extrabold transition-colors ${
+                        baseUnit === u
+                          ? 'bg-zinc-900 text-stone-50'
+                          : 'text-zinc-700 hover:bg-white'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                  {!(['UN', 'KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
+                    <button
+                      type="button"
+                      className="flex-1 h-[34px] rounded-[9px] bg-zinc-900 text-stone-50 text-[13px] font-extrabold"
+                      title={`Unidade atual: ${baseUnit}`}
+                    >
+                      {baseUnit}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1084,58 +1267,315 @@ export default function ProductForm() {
             </div>
           </div>
 
-          {/* ── Estoque (coluna esquerda) ── */}
-          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-[#f0eee9] pt-5">
-            <h2 className="font-display text-[19px] font-extrabold text-zinc-900 mb-3">Estoque</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">
-                  Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
-                </label>
+          {/* ── Montagem e Composição do Kit ── */}
+          {isKit && (
+            <div className="rounded-2xl border-2 border-amber-300/80 bg-gradient-to-b from-amber-50/50 to-white p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-900 flex items-center justify-center font-extrabold">
+                    <Gift className="w-5 h-5 text-amber-800" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-[16px] text-zinc-900">Composição do Kit</h3>
+                    <p className="text-xs font-semibold text-stone-600">
+                      Adicione os itens do combo (ex: gelo, gin, energético)
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300/60">
+                  {kitItems.length} {kitItems.length === 1 ? 'item' : 'itens'}
+                </span>
+              </div>
+
+              {/* Campo de Busca de Produtos para o Kit */}
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
                 <Input
-                  value={stockDisplayInput}
-                  onFocus={() => setStockDisplayInput(
-                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                      ? String(currentStock).replace('.', ',')
-                      : String(currentStock)
-                  )}
-                  onChange={e => {
-                    setStockDisplayInput(e.target.value);
-                    const raw = e.target.value.replace(',', '.');
-                    const parsed = parseFloat(raw);
-                    if (!isNaN(parsed) && parsed >= 0) {
-                      setCurrentStock((['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                        ? Math.round(parsed * 1000) / 1000
-                        : Math.round(parsed));
-                    } else if (e.target.value === '') {
-                      setCurrentStock(0);
-                    }
-                  }}
-                  onBlur={() => setStockDisplayInput(
-                    (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
-                      ? currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
-                      : String(currentStock)
-                  )}
-                  placeholder={(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) ? 'Ex: 37,500' : 'Ex: 480'}
-                  className="h-11 text-base font-bold tabular-nums"
+                  type="text"
+                  value={kitSearch}
+                  onChange={e => setKitSearch(e.target.value)}
+                  placeholder="Buscar produto para adicionar (ex: Gelo, Gin, Energético)..."
+                  className="h-11 pl-10 pr-8 text-sm font-semibold rounded-xl border border-amber-200 bg-white shadow-xs focus:border-amber-500 focus:ring-amber-500/20"
                 />
-                {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
-                  <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
+                {kitSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setKitSearch('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-zinc-700"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+
+                {/* Dropdown com resultados da busca */}
+                {kitSearch.trim().length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl shadow-xl border border-stone-200 max-h-64 overflow-y-auto divide-y divide-stone-100">
+                    {filteredKitComponents.length > 0 ? (
+                      filteredKitComponents.map(comp => (
+                        <div
+                          key={comp.id}
+                          className="p-2.5 hover:bg-amber-50/60 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                          onClick={() => handleAddKitItem(comp)}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-stone-100 shrink-0 overflow-hidden flex items-center justify-center">
+                              {comp.imageUrl ? (
+                                <img src={comp.imageUrl} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                <Package className="w-4 h-4 text-stone-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-zinc-900 truncate">{comp.name}</p>
+                              <p className="text-[11px] text-stone-500 font-semibold">
+                                Estoque: {comp.stock} {comp.unit || 'UN'} · Custo: {formatCurrency(comp.buyPrice)}
+                              </p>
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 px-3 rounded-lg text-xs font-extrabold bg-amber-500 text-zinc-900 hover:bg-amber-600 shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar
+                          </Button>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center text-xs font-semibold text-stone-500">
+                        Nenhum produto encontrado com "{kitSearch}"
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
-              <div>
-                <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">
-                  Estoque Mínimo <span className="text-gray-400 font-normal">({baseUnit})</span>
-                </label>
-                <Input
-                  value={minStockInput}
-                  onChange={e => setMinStockInput(e.target.value.replace(/[^0-9,\.]/g, ''))}
-                  placeholder="0"
-                  className="h-11 text-base font-bold tabular-nums"
-                />
-                <p className="text-xs text-gray-400 mt-1">Alerta quando estoque ficar abaixo deste valor</p>
-              </div>
+
+              {/* Lista de itens selecionados */}
+              {kitItems.length > 0 ? (
+                <div className="space-y-2">
+                  {kitItems.map((item, index) => {
+                    const comp = products.find(p => p.id === item.productId);
+                    const compBuyPrice = Number(comp?.buyPrice) || 0;
+                    const lineTotal = compBuyPrice * item.quantity;
+                    const compStock = Number(comp?.stock) || 0;
+                    const maxKitsWithComp = item.quantity > 0 ? Math.floor(compStock / item.quantity) : 0;
+
+                    return (
+                      <div
+                        key={item.productId || index}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white border border-stone-200 shadow-xs"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-xl bg-stone-100 shrink-0 overflow-hidden flex items-center justify-center">
+                            {comp?.imageUrl ? (
+                              <img src={comp.imageUrl} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <Package className="w-5 h-5 text-stone-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-extrabold text-zinc-900 truncate">
+                              {comp ? comp.name : 'Produto removido'}
+                            </p>
+                            <p className="text-[11px] font-semibold text-stone-500 flex items-center gap-1.5 flex-wrap">
+                              <span>Custo unit.: {formatCurrency(compBuyPrice)}</span>
+                              <span>·</span>
+                              <span className={maxKitsWithComp <= 0 ? 'text-red-600 font-bold' : 'text-stone-600'}>
+                                Estoque: {compStock} un (rende {maxKitsWithComp} kits)
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Quantidade no Kit */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center rounded-lg border border-stone-200 bg-stone-50">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateKitItemQty(item.productId, -1)}
+                              className="w-8 h-8 flex items-center justify-center text-stone-600 hover:bg-stone-200 rounded-l-lg transition-colors font-bold text-sm"
+                              title="Diminuir quantidade"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min="0.1"
+                              step="1"
+                              value={item.quantity}
+                              onChange={e => handleUpdateKitItemQty(item.productId, Math.max(0.1, parseFloat(e.target.value) || 0), true)}
+                              className="w-12 h-8 text-center text-xs font-black text-zinc-900 bg-white border-x border-stone-200 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateKitItemQty(item.productId, 1)}
+                              className="w-8 h-8 flex items-center justify-center text-stone-600 hover:bg-stone-200 rounded-r-lg transition-colors font-bold text-sm"
+                              title="Aumentar quantidade"
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          {/* Subtotal do item */}
+                          <div className="w-20 text-right">
+                            <span className="text-[10px] uppercase font-bold text-stone-400 block leading-tight">Subtotal</span>
+                            <span className="text-xs font-extrabold text-zinc-900 tabular-nums">
+                              {formatCurrency(lineTotal)}
+                            </span>
+                          </div>
+
+                          {/* Botão de Excluir */}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveKitItem(item.productId)}
+                            className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ml-1"
+                            title="Remover do kit"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-6 px-4 text-center rounded-xl border border-dashed border-amber-300 bg-amber-50/30">
+                  <Gift className="w-8 h-8 text-amber-500/70 mx-auto mb-2" />
+                  <p className="text-xs font-extrabold text-zinc-800">Seu kit ainda não tem produtos</p>
+                  <p className="text-[11px] font-semibold text-stone-500 mt-0.5">
+                    Busque acima para adicionar Gin, Gelo, Energético ou qualquer outro item ao combo.
+                  </p>
+                </div>
+              )}
+
+              {/* Resumo do Custo e Estoque Virtual do Kit */}
+              {kitItems.length > 0 && (
+                <div className="pt-3 border-t border-amber-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Custo Total */}
+                  <div className="p-3 rounded-xl bg-amber-100/60 border border-amber-200">
+                    <span className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wide block">
+                      Custo Total dos Componentes
+                    </span>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-xl font-black text-amber-950 tabular-nums">
+                        {formatCurrency(totalKitCost)}
+                      </span>
+                      <span className="text-[11px] font-semibold text-amber-800">
+                        soma de {kitItems.length} {kitItems.length === 1 ? 'item' : 'itens'}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-amber-800 font-semibold mt-1">
+                      ✓ Sincronizado automaticamente no Preço de Custo
+                    </p>
+                  </div>
+
+                  {/* Estoque Disponível */}
+                  <div className="p-3 rounded-xl bg-stone-100 border border-stone-200">
+                    <span className="text-[11px] font-extrabold text-zinc-700 uppercase tracking-wide block">
+                      Estoque Virtual Disponível
+                    </span>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className={`text-xl font-black tabular-nums ${kitVirtualStock > 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                        {kitVirtualStock} {kitVirtualStock === 1 ? 'kit pronto' : 'kits prontos'}
+                      </span>
+                    </div>
+                    {kitLimitingComponent ? (
+                      <p className="text-[10px] text-stone-600 font-semibold mt-1 truncate" title={kitLimitingComponent.product.name}>
+                        Item limitante: <strong className="text-zinc-800">{kitLimitingComponent.product.name}</strong> ({kitLimitingComponent.maxKits} kits máx)
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              )}
             </div>
+          )}
+
+          {/* ── Estoque (coluna esquerda) ── */}
+          <div ref={secRefs.estoque} className="scroll-mt-16 border-t border-[#f0eee9] pt-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-[19px] font-extrabold text-zinc-900">
+                {isKit ? 'Estoque do Kit (Virtual)' : 'Estoque'}
+              </h2>
+              {isKit && (
+                <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold border ${
+                  kitVirtualStock > 0
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-red-50 text-red-700 border-red-200'
+                }`}>
+                  {kitVirtualStock > 0 ? `${kitVirtualStock} kits disponíveis hoje` : 'Sem estoque no momento'}
+                </span>
+              )}
+            </div>
+            {isKit ? (
+              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <Package className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-extrabold text-amber-950">
+                      O estoque de combos é gerido automaticamente pelo sistema
+                    </p>
+                    <p className="text-xs text-amber-900/90 leading-relaxed mt-1">
+                      Você não precisa dar entrada manual de estoque neste kit. O estoque disponível ({kitVirtualStock} kits) é calculado em tempo real com base nos ingredientes do combo. Ao registrar uma venda no PDV ou receber um pedido pelo Catálogo, o sistema dá baixa imediata de cada componente no estoque individual da distribuidora.
+                    </p>
+                  </div>
+                </div>
+                {kitLimitingComponent && (
+                  <div className="pt-2.5 mt-2 border-t border-amber-200 text-xs font-semibold text-amber-950">
+                    ⚠️ Ingrediente limitante atual: <strong className="font-extrabold text-amber-900">{kitLimitingComponent.product.name}</strong> (permite montar no máximo {kitLimitingComponent.maxKits} kits).
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">
+                    Estoque Atual <span className="text-gray-400 font-normal">({baseUnit})</span>
+                  </label>
+                  <Input
+                    value={stockDisplayInput}
+                    onFocus={() => setStockDisplayInput(
+                      (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                        ? String(currentStock).replace('.', ',')
+                        : String(currentStock)
+                    )}
+                    onChange={e => {
+                      setStockDisplayInput(e.target.value);
+                      const raw = e.target.value.replace(',', '.');
+                      const parsed = parseFloat(raw);
+                      if (!isNaN(parsed) && parsed >= 0) {
+                        setCurrentStock((['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                          ? Math.round(parsed * 1000) / 1000
+                          : Math.round(parsed));
+                      } else if (e.target.value === '') {
+                        setCurrentStock(0);
+                      }
+                    }}
+                    onBlur={() => setStockDisplayInput(
+                      (['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit)
+                        ? currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+                        : String(currentStock)
+                    )}
+                    placeholder={(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) ? 'Ex: 37,500' : 'Ex: 480'}
+                    className="h-11 text-base font-bold tabular-nums"
+                  />
+                  {(['KG', 'G', 'L', 'ML'] as string[]).includes(baseUnit) && (
+                    <p className="text-xs text-gray-400 mt-1">Use vírgula para decimais. Ex: 37,500 = 37.5 {baseUnit}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">
+                    Estoque Mínimo <span className="text-gray-400 font-normal">({baseUnit})</span>
+                  </label>
+                  <Input
+                    value={minStockInput}
+                    onChange={e => setMinStockInput(e.target.value.replace(/[^0-9,\.]/g, ''))}
+                    placeholder="0"
+                    className="h-11 text-base font-bold tabular-nums"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Alerta quando estoque ficar abaixo deste valor</p>
+                </div>
+              </div>
+            )}
           </div>
           </div>
 
@@ -1160,13 +1600,33 @@ export default function ProductForm() {
             {/* ── Custo + Venda ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
               <div>
-                <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">Preço de Custo *</label>
+                <label className="block text-xs font-extrabold text-zinc-700 mb-1.5 flex items-center justify-between">
+                  <span>Preço de Custo *</span>
+                  {isKit && totalKitCost > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBuyPriceInput(totalKitCost.toFixed(2).replace('.', ','));
+                        setAutoSyncCost(true);
+                        toast.success(`Custo do kit recalculado para ${formatCurrency(totalKitCost)}`);
+                      }}
+                      className="text-[11px] font-bold text-amber-800 hover:text-amber-950 flex items-center gap-1 transition-colors"
+                      title="Recalcular custo baseado na soma dos itens"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Recalcular
+                    </button>
+                  )}
+                </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
                   <Input
                     ref={buyPriceRef}
                     value={buyPriceInput}
-                    onChange={e => setBuyPriceInput(formatCurrencyInput(e.target.value))}
+                    onChange={e => {
+                      setBuyPriceInput(formatCurrencyInput(e.target.value));
+                      if (isKit) setAutoSyncCost(false);
+                    }}
                     placeholder="0,00"
                     className={`h-12 pl-10 text-[17px] font-extrabold tabular-nums ${errorField === 'buyPrice' ? 'border-red-400 ring-2 ring-red-200' : ''}`}
                   />
@@ -1175,7 +1635,7 @@ export default function ProductForm() {
               <div>
                 <label className="block text-xs font-extrabold text-zinc-700 mb-1.5">
                   Preço de Venda *
-                  <Tag className="ml-1.5 align-middle">por UN</Tag>
+                  <Tag className="ml-1.5 align-middle">{isKit ? 'por Kit' : 'por UN'}</Tag>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
@@ -1187,17 +1647,66 @@ export default function ProductForm() {
                     className={`h-12 pl-10 text-[17px] font-extrabold tabular-nums ${errorField === 'sellPrice' ? 'border-red-400 ring-2 ring-red-200' : 'border-2 border-zinc-900'}`}
                   />
                 </div>
-                {boxTotalHint(sellPrice)}
+                {!isKit && boxTotalHint(sellPrice)}
               </div>
             </div>
 
+            {/* Atalhos rápidos de margem para o Kit */}
+            {isKit && (
+              <div className="mb-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                <span className="text-[11px] font-extrabold text-amber-950 block mb-1.5 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                  Sugestão rápida de Preço de Venda por Margem:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[25, 30, 40, 50, 70, 100].map(pct => {
+                    const cost = buyPrice > 0 ? buyPrice : totalKitCost;
+                    const suggested = cost * (1 + pct / 100);
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        disabled={cost <= 0}
+                        onClick={() => {
+                          setSellPriceInput(suggested.toFixed(2).replace('.', ','));
+                          toast.success(`Preço ajustado para +${pct}% sobre custo (${formatCurrency(suggested)})`);
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white hover:bg-amber-100/80 border border-amber-300 text-amber-950 disabled:opacity-40 transition-colors shadow-2xs"
+                      >
+                        +{pct}% ({formatCurrency(suggested)})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Lucro do preço de venda em destaque */}
             {buyPrice > 0 && sellPrice > 0 && (() => {
-              const l = sellPrice - buyPrice; const m = (l / sellPrice) * 100; const p = l >= 0;
+              const l = sellPrice - buyPrice;
+              const m = (l / sellPrice) * 100;
+              const markup = (l / buyPrice) * 100;
+              const p = l >= 0;
               return (
-                <div className={`flex items-center justify-between gap-3 mb-3 px-3.5 py-3 rounded-[14px] border ${p ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
-                  <span className="text-[13px] font-extrabold">{p ? 'Lucro por unidade' : 'Prejuízo por unidade'}</span>
-                  <span className="text-[15px] font-extrabold tabular-nums">{p ? '+ ' : ''}{formatCurrency(l)} · {m.toFixed(1).replace('.', ',')}%</span>
+                <div className={`flex items-center justify-between gap-3 mb-3 px-3.5 py-3 rounded-[14px] border ${p ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+                  <div>
+                    <span className="text-[13px] font-extrabold block">
+                      {isKit ? (p ? 'Lucro Líquido no Kit' : 'Prejuízo no Kit') : (p ? 'Lucro por unidade' : 'Prejuízo por unidade')}
+                    </span>
+                    {isKit && (
+                      <span className="text-[11px] font-semibold opacity-85 block">
+                        Markup sobre custo: {markup.toFixed(1).replace('.', ',')}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[16px] font-black tabular-nums block">
+                      {p ? '+ ' : ''}{formatCurrency(l)}
+                    </span>
+                    <span className="text-xs font-bold tabular-nums opacity-90">
+                      Margem: {m.toFixed(1).replace('.', ',')}%
+                    </span>
+                  </div>
                 </div>
               );
             })()}

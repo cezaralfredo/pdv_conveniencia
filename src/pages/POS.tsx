@@ -3125,10 +3125,17 @@ export default function POS() {
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="pos-result-name">{product.name}</p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="pos-result-name truncate">{product.name}</p>
+                          {product.isKit && (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-extrabold uppercase border border-amber-500/30">
+                              Kit
+                            </span>
+                          )}
+                        </div>
                         <div className="pos-result-meta">
                           <span className={`pos-stock ${inactive || outOfStock ? 'is-off' : lowStock ? 'is-low' : 'is-ok'}`}>
-                            {inactive ? 'Desativado' : outOfStock ? 'Sem estoque' : formatStockDisplay(getEffectiveStock(product), product.boxQuantity, product.isWeighted, product.boxType)}
+                            {inactive ? 'Desativado' : outOfStock ? 'Sem estoque' : product.isKit ? `${getEffectiveStock(product)} kits` : formatStockDisplay(getEffectiveStock(product), product.boxQuantity, product.isWeighted, product.boxType)}
                           </span>
                           {product.code != null && String(product.code) !== '' && <span>Cód. {product.code}</span>}
                         </div>
@@ -3178,11 +3185,32 @@ export default function POS() {
                 <div className="pos-add-thumb"><Package className="w-6 h-6" /></div>
               )}
               <div className="min-w-0">
-                <p className="pos-add-name">{selectedProductForAdd.name}</p>
+                <div className="flex items-center gap-2">
+                  <p className="pos-add-name">{selectedProductForAdd.name}</p>
+                  {selectedProductForAdd.isKit && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase border border-amber-500/40">
+                      Kit / Combo
+                    </span>
+                  )}
+                </div>
                 <p className="pos-add-meta">
                   {selectedProductForAdd.code != null && String(selectedProductForAdd.code) !== '' ? `Cód. ${selectedProductForAdd.code} · ` : ''}
-                  {formatStockDisplay(getEffectiveStock(selectedProductForAdd), selectedProductForAdd.boxQuantity, selectedProductForAdd.isWeighted, selectedProductForAdd.boxType)}
+                  {selectedProductForAdd.isKit
+                    ? `${getEffectiveStock(selectedProductForAdd)} kits disponíveis`
+                    : formatStockDisplay(getEffectiveStock(selectedProductForAdd), selectedProductForAdd.boxQuantity, selectedProductForAdd.isWeighted, selectedProductForAdd.boxType)}
                 </p>
+                {selectedProductForAdd.isKit && selectedProductForAdd.kitItems && selectedProductForAdd.kitItems.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {selectedProductForAdd.kitItems.map((ki, idx) => {
+                      const comp = products.find(p => p.id === ki.productId);
+                      return (
+                        <span key={idx} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-950/80 text-[10px] font-semibold text-blue-200 border border-blue-800">
+                          <strong className="text-amber-300">{ki.quantity}x</strong> {comp ? comp.name : 'Item'}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
             {selectedProductForAdd.isWeighted ? (
@@ -3511,7 +3539,14 @@ export default function POS() {
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
-                              <p className={`text-xs font-semibold text-white truncate leading-tight w-full ${(inactive || (!inactive && product.promoActive && product.promoPrice > 0)) ? 'pr-9' : ''}`}>{product.name}</p>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className={`text-xs font-semibold text-white truncate leading-tight flex-1 ${(inactive || (!inactive && product.promoActive && product.promoPrice > 0)) ? 'pr-9' : ''}`}>{product.name}</p>
+                                {product.isKit && (
+                                  <span className="shrink-0 px-1 py-0.2 rounded bg-amber-500/25 text-amber-300 text-[8px] font-black uppercase border border-amber-500/40">
+                                    Kit
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-amber-300 font-bold text-sm tabular-nums">{formatCurrency(displayPrice)}</p>
                               {product.boxType === 'fardo' && product.boxPrice > 0 ? (
                                 <p className="text-[9px] font-semibold text-green-400 mt-[-2px]">
@@ -3527,7 +3562,7 @@ export default function POS() {
                                 </p>
                               ) : null}
                               <p className={`text-[10px] truncate w-full ${inactive ? 'text-blue-400' : outOfStock ? 'text-red-400' : 'text-blue-300'}`}>
-                                {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
+                                {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : product.isKit ? `${getEffectiveStock(product)} kits disp.` : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
                               </p>
                             </div>
                             {inactive && (
