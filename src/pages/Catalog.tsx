@@ -1180,37 +1180,7 @@ export default function Catalog() {
         </div>
       </header>
 
-      {/* ── Pílulas de Categoria Deslizantes (Sticky) ── */}
-      {!isSearching && categories.length > 1 && (
-        <nav aria-label="Categorias" className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200/80 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
-          <div className="cat-scroll flex gap-2 overflow-x-auto px-4 py-2.5 mx-auto max-w-[1440px] lg:px-8">
-            {categories.map(category => {
-              const active = selectedCategory === category;
-              const Icon = getCategoryIcon(category);
-              const label = category === 'Todos' ? 'Todos' : category === 'Kit' ? 'Kits e Combos' : category === 'Ofertas' ? 'Ofertas' : prettyCategory(category);
-              return (
-                <button
-                  key={category}
-                  ref={el => { if (el) chipRefs.current.set(category, el); else chipRefs.current.delete(category); }}
-                  type="button"
-                  onClick={() => goToCategory(category)}
-                  aria-pressed={active}
-                  className={`flex shrink-0 items-center gap-1.5 h-8.5 rounded-full px-3.5 text-xs font-extrabold transition-all active:scale-95 ${
-                    active
-                      ? 'bg-amber-500 text-zinc-950 shadow-sm border border-amber-500'
-                      : 'bg-stone-100/90 text-stone-700 hover:bg-stone-200/90 border border-stone-200/60'
-                  }`}
-                >
-                  <Icon className={`h-3.5 w-3.5 ${active ? 'text-zinc-950' : 'text-stone-500'}`} strokeWidth={2.2} />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
-
-      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-6">
+      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-7">
         <main className="min-w-0 flex-1 pb-32 lg:pb-12">
           {/* ── Banner Hero Chamativo ── */}
           {!isSearching && (
