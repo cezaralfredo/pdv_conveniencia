@@ -1120,21 +1120,27 @@ export default function Catalog() {
         <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-3 flex flex-col gap-3 lg:px-8">
           <div className="flex items-center justify-between gap-3">
             {/* Logo + Nome */}
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3 sm:gap-3.5">
               {logoUrl ? (
-                <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-10 w-10 shrink-0 rounded-xl bg-stone-100 object-cover shadow-sm ring-1 ring-stone-200" />
+                <img
+                  src={logoUrl}
+                  alt={settings?.name || 'Logo'}
+                  className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-2xl bg-white object-contain p-0.5 shadow-sm ring-1 ring-stone-200/80 transition-transform hover:scale-105"
+                />
               ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-zinc-950 shadow-sm font-black text-lg">
-                  <Store className="h-5 w-5" />
+                <div className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-zinc-950 shadow-sm font-black text-2xl">
+                  <Store className="h-7 w-7 sm:h-8 sm:w-8" />
                 </div>
               )}
-              <div className="flex flex-col">
-                <div className="flex items-baseline">
-                  <span className="cat-display text-[20px] font-black tracking-tight text-stone-950">
-                    {settings?.name || 'Geladão Sul'}
-                  </span>
-                </div>
-                {settings?.subtitle && <p className="text-[11px] font-medium text-stone-500 -mt-0.5">{settings.subtitle}</p>}
+              <div className="flex flex-col justify-center">
+                <span className="cat-display text-[20px] sm:text-[24px] font-black tracking-tight text-stone-950 leading-tight">
+                  {settings?.name || 'Geladão Sul'}
+                </span>
+                {settings?.subtitle ? (
+                  <p className="text-[12px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5">{settings.subtitle}</p>
+                ) : (
+                  <p className="text-[12px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5">Pediu, chegou gelada! ❄️</p>
+                )}
               </div>
             </div>
 
