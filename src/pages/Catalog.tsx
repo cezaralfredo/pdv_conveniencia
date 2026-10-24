@@ -6,7 +6,7 @@ import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
 // Fontes do catálogo (só nesta página — o painel continua com as dele).
-const CATALOG_FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Manrope:wght@500;600;700;800&display=swap';
+const CATALOG_FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap';
 
 // Foto otimizada pelo servidor (/api/public/product-image) no tamanho pedido;
 // outras URLs (legado) passam como estão.
@@ -1101,8 +1101,8 @@ export default function Catalog() {
   return (
     <div className="cat-root min-h-screen bg-[#f8f9fa] text-zinc-900 antialiased">
       <style>{`
-        .cat-root { font-family: Manrope, system-ui, -apple-system, sans-serif; }
-        .cat-display { font-family: 'Bricolage Grotesque', Manrope, system-ui, sans-serif; letter-spacing: -0.01em; }
+        .cat-root { font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .cat-display { font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; letter-spacing: -0.025em; }
         .cat-scroll::-webkit-scrollbar { display: none; }
         .cat-scroll { -ms-overflow-style: none; scrollbar-width: none; }
         @keyframes catUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
