@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { CategoryOrderCard } from '@/components/CategoryOrderCard';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2, Printer } from 'lucide-react';
+import { QuickPriceModal } from '@/components/QuickPriceModal';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2, Printer, DollarSign } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -127,6 +128,7 @@ const ProductRowMobile = React.memo(({
   productById,
   onEdit,
   onEditModal,
+  onEditPrice,
   onDelete,
   onPrintA4,
   style
@@ -135,6 +137,7 @@ const ProductRowMobile = React.memo(({
   productById: Map<string, Product>,
   onEdit: (p: Product) => void,
   onEditModal?: (p: Product) => void,
+  onEditPrice: (p: Product) => void,
   onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
   style?: React.CSSProperties
@@ -166,7 +169,14 @@ const ProductRowMobile = React.memo(({
               <StockBadge product={product} productById={productById} />
             </div>
           </div>
-          <div className="shrink-0 text-right">
+          <div 
+            className="shrink-0 text-right cursor-pointer p-1 -m-1 rounded-xl active:bg-amber-50/80 transition-colors"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEditPrice(product);
+            }}
+            title="Toque para editar preços"
+          >
             <p className="font-extrabold text-zinc-900 text-[15px] tabular-nums whitespace-nowrap">{formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}</p>
             {product.promoActive && product.promoPrice > 0 && (
               <span className="text-[11px] px-1.5 py-0.5 bg-amber-500 text-zinc-900 rounded-md font-extrabold whitespace-nowrap">
@@ -185,6 +195,15 @@ const ProductRowMobile = React.memo(({
           </div>
         </div>
         <div className="flex gap-1.5 mt-2 justify-end">
+          <button
+            type="button"
+            className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-amber-50 text-amber-700 active:bg-amber-100 border border-amber-200/60"
+            onClick={(e) => { e.stopPropagation(); onEditPrice(product); }}
+            title="Editar apenas preços"
+            aria-label="Editar apenas preços"
+          >
+            <DollarSign className="h-4 w-4" />
+          </button>
           <button
             type="button"
             className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 active:bg-[#e7e5df]"
@@ -245,6 +264,7 @@ const ProductRowDesktop = React.memo(({
   productById,
   onEdit,
   onEditModal,
+  onEditPrice,
   onDelete,
   onPrintA4,
   style
@@ -253,6 +273,7 @@ const ProductRowDesktop = React.memo(({
   productById: Map<string, Product>,
   onEdit: (p: Product) => void,
   onEditModal?: (p: Product) => void,
+  onEditPrice: (p: Product) => void,
   onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
   style?: React.CSSProperties
@@ -325,12 +346,19 @@ const ProductRowDesktop = React.memo(({
       </div>
 
       {/* PREÇO */}
-      <div className="min-w-0">
+      <div 
+        className="min-w-0 p-1.5 -m-1.5 rounded-xl hover:bg-amber-50/80 transition-all cursor-pointer group/price relative"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEditPrice(product);
+        }}
+        title="Clique para editar apenas os preços"
+      >
         <div className="flex flex-col gap-0.5">
           {/* Em telas menores (sm–lg) não tem coluna Custo separada, então mostra aqui */}
           <p className="lg:hidden text-xs text-stone-600 font-semibold">Custo: {formatCurrency(product.buyPrice)}</p>
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-extrabold text-zinc-900 text-[15px] tabular-nums whitespace-nowrap">
+            <span className="font-extrabold text-zinc-900 text-[15px] tabular-nums whitespace-nowrap group-hover/price:text-amber-800 transition-colors">
               {formatCurrency(sellPrice)}{product.isWeighted ? '/kg' : ''}
             </span>
             {product.promoActive && product.promoPrice > 0 && (
@@ -357,6 +385,18 @@ const ProductRowDesktop = React.memo(({
           nessa faixa (grid compacto, 72px→84px) já fica no limite só com
           Editar/Excluir; 3 botões de 36px não cabiam de jeito nenhum. */}
       <div className="flex justify-end gap-1">
+        <button
+          type="button"
+          className="flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/60 transition-colors"
+          title="Editar apenas preços"
+          aria-label="Editar apenas preços"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEditPrice(product);
+          }}
+        >
+          <DollarSign className="h-4 w-4" />
+        </button>
         <button
           type="button"
           className="hidden lg:flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors"
@@ -428,6 +468,7 @@ export default function Products() {
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [filterPromo, setFilterPromo] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [quickPriceProduct, setQuickPriceProduct] = useState<Product | null>(null);
   const [productToDelete, setProductToDelete] = useState<string | null>(null);
   const [pendingAuthAction, setPendingAuthAction] = useState<
     { type: 'deleteProduct'; id: string } |
@@ -1469,6 +1510,18 @@ export default function Products() {
   // O modal iframe foi aposentado — criava inconsistência visual e bugs de
   // sincronização (categorias vazias por corrida de eventos no iframe).
   const handleEditModalRef = useCallback((p: Product) => navigate(`/painel/produtos/editar/${p.id}`), [navigate]);
+  const handleEditPriceRef = useCallback((p: Product) => {
+    const user = getCurrentUser();
+    const roles = getRoles();
+    if (user) {
+      const role = roles.find(r => r.id === user.roleId);
+      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+        toast.error('Você não tem permissão para alterar preços. Peça a um gerente.');
+        return;
+      }
+    }
+    setQuickPriceProduct(p);
+  }, []);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
 
@@ -2992,6 +3045,7 @@ export default function Products() {
                             productById={productById}
                             onEdit={handleEditRef}
                             onEditModal={handleEditModalRef}
+                            onEditPrice={handleEditPriceRef}
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
                           />
@@ -3001,6 +3055,7 @@ export default function Products() {
                             productById={productById}
                             onEdit={handleEditRef}
                             onEditModal={handleEditModalRef}
+                            onEditPrice={handleEditPriceRef}
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
                           />
@@ -3347,6 +3402,16 @@ export default function Products() {
               : 'Exclusao de unidade de medida.'
         }
         actionLocation="Produtos"
+      />
+
+      {/* Pop-up de edição rápida de preços */}
+      <QuickPriceModal
+        product={quickPriceProduct}
+        isOpen={!!quickPriceProduct}
+        onClose={() => setQuickPriceProduct(null)}
+        onSaved={() => {
+          setProducts(getProducts());
+        }}
       />
 
       {/* Overlay de edição com ProductForm completo */}

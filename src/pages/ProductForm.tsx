@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import {
   ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X, Calculator
 } from 'lucide-react';
+import { QuickPriceModal } from '@/components/QuickPriceModal';
 
 // #region debug-point product-save-runtime
 const reportProductSaveDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
@@ -198,6 +199,7 @@ export default function ProductForm() {
   const [boxTypeInput, setBoxTypeInput] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [showQuickPriceModal, setShowQuickPriceModal] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState('dados');
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -1140,7 +1142,20 @@ export default function ProductForm() {
           {/* ── Coluna direita: Preços ── */}
           <div className="bg-white rounded-[22px] border border-[#e7e5df] p-5">
           <div ref={secRefs.precos} className="scroll-mt-16">
-            <h2 className="font-display text-[19px] font-extrabold text-zinc-900 mb-3">Preços</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Preços</h2>
+              {existingProduct && (
+                <button
+                  type="button"
+                  onClick={() => setShowQuickPriceModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/80 transition-colors"
+                  title="Abrir editor rápido de preços em pop-up"
+                >
+                  <DollarSign className="w-3.5 h-3.5" />
+                  Editar em pop-up
+                </button>
+              )}
+            </div>
 
             {/* ── Custo + Venda ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
@@ -1620,6 +1635,26 @@ export default function ProductForm() {
           {isSaving ? 'Salvando...' : (isEdit && !formReady) ? 'Carregando...' : 'Salvar produto'}
         </Button>
       </div>
+
+      {existingProduct && (
+        <QuickPriceModal
+          product={existingProduct}
+          isOpen={showQuickPriceModal}
+          onClose={() => setShowQuickPriceModal(false)}
+          onSaved={(updated) => {
+            setBuyPriceInput(updated.buyPrice > 0 ? updated.buyPrice.toFixed(2).replace('.', ',') : '');
+            setSellPriceInput(updated.sellPrice > 0 ? updated.sellPrice.toFixed(2).replace('.', ',') : '');
+            setPromoPriceInput(updated.promoPrice && updated.promoPrice > 0 ? updated.promoPrice.toFixed(2).replace('.', ',') : '');
+            setPromoActive(!!updated.promoActive);
+            setWholesalePriceInput(updated.wholesalePrice && updated.wholesalePrice > 0 ? updated.wholesalePrice.toFixed(2).replace('.', ',') : '');
+            setWholesaleMinQtyInput(updated.wholesaleMinQty && updated.wholesaleMinQty > 0 ? String(updated.wholesaleMinQty) : '');
+            setAtacarejoPriceInput(updated.atacarejoPrice && updated.atacarejoPrice > 0 ? updated.atacarejoPrice.toFixed(2).replace('.', ',') : '');
+            setAtacarejoMinQtyInput(updated.atacarejoMinQty && updated.atacarejoMinQty > 0 ? String(updated.atacarejoMinQty) : '');
+            setBoxPriceInput(updated.boxPrice && updated.boxPrice > 0 ? updated.boxPrice.toFixed(2).replace('.', ',') : '');
+            setIfoodPriceInput(updated.ifoodPrice && updated.ifoodPrice > 0 ? updated.ifoodPrice.toFixed(2).replace('.', ',') : '');
+          }}
+        />
+      )}
     </div>
   );
 }
