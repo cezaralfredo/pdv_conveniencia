@@ -1192,25 +1192,34 @@ export default function Catalog() {
 
       <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-5">
         <main className="min-w-0 flex-1 pb-32 lg:pb-12">
-          {/* ── Banner Hero Slim (Mobile & Desktop) Fiel à Referência ── */}
+          {/* ── Banner Hero Preto Premium com Dourado ── */}
           {!isSearching && (
-            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 overflow-hidden rounded-xl bg-gradient-to-r from-[#d9a038] via-[#ebb850] to-[#d9a038] border border-[#cf9938] h-10 sm:h-11 px-1 sm:px-3 flex items-center justify-between shadow-xs">
-              <img
-                src="/hand-beer.jpg"
-                alt=""
-                className="h-full w-9 sm:w-11 object-contain mix-blend-multiply rounded shrink-0 -ml-0.5"
-              />
-              <div className="flex items-center gap-1 sm:gap-1.5 text-center font-bold text-zinc-950 text-[11px] sm:text-[13px] truncate px-1 justify-center flex-1 min-w-0">
-                <span className="font-black text-amber-900 shrink-0">⚡</span>
-                <span className="font-black uppercase tracking-tight text-zinc-950">ENTREGA EXPRESS</span>
-                <span className="font-semibold text-zinc-900 truncate"> - Cerveja trincando de gelada!</span>
-                <span className="text-sm shrink-0">🍺</span>
+            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 border border-zinc-800/80 px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-[0_4px_20px_rgba(0,0,0,0.14)] flex items-center justify-between gap-3">
+              {/* Glow decorativo sutil */}
+              <div className="absolute -right-8 -top-8 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+              <div className="absolute left-1/3 -bottom-8 w-40 h-20 bg-amber-400/5 rounded-full blur-xl pointer-events-none" />
+
+              <div className="relative z-10 flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 text-zinc-950 px-2.5 py-1 text-[10px] sm:text-xs font-black uppercase tracking-wider shrink-0 shadow-sm">
+                  <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-zinc-950 text-zinc-950" />
+                  <span>Entrega Express</span>
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0 truncate">
+                  <span className="text-[12px] sm:text-[14px] font-extrabold text-white truncate">
+                    Cerveja trincando de gelada!
+                  </span>
+                  <span className="hidden md:inline text-[12px] sm:text-[13px] font-semibold text-amber-400/90 truncate">
+                    · Peça agora e receba rapidinho ❄️
+                  </span>
+                </div>
               </div>
-              <img
-                src="/hand-beer.jpg"
-                alt=""
-                className="h-full w-9 sm:w-11 object-contain mix-blend-multiply rounded shrink-0 -mr-0.5 scale-x-[-1]"
-              />
+
+              <div className="relative z-10 flex items-center gap-2 shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                  Chega gelada
+                </span>
+                <span className="text-xl sm:text-2xl select-none">🍻</span>
+              </div>
             </div>
           )}
 
