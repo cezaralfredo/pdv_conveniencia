@@ -776,7 +776,7 @@ export default function Catalog() {
       const deals = featured.length > 0 ? featured : promos.slice(0, 4);
       const dealIds = new Set(deals.map(p => p.id));
       const others = promos.filter(p => !dealIds.has(p.id));
-      list.push({ key: 'Ofertas', title: 'Super Ofertas', deals, products: showAllOffers ? others : [], more: others.length });
+      list.push({ key: 'Ofertas', title: 'Vai de quê hoje? 🍻', deals, products: showAllOffers ? others : [], more: others.length });
     }
     const kits = filteredProducts.filter(p => p.isKit);
     if (kits.length > 0) list.push({ key: 'Kit', title: 'Kits e Combos', deals: [], products: kits });
