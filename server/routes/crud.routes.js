@@ -426,6 +426,17 @@ models.forEach(modelName => {
         else if (modelName === 'purchaseOrder') {
           if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
         }
+        else if (modelName === 'presale') {
+          if (!cleanItem.orderNumber) {
+            const existing = await prisma.presale.findUnique({ where: { id }, select: { orderNumber: true } });
+            if (existing?.orderNumber) {
+              cleanItem.orderNumber = existing.orderNumber;
+            } else {
+              const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
+              cleanItem.orderNumber = (maxOrder._max.orderNumber || 0) + 1;
+            }
+          }
+        }
         // --- FIM SANITIZAÇÃO ---
 
         // Upsert do modelo principal
@@ -785,6 +796,17 @@ models.forEach(modelName => {
       }
       else if (modelName === 'purchaseOrder') {
         if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
+      }
+      else if (modelName === 'presale') {
+        if (!cleanItem.orderNumber) {
+          const existing = await prisma.presale.findUnique({ where: { id }, select: { orderNumber: true } });
+          if (existing?.orderNumber) {
+            cleanItem.orderNumber = existing.orderNumber;
+          } else {
+            const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
+            cleanItem.orderNumber = (maxOrder._max.orderNumber || 0) + 1;
+          }
+        }
       }
 
       // Usuário existente editado sem trocar a senha: a tela nunca recebe o

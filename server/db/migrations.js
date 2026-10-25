@@ -10,6 +10,7 @@ export async function applyMigrations(prisma) {
     `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
     `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
     `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "registerId" TEXT`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "orderNumber" INTEGER`,
     `ALTER TABLE "CashFlow" ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
   ];
   for (const sql of sprint3bColumns) {
@@ -18,6 +19,26 @@ export async function applyMigrations(prisma) {
     } catch (e) {
       console.warn('[Sprint 3B] ADD COLUMN:', e.message);
     }
+  }
+
+  // Backfill de orderNumber para pedidos legados que estão sem número sequencial
+  try {
+    await prisma.$executeRawUnsafe(`
+      WITH max_val AS (
+        SELECT COALESCE(MAX("orderNumber"), 0) AS m FROM "Presale"
+      ),
+      numbered AS (
+        SELECT id, ROW_NUMBER() OVER (ORDER BY "createdAt" ASC, "date" ASC) as rn
+        FROM "Presale"
+        WHERE "orderNumber" IS NULL
+      )
+      UPDATE "Presale" p
+      SET "orderNumber" = max_val.m + numbered.rn
+      FROM numbered, max_val
+      WHERE p.id = numbered.id;
+    `);
+  } catch (e) {
+    console.warn('[orderNumber backfill]:', e.message);
   }
 
   try {

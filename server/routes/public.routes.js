@@ -139,8 +139,12 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       }
       const total = Math.round(orderItems.reduce((s, i) => s + i.total, 0) * 100) / 100;
 
+      const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
+      const nextOrderNumber = (maxOrder._max.orderNumber || 0) + 1;
+
       const presale = await prisma.presale.create({
         data: {
+          orderNumber: nextOrderNumber,
           status: 'pending',
           source: 'atacado',
           customerName: String(customerName).slice(0, 200),
@@ -153,7 +157,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
         include: { items: true },
       });
       io.emit('data:changed', { model: 'presale' }); // notifica todos os clientes em tempo real
-      res.json({ success: true, orderId: presale.id });
+      res.json({ success: true, orderId: presale.id, orderNumber: presale.orderNumber });
     } catch (error) {
       console.error('[PUBLIC ORDER]', error);
       res.status(500).json({ error: 'Erro ao registrar pedido.' });
@@ -233,8 +237,12 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
         fee = tierFees.some(f => Math.round(f * 100) / 100 === asked) ? asked : 0;
       }
 
+      const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
+      const nextOrderNumber = (maxOrder._max.orderNumber || 0) + 1;
+
       const presale = await prisma.presale.create({
         data: {
+          orderNumber: nextOrderNumber,
           status: 'pending',
           source: 'catalog',
           stockReserved: false,
@@ -250,7 +258,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
         include: { items: true },
       });
       io.emit('data:changed', { model: 'presale' }); // notifica todos os clientes em tempo real
-      res.json({ success: true, orderId: presale.id, total: presale.total });
+      res.json({ success: true, orderId: presale.id, orderNumber: presale.orderNumber, total: presale.total });
     } catch (error) {
       console.error('[PUBLIC CATALOG ORDER]', error);
       res.status(500).json({ error: 'Erro ao registrar pedido.' });

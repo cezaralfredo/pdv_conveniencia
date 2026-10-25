@@ -315,8 +315,11 @@ export default function POS2() {
         setProducts(getProducts());
       }
 
+      const allOrders = getOrders();
+      const maxOrderNumber = allOrders.reduce((max, o) => Math.max(max, o.orderNumber || 0), 0);
       const newOrder: Order = {
         id: generateId(),
+        orderNumber: maxOrderNumber + 1,
         date: new Date().toISOString(),
         items: cart,
         total: totalLiquido,

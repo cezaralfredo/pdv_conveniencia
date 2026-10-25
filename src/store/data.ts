@@ -172,6 +172,7 @@ export type OrderPayment = {
 
 export type Order = {
   id: string;
+  orderNumber?: number;
   date: string;
   items: SaleItem[];
   total: number;

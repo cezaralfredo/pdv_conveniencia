@@ -138,6 +138,7 @@ model Customer {
 
 model Presale {
   id              String   @id @default(uuid())
+  orderNumber     Int?
   date            DateTime @default(now())
   status          String   @default("pending") // pending | confirming | preparing | dispatched | awaiting_confirmation | completed | cancelled
   total           Float    @default(0)
@@ -177,6 +178,7 @@ model Presale {
   @@index([status])
   @@index([registerId])
   @@index([customerId])
+  @@index([orderNumber])
 }
 
 model PresaleItem {

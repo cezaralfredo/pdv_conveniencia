@@ -60,12 +60,15 @@ function OrderReceiptBody({
   companySettings,
   customers,
   resolveItemData,
+  displayNumber,
 }: {
   order: Order;
   companySettings: CompanySettings | null;
   customers: Customer[];
   resolveItemData: (item: any) => any;
+  displayNumber?: string;
 }) {
+  const receiptNum = displayNumber || (order.orderNumber != null && Number(order.orderNumber) > 0 ? String(order.orderNumber) : order.id.slice(-8).toUpperCase());
   return (
     <>
       <div className="text-center text-[10px] font-bold uppercase pb-1">
@@ -86,7 +89,7 @@ function OrderReceiptBody({
 
       <SolidDivider spacing={3} />
       <div className="pt-1 pb-1 text-[11px] font-bold">
-        <p>No: {order.id.slice(-8).toUpperCase()}</p>
+        <p>No: {receiptNum}</p>
         <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
         <p className="break-words">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
         {(() => {
@@ -273,9 +276,18 @@ function CancelledOrdersList({ search }: { search: string }) {
   // Cancelou um pedido em outra tela/terminal: atualiza
   useDataSync(useMemo(() => ['ordersUpdated'], []), () => { void load(); });
 
-  const lc = search.toLowerCase();
-  const list = (rows || []).filter(o =>
-    !lc || (o.customerName || '').toLowerCase().includes(lc) || o.id.toLowerCase().includes(lc) || (o.cancelledBy || '').toLowerCase().includes(lc));
+  const lc = search.toLowerCase().trim();
+  const list = (rows || []).filter(o => {
+    const num = o.orderNumber ? String(o.orderNumber) : '';
+    return (
+      !lc ||
+      (o.customerName || '').toLowerCase().includes(lc) ||
+      o.id.toLowerCase().includes(lc) ||
+      (o.cancelledBy || '').toLowerCase().includes(lc) ||
+      num.includes(lc) ||
+      `#${num}`.includes(lc)
+    );
+  });
   const total = list.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const fmt = (d: string) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const dayBtn = (active: boolean) =>
@@ -313,7 +325,7 @@ function CancelledOrdersList({ search }: { search: string }) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-white px-1.5 py-0.5 text-xs font-extrabold tabular-nums text-zinc-600">#{o.id.slice(-6)}</span>
+                  <span className="rounded-md bg-white px-1.5 py-0.5 text-xs font-extrabold tabular-nums text-zinc-600">#{o.orderNumber || o.id.slice(-6)}</span>
                   <span className="rounded-md bg-red-100 px-2 py-0.5 text-[11px] font-extrabold uppercase text-red-800">Cancelado</span>
                   {o.source && SOURCE_LABEL[o.source] && (
                     <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-extrabold text-zinc-600">{SOURCE_LABEL[o.source]}</span>
@@ -407,17 +419,45 @@ export default function Orders() {
 
   const customerMap = useMemo(() => new Map(customers.map(c => [c.id, c])), [customers]);
 
+  const orderNumberMap = useMemo(() => {
+    const all = [...orders].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const map = new Map<string, string>();
+    let fallbackCounter = 1;
+    for (const o of all) {
+      if (o.orderNumber != null && Number(o.orderNumber) > 0) {
+        map.set(o.id, String(o.orderNumber));
+        fallbackCounter = Math.max(fallbackCounter, Number(o.orderNumber) + 1);
+      } else {
+        map.set(o.id, String(fallbackCounter));
+        fallbackCounter++;
+      }
+    }
+    return map;
+  }, [orders]);
+
+  const getOrderNumber = useCallback((order: Order | null | undefined): string => {
+    if (!order) return '';
+    if (order.orderNumber != null && Number(order.orderNumber) > 0) {
+      return String(order.orderNumber);
+    }
+    if (order.id && orderNumberMap.has(order.id)) {
+      return orderNumberMap.get(order.id)!;
+    }
+    return order.id ? order.id.slice(-6).toUpperCase() : '1';
+  }, [orderNumberMap]);
+
   const filteredOrders = useMemo(() => {
-    const lc = search.toLowerCase();
+    const lc = search.toLowerCase().trim();
     return orders
       .filter(order => {
         const customer = customerMap.get(order.customerId || '');
         const customerName = order.customerName ? order.customerName.toLowerCase() : (customer ? (customer.name || '').toLowerCase() : '');
         const orderId = (order.id || '').toLowerCase();
-        return customerName.includes(lc) || orderId.includes(lc);
+        const num = getOrderNumber(order);
+        return customerName.includes(lc) || orderId.includes(lc) || num.includes(lc) || `#${num}`.includes(lc);
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [orders, customerMap, search]);
+  }, [orders, customerMap, search, getOrderNumber]);
 
   const handleCancelOrder = (id: string) => {
     const user = getCurrentUser();
@@ -566,7 +606,7 @@ export default function Orders() {
   const handleShare = async (order: Order) => {
     if (sharingOrderId) return;
     setSharingOrderId(order.id);
-    const fileName = `pedido-${order.id.slice(-8).toUpperCase()}.png`;
+    const fileName = `pedido-${getOrderNumber(order)}.png`;
     try {
       const blobPromise = renderShareImage(order);
 
@@ -679,7 +719,7 @@ export default function Orders() {
     const changedOrder = updatedOrders.find(o => o.id === paymentOrderId);
     if (changedOrder) saveOrderFast(changedOrder);
 
-    const orderNum = `#${paymentOrderId.slice(-6).toUpperCase()}`;
+    const orderNum = `#${changedOrder ? getOrderNumber(changedOrder) : paymentOrderId.slice(-6).toUpperCase()}`;
     const newEntry = {
       id: crypto.randomUUID(),
       type: 'in' as const,
@@ -874,7 +914,7 @@ export default function Orders() {
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-extrabold tabular-nums text-zinc-600 bg-[#f4f3ef] px-1.5 py-0.5 rounded-md">#{order.id.slice(-6)}</span>
+                        <span className="text-xs font-extrabold tabular-nums text-zinc-600 bg-[#f4f3ef] px-1.5 py-0.5 rounded-md">#{getOrderNumber(order)}</span>
                         <span className="text-xs font-semibold text-zinc-500 tabular-nums">
                           {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
@@ -1070,7 +1110,7 @@ export default function Orders() {
                   <div className="bg-gray-50 rounded-xl p-3 text-sm space-y-1">
                     <div className="flex justify-between">
                       <span className="text-gray-500">Pedido</span>
-                      <span className="font-bold">#{order.id.slice(-6).toUpperCase()}</span>
+                      <span className="font-bold">#{getOrderNumber(order)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-500">Cliente</span>
@@ -1170,7 +1210,7 @@ export default function Orders() {
               <div className="flex justify-between items-start shrink-0 mb-3 sm:mb-4">
                 <div>
                   <h3 className="text-lg sm:text-xl font-bold text-gray-900">Detalhes do Pedido</h3>
-                  <p className="text-xs sm:text-sm text-gray-500 font-mono">#{viewingOrder.id.slice(-6)}</p>
+                  <p className="text-xs sm:text-sm text-gray-500 font-mono">#{getOrderNumber(viewingOrder)}</p>
                 </div>
                 <button 
                   onClick={() => setViewingOrder(null)} 
@@ -1460,7 +1500,7 @@ export default function Orders() {
           }}
           message="Vendedores não podem cancelar pedidos sem autorização."
           actionLabel="Cancelar Pedido"
-          actionDetails={orderToCancel ? `Cancelamento do pedido #${orderToCancel.slice(-6)}` : 'Cancelamento de pedido'} 
+          actionDetails={orderToCancel ? `Cancelamento do pedido #${getOrderNumber(orders.find(o => o.id === orderToCancel) || { id: orderToCancel } as any)}` : 'Cancelamento de pedido'} 
           actionLocation="Pedidos"
         />
       </React.Suspense>
@@ -1471,7 +1511,13 @@ export default function Orders() {
         className="hidden print:block p-1 bg-white text-black font-sans text-[12px] w-full mx-auto leading-[1.3]"
       >
         {printingOrder && (
-          <OrderReceiptBody order={printingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
+          <OrderReceiptBody
+            order={printingOrder}
+            companySettings={companySettings}
+            customers={customers}
+            resolveItemData={resolveItemData}
+            displayNumber={getOrderNumber(printingOrder)}
+          />
         )}
       </div>
 
@@ -1497,7 +1543,7 @@ export default function Orders() {
               <div className="min-w-0">
                 <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Comprovante do pedido</h2>
                 <p className="truncate text-[13px] font-semibold text-stone-600">
-                  #{sharePreview.order.id.slice(-6)} · {sharePreview.order.customerName || customerMap.get(sharePreview.order.customerId || '')?.name || 'Cliente Padrão'}
+                  #{getOrderNumber(sharePreview.order)} · {sharePreview.order.customerName || customerMap.get(sharePreview.order.customerId || '')?.name || 'Cliente Padrão'}
                 </p>
               </div>
               <button type="button" onClick={closeSharePreview} aria-label="Fechar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df]">
@@ -1548,7 +1594,13 @@ export default function Orders() {
             style={{ width: '320px', minWidth: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
             className="p-1 text-black text-[12px] leading-[1.3]"
           >
-            <OrderReceiptBody order={sharingOrder} companySettings={companySettings} customers={customers} resolveItemData={resolveItemData} />
+            <OrderReceiptBody
+              order={sharingOrder}
+              companySettings={companySettings}
+              customers={customers}
+              resolveItemData={resolveItemData}
+              displayNumber={getOrderNumber(sharingOrder)}
+            />
           </div>
         </div>,
         document.body

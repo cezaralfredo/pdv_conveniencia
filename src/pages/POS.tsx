@@ -2194,8 +2194,11 @@ export default function POS() {
       }
 
       const activeRegister = getCurrentRegister();
+      const allOrders = getOrders();
+      const maxOrderNumber = allOrders.reduce((max, o) => Math.max(max, o.orderNumber || 0), 0);
       const newOrder: Order = {
         id: editingOrderId || generateId(),
+        orderNumber: oldOrder?.orderNumber || (maxOrderNumber + 1),
         date: new Date().toISOString(),
         items: cart,
         // Valor cheio do pedido (não `totalToPay`) — mesma convenção de
@@ -2318,8 +2321,11 @@ export default function POS() {
       setProducts(getProducts());
     }
 
+    const allOrders = getOrders();
+    const maxOrderNumber = allOrders.reduce((max, o) => Math.max(max, o.orderNumber || 0), 0);
     const newOrder: Order = {
       id: editingOrderId || generateId(),
+      orderNumber: oldOrder?.orderNumber || (maxOrderNumber + 1),
       date: new Date().toISOString(),
       items: cart,
       total: orderTotal,
