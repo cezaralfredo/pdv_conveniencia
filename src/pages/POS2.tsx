@@ -5,7 +5,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import {
   getProducts, getCustomers, getCurrentRegister, getCurrentUser, getCompanySettings,
   getSales, submitCheckout, computeCardFee, adjustCustomerCredit, saveCustomerFast, hasPermission,
-  adjustProductStock, saveOrderFast,
+  adjustProductStock, saveOrderFast, getOrders,
   Product, Customer, SaleItem, Sale, CashFlow, Order,
 } from '@/store/data';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';

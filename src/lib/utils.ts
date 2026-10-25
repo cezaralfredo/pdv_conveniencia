@@ -107,14 +107,91 @@ export const formatPhone = (value: string) => {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 };
 
-// Formata o nome do produto com informações de unidade/fardo
+// Padronização tipográfica inteligente para nomes de produtos (Title Case)
+// Trata marcas, conectivos minúsculos (de, com, sem), unidades técnicas (350ml, 1L, 2L, 500g)
+// e siglas preservadas em maiúsculas (IPA, ICE, etc.)
+export const formatTitleCase = (str: string): string => {
+  if (!str || typeof str !== 'string') return '';
+  const clean = str.trim().replace(/\s+/g, ' ');
+  if (!clean) return '';
+
+  const lowerWords = new Set([
+    'de', 'da', 'do', 'das', 'dos',
+    'com', 'sem', 'e', 'em', 'para',
+    'pra', 'pro', 'pras', 'pros', 'por',
+    'ao', 'aos', 'a', 'o', 'as', 'os'
+  ]);
+
+  const upperWords = new Set([
+    'ipa', 'apa', 'pbr', 'pet', 'ice', 'rtd', 'gf', 'un', 'cx', 'fd', 'lt',
+    'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'
+  ]);
+
+  const formatToken = (rawToken: string, isFirst: boolean): string => {
+    if (!rawToken) return '';
+    const prefixMatch = rawToken.match(/^([([{"'«]+)/);
+    const suffixMatch = rawToken.match(/([)\]}"'».,:;!]+)$/);
+    const prefix = prefixMatch ? prefixMatch[1] : '';
+    const suffix = suffixMatch ? suffixMatch[1] : '';
+    const core = rawToken.slice(prefix.length, rawToken.length - suffix.length);
+    if (!core) return rawToken;
+
+    if (core.toLowerCase().startsWith('c/') || core.toLowerCase().startsWith('s/')) {
+      const rest = core.slice(2);
+      return prefix + (isFirst ? 'C/' : 'c/') + rest + suffix;
+    }
+    if (core.includes('/')) {
+      return prefix + core.split('/').map((part, idx) => formatToken(part, isFirst && idx === 0)).join('/') + suffix;
+    }
+    if (core.includes('-')) {
+      return prefix + core.split('-').map((part, idx) => formatToken(part, isFirst && idx === 0)).join('-') + suffix;
+    }
+
+    const lower = core.toLowerCase();
+    if (upperWords.has(lower)) return prefix + lower.toUpperCase() + suffix;
+
+    // Palavras que representam unidades isoladas
+    if (lower === 'ml' || lower === 'g' || lower === 'kg') return prefix + lower + suffix;
+    if (lower === 'l' || lower === 'lt' || lower === 'lts') return prefix + 'L' + suffix;
+
+    // Padrões de volume/peso com número (ex: 350ml, 500g, 1kg)
+    if (/^(\d+(?:[.,]\d+)?)(ml|g|kg)$/i.test(core)) {
+      const m = core.match(/^(\d+(?:[.,]\d+)?)(ml|g|kg)$/i);
+      return prefix + (m ? m[1] + m[2].toLowerCase() : core) + suffix;
+    }
+    // Litros em maiúsculo 'L' (ex: 1L, 2L, 1.5L, 2,25L)
+    if (/^(\d+(?:[.,]\d+)?)(l|lt)$/i.test(core)) {
+      const m = core.match(/^(\d+(?:[.,]\d+)?)(l|lt)$/i);
+      return prefix + (m ? m[1] + 'L' : core) + suffix;
+    }
+    // Multiplicadores de pacote (ex: 12x350ml, 6x350ml, 12x1L)
+    if (/^(\d+x\d+(?:[.,]\d+)?)(ml|g|kg)$/i.test(core)) {
+      const m = core.match(/^(\d+x\d+(?:[.,]\d+)?)(ml|g|kg)$/i);
+      return prefix + (m ? m[1].toLowerCase() + m[2].toLowerCase() : core) + suffix;
+    }
+    if (/^(\d+x\d+(?:[.,]\d+)?)(l|lt)$/i.test(core)) {
+      const m = core.match(/^(\d+x\d+(?:[.,]\d+)?)(l|lt)$/i);
+      return prefix + (m ? m[1].toLowerCase() + 'L' : core) + suffix;
+    }
+
+    // Preposições e conectivos em minúsculas (exceto quando é a primeira palavra)
+    if (!isFirst && lowerWords.has(lower)) return prefix + lower + suffix;
+
+    // Capitalização padrão (primeira letra maiúscula, restante minúscula)
+    return prefix + lower.charAt(0).toUpperCase() + lower.slice(1) + suffix;
+  };
+
+  return clean.split(' ').map((w, i) => formatToken(w, i === 0)).join(' ');
+};
+
+// Formata o nome do produto com informações de unidade/fardo e tipografia padronizada
 export const formatProductDisplay = (
   productName: string,
-  unit?: string,
-  boxQuantity?: number
+  _unit?: string,
+  _boxQuantity?: number
 ): string => {
   if (!productName) return '';
-  return productName;
+  return formatTitleCase(productName);
 };
 
 const BOX_TYPE_ABBR: Record<string, string> = {

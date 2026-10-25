@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
-import { zodError } from '../utils/formatting.js';
+import { zodError, formatTitleCase } from '../utils/formatting.js';
 import { reportProductSaveServerDebug } from '../utils/debug.js';
 import { getSyncCache, invalidateSyncCache } from '../middleware/cache.js';
 import { getRequestSessionId } from '../middleware/session.js';
@@ -106,7 +106,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
           const unitId = unitMap.get(item.unit) ?? null;
 
           const productData = applyPromoSchedule({
-            name: item.name,
+            name: formatTitleCase(item.name),
             code: item.code ? safeParseInt(item.code) : undefined,
             description: item.description || '',
             buyPrice: safeParseFloat(item.buyPrice),
@@ -418,7 +418,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       const unitFinishedAt = performance.now();
 
       const productData = applyPromoSchedule({
-        name: item.name,
+        name: formatTitleCase(item.name),
         code: item.code ? safeParseInt(item.code) : undefined,
         description: item.description || '',
         buyPrice: safeParseFloat(item.buyPrice),

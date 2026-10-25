@@ -4,7 +4,7 @@ import {
   getProducts, saveProductFast, uploadProductImage, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate, formatTitleCase } from '@/lib/utils';
 import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -578,7 +578,7 @@ export default function ProductForm() {
 
     if (parts.length === 0) return;
 
-    const suggested = `COMBO ${parts.join(' + ')}`.toUpperCase();
+    const suggested = formatTitleCase(`Combo ${parts.join(' + ')}`);
     setName(suggested);
     if (errorField === 'name') setErrorField(null);
     toast.success('Nome do combo sugerido aplicado!');
@@ -854,7 +854,7 @@ export default function ProductForm() {
     const product: Product = {
       id: existingProduct?.id || Date.now().toString(),
       code: existingProduct?.code,
-      name: name.trim(),
+      name: formatTitleCase(name),
       description: description.trim() || undefined,
       category: category || (isKit ? 'Kits e Combos' : ''),
       unit: isKit ? 'UN' : baseUnit,
@@ -1185,8 +1185,9 @@ export default function ProductForm() {
               <Input
                 ref={nameRef}
                 value={name}
-                onChange={e => { setName(e.target.value.toUpperCase()); if (errorField === 'name') setErrorField(null); }}
-                placeholder="Ex: CERVEJA SKOL LATA 350ML"
+                onChange={e => { setName(e.target.value); if (errorField === 'name') setErrorField(null); }}
+                onBlur={() => { if (name) setName(formatTitleCase(name)); }}
+                placeholder="Ex: Cerveja Skol Lata 350ml"
                 className={`h-12 text-[15px] font-bold transition-colors ${errorField === 'name' ? 'border-red-400 ring-2 ring-red-200' : ''}`}
               />
               {name && (

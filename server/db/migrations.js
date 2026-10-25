@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { DEFAULT_PKG } from '../utils/constants.js';
+import { formatTitleCase } from '../utils/formatting.js';
 
 export async function applyMigrations(prisma) {
   // ─── CRÍTICO: colunas do Sprint 3B devem existir ANTES de qualquer query Prisma ────
@@ -647,6 +648,30 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "PixNotification_dedupKey_key" ON "PixNotification"("dedupKey")`).catch(() => {});
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PixNotification_postedAt_idx" ON "PixNotification"("postedAt")`).catch(() => {});
     console.log('✅ PixDevice / PixNotification: tabelas aplicadas.');
+
+    // ── Normalização da tipografia dos produtos para Title Case inteligente ─────
+    try {
+      const allProducts = await prisma.product.findMany({
+        select: { id: true, name: true }
+      });
+      let updatedCount = 0;
+      for (const prod of allProducts) {
+        if (!prod.name) continue;
+        const normalized = formatTitleCase(prod.name);
+        if (normalized !== prod.name) {
+          await prisma.product.update({
+            where: { id: prod.id },
+            data: { name: normalized }
+          });
+          updatedCount++;
+        }
+      }
+      if (updatedCount > 0) {
+        console.log(`✅ Tipografia de produtos: ${updatedCount} produto(s) padronizado(s) para Title Case inteligente.`);
+      }
+    } catch (e) {
+      console.warn('⚠️ Normalização de tipografia dos produtos:', e.message);
+    }
 
   } catch (e) {
     console.warn('⚠️ Migration check:', e.message);

@@ -12,6 +12,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "start": "npx prisma db push && node server.js",
+    "products:normalize-names": "node scripts/normalize-product-names.js",
     "import:firebase-products": "node importar_dados.js",
     "import:firebase-live": "node importar_dados.js",
     "electron:dev": "electron electron/main.cjs",
