@@ -39,10 +39,6 @@ const prettyCategory = (c: string) => {
 
 const promoOf = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const priceOf = (p: Product) => (promoOf(p) ? p.promoPrice! : p.sellPrice);
-const discountPercentOf = (p: Product) => {
-  if (!promoOf(p) || !p.sellPrice || p.sellPrice <= (p.promoPrice || 0)) return 0;
-  return Math.round(((p.sellPrice - p.promoPrice!) / p.sellPrice) * 100);
-};
 // Faixa dos destaques de Ofertas: uma linha que passa pro lado (2 cards
 // visíveis no computador, setas ‹ ›; arrastar no celular). Passa sozinha a
 // cada 4 s e para enquanto o cliente mexe (mouse em cima, toque, foco) ou se
@@ -926,7 +922,6 @@ export default function Catalog() {
     const outOfStock = isOutOfStock(product);
     const onPromo = promoOf(product);
     const effStock = getEffectiveStock(product);
-    const discount = discountPercentOf(product);
     return (
       <article key={product.id} className="cat-card group flex flex-col justify-between rounded-2xl bg-white p-3 shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-stone-200/80 transition-all hover:shadow-lg hover:border-amber-300/70">
         <div>
@@ -958,10 +953,7 @@ export default function Catalog() {
             {outOfStock ? (
               <span className="absolute left-2 top-2 rounded-md bg-stone-800 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">Esgotado</span>
             ) : onPromo ? (
-              <span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-red-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-sm">
-                <Flame className="h-2.5 w-2.5 fill-current" />
-                {discount > 0 ? `-${discount}%` : 'Oferta'}
-              </span>
+              <span className="absolute left-2 top-2 rounded-md bg-amber-500 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">Oferta</span>
             ) : null}
           </button>
           <div className="pt-2">
@@ -1004,15 +996,11 @@ export default function Catalog() {
   };
 
   const renderSuperDeal = (product: Product) => {
-    const discount = discountPercentOf(product);
     return (
       <article key={product.id} className="relative flex h-[124px] w-[270px] shrink-0 snap-start items-center justify-between rounded-2xl bg-gradient-to-br from-amber-50/70 via-white to-amber-100/30 border border-amber-200/90 p-3 shadow-sm hover:shadow-md hover:border-amber-300 transition-all lg:w-[calc(50%-8px)]">
         <div className="flex min-w-0 flex-1 flex-col justify-between h-full py-0.5">
           <div>
-            <span className="inline-flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">
-              <Flame className="h-2.5 w-2.5 fill-current" />
-              {discount > 0 ? `-${discount}% OFF` : 'Oferta'}
-            </span>
+            <span className="inline-block rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">Oferta</span>
             <h3 className="line-clamp-2 text-xs font-extrabold leading-tight text-stone-900 mt-1">{product.name}</h3>
           </div>
           <div className="flex items-baseline gap-1.5">
