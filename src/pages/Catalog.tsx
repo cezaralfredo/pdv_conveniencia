@@ -1118,61 +1118,70 @@ export default function Catalog() {
       {/* ── Cabeçalho Clean / Light (estilo app da referência) ── */}
       <header className="bg-white border-b border-stone-200/70 shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
         <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-3 flex flex-col gap-3 lg:px-8">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-2.5">
             {/* Logo + Nome */}
-            <div className="flex items-center gap-3 sm:gap-3.5">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               {logoUrl ? (
                 <img
                   src={logoUrl}
                   alt={settings?.name || 'Logo'}
-                  className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-2xl bg-white object-contain p-0.5 shadow-sm ring-1 ring-stone-200/80 transition-transform hover:scale-105"
+                  className="h-11 w-11 sm:h-16 sm:w-16 shrink-0 rounded-xl sm:rounded-2xl bg-white object-contain p-0.5 shadow-xs sm:shadow-sm ring-1 ring-stone-200/80 transition-transform hover:scale-105"
                 />
               ) : (
-                <div className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-zinc-950 shadow-sm font-black text-2xl">
-                  <Store className="h-7 w-7 sm:h-8 sm:w-8" />
+                <div className="flex h-11 w-11 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl bg-amber-500 text-zinc-950 shadow-xs sm:shadow-sm font-black text-lg sm:text-2xl">
+                  <Store className="h-5 w-5 sm:h-8 sm:w-8" />
                 </div>
               )}
-              <div className="flex flex-col justify-center">
-                <span className="cat-display text-[20px] sm:text-[24px] font-black tracking-tight text-stone-950 leading-tight">
+              <div className="flex flex-col justify-center min-w-0">
+                <span className="cat-display text-[17px] sm:text-[24px] font-black tracking-tight text-stone-950 leading-tight whitespace-nowrap truncate">
                   {settings?.name || 'Geladão Sul'}
                 </span>
                 {settings?.subtitle ? (
-                  <p className="text-[12px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5">{settings.subtitle}</p>
+                  <p className="text-[11px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 whitespace-nowrap truncate">{settings.subtitle}</p>
                 ) : (
-                  <p className="text-[12px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5">Pediu, chegou gelada! ❄️</p>
+                  <p className="text-[11px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 whitespace-nowrap">Pediu, chegou gelada! ❄️</p>
                 )}
               </div>
             </div>
 
             {/* Status Loja + Entrega à direita */}
-            <div className="flex flex-col items-end gap-0.5">
+            <div className="flex flex-col items-end shrink-0 gap-0.5">
               {isOffline ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-xs font-extrabold text-amber-700">
-                  Pedidos pausados
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] sm:text-xs font-extrabold text-amber-700">
+                  Pausado
                 </span>
               ) : storeStatus && (
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-black text-white shadow-sm ${storeStatus.open ? 'bg-emerald-600' : 'bg-red-600'}`}>
-                  <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                  {storeStatus.text}
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] sm:text-xs font-black text-white shadow-xs ${storeStatus.open ? 'bg-emerald-600' : 'bg-red-600'}`}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                  <span className="sm:hidden">{storeStatus.open ? 'Aberto' : 'Fechado'}</span>
+                  <span className="hidden sm:inline">{storeStatus.text}</span>
                 </span>
               )}
               {firstDeliveryTier && (
-                <span className="text-[11px] font-semibold text-stone-500">
-                  {isAfterDeliveryHours
-                    ? `Entrega após ${deliveryUntil}: WhatsApp`
-                    : `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm}km`}
+                <span className="text-[10px] sm:text-[11px] font-semibold text-stone-500 whitespace-nowrap">
+                  {isAfterDeliveryHours ? (
+                    <>
+                      <span className="sm:hidden">🛵 WhatsApp</span>
+                      <span className="hidden sm:inline">{`Entrega após ${deliveryUntil}: WhatsApp`}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">{`🛵 ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'Grátis'} até ${firstDeliveryTier.maxKm}km`}</span>
+                      <span className="hidden sm:inline">{`Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm}km`}</span>
+                    </>
+                  )}
                 </span>
               )}
             </div>
           </div>
 
           {/* Barra de Busca com ícone âmbar à direita */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <div className="flex-1">
-              {renderSearch('h-[44px] w-full border border-stone-200 bg-[#f8f9fa]')}
+              {renderSearch('h-[42px] sm:h-[44px] w-full border border-stone-200 bg-[#f8f9fa]')}
             </div>
             {hasStoreInfo && (
-              <button type="button" onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }} aria-label="Informações da loja" className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-2xl bg-[#f8f9fa] border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors">
+              <button type="button" onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }} aria-label="Informações da loja" className="flex h-[42px] w-[42px] sm:h-[44px] sm:w-[44px] shrink-0 items-center justify-center rounded-2xl bg-[#f8f9fa] border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors">
                 <Info className="h-5 w-5" />
               </button>
             )}
@@ -1186,27 +1195,25 @@ export default function Catalog() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-7">
+      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-6">
         <main className="min-w-0 flex-1 pb-32 lg:pb-12">
-          {/* ── Banner Hero Chamativo ── */}
+          {/* ── Banner Hero Slim (Mobile) / Destaque (Desktop) ── */}
           {!isSearching && (
-            <div className="mx-4 mb-5 lg:mx-0 lg:mb-6 overflow-hidden rounded-3xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 p-4 sm:p-6 text-zinc-950 shadow-[0_4px_20px_rgba(245,158,11,0.22)] relative">
-              <div className="relative z-10 max-w-[70%] sm:max-w-[62%]">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-zinc-950/15 backdrop-blur-xs px-2.5 py-0.5 text-[10px] sm:text-xs font-black uppercase tracking-wider text-zinc-950">
-                  <Zap className="h-3 w-3 fill-current" />
+            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 px-3.5 py-2.5 sm:p-5 text-zinc-950 shadow-[0_2px_12px_rgba(245,158,11,0.2)] relative flex items-center justify-between">
+              <div className="relative z-10 max-w-[85%] sm:max-w-[65%]">
+                <div className="inline-flex items-center gap-1 rounded-full bg-zinc-950/15 backdrop-blur-xs px-2 sm:px-2.5 py-0.5 text-[9px] sm:text-xs font-black uppercase tracking-wider text-zinc-950">
+                  <Zap className="h-2.5 w-2.5 sm:h-3 sm:w-3 fill-current" />
                   Entrega Express
                 </div>
-                <h2 className="cat-display mt-1 text-xl sm:text-2xl lg:text-3xl font-black leading-tight tracking-tight text-zinc-950">
+                <h2 className="cat-display mt-0.5 sm:mt-1 text-[13px] sm:text-2xl lg:text-3xl font-black leading-tight tracking-tight text-zinc-950">
                   Cerveja trincando de gelada!
                 </h2>
-                <p className="mt-1 text-xs sm:text-sm font-bold text-zinc-900/85">
+                <p className="text-[10px] sm:text-sm font-bold text-zinc-900/85 leading-tight mt-0.5">
                   Peça agora e receba rapidinho na sua porta ⚡
                 </p>
               </div>
-              <div className="absolute -right-1 sm:right-4 -bottom-1 sm:bottom-0 flex items-end gap-1 opacity-90 select-none pointer-events-none text-4xl sm:text-6xl">
-                <span className="transform -rotate-12">🍺</span>
-                <span className="transform translate-y-1">🍻</span>
-                <span className="text-2xl sm:text-4xl -ml-2 -mb-1 animate-pulse">❄️</span>
+              <div className="text-2xl sm:text-5xl lg:text-6xl select-none shrink-0 opacity-90 pl-2">
+                🍻
               </div>
             </div>
           )}
@@ -1283,7 +1290,7 @@ export default function Catalog() {
                       type="button"
                       onClick={() => setShowAllOffers(v => !v)}
                       aria-expanded={showAllOffers}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-zinc-900 bg-white text-[15px] font-extrabold text-zinc-900 transition-colors hover:bg-amber-50"
+                      className="flex h-10 sm:h-11 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl border border-stone-300 bg-white text-xs sm:text-sm font-bold text-zinc-900 transition-colors hover:bg-stone-50 shadow-2xs"
                     >
                       {showAllOffers
                         ? 'Mostrar só os destaques'
