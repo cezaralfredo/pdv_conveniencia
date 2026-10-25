@@ -1194,31 +1194,36 @@ export default function Catalog() {
         <main className="min-w-0 flex-1 pb-32 lg:pb-12">
           {/* ── Banner Hero Preto Premium com Dourado ── */}
           {!isSearching && (
-            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 border border-zinc-800/80 px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-[0_4px_20px_rgba(0,0,0,0.14)] flex items-center justify-between gap-3">
+            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 border border-zinc-800/80 px-3.5 py-3 sm:px-5 sm:py-3.5 text-white shadow-[0_4px_20px_rgba(0,0,0,0.14)] flex items-center justify-between gap-3">
               {/* Glow decorativo sutil */}
               <div className="absolute -right-8 -top-8 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
               <div className="absolute left-1/3 -bottom-8 w-40 h-20 bg-amber-400/5 rounded-full blur-xl pointer-events-none" />
 
-              <div className="relative z-10 flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 text-zinc-950 px-2.5 py-1 text-[10px] sm:text-xs font-black uppercase tracking-wider shrink-0 shadow-sm">
-                  <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-zinc-950 text-zinc-950" />
-                  <span>Entrega Express</span>
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 text-zinc-950 px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-xs font-black uppercase tracking-wider shrink-0 shadow-sm">
+                    <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-zinc-950 text-zinc-950" />
+                    <span>Entrega Express</span>
+                  </span>
+                  <span className="sm:hidden text-[11px] font-bold text-amber-400/90 whitespace-nowrap">
+                    Chega gelada ❄️
+                  </span>
                 </div>
-                <div className="flex items-center gap-1.5 min-w-0 truncate">
-                  <span className="text-[12px] sm:text-[14px] font-extrabold text-white truncate">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[13px] sm:text-[14px] font-black text-white leading-tight">
                     Cerveja trincando de gelada!
                   </span>
                   <span className="hidden md:inline text-[12px] sm:text-[13px] font-semibold text-amber-400/90 truncate">
-                    · Peça agora e receba rapidinho ❄️
+                    · Peça agora e receba rapidinho
                   </span>
                 </div>
               </div>
 
-              <div className="relative z-10 flex items-center gap-2 shrink-0">
+              <div className="relative z-10 flex items-center gap-2 shrink-0 self-center">
                 <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                   Chega gelada
                 </span>
-                <span className="text-xl sm:text-2xl select-none">🍻</span>
+                <span className="text-2xl sm:text-3xl select-none">🍻</span>
               </div>
             </div>
           )}
