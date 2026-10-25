@@ -776,7 +776,7 @@ export default function Catalog() {
       const deals = featured.length > 0 ? featured : promos.slice(0, 4);
       const dealIds = new Set(deals.map(p => p.id));
       const others = promos.filter(p => !dealIds.has(p.id));
-      list.push({ key: 'Ofertas', title: 'Ofertas', deals, products: showAllOffers ? others : [], more: others.length });
+      list.push({ key: 'Ofertas', title: 'Super Ofertas', deals, products: showAllOffers ? others : [], more: others.length });
     }
     const kits = filteredProducts.filter(p => p.isKit);
     if (kits.length > 0) list.push({ key: 'Kit', title: 'Kits e Combos', deals: [], products: kits });
@@ -878,7 +878,7 @@ export default function Catalog() {
       <input
         type="search"
         aria-label="Buscar produtos"
-        placeholder="Buscar cerveja, gelo, destilados..."
+        placeholder="Buscar cerveja, gelo, combos..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         className="h-full min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-zinc-900 placeholder:text-stone-400 focus:outline-none"
@@ -923,7 +923,7 @@ export default function Catalog() {
     const onPromo = promoOf(product);
     const effStock = getEffectiveStock(product);
     return (
-      <article key={product.id} className="cat-card group flex flex-col justify-between rounded-2xl bg-white p-3 shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-stone-200/80 transition-all hover:shadow-lg hover:border-amber-300/70">
+      <article key={product.id} className="cat-card group flex flex-col justify-between rounded-2xl bg-white p-3 shadow-xs border border-stone-200/80 transition-all hover:shadow-md hover:border-amber-300/80">
         <div>
           <button
             type="button"
@@ -931,7 +931,7 @@ export default function Catalog() {
             onPointerEnter={() => !outOfStock && prefetchBigImage(product.imageUrl)}
             onPointerDown={() => !outOfStock && prefetchBigImage(product.imageUrl)}
             aria-label={`Ver detalhes de ${product.name}`}
-            className="relative flex h-[140px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#faf9f6] to-[#f4f3ef] p-2 transition-colors sm:h-[155px]"
+            className="relative flex h-[140px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#faf9f7] p-2 transition-colors sm:h-[155px]"
           >
             {product.imageUrl ? (
               <img
@@ -951,24 +951,24 @@ export default function Catalog() {
               </div>
             )}
             {outOfStock ? (
-              <span className="absolute left-2 top-2 rounded-md bg-stone-800 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">Esgotado</span>
+              <span className="absolute left-2.5 top-2.5 rounded-full bg-stone-800 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">Esgotado</span>
             ) : onPromo ? (
-              <span className="absolute left-2 top-2 rounded-md bg-amber-500 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">Oferta</span>
+              <span className="absolute left-2.5 top-2.5 rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">Oferta</span>
             ) : null}
           </button>
           <div className="pt-2">
-            <h3 className="line-clamp-1 text-[14px] font-extrabold text-stone-900 group-hover:text-amber-600 transition-colors">{product.name}</h3>
-            <p className="text-[12px] font-medium text-stone-500 mt-0.5">({saleUnitOf(product)})</p>
+            <h3 className="line-clamp-1 text-[13px] sm:text-[14px] font-bold text-stone-900 group-hover:text-amber-600 transition-colors">{product.name}</h3>
+            <p className="text-[11px] font-semibold text-stone-500 mt-0.5">({saleUnitOf(product)})</p>
           </div>
         </div>
 
         <div className="mt-3 flex items-center justify-between">
-          <div className="flex items-baseline gap-1.5">
-            <span className="cat-display text-[16px] sm:text-[18px] font-black text-stone-900">
+          <div className="flex items-baseline gap-1">
+            <span className="cat-display text-[15px] sm:text-[17px] font-black text-stone-950">
               {formatCurrency(priceOf(product))}
             </span>
             {onPromo && (
-              <span className="text-[11px] font-medium text-stone-400 line-through">
+              <span className="text-[11px] font-semibold text-stone-400 line-through">
                 {formatCurrency(product.sellPrice)}
               </span>
             )}
@@ -984,7 +984,7 @@ export default function Catalog() {
                 type="button"
                 onClick={() => handleAddClick(product)}
                 aria-label={`Adicionar ${product.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 text-zinc-950 hover:bg-amber-400 hover:shadow-md font-black shadow-sm transition-all active:scale-90"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#ea580c] text-white hover:bg-[#c2410c] hover:shadow-md font-black shadow-sm transition-all active:scale-90"
               >
                 <Plus className="h-4.5 w-4.5" strokeWidth={2.8} />
               </button>
@@ -997,21 +997,21 @@ export default function Catalog() {
 
   const renderSuperDeal = (product: Product) => {
     return (
-      <article key={product.id} className="relative flex h-[124px] w-[270px] shrink-0 snap-start items-center justify-between rounded-2xl bg-gradient-to-br from-amber-50/70 via-white to-amber-100/30 border border-amber-200/90 p-3 shadow-sm hover:shadow-md hover:border-amber-300 transition-all lg:w-[calc(50%-8px)]">
-        <div className="flex min-w-0 flex-1 flex-col justify-between h-full py-0.5">
+      <article key={product.id} className="relative flex h-[135px] w-[280px] shrink-0 snap-start items-center justify-between rounded-2xl bg-[#fffefc] border border-amber-200/90 p-3 shadow-xs hover:shadow-md transition-all lg:w-[calc(50%-8px)]">
+        <div className="flex min-w-0 flex-1 flex-col justify-between h-full py-0.5 pr-2">
           <div>
-            <span className="inline-block rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">Oferta</span>
-            <h3 className="line-clamp-2 text-xs font-extrabold leading-tight text-stone-900 mt-1">{product.name}</h3>
+            <span className="inline-block rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[10px] font-black uppercase text-white shadow-xs">Oferta</span>
+            <h3 className="line-clamp-2 text-[13px] font-bold leading-snug text-stone-900 mt-1.5">{product.name}</h3>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="cat-display text-base font-black text-stone-900">{formatCurrency(priceOf(product))}</span>
-            <span className="text-[11px] font-semibold text-stone-400 line-through">{formatCurrency(product.sellPrice)}</span>
+            <span className="cat-display text-[17px] font-black text-stone-950">{formatCurrency(priceOf(product))}</span>
+            <span className="text-[12px] font-medium text-stone-400 line-through">{formatCurrency(product.sellPrice)}</span>
           </div>
         </div>
-        <div className="relative h-full w-[80px] shrink-0 flex items-center justify-center">
+        <div className="relative h-full w-[85px] shrink-0 flex items-center justify-center">
           <button type="button" onClick={() => openModal(product)} aria-label={`Ver detalhes de ${product.name}`} className="flex h-full w-full items-center justify-center">
             {product.imageUrl ? (
-              <img src={withWidth(product.imageUrl, 160)} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[95px] w-[70px] object-contain mix-blend-multiply transition-transform hover:scale-105" />
+              <img src={withWidth(product.imageUrl, 180)} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[105px] w-[75px] object-contain mix-blend-multiply transition-transform hover:scale-105" />
             ) : (
               <div className="flex flex-col items-center justify-center text-stone-300">
                 <Beer className="h-9 w-9 text-stone-300 stroke-[1.6]" />
@@ -1022,7 +1022,7 @@ export default function Catalog() {
             type="button"
             onClick={() => handleAddClick(product)}
             aria-label={`Adicionar ${product.name}`}
-            className="absolute -bottom-1 -right-1 flex h-7.5 w-7.5 items-center justify-center rounded-xl bg-amber-500 text-zinc-950 hover:bg-amber-400 font-black shadow-sm active:scale-90 transition-all"
+            className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-[#ea580c] text-white font-black shadow-sm active:scale-90 hover:bg-[#c2410c] transition-all"
           >
             <Plus className="h-4.5 w-4.5" strokeWidth={2.8} />
           </button>
@@ -1103,7 +1103,7 @@ export default function Catalog() {
         @media (prefers-reduced-motion: reduce) { .cat-card, .cat-sheet, .cat-fade { animation: none; } }
       `}</style>
 
-      {/* ── Cabeçalho Clean / Light (estilo app da referência) ── */}
+      {/* ── Cabeçalho Clean / Light (fiel à referência) ── */}
       <header className="bg-white border-b border-stone-200/70 shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
         <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-3 flex flex-col gap-3 lg:px-8">
           <div className="flex items-center justify-between gap-2.5">
@@ -1113,22 +1113,20 @@ export default function Catalog() {
                 <img
                   src={logoUrl}
                   alt={settings?.name || 'Logo'}
-                  className="h-11 w-11 sm:h-16 sm:w-16 shrink-0 rounded-xl sm:rounded-2xl bg-white object-contain p-0.5 shadow-xs sm:shadow-sm ring-1 ring-stone-200/80 transition-transform hover:scale-105"
+                  className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-full bg-amber-400 object-cover p-0.5 shadow-xs ring-2 ring-amber-400/40 transition-transform hover:scale-105"
                 />
               ) : (
-                <div className="flex h-11 w-11 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl bg-amber-500 text-zinc-950 shadow-xs sm:shadow-sm font-black text-lg sm:text-2xl">
-                  <Store className="h-5 w-5 sm:h-8 sm:w-8" />
+                <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full bg-amber-400 text-zinc-950 shadow-xs font-black text-lg sm:text-2xl ring-2 ring-amber-400/40">
+                  <Store className="h-6 w-6 sm:h-7 sm:w-7" />
                 </div>
               )}
               <div className="flex flex-col justify-center min-w-0">
-                <span className="cat-display text-[17px] sm:text-[24px] font-black tracking-tight text-stone-950 leading-tight whitespace-nowrap truncate">
+                <span className="cat-display text-[18px] sm:text-[22px] font-black tracking-tight text-zinc-950 leading-tight whitespace-nowrap truncate">
                   {settings?.name || 'Geladão Sul'}
                 </span>
-                {settings?.subtitle ? (
-                  <p className="text-[11px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 whitespace-nowrap truncate">{settings.subtitle}</p>
-                ) : (
-                  <p className="text-[11px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 whitespace-nowrap">Pediu, chegou gelada! ❄️</p>
-                )}
+                <p className="text-[11px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 whitespace-nowrap">
+                  {settings?.subtitle || 'Pediu, chegou gelada! ❄️'}
+                </p>
               </div>
             </div>
 
@@ -1138,43 +1136,52 @@ export default function Catalog() {
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] sm:text-xs font-extrabold text-amber-700">
                   Pausado
                 </span>
-              ) : storeStatus && (
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] sm:text-xs font-black text-white shadow-xs ${storeStatus.open ? 'bg-emerald-600' : 'bg-red-600'}`}>
+              ) : storeStatus ? (
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black text-white shadow-xs ${storeStatus.open ? 'bg-emerald-600' : 'bg-red-600'}`}>
                   <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                  <span className="sm:hidden">{storeStatus.open ? 'Aberto' : 'Fechado'}</span>
-                  <span className="hidden sm:inline">{storeStatus.text}</span>
+                  <span>{storeStatus.open ? 'Aberto' : 'Fechado'}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black text-white shadow-xs bg-emerald-600">
+                  <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                  <span>Aberto</span>
                 </span>
               )}
-              {firstDeliveryTier && (
-                <span className="text-[10px] sm:text-[11px] font-semibold text-stone-500 whitespace-nowrap">
-                  {isAfterDeliveryHours ? (
-                    <>
-                      <span className="sm:hidden">🛵 WhatsApp</span>
-                      <span className="hidden sm:inline">{`Entrega após ${deliveryUntil}: WhatsApp`}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="sm:hidden">{`🛵 ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'Grátis'} até ${firstDeliveryTier.maxKm}km`}</span>
-                      <span className="hidden sm:inline">{`Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm}km`}</span>
-                    </>
-                  )}
+              {firstDeliveryTier ? (
+                <span className="text-[11px] font-semibold text-stone-600 whitespace-nowrap mt-0.5">
+                  🛵 {firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'Grátis'} até {firstDeliveryTier.maxKm}km
+                </span>
+              ) : (
+                <span className="text-[11px] font-semibold text-stone-600 whitespace-nowrap mt-0.5">
+                  🛵 Grátis até 1km
                 </span>
               )}
             </div>
           </div>
 
-          {/* Barra de Busca com ícone âmbar à direita */}
+          {/* Barra de Busca com largura total no mobile */}
           <div className="flex items-center gap-2.5 sm:gap-3">
             <div className="flex-1">
-              {renderSearch('h-[42px] sm:h-[44px] w-full border border-stone-200 bg-[#f8f9fa]')}
+              {renderSearch('h-[42px] sm:h-[44px] w-full rounded-2xl border border-stone-200/70 bg-[#f4f4f6]')}
             </div>
             {hasStoreInfo && (
-              <button type="button" onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }} aria-label="Informações da loja" className="flex h-[42px] w-[42px] sm:h-[44px] sm:w-[44px] shrink-0 items-center justify-center rounded-2xl bg-[#f8f9fa] border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors">
+              <button
+                type="button"
+                onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
+                aria-label="Informações da loja"
+                className="hidden sm:flex h-[42px] w-[42px] sm:h-[44px] sm:w-[44px] shrink-0 items-center justify-center rounded-2xl bg-[#f4f4f6] border border-stone-200/70 text-stone-600 hover:bg-stone-100 transition-colors"
+              >
                 <Info className="h-5 w-5" />
               </button>
             )}
             {whatsappHref && (
-              <a href={whatsappHref} target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp" className="hidden lg:flex h-[44px] shrink-0 items-center gap-2 rounded-2xl bg-emerald-600 px-4 text-xs font-black text-white shadow-sm hover:bg-emerald-700 transition-colors">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Falar no WhatsApp"
+                className="hidden lg:flex h-[44px] shrink-0 items-center gap-2 rounded-2xl bg-emerald-600 px-4 text-xs font-black text-white shadow-sm hover:bg-emerald-700 transition-colors"
+              >
                 <MessageCircle className="h-4 w-4" />
                 WhatsApp
               </a>
@@ -1183,26 +1190,27 @@ export default function Catalog() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-6">
+      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-5">
         <main className="min-w-0 flex-1 pb-32 lg:pb-12">
-          {/* ── Banner Hero Slim (Mobile) / Destaque (Desktop) ── */}
+          {/* ── Banner Hero Slim (Mobile & Desktop) Fiel à Referência ── */}
           {!isSearching && (
-            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 px-3.5 py-2.5 sm:p-5 text-zinc-950 shadow-[0_2px_12px_rgba(245,158,11,0.2)] relative flex items-center justify-between">
-              <div className="relative z-10 max-w-[85%] sm:max-w-[65%]">
-                <div className="inline-flex items-center gap-1 rounded-full bg-zinc-950/15 backdrop-blur-xs px-2 sm:px-2.5 py-0.5 text-[9px] sm:text-xs font-black uppercase tracking-wider text-zinc-950">
-                  <Zap className="h-2.5 w-2.5 sm:h-3 sm:w-3 fill-current" />
-                  Entrega Express
-                </div>
-                <h2 className="cat-display mt-0.5 sm:mt-1 text-[13px] sm:text-2xl lg:text-3xl font-black leading-tight tracking-tight text-zinc-950">
-                  Cerveja trincando de gelada!
-                </h2>
-                <p className="text-[10px] sm:text-sm font-bold text-zinc-900/85 leading-tight mt-0.5">
-                  Peça agora e receba rapidinho na sua porta ⚡
-                </p>
+            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 overflow-hidden rounded-xl bg-gradient-to-r from-[#d9a038] via-[#ebb850] to-[#d9a038] border border-[#cf9938] h-10 sm:h-11 px-1 sm:px-3 flex items-center justify-between shadow-xs">
+              <img
+                src="/hand-beer.jpg"
+                alt=""
+                className="h-full w-9 sm:w-11 object-contain mix-blend-multiply rounded shrink-0 -ml-0.5"
+              />
+              <div className="flex items-center gap-1 sm:gap-1.5 text-center font-bold text-zinc-950 text-[11px] sm:text-[13px] truncate px-1 justify-center flex-1 min-w-0">
+                <span className="font-black text-amber-900 shrink-0">⚡</span>
+                <span className="font-black uppercase tracking-tight text-zinc-950">ENTREGA EXPRESS</span>
+                <span className="font-semibold text-zinc-900 truncate"> - Cerveja trincando de gelada!</span>
+                <span className="text-sm shrink-0">🍺</span>
               </div>
-              <div className="text-2xl sm:text-5xl lg:text-6xl select-none shrink-0 opacity-90 pl-2">
-                🍻
-              </div>
+              <img
+                src="/hand-beer.jpg"
+                alt=""
+                className="h-full w-9 sm:w-11 object-contain mix-blend-multiply rounded shrink-0 -mr-0.5 scale-x-[-1]"
+              />
             </div>
           )}
 
@@ -1278,7 +1286,7 @@ export default function Catalog() {
                       type="button"
                       onClick={() => setShowAllOffers(v => !v)}
                       aria-expanded={showAllOffers}
-                      className="flex h-10 sm:h-11 w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl border border-stone-300 bg-white text-xs sm:text-sm font-bold text-zinc-900 transition-colors hover:bg-stone-50 shadow-2xs"
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-zinc-900 bg-white text-xs sm:text-sm font-black text-zinc-950 transition-colors hover:bg-stone-50 shadow-2xs"
                     >
                       {showAllOffers
                         ? 'Mostrar só os destaques'
