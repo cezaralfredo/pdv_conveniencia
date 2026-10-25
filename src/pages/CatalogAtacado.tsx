@@ -346,14 +346,14 @@ export default function CatalogAtacado() {
         <header className={`sticky top-0 z-30 transition-all duration-300 ${scrolled ? 'bg-white/95 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.08)]' : 'bg-white'}`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             {/* Row 1: logo + nome + badge atacado + WhatsApp */}
-            <div className="flex items-center gap-3 pt-3 pb-1">
+            <div className="flex items-center gap-3.5 pt-3 pb-1">
               {logoUrl ? (
-                <div className="shrink-0 h-12 w-12 rounded-2xl overflow-hidden bg-amber-50 ring-1 ring-black/[0.04] shadow-sm flex items-center justify-center">
-                  <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-10 w-10 object-contain" />
+                <div className="shrink-0 h-[64px] w-[64px] sm:h-[80px] sm:w-[80px] rounded-2xl overflow-hidden bg-white ring-1 ring-stone-200/90 shadow-sm flex items-center justify-center p-1">
+                  <img src={logoUrl} alt={settings?.name || 'Logo'} className="h-full w-full object-contain" />
                 </div>
               ) : (
-                <div className="shrink-0 w-12 h-12 bg-amber-500 rounded-2xl flex items-center justify-center shadow-sm">
-                  <Store className="w-5 h-5 text-white" />
+                <div className="shrink-0 h-[64px] w-[64px] sm:h-[80px] sm:w-[80px] bg-amber-500 rounded-2xl flex items-center justify-center shadow-sm">
+                  <Store className="w-8 h-8 text-white" />
                 </div>
               )}
 

@@ -1108,23 +1108,23 @@ export default function Catalog() {
         <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-3 flex flex-col gap-3 lg:px-8">
           <div className="flex items-center justify-between gap-2.5">
             {/* Logo + Nome */}
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
               {logoUrl ? (
                 <img
                   src={logoUrl}
                   alt={settings?.name || 'Logo'}
-                  className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-full bg-amber-400 object-cover p-0.5 shadow-xs ring-2 ring-amber-400/40 transition-transform hover:scale-105"
+                  className="h-[68px] w-[68px] sm:h-[84px] sm:w-[84px] shrink-0 rounded-2xl bg-white object-contain p-1 shadow-sm ring-1 ring-stone-200/90 transition-transform hover:scale-105"
                 />
               ) : (
-                <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full bg-amber-400 text-zinc-950 shadow-xs font-black text-lg sm:text-2xl ring-2 ring-amber-400/40">
-                  <Store className="h-6 w-6 sm:h-7 sm:w-7" />
+                <div className="flex h-[68px] w-[68px] sm:h-[84px] sm:w-[84px] shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-sm font-black text-2xl sm:text-3xl ring-2 ring-amber-400/40">
+                  <Store className="h-8 w-8 sm:h-10 sm:w-10" />
                 </div>
               )}
               <div className="flex flex-col justify-center min-w-0">
-                <span className="cat-display text-[18px] sm:text-[22px] font-black tracking-tight text-zinc-950 leading-tight whitespace-nowrap truncate">
+                <span className="cat-display text-[19px] sm:text-[24px] font-black tracking-tight text-zinc-950 leading-tight truncate">
                   {settings?.name || 'Geladão Sul'}
                 </span>
-                <p className="text-[11px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 whitespace-nowrap">
+                <p className="text-[12px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 truncate">
                   {settings?.subtitle || 'Pediu, chegou gelada! ❄️'}
                 </p>
               </div>
