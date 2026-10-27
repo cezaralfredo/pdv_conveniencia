@@ -49,6 +49,7 @@ const ManagerAuthLogs = lazyPage(() => import('./pages/ManagerAuthLogs'));
 const CardFees = lazyPage(() => import('./pages/CardFees'));
 const Orders = lazyPage(() => import('./pages/Orders'));
 const Catalog = lazyPage(() => import('./pages/Catalog'));
+const CatalogPreview = lazyPage(() => import('./pages/CatalogPreview'));
 const CatalogAtacado = lazyPage(() => import('./pages/CatalogAtacado'));
 const Stock = lazyPage(() => import('./pages/Stock'));
 const ProductForm = lazyPage(() => import('./pages/ProductForm'));
@@ -221,6 +222,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
+        <Route path="/catalogo-preview" element={<Suspense fallback={<PageLoader />}><CatalogPreview /></Suspense>} />
         <Route path="/atacado" element={<Suspense fallback={<PageLoader />}><CatalogAtacado /></Suspense>} />
         <Route path="/painel/produto-modal/:id" element={<PrivateRoute permission="produtos"><ErrorBoundary pageLevel><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></ErrorBoundary></PrivateRoute>} />
 

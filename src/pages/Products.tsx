@@ -10,7 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { CategoryOrderCard } from '@/components/CategoryOrderCard';
 import { QuickPriceModal } from '@/components/QuickPriceModal';
-import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2, Printer, DollarSign } from 'lucide-react';
+import { SharePriceCardModal } from '@/components/SharePriceCardModal';
+import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2, Printer, DollarSign, MessageCircle, Check } from 'lucide-react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -131,6 +132,9 @@ const ProductRowMobile = React.memo(({
   onEditPrice,
   onDelete,
   onPrintA4,
+  onSharePrice,
+  isSelected,
+  onToggleSelect,
   style
 }: {
   product: Product,
@@ -140,11 +144,30 @@ const ProductRowMobile = React.memo(({
   onEditPrice: (p: Product) => void,
   onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
+  onSharePrice?: (p: Product, e: React.MouseEvent) => void,
+  isSelected?: boolean,
+  onToggleSelect?: (id: string, e: React.MouseEvent) => void,
   style?: React.CSSProperties
 }) => {
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
-    <div className="px-3 py-3 flex items-start gap-3 border-b border-[#f0eee9]" onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} style={style}>
+    <div 
+      className={`px-3 py-3 flex items-start gap-2.5 border-b border-[#f0eee9] transition-colors ${
+        isSelected ? 'bg-emerald-50/70' : ''
+      }`} 
+      onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} 
+      style={style}
+    >
+      <div 
+        className="flex items-center self-center shrink-0 pr-0.5 cursor-pointer"
+        onClick={(e) => onToggleSelect && onToggleSelect(product.id, e)}
+      >
+        <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
+          isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-zinc-300 bg-white'
+        }`}>
+          {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+        </div>
+      </div>
       <div className="w-12 h-12 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden">
         <ProductAvatar product={product} size="md" />
       </div>
@@ -195,6 +218,17 @@ const ProductRowMobile = React.memo(({
           </div>
         </div>
         <div className="flex gap-1.5 mt-2 justify-end">
+          {onSharePrice && (
+            <button
+              type="button"
+              className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-emerald-50 text-emerald-700 active:bg-emerald-100 border border-emerald-200/60"
+              onClick={(e) => { e.stopPropagation(); onSharePrice(product, e); }}
+              title="Gerar print com preço para o WhatsApp"
+              aria-label="Gerar print com preço para o WhatsApp"
+            >
+              <MessageCircle className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-amber-50 text-amber-700 active:bg-amber-100 border border-amber-200/60"
@@ -267,6 +301,9 @@ const ProductRowDesktop = React.memo(({
   onEditPrice,
   onDelete,
   onPrintA4,
+  onSharePrice,
+  isSelected,
+  onToggleSelect,
   style
 }: {
   product: Product,
@@ -276,17 +313,30 @@ const ProductRowDesktop = React.memo(({
   onEditPrice: (p: Product) => void,
   onDelete: (id: string) => void,
   onPrintA4: (p: Product) => void,
+  onSharePrice?: (p: Product, e: React.MouseEvent) => void,
+  isSelected?: boolean,
+  onToggleSelect?: (id: string, e: React.MouseEvent) => void,
   style?: React.CSSProperties
 }) => {
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
   return (
     <div
-      className="grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 items-center px-3 lg:px-5 py-2.5 hover:bg-[#faf9f6] transition-colors group cursor-pointer border-b border-[#f0eee9]"
+      className={`grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 items-center px-3 lg:px-5 py-2.5 transition-colors group cursor-pointer border-b border-[#f0eee9] ${
+        isSelected ? 'bg-emerald-50/70 hover:bg-emerald-50' : 'hover:bg-[#faf9f6]'
+      }`}
       onClick={() => onEditModal ? onEditModal(product) : onEdit(product)}
       style={style}
     >
-      {/* CÓD */}
-      <div>
+      {/* CÓD + CHECKBOX */}
+      <div className="flex items-center gap-1.5" onClick={(e) => onToggleSelect && onToggleSelect(product.id, e)}>
+        <div 
+          className={`w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-zinc-300 bg-white group-hover:border-zinc-400'
+          }`}
+          title={isSelected ? 'Desmarcar' : 'Selecionar para card WhatsApp'}
+        >
+          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+        </div>
         <span className="text-[13px] font-bold tabular-nums text-zinc-500">
           {product.code || '-'}
         </span>
@@ -385,6 +435,20 @@ const ProductRowDesktop = React.memo(({
           nessa faixa (grid compacto, 72px→84px) já fica no limite só com
           Editar/Excluir; 3 botões de 36px não cabiam de jeito nenhum. */}
       <div className="flex justify-end gap-1">
+        {onSharePrice && (
+          <button
+            type="button"
+            className="flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/60 transition-colors"
+            title="Gerar print com foto e preço para WhatsApp"
+            aria-label="Gerar print com foto e preço para WhatsApp"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSharePrice(product, e);
+            }}
+          >
+            <MessageCircle className="h-4 w-4" />
+          </button>
+        )}
         <button
           type="button"
           className="flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/60 transition-colors"
@@ -469,6 +533,9 @@ export default function Products() {
   const [filterPromo, setFilterPromo] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [quickPriceProduct, setQuickPriceProduct] = useState<Product | null>(null);
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
+  const [isShareCardModalOpen, setIsShareCardModalOpen] = useState(false);
+  const [productsForShareCard, setProductsForShareCard] = useState<Product[]>([]);
   const [productToDelete, setProductToDelete] = useState<string | null>(null);
   const [pendingAuthAction, setPendingAuthAction] = useState<
     { type: 'deleteProduct'; id: string } |
@@ -1524,6 +1591,32 @@ export default function Products() {
   }, []);
   const handleDeleteRef = useCallback((id: string) => handleDelete(id), []);
   const handlePrintA4Ref = useCallback((p: Product) => handlePrintA4(p), []);
+
+  const handleToggleSelectRef = useCallback((id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedProductIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleSharePriceRef = useCallback((p: Product, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setProductsForShareCard([p]);
+    setIsShareCardModalOpen(true);
+  }, []);
+
+  const handleOpenShareSelected = useCallback(() => {
+    const selected = products.filter(p => selectedProductIds.has(p.id));
+    if (selected.length === 0) {
+      toast.info('Selecione pelo menos uma bebida nas caixinhas para gerar o card.');
+      return;
+    }
+    setProductsForShareCard(selected);
+    setIsShareCardModalOpen(true);
+  }, [products, selectedProductIds]);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredProducts.length,
@@ -2956,6 +3049,24 @@ export default function Products() {
                           onChange={(e) => setSearch(e.target.value)}
                         />
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleOpenShareSelected}
+                        className={`self-start sm:self-auto shrink-0 h-[38px] px-3.5 rounded-[10px] border transition-all flex items-center gap-1.5 whitespace-nowrap text-[13px] font-extrabold ${
+                          selectedProductIds.size > 0
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                        title="Gera card com imagem e preço para o WhatsApp do cliente"
+                      >
+                        <MessageCircle className={`w-4 h-4 ${selectedProductIds.size > 0 ? 'text-white' : 'text-emerald-600'}`} />
+                        <span>Card WhatsApp</span>
+                        {selectedProductIds.size > 0 && (
+                          <span className="ml-1 px-1.5 py-0.2 rounded-full bg-white text-emerald-900 text-[11px] font-black">
+                            {selectedProductIds.size}
+                          </span>
+                        )}
+                      </button>
                       {activePromoCount > 0 && (
                         <button
                           type="button"
@@ -3012,9 +3123,31 @@ export default function Products() {
               )}
               {activeTab === 'produtos' && (
                 <>
-                {/* Headers and List Container */}
                 <div className="hidden sm:grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 px-3 lg:px-5 py-2.5 text-[11px] font-extrabold tracking-wider text-stone-600 uppercase bg-[#f4f3ef]">
-                  <div>Cód</div>
+                  <div className="flex items-center gap-1.5">
+                    <div 
+                      className={`w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer ${
+                        filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id))
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-zinc-300 bg-white hover:border-zinc-400'
+                      }`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const allSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id));
+                        if (allSelected) {
+                          setSelectedProductIds(new Set());
+                        } else {
+                          setSelectedProductIds(new Set(filteredProducts.map(p => p.id)));
+                        }
+                      }}
+                      title="Selecionar / Desmarcar todos"
+                    >
+                      {filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id)) && (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      )}
+                    </div>
+                    <span>Cód</span>
+                  </div>
                   <div>Produto</div>
                   <div className="hidden xl:block">Categoria</div>
                   <div className="hidden lg:block">Embalagem</div>
@@ -3048,6 +3181,9 @@ export default function Products() {
                             onEditPrice={handleEditPriceRef}
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
+                            onSharePrice={handleSharePriceRef}
+                            isSelected={selectedProductIds.has(product.id)}
+                            onToggleSelect={handleToggleSelectRef}
                           />
                         ) : (
                           <ProductRowDesktop
@@ -3058,6 +3194,9 @@ export default function Products() {
                             onEditPrice={handleEditPriceRef}
                             onDelete={handleDeleteRef}
                             onPrintA4={handlePrintA4Ref}
+                            onSharePrice={handleSharePriceRef}
+                            isSelected={selectedProductIds.has(product.id)}
+                            onToggleSelect={handleToggleSelectRef}
                           />
                         )}
                       </div>
@@ -3445,6 +3584,43 @@ export default function Products() {
         </div>,
         document.body
       )}
+
+      {/* Barra flutuante de produtos selecionados para Card WhatsApp */}
+      {selectedProductIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-zinc-950/95 border border-zinc-700/80 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-xs sm:text-sm font-black whitespace-nowrap">
+              {selectedProductIds.size} {selectedProductIds.size === 1 ? 'bebida selecionada' : 'bebidas selecionadas'}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenShareSelected}
+            className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-black text-xs rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition-all active:scale-95 whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>Gerar Card WhatsApp</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedProductIds(new Set())}
+            className="px-2 py-1.5 text-zinc-400 hover:text-white text-xs font-bold transition-colors"
+          >
+            Limpar
+          </button>
+        </div>
+      )}
+
+      {/* Modal Gerador de Card de Preços para WhatsApp */}
+      <SharePriceCardModal
+        isOpen={isShareCardModalOpen}
+        onClose={() => setIsShareCardModalOpen(false)}
+        initialProducts={productsForShareCard}
+        allProducts={products}
+      />
 
     </div>
   );
