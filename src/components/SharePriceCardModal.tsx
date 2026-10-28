@@ -160,6 +160,20 @@ export function SharePriceCardModal({
 
   const company = useMemo(() => initialSettings || getCompanySettings(), [initialSettings]);
   const allAvailableProducts = useMemo(() => propAllProducts || getProducts(), [propAllProducts]);
+  const [logoUrl, setLogoUrl] = useState<string | null>(company?.logoUrl || null);
+
+  useEffect(() => {
+    if (company?.logoUrl) {
+      setLogoUrl(company.logoUrl);
+      return;
+    }
+    fetch(companyLogoUrl())
+      .then(r => r.json())
+      .then(data => {
+        if (data?.logoUrl) setLogoUrl(data.logoUrl);
+      })
+      .catch(() => {});
+  }, [company?.logoUrl]);
 
   // Carrega produtos iniciais quando o modal abre
   useEffect(() => {
@@ -437,7 +451,7 @@ export function SharePriceCardModal({
       pricePlaque: 'bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 text-stone-950 font-black shadow-sm',
       tagColor: 'bg-amber-100/80 text-amber-900 border border-amber-200/60',
       footerBorder: 'border-amber-200',
-      footerBanner: 'bg-[#15803d] text-white shadow-md',
+      footerBanner: 'bg-zinc-950 text-white border border-amber-400/40 shadow-lg',
       accentText: 'text-amber-600',
       isLight: true,
     },
@@ -451,7 +465,7 @@ export function SharePriceCardModal({
       pricePlaque: 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-zinc-950 font-black shadow-md',
       tagColor: 'bg-white/10 text-zinc-300 border border-white/10',
       footerBorder: 'border-white/10',
-      footerBanner: 'bg-[#15803d] text-white shadow-md',
+      footerBanner: 'bg-zinc-950 text-white border border-amber-400/40 shadow-lg',
       accentText: 'text-amber-400',
       isLight: false,
     },
@@ -465,7 +479,7 @@ export function SharePriceCardModal({
       pricePlaque: 'bg-gradient-to-r from-cyan-400 to-blue-500 text-zinc-950 font-black shadow-md',
       tagColor: 'bg-white/10 text-zinc-300 border border-white/10',
       footerBorder: 'border-white/10',
-      footerBanner: 'bg-[#15803d] text-white shadow-md',
+      footerBanner: 'bg-zinc-950 text-white border border-cyan-400/40 shadow-lg',
       accentText: 'text-cyan-400',
       isLight: false,
     },
@@ -870,39 +884,34 @@ export function SharePriceCardModal({
                 {/* Glow decorativo de fundo */}
                 <div className={`absolute top-0 left-0 right-0 h-32 bg-gradient-to-b ${themeStyles.headerGlow} pointer-events-none`} />
 
-                {/* Header do Card (Logo da Geladão Sul + Nome da Loja + Selo Tabela de Preços) */}
-                <div className={`relative z-10 flex items-center justify-between gap-3 pb-3 mb-3 border-b-2 ${themeStyles.headerBorder}`}>
-                  <div className="flex items-center gap-2.5">
+                {/* Header do Card (APENAS A LOGO DA EMPRESA NO TOPO) */}
+                <div className={`relative z-10 flex flex-col items-center justify-center pb-3 mb-3 border-b-2 ${themeStyles.headerBorder}`}>
+                  {logoUrl ? (
                     <img 
-                      src={companyLogoUrl()}
-                      alt="Logo"
+                      src={logoUrl}
+                      alt={company?.name || 'Geladão Sul'}
                       crossOrigin="anonymous"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                      className="w-11 h-11 object-contain rounded-xl bg-white p-1 border border-amber-200/90 shadow-sm shrink-0" 
+                      className="max-h-16 sm:max-h-20 max-w-[280px] object-contain drop-shadow-sm" 
                     />
-                    <div>
-                      <h1 className="text-base sm:text-lg font-black tracking-tight uppercase leading-tight flex items-center gap-1.5">
-                        <span className={themeStyles.isLight ? 'text-stone-950' : 'text-white'}>
-                          {company?.name || 'GELADÃO SUL'}
-                        </span>
-                        <span className="text-amber-500 text-base">🍻</span>
-                      </h1>
-                      <p className="text-[10px] font-extrabold tracking-wider uppercase leading-none mt-0.5 text-amber-600">
-                        DISTRIBUIDORA DE BEBIDAS
-                      </p>
+                  ) : (
+                    <div className="flex items-center gap-2 py-1">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-zinc-950 font-black shadow-sm text-xl">
+                        🍺
+                      </div>
+                      <span className={`text-xl sm:text-2xl font-black uppercase tracking-tight ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
+                        {company?.name || 'GELADÃO SUL'}
+                      </span>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="text-right shrink-0">
-                    <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${themeStyles.titleBadge}`}>
+                  <div className="mt-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
+                    <span className={`px-2.5 py-0.5 rounded-full ${themeStyles.titleBadge}`}>
                       {cardTitle}
                     </span>
                     {showDate && (
-                      <p className={`text-[10px] mt-0.5 font-bold ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
+                      <span className={themeStyles.isLight ? 'text-stone-400 font-bold' : 'text-zinc-400 font-bold'}>
                         {new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())}
-                      </p>
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1069,13 +1078,13 @@ export function SharePriceCardModal({
                 {/* Rodapé do Card (WhatsApp e Contato) */}
                 <div className={`relative z-10 mt-4 px-3.5 py-2.5 rounded-xl ${themeStyles.footerBanner} flex items-center justify-between text-xs font-black shadow-md`}>
                   <div className="flex items-center gap-2">
-                    <MessageCircle className="w-4 h-4 fill-white text-emerald-700 shrink-0" />
+                    <MessageCircle className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
                       {showPhone && company?.phone ? `Peça no WhatsApp: ${formatPhone(company.phone)}` : 'Peça no WhatsApp'}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1 text-[11px] font-extrabold tracking-wide uppercase opacity-95">
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold tracking-wide uppercase text-amber-400/90">
                     <span>🛵 Entrega Rápida & Gelada</span>
                   </div>
                 </div>
