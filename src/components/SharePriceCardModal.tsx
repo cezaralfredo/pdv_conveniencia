@@ -563,27 +563,27 @@ export function SharePriceCardModal({
   const isFew = itemCount >= 2 && itemCount <= 4;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
       <div 
-        className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-5xl shadow-2xl flex flex-col my-auto max-h-[94vh] overflow-hidden"
+        className="bg-white border border-gray-200/90 rounded-3xl w-full max-w-5xl shadow-2xl flex flex-col my-auto max-h-[94vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header do Modal */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800 bg-zinc-950/60 shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
               <MessageCircle className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black text-white tracking-wide">
+                <h2 className="text-lg font-black text-gray-900 tracking-wide">
                   Card de Preços para WhatsApp
                 </h2>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold">
                   {itemCount} {itemCount === 1 ? 'bebida' : 'bebidas'}
                 </span>
               </div>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-gray-500 font-medium">
                 Gere um print visual de alta qualidade com foto e preço para enviar aos clientes.
               </p>
             </div>
@@ -591,7 +591,7 @@ export function SharePriceCardModal({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
             title="Fechar"
           >
             <X className="w-5 h-5" />
@@ -601,21 +601,21 @@ export function SharePriceCardModal({
         {/* Corpo: Painel Dividido (Controles na esquerda / Prévia na direita) */}
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
           {/* Coluna 1: Controles & Edição de Itens (5 colunas no desktop) */}
-          <div className="lg:col-span-5 p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-zinc-800 flex flex-col gap-4 overflow-y-auto bg-zinc-950/30">
+          <div className="lg:col-span-5 p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-gray-200 flex flex-col gap-4 overflow-y-auto bg-gray-50/50">
             {/* Tabela de Preços Global */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center justify-between">
+              <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 mb-1.5 flex items-center justify-between">
                 <span>Tabela de Preço</span>
-                <span className="text-[10px] text-zinc-500 lowercase">aplica a todos os itens</span>
+                <span className="text-[10px] text-gray-400 font-normal lowercase">aplica a todos os itens</span>
               </label>
-              <div className="grid grid-cols-3 gap-1.5 p-1 bg-zinc-900 border border-zinc-800 rounded-xl">
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-gray-200/70 rounded-xl">
                 <button
                   type="button"
                   onClick={() => handleGlobalTierChange('retail')}
-                  className={`py-2 px-2 text-xs font-extrabold rounded-lg transition-all ${
+                  className={`py-2 px-2 text-xs rounded-lg transition-all ${
                     globalTier === 'retail'
-                      ? 'bg-amber-500 text-zinc-950 shadow-md font-black'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-amber-500 text-stone-950 shadow-sm font-black'
+                      : 'text-gray-600 hover:text-gray-900 font-extrabold'
                   }`}
                 >
                   Varejo
@@ -623,10 +623,10 @@ export function SharePriceCardModal({
                 <button
                   type="button"
                   onClick={() => handleGlobalTierChange('wholesale')}
-                  className={`py-2 px-2 text-xs font-extrabold rounded-lg transition-all ${
+                  className={`py-2 px-2 text-xs rounded-lg transition-all ${
                     globalTier === 'wholesale'
-                      ? 'bg-amber-500 text-zinc-950 shadow-md font-black'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-amber-500 text-stone-950 shadow-sm font-black'
+                      : 'text-gray-600 hover:text-gray-900 font-extrabold'
                   }`}
                 >
                   Atacado
@@ -634,10 +634,10 @@ export function SharePriceCardModal({
                 <button
                   type="button"
                   onClick={() => handleGlobalTierChange('box')}
-                  className={`py-2 px-2 text-xs font-extrabold rounded-lg transition-all ${
+                  className={`py-2 px-2 text-xs rounded-lg transition-all ${
                     globalTier === 'box'
-                      ? 'bg-amber-500 text-zinc-950 shadow-md font-black'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-amber-500 text-stone-950 shadow-sm font-black'
+                      : 'text-gray-600 hover:text-gray-900 font-extrabold'
                   }`}
                 >
                   Fardo / CX
@@ -647,7 +647,7 @@ export function SharePriceCardModal({
 
             {/* Tema Visual do Print */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center justify-between">
+              <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 mb-1.5 flex items-center justify-between">
                 <span>Tema Visual do Card</span>
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -656,11 +656,11 @@ export function SharePriceCardModal({
                   onClick={() => setTheme('clean')}
                   className={`py-2 px-2 text-xs font-bold rounded-xl border flex items-center justify-center gap-1.5 transition-all ${
                     theme === 'clean'
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-300 font-extrabold ring-1 ring-amber-400/50'
-                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700'
+                      ? 'border-amber-500 bg-amber-50 text-amber-950 font-black shadow-xs ring-2 ring-amber-400/40'
+                      : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 shadow-xs'
                   }`}
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-300 shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
                   Claro (Padrão)
                 </button>
                 <button
@@ -668,11 +668,11 @@ export function SharePriceCardModal({
                   onClick={() => setTheme('gold')}
                   className={`py-2 px-2 text-xs font-bold rounded-xl border flex items-center justify-center gap-1.5 transition-all ${
                     theme === 'gold'
-                      ? 'border-amber-500 bg-amber-500/15 text-amber-300 font-extrabold'
-                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700'
+                      ? 'border-amber-500 bg-amber-50 text-amber-950 font-black shadow-xs ring-2 ring-amber-400/40'
+                      : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 shadow-xs'
                   }`}
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
                   Dourado
                 </button>
                 <button
@@ -680,11 +680,11 @@ export function SharePriceCardModal({
                   onClick={() => setTheme('ice')}
                   className={`py-2 px-2 text-xs font-bold rounded-xl border flex items-center justify-center gap-1.5 transition-all ${
                     theme === 'ice'
-                      ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300 font-extrabold'
-                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700'
+                      ? 'border-cyan-500 bg-cyan-50 text-cyan-950 font-black shadow-xs ring-2 ring-cyan-400/40'
+                      : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 shadow-xs'
                   }`}
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0" />
                   Gelo Azul
                 </button>
               </div>
@@ -692,7 +692,7 @@ export function SharePriceCardModal({
 
             {/* Título do Card */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 block">
+              <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 mb-1.5 block">
                 Título do Card
               </label>
               <div className="flex gap-1.5 mb-2 overflow-x-auto pb-1">
@@ -703,8 +703,8 @@ export function SharePriceCardModal({
                     onClick={() => setCardTitle(t)}
                     className={`text-[11px] px-2.5 py-1 rounded-lg border whitespace-nowrap transition-all ${
                       cardTitle === t
-                        ? 'bg-zinc-800 text-white border-zinc-600 font-bold'
-                        : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-300'
+                        ? 'bg-amber-100 text-amber-900 border-amber-300 font-extrabold shadow-xs'
+                        : 'bg-white text-gray-600 border-gray-200 hover:text-gray-900 hover:bg-gray-50 shadow-xs'
                     }`}
                   >
                     {t}
@@ -716,18 +716,18 @@ export function SharePriceCardModal({
                 value={cardTitle}
                 onChange={e => setCardTitle(e.target.value)}
                 placeholder="Ex: Cotação Heineken & Brahma"
-                className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500"
+                className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 shadow-xs"
               />
             </div>
 
             {/* Opções de Rodapé */}
-            <div className="flex items-center gap-4 py-1 text-xs text-zinc-300">
+            <div className="flex items-center gap-4 py-1 text-xs text-gray-700 font-medium">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={showPhone}
                   onChange={e => setShowPhone(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-800 text-amber-500 focus:ring-amber-500"
+                  className="rounded border-gray-300 text-amber-500 focus:ring-amber-500"
                 />
                 <span>Mostrar Telefone</span>
               </label>
@@ -736,7 +736,7 @@ export function SharePriceCardModal({
                   type="checkbox"
                   checked={showDate}
                   onChange={e => setShowDate(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-800 text-amber-500 focus:ring-amber-500"
+                  className="rounded border-gray-300 text-amber-500 focus:ring-amber-500"
                 />
                 <span>Data de hoje</span>
               </label>
@@ -744,9 +744,9 @@ export function SharePriceCardModal({
 
             {/* Busca Rápida para Adicionar mais Bebidas */}
             <div className="relative">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center justify-between">
+              <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 mb-1.5 flex items-center justify-between">
                 <span>Adicionar mais bebidas</span>
-                <span className="text-[10px] text-zinc-500">busca por nome ou código</span>
+                <span className="text-[10px] text-gray-400 font-normal">busca por nome ou código</span>
               </label>
               <div className="relative">
                 <input
@@ -759,12 +759,12 @@ export function SharePriceCardModal({
                   }}
                   onFocus={() => setShowSearchDropdown(true)}
                   placeholder="Digitar nome da bebida..."
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 pr-8"
+                  className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 shadow-xs pr-8"
                 />
                 {searchToAdd && (
                   <button 
                     onClick={() => { setSearchToAdd(''); setShowSearchDropdown(false); }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -773,7 +773,7 @@ export function SharePriceCardModal({
 
               {/* Dropdown de Resultados da Busca */}
               {showSearchDropdown && filteredSearchProducts.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-20 bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-zinc-800/60">
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-20 bg-white border border-gray-200 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-gray-100">
                   {filteredSearchProducts.map(p => {
                     const searchThumb = resolveProductImageUrl(p);
                     return (
@@ -781,10 +781,10 @@ export function SharePriceCardModal({
                         key={p.id}
                         type="button"
                         onClick={() => handleAddProduct(p)}
-                        className="w-full px-3 py-2 text-left hover:bg-zinc-800/80 flex items-center justify-between gap-2.5 transition-colors text-xs"
+                        className="w-full px-3 py-2 text-left hover:bg-amber-50/60 flex items-center justify-between gap-2.5 transition-colors text-xs"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className="w-7 h-7 rounded-lg bg-zinc-800 shrink-0 overflow-hidden flex items-center justify-center text-amber-400 font-bold text-[10px]">
+                          <div className="w-7 h-7 rounded-lg bg-gray-100 border border-gray-200 shrink-0 overflow-hidden flex items-center justify-center text-amber-600 font-bold text-[10px]">
                             {searchThumb ? (
                               <img
                                 src={searchThumb}
@@ -797,13 +797,13 @@ export function SharePriceCardModal({
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="font-bold text-white truncate">{p.name}</p>
-                            <p className="text-[11px] text-zinc-400">{p.category} {p.unit ? `• ${p.unit}` : ''}</p>
+                            <p className="font-bold text-gray-900 truncate">{p.name}</p>
+                            <p className="text-[11px] text-gray-500">{p.category} {p.unit ? `• ${p.unit}` : ''}</p>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="font-extrabold text-amber-400">{formatCurrency(p.sellPrice)}</span>
-                          <div className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5 justify-end">
+                          <span className="font-extrabold text-amber-600">{formatCurrency(p.sellPrice)}</span>
+                          <div className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5 justify-end">
                             <Plus className="w-3 h-3" /> Adicionar
                           </div>
                         </div>
@@ -816,9 +816,9 @@ export function SharePriceCardModal({
 
             {/* Lista dos Itens Selecionados no Card */}
             <div className="flex-1 min-h-[160px] flex flex-col">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center justify-between">
+              <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 mb-1.5 flex items-center justify-between">
                 <span>Itens no Card ({items.length})</span>
-                <span className="text-[10px] text-zinc-500">personalize por item</span>
+                <span className="text-[10px] text-gray-400 font-normal">personalize por item</span>
               </label>
 
               <div className="space-y-2 overflow-y-auto max-h-64 pr-1">
@@ -830,11 +830,11 @@ export function SharePriceCardModal({
                   return (
                     <div 
                       key={item.product.id}
-                      className="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 flex flex-col gap-2"
+                      className="p-2.5 rounded-xl bg-white border border-gray-200 shadow-xs flex flex-col gap-2 hover:border-amber-300 transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <div className="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center text-xs font-black text-amber-400 shrink-0 overflow-hidden">
+                          <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200/80 flex items-center justify-center text-xs font-black text-amber-700 shrink-0 overflow-hidden">
                             {itemThumb ? (
                               <img
                                 src={itemThumb}
@@ -847,8 +847,8 @@ export function SharePriceCardModal({
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-white truncate">{item.product.name}</p>
-                            <p className="text-[10px] text-zinc-400 truncate">
+                            <p className="text-xs font-bold text-gray-900 truncate">{item.product.name}</p>
+                            <p className="text-[10px] text-gray-500 truncate">
                               {item.product.category} {item.product.unit ? `• ${item.product.unit}` : ''}
                             </p>
                           </div>
@@ -856,12 +856,12 @@ export function SharePriceCardModal({
 
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="text-right">
-                            <p className="text-xs font-black text-amber-400">{formatCurrency(display.price)}</p>
-                            <p className="text-[9px] text-zinc-400">{display.label}</p>
+                            <p className="text-xs font-black text-amber-600">{formatCurrency(display.price)}</p>
+                            <p className="text-[9px] text-gray-500 font-medium">{display.label}</p>
                           </div>
                           <button
                             onClick={() => handleRemoveItem(item.product.id)}
-                            className="p-1 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                            className="p-1 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                             title="Remover do card"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -870,15 +870,15 @@ export function SharePriceCardModal({
                       </div>
 
                       {/* Seletor rápido de tabela para este item */}
-                      <div className="flex items-center gap-1.5 pt-1 border-t border-zinc-800/60 text-[10px]">
-                        <span className="text-zinc-500">Preço:</span>
+                      <div className="flex items-center gap-1.5 pt-1 border-t border-gray-100 text-[10px]">
+                        <span className="text-gray-400 font-medium">Preço:</span>
                         <button
                           type="button"
                           onClick={() => handleItemTierChange(item.product.id, 'retail')}
-                          className={`px-2 py-0.5 rounded ${
+                          className={`px-2 py-0.5 rounded transition-colors ${
                             item.tier === 'retail' && !item.customPrice
-                              ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40'
-                              : 'text-zinc-400 hover:bg-zinc-800'
+                              ? 'bg-amber-100 text-amber-900 font-bold border border-amber-300'
+                              : 'text-gray-600 hover:bg-gray-100'
                           }`}
                         >
                           Varejo
@@ -886,10 +886,10 @@ export function SharePriceCardModal({
                         <button
                           type="button"
                           onClick={() => handleItemTierChange(item.product.id, 'wholesale')}
-                          className={`px-2 py-0.5 rounded ${
+                          className={`px-2 py-0.5 rounded transition-colors ${
                             item.tier === 'wholesale' && !item.customPrice
-                              ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40'
-                              : 'text-zinc-400 hover:bg-zinc-800'
+                              ? 'bg-amber-100 text-amber-900 font-bold border border-amber-300'
+                              : 'text-gray-600 hover:bg-gray-100'
                           }`}
                         >
                           Atacado
@@ -897,10 +897,10 @@ export function SharePriceCardModal({
                         <button
                           type="button"
                           onClick={() => handleItemTierChange(item.product.id, 'box')}
-                          className={`px-2 py-0.5 rounded ${
+                          className={`px-2 py-0.5 rounded transition-colors ${
                             item.tier === 'box' && !item.customPrice
-                              ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40'
-                              : 'text-zinc-400 hover:bg-zinc-800'
+                              ? 'bg-amber-100 text-amber-900 font-bold border border-amber-300'
+                              : 'text-gray-600 hover:bg-gray-100'
                           }`}
                         >
                           Fardo
@@ -911,7 +911,7 @@ export function SharePriceCardModal({
                           <button
                             type="button"
                             onClick={() => setCustomPriceEditingId(item.product.id)}
-                            className="ml-auto text-[10px] text-zinc-400 hover:text-white underline decoration-dotted"
+                            className="ml-auto text-[10px] text-gray-500 hover:text-gray-900 underline decoration-dotted"
                           >
                             {item.customPrice ? `Manual: ${formatCurrency(item.customPrice)}` : 'Editar R$'}
                           </button>
@@ -922,7 +922,7 @@ export function SharePriceCardModal({
                               step="0.01"
                               placeholder="R$"
                               defaultValue={display.price}
-                              className="w-16 bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-[11px] text-white"
+                              className="w-16 bg-white border border-gray-300 rounded px-1.5 py-0.5 text-[11px] text-gray-900 focus:outline-none focus:border-amber-500"
                               onKeyDown={e => {
                                 if (e.key === 'Enter') {
                                   const val = parseFloat((e.target as HTMLInputElement).value);
@@ -949,7 +949,7 @@ export function SharePriceCardModal({
                 })}
 
                 {items.length === 0 && (
-                  <div className="p-6 text-center border-2 border-dashed border-zinc-800 rounded-xl text-zinc-500 text-xs">
+                  <div className="p-6 text-center border-2 border-dashed border-gray-200 rounded-xl text-gray-400 text-xs font-medium">
                     Nenhum produto adicionado ao card.
                     <br />
                     Use a busca acima para adicionar bebidas.
@@ -960,18 +960,18 @@ export function SharePriceCardModal({
           </div>
 
           {/* Coluna 2: Prévia Visual ao Vivo do Card (7 colunas no desktop) */}
-          <div className="lg:col-span-7 p-4 sm:p-6 bg-zinc-950 flex flex-col items-center justify-center overflow-y-auto min-h-[380px]">
-            <div className="w-full flex items-center justify-between mb-3 text-xs text-zinc-400">
-              <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[11px]">
-                <Eye className="w-4 h-4 text-amber-400" /> Prévia do Print WhatsApp
+          <div className="lg:col-span-7 p-4 sm:p-6 bg-slate-100/70 flex flex-col items-center justify-center overflow-y-auto min-h-[380px]">
+            <div className="w-full flex items-center justify-between mb-3 text-xs text-gray-500">
+              <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[11px] text-gray-700">
+                <Eye className="w-4 h-4 text-amber-500" /> Prévia do Print WhatsApp
               </span>
-              <span className="text-[11px] text-zinc-500">
+              <span className="text-[11px] text-gray-400 font-medium">
                 Resolução automática 2.5x HD
               </span>
             </div>
 
             {/* Container onde fica o Card renderizado em HTML/CSS pronto para foto */}
-            <div className="w-full max-w-[540px] shadow-2xl rounded-3xl overflow-hidden border border-zinc-800/80">
+            <div className="w-full max-w-[540px] shadow-2xl rounded-3xl overflow-hidden border border-gray-200/90">
               <div 
                 ref={cardRef}
                 className={`w-full p-4 sm:p-5 relative transition-colors ${themeStyles.cardBg}`}
@@ -1190,26 +1190,26 @@ export function SharePriceCardModal({
         </div>
 
         {/* Rodapé com Ações de Envio */}
-        <div className="px-5 py-4 border-t border-zinc-800 bg-zinc-950 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 border-t border-gray-100 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleCopyText}
               disabled={isCapturing || itemCount === 0}
-              className="px-3 py-2 rounded-xl bg-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors text-xs font-bold flex items-center gap-1.5"
+              className="px-3 py-2 rounded-xl bg-gray-100 text-gray-700 hover:text-gray-900 hover:bg-gray-200 transition-colors text-xs font-bold flex items-center gap-1.5 border border-gray-200 shadow-xs"
               title="Copiar texto formatado com os preços"
             >
-              <FileText className="w-4 h-4 text-amber-400" />
+              <FileText className="w-4 h-4 text-amber-500" />
               Copiar Texto
             </button>
             <button
               type="button"
               onClick={handleDownload}
               disabled={isCapturing || itemCount === 0}
-              className="px-3 py-2 rounded-xl bg-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors text-xs font-bold flex items-center gap-1.5"
+              className="px-3 py-2 rounded-xl bg-gray-100 text-gray-700 hover:text-gray-900 hover:bg-gray-200 transition-colors text-xs font-bold flex items-center gap-1.5 border border-gray-200 shadow-xs"
               title="Baixar imagem PNG"
             >
-              <Download className="w-4 h-4 text-cyan-400" />
+              <Download className="w-4 h-4 text-cyan-600" />
               Baixar PNG
             </button>
           </div>
@@ -1220,10 +1220,10 @@ export function SharePriceCardModal({
               type="button"
               onClick={handleCopyImage}
               disabled={isCapturing || itemCount === 0}
-              className={`px-4 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-2 transition-all shadow-lg active:scale-95 ${
+              className={`px-4 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-2 transition-all shadow-md active:scale-95 ${
                 copiedSuccess
                   ? 'bg-emerald-600 text-white shadow-emerald-500/20'
-                  : 'bg-zinc-100 hover:bg-white text-zinc-950 shadow-white/10'
+                  : 'bg-amber-500 hover:bg-amber-400 text-stone-950 shadow-amber-500/20'
               }`}
             >
               {copiedSuccess ? (
@@ -1233,7 +1233,7 @@ export function SharePriceCardModal({
                 </>
               ) : (
                 <>
-                  <Copy className="w-4 h-4 text-zinc-900" />
+                  <Copy className="w-4 h-4 text-stone-950" />
                   {isCapturing ? 'Gerando...' : 'Copiar Imagem (Ctrl+V)'}
                 </>
               )}
