@@ -4,7 +4,7 @@ import {
   getProducts, saveProductFast, uploadProductImage, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate, formatTitleCase } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate, formatTitleCase, matchesSearch } from '@/lib/utils';
 import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -499,16 +499,15 @@ export default function ProductForm() {
 
   // Lista de produtos elegíveis para adicionar ao kit (não-kits e diferentes do produto atual)
   const filteredKitComponents = useMemo(() => {
-    const q = kitSearch.trim().toLowerCase();
-    if (!q) return [];
+    const raw = kitSearch.trim();
+    if (!raw) return [];
     return products.filter(p => {
       if (p.isKit) return false;
       if (existingProduct && p.id === existingProduct.id) return false;
       return (
-        (p.name || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q) ||
-        (p.barcode || '').toLowerCase().includes(q) ||
-        (p.code != null && String(p.code).includes(q))
+        matchesSearch([p.name, p.category], raw) ||
+        (p.barcode || '').includes(raw) ||
+        (p.code != null && String(p.code).includes(raw))
       );
     }).slice(0, 10);
   }, [products, kitSearch, existingProduct]);

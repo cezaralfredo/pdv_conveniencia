@@ -493,6 +493,20 @@
   .pos-neutral .pos-finalize { min-width: 160px; font-size: 15px !important; }
 }
 
+@media (max-width: 1279px) {
+  .pos-main-panels {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: none !important;
+    padding: 8px 8px 85px !important;
+    gap: 10px !important;
+    width: 100% !important;
+    height: auto !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+  }
+}
+
 @media (max-width: 1279px) and (min-width: 769px) {
   .pos-screen-title { font-size: 20px; }
   .pos-title-block small { display: none; }
@@ -508,7 +522,9 @@
   .pos-screen-title { font-size: 18px; }
   .pos-title-block small { display: none; }
   .pos-register-state { font-size: 11px; height: 30px; padding: 0 8px; }
-  .pos-neutral .pos-neutral-header { padding: 6px 12px; gap: 6px; }
+  .pos-neutral .pos-neutral-header { padding: 6px 10px; gap: 6px; min-height: 52px; }
+  .pos-neutral .pos-neutral-header > button { width: 38px; height: 38px; }
+  .pos-header-search > input { height: 42px !important; font-size: 14px !important; }
   .pos-add-bar { padding: 8px 12px; }
   .pos-add-inner { flex-direction: column; align-items: stretch; gap: 8px; }
   .pos-add-product { width: auto; }
@@ -520,3 +536,4 @@
   .pos-register-state { display: none; }
   .pos-title-block { display: none; }
 }
+

@@ -3,7 +3,7 @@ import { getProducts, Product, getCompanySettings, CompanySettings } from '@/sto
 import { useDataSync } from '@/hooks/useDataSync';
 import { Search, X, Package, Store, MapPin, ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, companyLogoUrl, formatPhone } from '@/lib/utils';
+import { formatCurrency, companyLogoUrl, formatPhone, matchesSearch } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
@@ -203,13 +203,12 @@ export default function CatalogAtacado() {
   ], [wholesaleProducts]);
 
   const filtered = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
+    const raw = deferredSearch.trim();
     return wholesaleProducts
       .filter(p => {
-        const matchSearch = !q ||
-          (p.name || '').toLowerCase().includes(q) ||
-          (p.category || '').toLowerCase().includes(q) ||
-          String(p.code || '').includes(q);
+        const matchSearch = !raw ||
+          matchesSearch([p.name, p.category], raw) ||
+          String(p.code || '').includes(raw);
         const matchCat = selectedCategory === 'Todos' || p.category === selectedCategory;
         return matchSearch && matchCat;
       })

@@ -8,7 +8,7 @@ import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { Search, Plus, Minus, Trash2, CheckCircle2, Package, X, Coffee, History, ArrowLeft, Edit, DollarSign } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { formatCurrency, formatProductDisplay, getDisplayPrice, generateId } from '@/lib/utils';
+import { formatCurrency, formatProductDisplay, getDisplayPrice, generateId, matchesSearch } from '@/lib/utils';
 import { addCashFlowEntry, getCurrentRegister, CashRegister } from '@/store/data';
 import { CreditCard, Wallet, Banknote, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,9 +48,10 @@ export default function InternalConsumptionPage() {
   const categories = useMemo(() => ['Todos', ...Array.from(new Set(products.map(p => p.category))).sort((a, b) => String(a).localeCompare(String(b)))], [products]);
 
   const filteredProducts = useMemo(() => products.filter(p => {
-    const matchesSearch = (p.name || '').toLowerCase().includes(search.toLowerCase()) || p.barcode?.includes(search);
-    const matchesCategory = selectedCategory === 'Todos' || p.category === selectedCategory;
-    return matchesSearch && matchesCategory;
+    const raw = search.trim();
+    const matchSearch = !raw || matchesSearch([p.name, p.category], raw) || p.barcode?.includes(raw);
+    const matchesCat = selectedCategory === 'Todos' || p.category === selectedCategory;
+    return matchSearch && matchesCat;
   }), [products, search, selectedCategory]);
 
   const addToCart = (product: Product) => {

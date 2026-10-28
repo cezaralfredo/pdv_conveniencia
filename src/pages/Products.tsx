@@ -12,7 +12,7 @@ import { CategoryOrderCard } from '@/components/CategoryOrderCard';
 import { QuickPriceModal } from '@/components/QuickPriceModal';
 import { SharePriceCardModal } from '@/components/SharePriceCardModal';
 import { Plus, Minus, Search, Edit, Trash2, Package, Image as ImageIcon, Calculator, Calendar, Truck, History, TrendingUp, Upload, X, Minimize2, Printer, DollarSign, MessageCircle, Check } from 'lucide-react';
-import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, formatStockDisplay, matchesSearch } from '@/lib/utils';
 import { printOfferA4 } from '@/lib/print';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion, AnimatePresence } from 'motion/react';
@@ -1425,12 +1425,12 @@ export default function Products() {
       result = result.filter(p => p.promoActive && p.promoPrice > 0);
     }
 
-    if (searchLower) {
+    if (deferredSearch.trim()) {
+      const q = deferredSearch.trim();
       result = result.filter(p => 
-        (p.name || '').toLowerCase().includes(searchLower) ||
-        String(p.code || '').includes(searchLower) ||
-        p.barcode?.includes(searchLower) ||
-        (p.category || '').toLowerCase().includes(searchLower)
+        matchesSearch([p.name, p.category], q) ||
+        String(p.code || '').includes(q) ||
+        p.barcode?.includes(q)
       );
     }
 
@@ -2909,7 +2909,7 @@ export default function Products() {
                           {kitSearch && (
                             <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden max-h-[200px] overflow-y-auto">
                               {products
-                                .filter(p => p.id !== currentProduct.id && !p.isKit && p.name.toLowerCase().includes(kitSearch.toLowerCase()))
+                                .filter(p => p.id !== currentProduct.id && !p.isKit && matchesSearch(p.name, kitSearch))
                                 .map(p => (
                                   <button
                                     key={p.id}

@@ -316,3 +316,50 @@ export const formatCpfCnpj = (value: string) => {
     }).slice(0, 18);
   }
 };
+
+/**
+ * Normaliza uma string para comparações de busca:
+ * - Remove acentos e diacríticos (ex.: á -> a, ç -> c, õ -> o)
+ * - Converte para minúsculas
+ * - Remove espaços extras nas extremidades
+ */
+export function normalizeSearch(str: string | number | null | undefined): string {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+/**
+ * Verifica se um texto (ou array de campos pesquisáveis) atende ao termo de busca:
+ * - Insensível a acentuação e maiúsculas/minúsculas ("máfia" acha "MÁFIA", "mafia" acha "MÁFIA")
+ * - Permite busca multi-termo por palavras soltas em qualquer ordem (ex: "lata skol" acha "Cerveja Skol Lata")
+ */
+export function matchesSearch(
+  text: string | number | null | undefined | (string | number | null | undefined)[],
+  query: string | number | null | undefined
+): boolean {
+  if (query === null || query === undefined) return true;
+  const normQuery = normalizeSearch(query);
+  if (!normQuery) return true;
+
+  const targetStr = Array.isArray(text)
+    ? text.filter(v => v !== null && v !== undefined).join(' ')
+    : String(text ?? '');
+
+  const normTarget = normalizeSearch(targetStr);
+  if (!normTarget) return false;
+
+  // Se o alvo contém a busca inteira diretamente
+  if (normTarget.includes(normQuery)) return true;
+
+  // Busca por termos individuais separados por espaço
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    return tokens.every(token => normTarget.includes(token));
+  }
+
+  return false;
+}

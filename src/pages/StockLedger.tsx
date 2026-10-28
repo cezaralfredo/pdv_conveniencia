@@ -4,7 +4,7 @@ import {
   type StockMovement, type StockMovementType, type Product, type User,
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, matchesSearch } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -98,9 +98,9 @@ export default function StockLedger() {
   });
 
   const filteredProductOptions = useMemo(() => products.filter(p =>
-    !productSearch ||
-    p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-    String(p.code || '').includes(productSearch)
+    !productSearch.trim() ||
+    matchesSearch([p.name, p.category], productSearch) ||
+    String(p.code || '').includes(productSearch.trim())
   ).slice(0, 20), [products, productSearch]);
 
   const load = useCallback(async (pg: number) => {

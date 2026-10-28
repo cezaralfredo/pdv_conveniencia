@@ -3,7 +3,7 @@ import { Search, Plus, Trash2, CheckCircle, Truck, Package } from 'lucide-react'
 import { toast } from 'sonner';
 import { getProducts, saveProductFast, adjustProductStock, type Product, type PurchaseRecord } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, matchesSearch } from '@/lib/utils';
 
 type PackageRow = { id: string; label: string; qty: number };
 
@@ -66,10 +66,10 @@ export default function GoodsReceipt() {
   }, []);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q || selectedProduct) return [];
+    const raw = search.trim();
+    if (!raw || selectedProduct) return [];
     return products
-      .filter(p => p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.includes(q)))
+      .filter(p => matchesSearch(p.name, raw) || (p.barcode && p.barcode.includes(raw)))
       .slice(0, 8);
   }, [products, search, selectedProduct]);
 

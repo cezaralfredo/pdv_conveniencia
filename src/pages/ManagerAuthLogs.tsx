@@ -3,6 +3,7 @@ import { getManagerAuthLogs, ManagerAuthLog, loadHistoricalData, isLogsDataLoade
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { matchesSearch } from '@/lib/utils';
 import { ShieldCheck, Search, Clock, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function ManagerAuthLogsPage() {
@@ -26,15 +27,20 @@ export default function ManagerAuthLogsPage() {
   }, [logs]);
 
   const filteredLogs = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return logs;
+    const raw = search.trim();
+    if (!raw) return logs;
     return logs.filter(log =>
-      log.action.toLowerCase().includes(term) ||
-      (log.details || '').toLowerCase().includes(term) ||
-      (log.location || '').toLowerCase().includes(term) ||
-      log.requesterName.toLowerCase().includes(term) ||
-      log.authorizerName.toLowerCase().includes(term) ||
-      (dateMap.get(log.id) ?? '').toLowerCase().includes(term)
+      matchesSearch(
+        [
+          log.action,
+          log.details,
+          log.location,
+          log.requesterName,
+          log.authorizerName,
+          dateMap.get(log.id),
+        ],
+        raw
+      )
     );
   }, [logs, search, dateMap]);
 

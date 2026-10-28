@@ -14,7 +14,7 @@ import html2canvas from 'html2canvas';
 import { toPng } from 'html-to-image';
 import { getElectronAPI } from '@/lib/electronBridge';
 import { toast } from 'sonner';
-import { generateId } from '@/lib/utils';
+import { generateId, matchesSearch } from '@/lib/utils';
 
 function base64ToBlob(base64: string, mime: string): Blob {
   const byteChars = atob(base64);
@@ -91,14 +91,14 @@ export default function PurchaseOrder() {
   );
 
   const filteredProducts = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    if (!q) return [];
+    const raw = deferredSearch.trim();
+    if (!raw) return [];
     return getProducts()
       .filter(p => p.isActive !== false)
       .filter(p =>
-        (p.name || '').toLowerCase().includes(q) ||
-        p.barcode?.includes(deferredSearch) ||
-        p.code?.toString() === deferredSearch
+        matchesSearch([p.name, p.category], raw) ||
+        p.barcode?.includes(raw) ||
+        p.code?.toString() === raw
       )
       .slice(0, 20);
   }, [deferredSearch]);

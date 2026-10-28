@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { Plus, Search, Edit, Trash2, Users, Phone, MessageCircle, MapPin, User as UserIcon, History, ShoppingBag, X, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, formatCurrencyInput, formatPhone, parseCurrency } from '@/lib/utils';
+import { formatCurrency, formatCurrencyInput, formatPhone, parseCurrency, matchesSearch } from '@/lib/utils';
 
 export default function Customers() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -65,10 +65,11 @@ export default function Customers() {
   const deferredSearch = useDeferredValue(search);
   const filteredCustomers = useMemo(() => {
     // Telefone comparado só pelos dígitos (o cadastro salva com máscara).
-    const searchDigits = deferredSearch.replace(/\D/g, '');
+    const raw = deferredSearch.trim();
+    const searchDigits = raw.replace(/\D/g, '');
     return customers
       .filter(c =>
-        (c.name || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
+        matchesSearch(c.name, raw) ||
         (searchDigits.length >= 3 && (c.phone || '').replace(/\D/g, '').includes(searchDigits))
       )
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' }));

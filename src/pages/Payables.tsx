@@ -12,7 +12,7 @@ import {
   CheckCircle2, AlertTriangle, Clock, Wallet,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, matchesSearch } from '@/lib/utils';
 import { toast } from 'sonner';
 
 const CATEGORY_LABELS: Record<PayableCategory, string> = {
@@ -63,8 +63,7 @@ export default function PayablesPage() {
       })
       .filter(p =>
         !term ||
-        p.description.toLowerCase().includes(term) ||
-        (p.supplier || '').toLowerCase().includes(term)
+        matchesSearch([p.description, p.supplier], term)
       )
       .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
   }, [payables, search, statusFilter]);

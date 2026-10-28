@@ -14,7 +14,7 @@ import {
   Plus, Search, Edit, X, HandCoins, Users, Wallet, Receipt, Printer, Ban, CheckCircle2, CalendarCheck, Clock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, parseCurrency, formatCurrencyInput, formatPhone, generateId } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, formatPhone, generateId, matchesSearch } from '@/lib/utils';
 import { printEmployeeAdvanceReceipt } from '@/lib/print';
 import { toast } from 'sonner';
 
@@ -149,10 +149,10 @@ export default function EmployeeAdvances() {
   }, [advances, employees]);
 
   const filteredEmployees = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const raw = search.trim();
     return employees
       .filter(e => showInactive || e.active)
-      .filter(e => !term || e.name.toLowerCase().includes(term) || (e.jobTitle || '').toLowerCase().includes(term));
+      .filter(e => !raw || matchesSearch([e.name, e.jobTitle], raw));
   }, [employees, search, showInactive]);
 
   const openRegisters = useMemo(() => registers.filter(r => r.status === 'open'), [registers]);

@@ -431,15 +431,15 @@ export default function Layout() {
         )}
 
         {/* Page Content */}
-        <div id="main-scroll-container" className={isPdvRoute ? 'flex-1 overflow-auto p-2 sm:p-3 md:p-0' : 'flex-1 overflow-auto p-2.5 sm:p-3 md:p-4 xl:p-6 pb-6 md:pb-6'}>
+        <div id="main-scroll-container" className={isPdvRoute ? 'flex-1 overflow-auto p-0' : 'flex-1 overflow-auto p-2.5 sm:p-3 md:p-4 xl:p-6 pb-6 md:pb-6'}>
           <div className="w-full h-full">
             <Outlet />
           </div>
         </div>
 
         {/* Mobile Bottom Navigation — some no cadastro/edição de produto
-            (ver isProductFormRoute acima) */}
-        {!isProductFormRoute && (
+            e no PDV (que possui controles e finalização próprios) */}
+        {!isProductFormRoute && !isPdvRoute && (
         <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex justify-around items-center h-20 pb-safe z-40 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] px-2">
           {filteredBottomNavItems.map((item) => {
             const Icon = item.icon;

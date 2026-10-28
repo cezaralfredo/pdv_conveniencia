@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
 import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Tag, Truck } from 'lucide-react';
-import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf } from '@/lib/utils';
+import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf, matchesSearch } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
@@ -511,15 +511,15 @@ export default function Catalog() {
   }, [products, shuffleSeed]);
 
   const filteredProducts = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
+    const raw = deferredSearch.trim();
     return visibleProducts
       .filter(p => {
-        const matchesSearch = !q ||
-          (p.name || '').toLowerCase().includes(q) ||
-          (p.category || '').toLowerCase().includes(q) ||
-          String(p.code || '').includes(q) ||
-          (p.barcode || '').includes(q);
-        return matchesSearch;
+        if (!raw) return true;
+        return (
+          matchesSearch([p.name, p.category], raw) ||
+          String(p.code || '').includes(raw) ||
+          (p.barcode || '').includes(raw)
+        );
       })
       .sort((a, b) => {
         // Quando pesquisando: ordem alfabética para facilitar encontrar

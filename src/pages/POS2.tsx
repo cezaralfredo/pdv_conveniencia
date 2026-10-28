@@ -10,7 +10,7 @@ import {
 } from '@/store/data';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, matchesSearch } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt } from '@/lib/print';
 import { POS2Receipt } from '@/components/POS2Receipt';
@@ -89,14 +89,14 @@ export default function POS2() {
   const customerRef = useRef<HTMLSelectElement>(null);
 
   const filteredProducts = useMemo(() => {
-    const q = barcodeInput.trim().toLowerCase();
-    if (!q) return [];
+    const raw = barcodeInput.trim();
+    if (!raw) return [];
     return products
       .filter(p => p.isActive !== false)
       .filter(p =>
-        p.name.toLowerCase().includes(q) ||
-        String(p.code || '').includes(q) ||
-        (p.barcode || '').toLowerCase().includes(q))
+        matchesSearch([p.name, p.category], raw) ||
+        String(p.code || '').includes(raw) ||
+        (p.barcode || '').toLowerCase().includes(raw.toLowerCase()))
       .slice(0, 15);
   }, [products, barcodeInput]);
 

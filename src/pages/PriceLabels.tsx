@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getProducts, setPromoDates, type Product } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, saleUnitOf, formatShortDate, localToday } from '@/lib/utils';
+import { formatCurrency, saleUnitOf, formatShortDate, localToday, matchesSearch } from '@/lib/utils';
 import { printPriceLabelsA4, LABELS_PER_SHEET, LABEL_THEMES, type PriceLabel, type LabelTheme } from '@/lib/print';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -59,11 +59,11 @@ export default function PriceLabels() {
     [sellable]
   );
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const raw = search.trim();
     return sellable.filter(p =>
       (!category || p.category === category) &&
       (!onlyPromo || isPromo(p)) &&
-      (!q || p.name.toLowerCase().includes(q) || String(p.code ?? '').includes(q) || (p.barcode || '').includes(q))
+      (!raw || matchesSearch([p.name, p.category], raw) || String(p.code ?? '').includes(raw) || (p.barcode || '').includes(raw))
     );
   }, [sellable, search, category, onlyPromo]);
 

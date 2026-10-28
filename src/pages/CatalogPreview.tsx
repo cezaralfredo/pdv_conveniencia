@@ -7,7 +7,7 @@ import {
   ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, 
   Check, Smartphone, Monitor, Eye, Clock, ShieldCheck
 } from 'lucide-react';
-import { formatCurrency, formatPhone, saleUnitOf } from '@/lib/utils';
+import { formatCurrency, formatPhone, saleUnitOf, matchesSearch } from '@/lib/utils';
 import { toast } from 'sonner';
 
 // Logo oficial em WebP da Geladão Sul (fallback de alta resolução)
@@ -648,12 +648,11 @@ export default function CatalogPreview() {
 
   // Filtragem de produtos por busca ou categoria selecionada
   const filteredProducts = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    if (q) {
+    const raw = deferredSearch.trim();
+    if (raw) {
       return products.filter(p => 
-        (p.name || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q) ||
-        String(p.code || '').includes(q)
+        matchesSearch([p.name, p.category], raw) ||
+        String(p.code || '').includes(raw)
       );
     }
     return products.filter(p => matchesCategory(p, selectedMainCategory, selectedSubcategory));

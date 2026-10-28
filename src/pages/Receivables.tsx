@@ -12,7 +12,7 @@ import {
   CheckCircle2, AlertTriangle, Clock, Wallet,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, matchesSearch } from '@/lib/utils';
 import { toast } from 'sonner';
 
 const CATEGORY_LABELS: Record<ReceivableCategory, string> = {
@@ -70,8 +70,7 @@ export default function ReceivablesPage() {
       })
       .filter(r =>
         !term ||
-        r.description.toLowerCase().includes(term) ||
-        (r.customerName || '').toLowerCase().includes(term)
+        matchesSearch([r.description, r.customerName], term)
       )
       .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
   }, [receivables, search, statusFilter]);

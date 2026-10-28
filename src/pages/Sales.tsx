@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Search, Receipt, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
-import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, generateId } from '@/lib/utils';
+import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, generateId, matchesSearch } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
 import { motion, AnimatePresence } from 'motion/react';
@@ -317,17 +317,19 @@ export default function Sales() {
       const saleDate = toLocalDateStr(new Date(sale.date));
       if (saleDate !== selectedDate) return false;
     }
-    const customerName = getCustomerName(sale).toLowerCase();
-    const searchLower = search.toLowerCase();
+    const rawSearch = search.trim();
+    if (!rawSearch) return true;
+    const customerName = getCustomerName(sale);
+    const seller = sellerNameOf(sale);
+    const dateFormatted = new Date(sale.date).toLocaleDateString('pt-BR');
     return (
-      !searchLower ||
-      customerName.includes(searchLower) ||
-      sellerNameOf(sale).toLowerCase().includes(searchLower) ||
-      sale.paymentMethod.toLowerCase().includes(searchLower) ||
-      new Date(sale.date).toLocaleDateString('pt-BR').includes(searchLower) ||
+      matchesSearch(customerName, rawSearch) ||
+      matchesSearch(seller, rawSearch) ||
+      matchesSearch(sale.paymentMethod, rawSearch) ||
+      dateFormatted.includes(rawSearch) ||
       sale.items.some(rawItem => {
         const item = resolveItemData(rawItem);
-        return (item.name || '').toLowerCase().includes(searchLower) || String(item.code ?? '').includes(searchLower);
+        return matchesSearch(item.name, rawSearch) || String(item.code ?? '').includes(rawSearch);
       })
     );
   }), [sales, selectedDate, search, products, registerFilter, userNameById]);
@@ -1097,7 +1099,7 @@ export default function Sales() {
                       className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 max-h-60 overflow-y-auto"
                     >
                       {products
-                        .filter(p => p.name.toLowerCase().includes(editSearch.toLowerCase()) || p.code?.toString() === editSearch)
+                        .filter(p => matchesSearch(p.name, editSearch) || p.code?.toString() === editSearch.trim())
                         .map(product => (
                           <button
                             key={product.id}
@@ -1472,7 +1474,7 @@ export default function Sales() {
                               className="absolute z-[70] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border max-h-48 overflow-y-auto"
                             >
                               {products
-                                .filter(p => p.name.toLowerCase().includes(returnExchangeSearch.toLowerCase()))
+                                .filter(p => matchesSearch(p.name, returnExchangeSearch))
                                 .slice(0, 8)
                                 .map(product => (
                                   <button

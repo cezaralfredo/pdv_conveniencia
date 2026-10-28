@@ -10,7 +10,7 @@ import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
   Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package, Copy, Download, Image as ImageIcon
 } from 'lucide-react';
-import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput } from '@/lib/utils';
+import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput, matchesSearch } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { motion, AnimatePresence } from 'motion/react';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -276,14 +276,14 @@ function CancelledOrdersList({ search }: { search: string }) {
   // Cancelou um pedido em outra tela/terminal: atualiza
   useDataSync(useMemo(() => ['ordersUpdated'], []), () => { void load(); });
 
-  const lc = search.toLowerCase().trim();
+  const raw = search.trim();
+  const lc = raw.toLowerCase();
   const list = (rows || []).filter(o => {
     const num = o.orderNumber ? String(o.orderNumber) : '';
     return (
-      !lc ||
-      (o.customerName || '').toLowerCase().includes(lc) ||
+      !raw ||
+      matchesSearch([o.customerName, o.cancelledBy], raw) ||
       o.id.toLowerCase().includes(lc) ||
-      (o.cancelledBy || '').toLowerCase().includes(lc) ||
       num.includes(lc) ||
       `#${num}`.includes(lc)
     );
