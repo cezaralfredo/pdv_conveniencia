@@ -231,10 +231,25 @@ export function SharePriceCardModal({
 
   const cardRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
 
   const company = useMemo(() => initialSettings || getCompanySettings(), [initialSettings]);
-  const allAvailableProducts = useMemo(() => propAllProducts || getProducts(), [propAllProducts]);
+  const allAvailableProducts = useMemo(() => {
+    const list = (propAllProducts && propAllProducts.length > 0) ? propAllProducts : getProducts();
+    return list || [];
+  }, [propAllProducts]);
   const [logoUrl, setLogoUrl] = useState<string | null>(company?.logoUrl || null);
+
+  // Fecha o dropdown de busca ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setShowSearchDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (company?.logoUrl) {
@@ -306,28 +321,68 @@ export function SharePriceCardModal({
   // Adiciona um produto selecionado da busca
   const handleAddProduct = (prod: Product) => {
     if (items.some(it => it.product.id === prod.id)) {
-      toast.info('Este produto já está no card.');
+      toast.info(`"${prod.name}" já está no card.`);
       return;
     }
     setItems(prev => [...prev, { product: prod, tier: globalTier }]);
+    toast.success(`"${prod.name}" adicionada ao card!`);
     setSearchToAdd('');
     setShowSearchDropdown(false);
   };
 
-  // Lista de produtos filtrados para busca rápida de adição
+  // Normalizador de texto para ignorar acentos e maiúsculas
+  const normalizeText = (text?: string | null) =>
+    (text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+  // Lista de produtos filtrados para busca rápida de adição (insensível a acentos e multi-palavras)
   const filteredSearchProducts = useMemo(() => {
-    if (!searchToAdd.trim()) return [];
-    const term = searchToAdd.toLowerCase();
+    const rawTerm = searchToAdd.trim();
+    if (!rawTerm) return [];
+
+    const normTerm = normalizeText(rawTerm);
+    const searchWords = normTerm.split(/\s+/).filter(Boolean);
+
     return allAvailableProducts
       .filter(p => p.isActive !== false)
-      .filter(p => !items.some(it => it.product.id === p.id))
-      .filter(p => 
-        p.name.toLowerCase().includes(term) ||
-        (p.code && String(p.code).includes(term)) ||
-        (p.category && p.category.toLowerCase().includes(term))
-      )
-      .slice(0, 8);
-  }, [searchToAdd, allAvailableProducts, items]);
+      .filter(p => {
+        const normName = normalizeText(p.name);
+        const normCategory = normalizeText(p.category);
+        const codeStr = String(p.code || '');
+        const barcodeStr = String(p.barcode || '');
+
+        if (codeStr === normTerm || barcodeStr === normTerm || codeStr.includes(normTerm)) {
+          return true;
+        }
+
+        return searchWords.every(word =>
+          normName.includes(word) ||
+          normCategory.includes(word) ||
+          codeStr.includes(word)
+        );
+      })
+      .slice(0, 15);
+  }, [searchToAdd, allAvailableProducts]);
+
+  // Tecla Enter no input de busca adiciona o primeiro item disponível
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const available = filteredSearchProducts.filter(p => !items.some(it => it.product.id === p.id));
+      if (available.length > 0) {
+        handleAddProduct(available[0]);
+      } else if (filteredSearchProducts.length > 0) {
+        toast.info(`"${filteredSearchProducts[0].name}" já foi adicionada ao card.`);
+      } else if (searchToAdd.trim()) {
+        toast.warning(`Nenhuma bebida encontrada para "${searchToAdd}".`);
+      }
+    } else if (e.key === 'Escape') {
+      setShowSearchDropdown(false);
+    }
+  };
 
   // Gera o texto formatado para WhatsApp
   const generateWhatsAppText = useCallback(() => {
@@ -765,73 +820,130 @@ export function SharePriceCardModal({
             </div>
 
             {/* Busca Rápida para Adicionar mais Bebidas */}
-            <div className="relative">
+            <div ref={searchContainerRef} className="relative">
               <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 mb-1.5 flex items-center justify-between">
                 <span>Adicionar mais bebidas</span>
                 <span className="text-[10px] text-gray-400 font-normal">busca por nome ou código</span>
               </label>
-              <div className="relative">
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchToAdd}
-                  onChange={e => {
-                    setSearchToAdd(e.target.value);
-                    setShowSearchDropdown(true);
+
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchToAdd}
+                    onChange={e => {
+                      setSearchToAdd(e.target.value);
+                      setShowSearchDropdown(true);
+                    }}
+                    onFocus={() => setShowSearchDropdown(true)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="Digitar nome ou código da bebida..."
+                    className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 shadow-xs pr-8"
+                  />
+                  {searchToAdd && (
+                    <button 
+                      type="button"
+                      onClick={() => { setSearchToAdd(''); setShowSearchDropdown(false); }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-0.5"
+                      title="Limpar busca"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const available = filteredSearchProducts.filter(p => !items.some(it => it.product.id === p.id));
+                    if (available.length > 0) {
+                      handleAddProduct(available[0]);
+                    } else if (filteredSearchProducts.length > 0) {
+                      toast.info(`"${filteredSearchProducts[0].name}" já foi adicionada ao card.`);
+                    } else if (searchToAdd.trim()) {
+                      toast.warning(`Nenhuma bebida encontrada para "${searchToAdd}".`);
+                    } else {
+                      toast.info('Digite o nome ou código de uma bebida para adicionar.');
+                      searchInputRef.current?.focus();
+                    }
                   }}
-                  onFocus={() => setShowSearchDropdown(true)}
-                  placeholder="Digitar nome da bebida..."
-                  className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 shadow-xs pr-8"
-                />
-                {searchToAdd && (
-                  <button 
-                    onClick={() => { setSearchToAdd(''); setShowSearchDropdown(false); }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
+                  className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-stone-950 font-black rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition-colors shrink-0"
+                  title="Adicionar bebida ao card"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Adicionar</span>
+                </button>
               </div>
 
               {/* Dropdown de Resultados da Busca */}
-              {showSearchDropdown && filteredSearchProducts.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-20 bg-white border border-gray-200 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-gray-100">
-                  {filteredSearchProducts.map(p => {
-                    const searchThumb = resolveProductImageUrl(p);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleAddProduct(p)}
-                        className="w-full px-3 py-2 text-left hover:bg-amber-50/60 flex items-center justify-between gap-2.5 transition-colors text-xs"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className="w-7 h-7 rounded-lg bg-gray-100 border border-gray-200 shrink-0 overflow-hidden flex items-center justify-center text-amber-600 font-bold text-[10px]">
-                            {searchThumb ? (
-                              <img
-                                src={searchThumb}
-                                alt=""
-                                className="w-full h-full object-cover"
-                                onError={e => { e.currentTarget.style.display = 'none'; }}
-                              />
+              {showSearchDropdown && searchToAdd.trim().length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-gray-200 rounded-2xl shadow-2xl max-h-60 overflow-y-auto divide-y divide-gray-100 ring-1 ring-black/5">
+                  {filteredSearchProducts.length > 0 ? (
+                    filteredSearchProducts.map(p => {
+                      const searchThumb = resolveProductImageUrl(p);
+                      const isAlreadyInCard = items.some(it => it.product.id === p.id);
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={() => {
+                            if (!isAlreadyInCard) {
+                              handleAddProduct(p);
+                            } else {
+                              toast.info(`"${p.name}" já está no card.`);
+                            }
+                          }}
+                          className={`w-full px-3 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors text-xs ${
+                            isAlreadyInCard 
+                              ? 'bg-gray-50/80 opacity-60 cursor-not-allowed' 
+                              : 'hover:bg-amber-50/80 cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="w-8 h-8 rounded-lg bg-gray-100 border border-gray-200 shrink-0 overflow-hidden flex items-center justify-center text-amber-600 font-bold text-[10px]">
+                              {searchThumb ? (
+                                <img
+                                  src={searchThumb}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                  onError={e => { e.currentTarget.style.display = 'none'; }}
+                                />
+                              ) : (
+                                getCategoryEmoji(p.category)
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                {p.code && (
+                                  <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-1 rounded">
+                                    #{p.code}
+                                  </span>
+                                )}
+                                <p className="font-bold text-gray-900 truncate">{p.name}</p>
+                              </div>
+                              <p className="text-[11px] text-gray-500">{p.category || 'Bebida'} {p.unit ? `• ${p.unit}` : ''}</p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-extrabold text-amber-600 block">{formatCurrency(p.sellPrice)}</span>
+                            {isAlreadyInCard ? (
+                              <span className="text-[10px] text-gray-400 font-semibold flex items-center gap-0.5 justify-end">
+                                <Check className="w-3 h-3 text-emerald-600" /> No card
+                              </span>
                             ) : (
-                              getCategoryEmoji(p.category)
+                              <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5 justify-end hover:underline">
+                                <Plus className="w-3 h-3 stroke-[2.5]" /> Adicionar
+                              </span>
                             )}
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold text-gray-900 truncate">{p.name}</p>
-                            <p className="text-[11px] text-gray-500">{p.category} {p.unit ? `• ${p.unit}` : ''}</p>
-                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="font-extrabold text-amber-600">{formatCurrency(p.sellPrice)}</span>
-                          <div className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5 justify-end">
-                            <Plus className="w-3 h-3" /> Adicionar
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                      );
+                    })
+                  ) : (
+                    <div className="p-4 text-center text-xs text-gray-500">
+                      Nenhuma bebida encontrada para &quot;<strong>{searchToAdd}</strong>&quot;
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -982,7 +1094,7 @@ export function SharePriceCardModal({
           </div>
 
           {/* Coluna 2: Prévia Visual ao Vivo do Card (7 colunas no desktop) */}
-          <div className="lg:col-span-7 p-4 sm:p-6 bg-slate-100/70 flex flex-col items-center justify-center overflow-y-auto min-h-[380px]">
+          <div className="lg:col-span-7 p-4 sm:p-6 bg-slate-100/70 flex flex-col items-center overflow-y-auto min-h-[380px]">
             <div className="w-full flex items-center justify-between mb-3 text-xs text-gray-500">
               <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[11px] text-gray-700">
                 <Eye className="w-4 h-4 text-amber-500" /> Prévia do Print WhatsApp
