@@ -219,7 +219,7 @@ export function SharePriceCardModal({
   const [items, setItems] = useState<CardItemConfig[]>([]);
   const [globalTier, setGlobalTier] = useState<PriceTier>('retail');
   const [theme, setTheme] = useState<CardTheme>('clean');
-  const [cardTitle, setCardTitle] = useState('Tabela de Preços');
+  const [cardTitle, setCardTitle] = useState('Vai de quê hoje?');
   const [showPhone, setShowPhone] = useState(true);
   const [showAddress, setShowAddress] = useState(false);
   const [showDate, setShowDate] = useState(true);
@@ -718,7 +718,7 @@ export function SharePriceCardModal({
                 Título do Card
               </label>
               <div className="flex gap-1.5 mb-2 overflow-x-auto pb-1">
-                {['Tabela de Preços', 'Cotação do Dia', 'Ofertas Especiais', 'Super Promoção'].map(t => (
+                {['Vai de quê hoje?', 'Tabela de Preços', 'Cotação do Dia', 'Ofertas Especiais', 'Super Promoção'].map(t => (
                   <button
                     key={t}
                     type="button"
@@ -737,7 +737,7 @@ export function SharePriceCardModal({
                 type="text"
                 value={cardTitle}
                 onChange={e => setCardTitle(e.target.value)}
-                placeholder="Ex: Cotação Heineken & Brahma"
+                placeholder="Ex: Vai de quê hoje?"
                 className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 shadow-xs"
               />
             </div>
