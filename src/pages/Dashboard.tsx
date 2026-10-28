@@ -159,8 +159,9 @@ export default function Dashboard() {
     return out;
   }, [sales, scopeRegisters, isManagerUser]);
 
-  // Por caixa de hoje (faixa do admin/gerente): operador, vendas e gaveta
-  const perRegister = useMemo(() => todayRegisters.map(reg => {
+  // Por caixa aberto (faixa do admin/gerente): operador, vendas e gaveta
+  // Se o caixa fechou, não aparece no dashboard em tempo real
+  const perRegister = useMemo(() => openRegisters.map(reg => {
     // Admin/gerente: só vendas vinculadas a ESTE caixa — a regra antiga de
     // adivinhar pelo horário colocava a mesma venda sem caixa em todos os
     // cartões. Operador (1 caixa só): mantém a regra de sempre.
@@ -168,7 +169,7 @@ export default function Dashboard() {
       ? sales.filter((s: any) => s && s.registerId === reg.id)
       : filterSalesForRegister(sales, reg)
     ).filter((s: any) => s && s.status !== 'cancelled');
-    const flow = cashFlow.filter((f: any) => f?.registerId === reg.id);
+    const flow = cashFlow.filter((f: any) => f?.registerId === reg.id && !f.voided && !f.reversalOf);
     const inflow = flow.filter((f: any) => f.type === 'in').reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
     const outflow = flow.filter((f: any) => f.type === 'out').reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
     // Faturado por forma de pagamento (sem taxa de cartão; fiado à parte,
@@ -203,15 +204,20 @@ export default function Dashboard() {
       closingBalance: reg.closingBalance,
       byMethod,
     };
-  }), [todayRegisters, sales, cashFlow, isManagerUser]);
+  }), [openRegisters, sales, cashFlow, isManagerUser]);
 
   // Vendas de hoje sem caixa vinculado (entram no total do dia, fora dos cartões)
   const unlinkedToday = useMemo(() => {
     if (!isManagerUser) return { count: 0, total: 0 };
-    const ids = new Set(todayRegisters.map(r => r.id));
-    const list = registerSales.filter((s: any) => !s.registerId || !ids.has(s.registerId));
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const isToday = (d?: string) => !!d && new Date(d) >= dayStart;
+    const allTodayRegisterIds = new Set(
+      registers.filter(r => r.status === 'open' || isToday(r.closedAt) || isToday(r.openedAt)).map(r => r.id)
+    );
+    const list = registerSales.filter((s: any) => !s.registerId || !allTodayRegisterIds.has(s.registerId));
     return { count: list.length, total: list.reduce((sum, s) => sum + getSaleCashNet(s as any), 0) };
-  }, [isManagerUser, todayRegisters, registerSales]);
+  }, [isManagerUser, registers, registerSales]);
 
   // Vendas do caixa SEM a taxa de cartão (a taxa vai para a operadora, não é
   // receita da loja) — usado nas métricas gerais (ontem, gráfico por hora)
@@ -284,7 +290,7 @@ export default function Dashboard() {
 
   const registerFlow = useMemo(() => {
     if (scopeRegisterIds.size === 0) return [];
-    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId));
+    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId) && !item.voided && !(item as any)?.reversalOf);
   }, [cashFlow, scopeRegisterIds]);
 
   const totalIn = useMemo(() =>
@@ -714,9 +720,9 @@ export default function Dashboard() {
 
           {/* Caixas abertos: quanto cada um faturou (admin/gerente) */}
           {isManagerUser && perRegister.length > 0 && (
-            <section aria-label="Caixas de hoje" className="flex flex-col gap-3 dash-registers-section">
+            <section aria-label="Caixas abertos" className="flex flex-col gap-3 dash-registers-section">
               <div className="flex items-baseline justify-between">
-                <h2 className="m-0 text-xl font-extrabold" style={display}>Caixas de hoje</h2>
+                <h2 className="m-0 text-xl font-extrabold" style={display}>Caixas abertos</h2>
                 {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver caixa</button>}
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -727,14 +733,12 @@ export default function Dashboard() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-extrabold">{r.operator}</p>
                         <p className="text-xs font-semibold text-stone-500">
-                          {r.open ? `Aberto às ${format(new Date(r.openedAt), 'HH:mm')}` : `${format(new Date(r.openedAt), 'HH:mm')} – ${r.closedAt ? format(new Date(r.closedAt), 'HH:mm') : '?'}`} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}
+                          Aberto às {format(new Date(r.openedAt), 'HH:mm')} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}
                         </p>
                       </div>
-                      {r.open ? (
-                        <span className="flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-[11px] font-extrabold text-green-800"><span className="h-1.5 w-1.5 rounded-full bg-green-600" />Aberto</span>
-                      ) : (
-                        <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-extrabold text-stone-600">Fechado</span>
-                      )}
+                      <span className="flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-[11px] font-extrabold text-green-800">
+                        <span className="h-1.5 w-1.5 rounded-full bg-green-600" />Aberto
+                      </span>
                     </div>
                     <div className="flex items-end justify-between gap-3">
                       <div className="flex flex-col gap-1">
@@ -742,8 +746,8 @@ export default function Dashboard() {
                         <span className="text-[28px] font-extrabold leading-none tabular-nums dash-register-sales" style={display}>{formatCurrency(r.sales)}</span>
                       </div>
                       <div className="flex flex-col items-end gap-1">
-                        <span className={labelCls}>{r.open ? 'NA GAVETA' : 'FECHOU COM'}</span>
-                        <span className="text-[15px] font-extrabold tabular-nums">{formatCurrency(r.open ? r.drawer : (r.closingBalance ?? r.drawer))}</span>
+                        <span className={labelCls}>NA GAVETA</span>
+                        <span className="text-[15px] font-extrabold tabular-nums">{formatCurrency(r.drawer)}</span>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5">

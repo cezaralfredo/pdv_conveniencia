@@ -313,25 +313,32 @@ export default function Cashier() {
     const capturedSales = targetAllSales.filter(s => (s as any).status !== 'cancelled');
     const targetFlow = cashFlow.filter(item => item.registerId === targetRegister.id);
     const targetManualIn = targetFlow
-      .filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
+      .filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
+      .reduce((acc, curr) => acc + curr.amount, 0);
+    const targetManualCashIn = targetFlow
+      .filter(i => i.type === 'in' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
       .reduce((acc, curr) => acc + curr.amount, 0);
     const targetOut = targetFlow
       .filter(i => i.type === 'out'
+        && !i.voided
+        && !(i as any).reversalOf
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
       .reduce((acc, curr) => acc + curr.amount, 0);
     const targetCashOut = targetFlow
       .filter(i => i.type === 'out'
         && affectsCashDrawer(i)
+        && !i.voided
+        && !(i as any).reversalOf
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
       .reduce((acc, curr) => acc + curr.amount, 0);
     const targetFin = calculateFinancials(capturedSales, targetFlow);
-    const targetExpectedDinheiro = (targetRegister.openingBalance || 0) + (targetFin.dinheiro + targetManualIn) - targetCashOut;
+    const targetExpectedDinheiro = Math.round(((targetRegister.openingBalance || 0) + targetFin.dinheiro + targetManualCashIn - targetCashOut) * 100) / 100;
     // Valor contado pelo operador (pode ser 0 — antes o "|| esperado" trocava
     // 0 pelo esperado). Vazio = não contou (fechamento de outro caixa pelo gerente).
     const countedCashValue = targetRegister.id === currentRegister?.id && countedCash.trim() !== ''
-      ? parseCurrency(countedCash)
+      ? Math.round(parseCurrency(countedCash) * 100) / 100
       : targetExpectedDinheiro;
     const capturedRegister = targetRegister;
 
@@ -527,12 +534,8 @@ export default function Cashier() {
   const calculateFinancials = (salesList: any[], flowsList: any[]) => {
     let pix = 0; let cartao = 0; let debito = 0; let credito = 0; let parcelado = 0; let dinheiro = 0; let pagarDepois = 0; let cardFees = 0;
     
-    // Order Payments in Flows — usa TODOS os lançamentos (inclusive
-    // estornados) pro detalhamento por forma de pagamento: o dinheiro/pix
-    // foi recebido de verdade e continua na gaveta, mesmo que o lançamento
-    // tenha sido estornado depois (pra não duplicar no total geral — ver
-    // orderPaymentsTotal abaixo, que exclui os estornados).
-    const orderFlows = flowsList.filter(f => f.type === 'in' && (f as any).orderId);
+    // Order Payments in Flows — apenas lançamentos ativos (não estornados e não reversões)
+    const orderFlows = flowsList.filter(f => f.type === 'in' && (f as any).orderId && !(f as any).voided && !(f as any).reversalOf);
     orderFlows.forEach(i => {
       const pm = (i as any).paymentMethod;
       const amt = Number(i.amount) || 0;
@@ -557,7 +560,7 @@ export default function Cashier() {
       const fee = Number((s as any).cardFee) || 0;
       cardFees += fee;
 
-      if (pm.includes(' + ')) {
+      if (pm && pm.includes(' + ')) {
         // Pagamento dividido: distribuir pelos valores reais de cada método,
         // descontando a taxa proporcionalmente das partes no cartão
         const methods = pm.split(' + ');
@@ -586,12 +589,18 @@ export default function Cashier() {
       }
     });
 
-    // orderPaymentsTotal exclui os estornados — esse valor entra no Total
-    // Geral do caixa (junto com salesIn), e a venda que confirmou o pedido já
-    // carrega esse valor no próprio total (ver checkout.routes.js); contar de
-    // novo aqui duplicaria.
-    const orderPaymentsTotal = orderFlows.filter(f => !(f as any).voided).reduce((a, b) => a + Number(b.amount || 0), 0);
-    return { pix, cartao, debito, credito, parcelado, dinheiro, pagarDepois, cardFees, orderPaymentsTotal };
+    const orderPaymentsTotal = orderFlows.reduce((a, b) => a + Number(b.amount || 0), 0);
+    return {
+      pix: Math.round(pix * 100) / 100,
+      cartao: Math.round(cartao * 100) / 100,
+      debito: Math.round(debito * 100) / 100,
+      credito: Math.round(credito * 100) / 100,
+      parcelado: Math.round(parcelado * 100) / 100,
+      dinheiro: Math.round(dinheiro * 100) / 100,
+      pagarDepois: Math.round(pagarDepois * 100) / 100,
+      cardFees: Math.round(cardFees * 100) / 100,
+      orderPaymentsTotal: Math.round(orderPaymentsTotal * 100) / 100,
+    };
   };
   // --- End Helper ---
 
@@ -602,34 +611,36 @@ export default function Cashier() {
     expectedDinheiro, balance, expectedTotal,
     totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
   } = useMemo(() => {
-    const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId);
+    const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId && !i.voided && !(i as any).reversalOf);
     const manualFlowItems = currentFlow
       .filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'));
-    const manualFlowIn = manualFlowItems.reduce((acc, curr) => acc + curr.amount, 0);
-    const manualCashIn = manualFlowItems.filter(i => affectsCashDrawer(i)).reduce((acc, curr) => acc + curr.amount, 0);
-    const totalOut = currentFlow
+    const manualFlowIn = Math.round(manualFlowItems.reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
+    const manualCashIn = Math.round(manualFlowItems.filter(i => affectsCashDrawer(i)).reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
+    const totalOut = Math.round(currentFlow
       .filter(i => i.type === 'out'
         && !i.voided
+        && !(i as any).reversalOf
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
-    const totalCashOut = currentFlow
+      .reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
+    const totalCashOut = Math.round(currentFlow
       .filter(i => i.type === 'out'
         && !i.voided
+        && !(i as any).reversalOf
         && affectsCashDrawer(i)
         && !i.description.startsWith('Estorno Venda')
         && !i.description.startsWith('Troca -'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
+      .reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
 
     const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
     const totalPagarDepois = currentFin.pagarDepois;
     // Entradas do caixa excluem a taxa de cartão (vai para a operadora, não é receita da loja)
-    const salesIn = currentRegisterSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - totalPagarDepois;
-    const totalIn = salesIn + manualFlowIn + currentFin.orderPaymentsTotal;
-    const totalDinheiroIn = currentFin.dinheiro + manualCashIn;
-    const expectedDinheiro = (currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut;
-    const balance = totalIn - totalOut;
-    const expectedTotal = (currentRegister?.openingBalance || 0) + balance;
+    const salesIn = Math.round((currentRegisterSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - totalPagarDepois) * 100) / 100;
+    const totalIn = Math.round((salesIn + manualFlowIn + currentFin.orderPaymentsTotal) * 100) / 100;
+    const totalDinheiroIn = Math.round((currentFin.dinheiro + manualCashIn) * 100) / 100;
+    const expectedDinheiro = Math.round(((currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut) * 100) / 100;
+    const balance = Math.round((totalIn - totalOut) * 100) / 100;
+    const expectedTotal = Math.round(((currentRegister?.openingBalance || 0) + balance) * 100) / 100;
 
     let totalVarejo = 0, profitVarejo = 0, totalAtacado = 0, profitAtacado = 0, totalFardo = 0, profitFardo = 0;
     currentRegisterSales.forEach(sale => {
@@ -706,17 +717,21 @@ export default function Cashier() {
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
-      const manualIn = cashFlow
-        .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
+      const manualCashIn = cashFlow
+        .filter(cf => cf.registerId === register.id && cf.type === 'in' && affectsCashDrawer(cf) && !cf.voided && !(cf as any).reversalOf && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
         .reduce((acc, cf) => acc + cf.amount, 0);
       const tOut = cashFlow
         .filter(cf => cf.registerId === register.id && cf.type === 'out'
+          && !cf.voided
+          && !(cf as any).reversalOf
           && !cf.description.startsWith('Estorno Venda')
           && !cf.description.startsWith('Troca -'))
         .reduce((acc, cf) => acc + cf.amount, 0);
       const tCashOut = cashFlow
         .filter(cf => cf.registerId === register.id && cf.type === 'out'
           && affectsCashDrawer(cf)
+          && !cf.voided
+          && !(cf as any).reversalOf
           && !cf.description.startsWith('Estorno Venda')
           && !cf.description.startsWith('Troca -'))
         .reduce((acc, cf) => acc + cf.amount, 0);
@@ -726,7 +741,7 @@ export default function Cashier() {
         cashFlow.filter(cf => cf.registerId === register.id)
       );
 
-      const tInCash = (register.openingBalance || 0) + fFin.dinheiro + manualIn - tCashOut;
+      const tInCash = Math.round(((register.openingBalance || 0) + fFin.dinheiro + manualCashIn - tCashOut) * 100) / 100;
 
       let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0, tFardo = 0, pFardo = 0;
       registerSales.forEach(sale => {
@@ -1933,21 +1948,22 @@ export default function Cashier() {
           const vrSales = vrSalesAll.filter(s => (s as any).status !== 'cancelled');
           const vrCancelled = vrSalesAll.filter(s => (s as any).status === 'cancelled');
           const vrFlow = cashFlow.filter(i => i.registerId === vr.id);
-          const vrManualIn = vrFlow.filter(i => i.type === 'in' && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda') && !(i as any).orderId).reduce((a, i) => a + i.amount, 0);
-          const vrOrderIn = vrFlow.filter(i => i.type === 'in' && (i as any).orderId).reduce((a, i) => a + i.amount, 0);
-          const vrOut = vrFlow.filter(i => i.type === 'out' && !i.description.startsWith('Estorno Venda')).reduce((a, i) => a + i.amount, 0);
-          const vrCashOut = vrFlow.filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
-          const vrSalesTotal = vrSales.reduce((a, s) => a + s.total, 0);
-          const vrTotalIn = vrSalesTotal + vrManualIn + vrOrderIn;
-          const vrTotal = vrTotalIn - vrOut + vr.openingBalance;
-          const isCardPm = (pm: string) => ['Cartão','Débito','Crédito','Crédito Parcelado'].includes(pm);
-          const vrPix = vrSales.filter(s => (s as any).paymentMethod === 'Pix').reduce((a, s) => a + s.total, 0);
-          const vrCard = vrSales.filter(s => isCardPm((s as any).paymentMethod || '')).reduce((a, s) => a + s.total, 0);
-          const vrDebito = vrSales.filter(s => (s as any).paymentMethod === 'Débito').reduce((a, s) => a + s.total, 0);
-          const vrCredito = vrSales.filter(s => (s as any).paymentMethod === 'Crédito').reduce((a, s) => a + s.total, 0);
-          const vrParcelado = vrSales.filter(s => (s as any).paymentMethod === 'Crédito Parcelado').reduce((a, s) => a + s.total, 0);
-          const vrCardFees = vrSales.reduce((a, s) => a + ((s as any).cardFee || 0), 0);
-          const vrDinheiro = vrSales.filter(s => !['Pix','Pagar Depois'].includes((s as any).paymentMethod || '') && !isCardPm((s as any).paymentMethod || '')).reduce((a, s) => a + s.total, 0) + vrManualIn + vrOrderIn - vrCashOut;
+          const vrManualIn = vrFlow.filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda') && !(i as any).orderId).reduce((a, i) => a + i.amount, 0);
+          const vrManualCashIn = vrFlow.filter(i => i.type === 'in' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda') && !(i as any).orderId).reduce((a, i) => a + i.amount, 0);
+          const vrOut = vrFlow.filter(i => i.type === 'out' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
+          const vrCashOut = vrFlow.filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
+
+          const vrFin = calculateFinancials(vrSales, vrFlow);
+          const vrSalesIn = Math.round((vrSales.reduce((a, s) => a + (Number(s.total) || 0) - (Number((s as any).cardFee) || 0), 0) - vrFin.pagarDepois) * 100) / 100;
+          const vrTotalIn = Math.round((vrSalesIn + vrManualIn + vrFin.orderPaymentsTotal) * 100) / 100;
+          const vrTotal = Math.round(((vr.openingBalance || 0) + vrTotalIn - vrOut) * 100) / 100;
+          const vrPix = vrFin.pix;
+          const vrCard = vrFin.cartao;
+          const vrDebito = vrFin.debito;
+          const vrCredito = vrFin.credito;
+          const vrParcelado = vrFin.parcelado;
+          const vrCardFees = vrFin.cardFees;
+          const vrDinheiro = Math.round(((vr.openingBalance || 0) + vrFin.dinheiro + vrManualCashIn - vrCashOut) * 100) / 100;
           const vrManualFlow = vrFlow.filter(i => !i.description.startsWith('Venda ') && !i.description.startsWith('Estorno Venda')).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
           return (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -2033,14 +2049,14 @@ export default function Cashier() {
                           </div>
                         )}
                         {vrCard > 0 && (
-                          <div className="bg-purple-50 rounded-xl p-3 border border-purple-100">
-                            <p className="text-[10px] text-purple-600 uppercase font-bold">Cartão</p>
-                            <p className="text-sm font-black text-purple-700 mt-1">{formatCurrency(vrCard)}</p>
+                          <div className="bg-indigo-50 rounded-xl p-3 border border-indigo-100">
+                            <p className="text-[10px] text-indigo-600 uppercase font-bold">Cartão</p>
+                            <p className="text-sm font-black text-indigo-700 mt-1">{formatCurrency(vrCard)}</p>
                             {(vrDebito > 0 || vrCredito > 0 || vrParcelado > 0) && (
-                              <div className="mt-1.5 pt-1.5 border-t border-purple-200 space-y-0.5">
-                                {vrDebito > 0 && <div className="flex justify-between text-[9px]"><span className="text-purple-400">Débito</span><span className="font-bold text-purple-600">{formatCurrency(vrDebito)}</span></div>}
-                                {vrCredito > 0 && <div className="flex justify-between text-[9px]"><span className="text-purple-400">Crédito</span><span className="font-bold text-purple-600">{formatCurrency(vrCredito)}</span></div>}
-                                {vrParcelado > 0 && <div className="flex justify-between text-[9px]"><span className="text-purple-400">Parcelado</span><span className="font-bold text-purple-600">{formatCurrency(vrParcelado)}</span></div>}
+                              <div className="mt-1.5 pt-1.5 border-t border-indigo-200 space-y-0.5">
+                                {vrDebito > 0 && <div className="flex justify-between text-[9px]"><span className="text-indigo-400">Débito</span><span className="font-bold text-indigo-600">{formatCurrency(vrDebito)}</span></div>}
+                                {vrCredito > 0 && <div className="flex justify-between text-[9px]"><span className="text-indigo-400">Crédito</span><span className="font-bold text-indigo-600">{formatCurrency(vrCredito)}</span></div>}
+                                {vrParcelado > 0 && <div className="flex justify-between text-[9px]"><span className="text-indigo-400">Parcelado</span><span className="font-bold text-indigo-600">{formatCurrency(vrParcelado)}</span></div>}
                               </div>
                             )}
                           </div>

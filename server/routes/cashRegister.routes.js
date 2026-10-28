@@ -98,8 +98,8 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
         }
       }
 
-      // Pagamentos de pedido via CashFlow (type=in, orderId preenchido)
-      const orderFlows = dbFlows.filter(f => f.type === 'in' && f.orderId);
+      // Pagamentos de pedido via CashFlow (type=in, orderId preenchido, ativos)
+      const orderFlows = dbFlows.filter(f => f.type === 'in' && f.orderId && !f.voided && !f.reversalOf);
       for (const f of orderFlows) {
         const pm = f.paymentMethod || '';
         const amt = Number(f.amount);
@@ -110,52 +110,62 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
         else                       byPM.dinheiro += amt;
       }
 
-      const salesIn = dbSales
-        .filter(s => s.paymentMethod !== 'Pagar Depois')
-        .reduce((a, s) => a + (Number(s.total) - (Number(s.cardFee) || 0)), 0); // exclui taxa de cartão
-      const manualFlowIn = dbFlows
+      for (const k of Object.keys(byPM)) {
+        byPM[k] = Math.round(byPM[k] * 100) / 100;
+      }
+
+      // Entradas de vendas excluem a taxa de cartão e o valor a prazo/fiado ("Pagar Depois")
+      const salesIn = Math.round(
+        (dbSales.reduce((a, s) => a + (Number(s.total) - (Number(s.cardFee) || 0)), 0) - byPM.pagarDepois) * 100
+      ) / 100;
+      const manualFlowIn = Math.round(dbFlows
         .filter(f =>
-          f.type === 'in' && !f.orderId && !f.reversalOf &&
+          f.type === 'in' && !f.orderId && !f.voided && !f.reversalOf &&
           !f.description?.startsWith('Venda ') &&
           !f.description?.startsWith('Troca -') &&
           !f.description?.startsWith('Ajuste Venda')
         )
-        .reduce((a, f) => a + Number(f.amount), 0);
-      const orderPaymentsTotal = orderFlows.reduce((a, f) => a + Number(f.amount), 0);
-      const totalIn = salesIn + manualFlowIn + orderPaymentsTotal;
-
-      const totalOut = dbFlows
+        .reduce((a, f) => a + Number(f.amount), 0) * 100) / 100;
+      const manualCashIn = Math.round(dbFlows
         .filter(f =>
-          f.type === 'out' && !f.reversalOf &&
+          f.type === 'in' && !f.orderId && !f.voided && !f.reversalOf &&
+          !f.description?.startsWith('Venda ') &&
+          !f.description?.startsWith('Troca -') &&
+          !f.description?.startsWith('Ajuste Venda') &&
+          (!f.paymentMethod || f.paymentMethod === 'Dinheiro' || f.paymentMethod === 'Outros')
+        )
+        .reduce((a, f) => a + Number(f.amount), 0) * 100) / 100;
+      const orderPaymentsTotal = Math.round(orderFlows.reduce((a, f) => a + Number(f.amount), 0) * 100) / 100;
+      const totalIn = Math.round((salesIn + manualFlowIn + orderPaymentsTotal) * 100) / 100;
+
+      const totalOut = Math.round(dbFlows
+        .filter(f =>
+          f.type === 'out' && !f.voided && !f.reversalOf &&
           !f.description?.startsWith('Estorno Venda') &&
           !f.description?.startsWith('Troca -')
         )
-        .reduce((a, f) => a + Number(f.amount), 0);
-      const totalCashOut = dbFlows
+        .reduce((a, f) => a + Number(f.amount), 0) * 100) / 100;
+      const totalCashOut = Math.round(dbFlows
         .filter(f =>
-          f.type === 'out' && !f.reversalOf &&
+          f.type === 'out' && !f.voided && !f.reversalOf &&
           !f.description?.startsWith('Estorno Venda') &&
           !f.description?.startsWith('Troca -') &&
           (!f.paymentMethod || f.paymentMethod === 'Dinheiro' || f.paymentMethod === 'Outros')
         )
-        .reduce((a, f) => a + Number(f.amount), 0);
+        .reduce((a, f) => a + Number(f.amount), 0) * 100) / 100;
 
-      const totalCardFees = dbSales.reduce((a, s) => a + (Number(s.cardFee) || 0), 0);
+      const totalCardFees = Math.round(dbSales.reduce((a, s) => a + (Number(s.cardFee) || 0), 0) * 100) / 100;
       const openingBalance = Number(register.openingBalance) || 0;
 
-      // Dinheiro esperado na gaveta = saldo inicial + recebimentos em dinheiro - saídas.
-      // byPM.dinheiro JÁ inclui os pagamentos de pedido em dinheiro (somados no
-      // loop de orderFlows acima) — somar de novo aqui duplicava o valor do
-      // sinal na gaveta esperada (raiz do "caixa não bate" quando havia sinal
-      // de pedido em dinheiro).
-      const expectedDinheiro = openingBalance + byPM.dinheiro + manualFlowIn - totalCashOut;
+      // Dinheiro esperado na gaveta = saldo inicial + recebimentos em dinheiro (vendas + sinais) + reforços em dinheiro - saídas da gaveta.
+      const expectedDinheiro = Math.round((openingBalance + byPM.dinheiro + manualCashIn - totalCashOut) * 100) / 100;
 
       const { countedCash: countedCashRaw, closedBy: closedByBody } = req.body || {};
       const closedAt = new Date().toISOString();
-      const countedCashValue = typeof countedCashRaw === 'number' ? countedCashRaw : expectedDinheiro;
-      const cashDifference = countedCashValue - expectedDinheiro;
-      const netTotal = totalIn - totalOut;
-      const closingBalance = openingBalance + netTotal;
+      const countedCashValue = typeof countedCashRaw === 'number' ? Math.round(countedCashRaw * 100) / 100 : expectedDinheiro;
+      const cashDifference = Math.round((countedCashValue - expectedDinheiro) * 100) / 100;
+      const netTotal = Math.round((totalIn - totalOut) * 100) / 100;
+      const closingBalance = Math.round((openingBalance + netTotal) * 100) / 100;
 
       const closingSnapshot = {
         byPaymentMethod: byPM,

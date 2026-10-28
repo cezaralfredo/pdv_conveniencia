@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { safeParseFloat } from '../utils/parsing.js';
-import { zodError } from '../utils/formatting.js';
+import { zodError, paymentToCashType } from '../utils/formatting.js';
 import { getSyncCache } from '../middleware/cache.js';
 import { createStockMovement } from '../services/stock.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
@@ -307,19 +307,25 @@ export function registerReturnsRoutes(app, { prisma, io }) {
         if (activeRegister) {
           if (resolution === 'refund' && returnedTotal > 0) {
             cashFlowEntryId = `cf_return_${returnId}`;
+            const m = refundMethod || 'Dinheiro';
             await tx.cashFlow.create({
               data: {
                 id: cashFlowEntryId, type: 'out', amount: returnedTotal,
-                description: `Devolução Venda #${saleId.slice(-6)} (${refundMethod || 'Dinheiro'})`,
+                description: `Devolução Venda #${saleId.slice(-6)} (${m})`,
+                paymentMethod: m,
+                cashType: paymentToCashType(m),
                 registerId: activeRegister.id, operatorId: session?.userId || null,
               },
             });
           } else if (resolution === 'exchange' && balance !== 0) {
             cashFlowEntryId = `cf_return_${returnId}`;
+            const isOut = balance > 0;
             await tx.cashFlow.create({
               data: {
-                id: cashFlowEntryId, type: balance > 0 ? 'out' : 'in', amount: Math.abs(balance),
-                description: `Troca Venda #${saleId.slice(-6)} - ${balance > 0 ? 'diferença devolvida' : 'diferença cobrada'}`,
+                id: cashFlowEntryId, type: isOut ? 'out' : 'in', amount: Math.abs(balance),
+                description: `Troca Venda #${saleId.slice(-6)} - ${isOut ? 'diferença devolvida' : 'diferença cobrada'}`,
+                paymentMethod: 'Dinheiro',
+                cashType: 'cash',
                 registerId: activeRegister.id, operatorId: session?.userId || null,
               },
             });
