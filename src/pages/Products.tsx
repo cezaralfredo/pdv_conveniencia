@@ -150,25 +150,52 @@ const ProductRowMobile = React.memo(({
   style?: React.CSSProperties
 }) => {
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
+
+  const handleEditClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const user = getCurrentUser();
+    const roles = getRoles();
+    if (user) {
+      const role = roles.find(r => r.id === user.roleId);
+      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+        toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+        return;
+      }
+    }
+    if (onEditModal) {
+      onEditModal(product);
+    } else {
+      onEdit(product);
+    }
+  };
+
   return (
     <div 
       className={`px-3 py-3 flex items-start gap-2.5 border-b border-[#f0eee9] transition-colors ${
         isSelected ? 'bg-emerald-50/70' : ''
       }`} 
-      onClick={() => onEditModal ? onEditModal(product) : onEdit(product)} 
       style={style}
     >
+      {/* CHECKBOX - Área de clique expandida e isolada */}
       <div 
-        className="flex items-center self-center shrink-0 pr-0.5 cursor-pointer"
-        onClick={(e) => onToggleSelect && onToggleSelect(product.id, e)}
+        className="flex items-center self-stretch shrink-0 py-2 px-2 -my-2 -ml-1 cursor-pointer select-none group/chk"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleSelect && onToggleSelect(product.id, e);
+        }}
+        title={isSelected ? 'Desmarcar' : 'Selecionar para card WhatsApp'}
       >
         <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
-          isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-zinc-300 bg-white'
+          isSelected ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'border-zinc-300 bg-white group-hover/chk:border-emerald-500'
         }`}>
           {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
         </div>
       </div>
-      <div className="w-12 h-12 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden">
+      <div 
+        className="w-12 h-12 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden cursor-pointer hover:opacity-85 transition-opacity"
+        onClick={handleEditClick}
+        title="Toque para editar produto"
+      >
         <ProductAvatar product={product} size="md" />
       </div>
       <div className="flex-1 min-w-0">
@@ -176,7 +203,14 @@ const ProductRowMobile = React.memo(({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1 flex-wrap">
               {product.code && <span className="text-[10px] font-extrabold text-zinc-500 bg-[#f4f3ef] px-1.5 py-0.5 rounded shrink-0">{product.code}</span>}
-              <span className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</span>
+              <button
+                type="button"
+                className="font-extrabold text-zinc-900 text-sm truncate text-left hover:text-amber-800 hover:underline cursor-pointer transition-colors focus:outline-none"
+                onClick={handleEditClick}
+                title="Toque para editar produto"
+              >
+                {product.name}
+              </button>
               {product.isKit && (
                 <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
@@ -251,19 +285,8 @@ const ProductRowMobile = React.memo(({
             type="button"
             className="flex h-9 w-9 rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 active:bg-[#e7e5df]"
             aria-label="Editar produto"
-            onClick={(e) => {
-              e.stopPropagation();
-              const user = getCurrentUser();
-              const roles = getRoles();
-              if (user) {
-                const role = roles.find(r => r.id === user.roleId);
-                if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-                  toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
-                  return;
-                }
-              }
-              onEdit(product);
-            }}
+            title="Editar produto"
+            onClick={handleEditClick}
           >
             <Edit className="h-4 w-4" />
           </button>
@@ -319,25 +342,49 @@ const ProductRowDesktop = React.memo(({
   style?: React.CSSProperties
 }) => {
   const sellPrice = product.isWeighted ? (product.pricePerKg || product.sellPrice) : product.sellPrice;
+
+  const handleEditClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const user = getCurrentUser();
+    const roles = getRoles();
+    if (user) {
+      const role = roles.find(r => r.id === user.roleId);
+      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
+        toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
+        return;
+      }
+    }
+    if (onEditModal) {
+      onEditModal(product);
+    } else {
+      onEdit(product);
+    }
+  };
+
   return (
     <div
-      className={`grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 items-center px-3 lg:px-5 py-2.5 transition-colors group cursor-pointer border-b border-[#f0eee9] ${
+      className={`grid grid-cols-[56px_1fr_150px_84px] lg:grid-cols-[56px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.6fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 items-center px-3 lg:px-5 py-2.5 transition-colors group border-b border-[#f0eee9] ${
         isSelected ? 'bg-emerald-50/70 hover:bg-emerald-50' : 'hover:bg-[#faf9f6]'
       }`}
-      onClick={() => onEditModal ? onEditModal(product) : onEdit(product)}
       style={style}
     >
-      {/* CÓD + CHECKBOX */}
-      <div className="flex items-center gap-1.5" onClick={(e) => onToggleSelect && onToggleSelect(product.id, e)}>
+      {/* CÓD + CHECKBOX - Área de clique expandida e isolada */}
+      <div 
+        className="flex items-center gap-1.5 h-full py-2 -my-2 pr-1 cursor-pointer select-none group/chk"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleSelect && onToggleSelect(product.id, e);
+        }}
+        title={isSelected ? 'Desmarcar' : 'Selecionar para card WhatsApp'}
+      >
         <div 
-          className={`w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-            isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-zinc-300 bg-white group-hover:border-zinc-400'
+          className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+            isSelected ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'border-zinc-300 bg-white group-hover/chk:border-emerald-500 hover:border-emerald-500'
           }`}
-          title={isSelected ? 'Desmarcar' : 'Selecionar para card WhatsApp'}
         >
-          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+          {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
         </div>
-        <span className="text-[13px] font-bold tabular-nums text-zinc-500">
+        <span className="text-[13px] font-bold tabular-nums text-zinc-500 group-hover/chk:text-zinc-800">
           {product.code || '-'}
         </span>
       </div>
@@ -345,12 +392,23 @@ const ProductRowDesktop = React.memo(({
       {/* PRODUTO */}
       <div className="min-w-0">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden">
+          <div 
+            className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl bg-[#f4f3ef] shrink-0 overflow-hidden cursor-pointer hover:opacity-85 transition-opacity"
+            onClick={handleEditClick}
+            title="Clique para editar produto"
+          >
             <ProductAvatar product={product} size="sm" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <p className="font-extrabold text-zinc-900 text-sm truncate">{product.name}</p>
+              <button
+                type="button"
+                className="font-extrabold text-zinc-900 text-sm truncate text-left hover:text-amber-800 hover:underline cursor-pointer transition-colors focus:outline-none"
+                onClick={handleEditClick}
+                title="Clique para editar produto"
+              >
+                {product.name}
+              </button>
               {product.isKit && (
                 <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-md font-extrabold uppercase shrink-0">Kit</span>
               )}
@@ -475,19 +533,7 @@ const ProductRowDesktop = React.memo(({
           className="flex h-[34px] w-[34px] rounded-[9px] items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors"
           title="Editar produto"
           aria-label="Editar produto"
-          onClick={(e) => {
-            e.stopPropagation();
-            const user = getCurrentUser();
-            const roles = getRoles();
-            if (user) {
-              const role = roles.find(r => r.id === user.roleId);
-              if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-                toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
-                return;
-              }
-            }
-            onEdit(product);
-          }}
+          onClick={handleEditClick}
         >
           <Edit className="h-4 w-4" />
         </button>
@@ -3123,30 +3169,32 @@ export default function Products() {
               )}
               {activeTab === 'produtos' && (
                 <>
-                <div className="hidden sm:grid grid-cols-[50px_1fr_150px_84px] lg:grid-cols-[45px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.5fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 px-3 lg:px-5 py-2.5 text-[11px] font-extrabold tracking-wider text-stone-600 uppercase bg-[#f4f3ef]">
-                  <div className="flex items-center gap-1.5">
+                <div className="hidden sm:grid grid-cols-[56px_1fr_150px_84px] lg:grid-cols-[56px_minmax(170px,2.2fr)_1fr_1fr_1.3fr_110px] xl:grid-cols-[0.6fr_2.6fr_1.2fr_0.9fr_1.9fr_0.9fr_1.4fr_128px] gap-2 lg:gap-3 px-3 lg:px-5 py-2.5 text-[11px] font-extrabold tracking-wider text-stone-600 uppercase bg-[#f4f3ef]">
+                  <div 
+                    className="flex items-center gap-1.5 cursor-pointer select-none py-1 -my-1 pr-1 group/chk"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const allSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id));
+                      if (allSelected) {
+                        setSelectedProductIds(new Set());
+                      } else {
+                        setSelectedProductIds(new Set(filteredProducts.map(p => p.id)));
+                      }
+                    }}
+                    title="Selecionar / Desmarcar todos"
+                  >
                     <div 
-                      className={`w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
                         filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id))
-                          ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-zinc-300 bg-white hover:border-zinc-400'
+                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                          : 'border-zinc-300 bg-white group-hover/chk:border-emerald-500 hover:border-emerald-500'
                       }`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const allSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id));
-                        if (allSelected) {
-                          setSelectedProductIds(new Set());
-                        } else {
-                          setSelectedProductIds(new Set(filteredProducts.map(p => p.id)));
-                        }
-                      }}
-                      title="Selecionar / Desmarcar todos"
                     >
                       {filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.has(p.id)) && (
-                        <Check className="w-3 h-3 stroke-[3]" />
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
                       )}
                     </div>
-                    <span>Cód</span>
+                    <span className="group-hover/chk:text-zinc-900">Cód</span>
                   </div>
                   <div>Produto</div>
                   <div className="hidden xl:block">Categoria</div>
