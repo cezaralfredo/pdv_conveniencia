@@ -7,7 +7,8 @@ import {
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import html2canvas from 'html2canvas';
-import { Product, CompanySettings, getCompanySettings, getProducts } from '@/store/data';
+import { Product, CompanySettings, getCompanySettings, getProducts, ensureProductImagesLoaded } from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, companyLogoUrl, formatPhone, formatShortDate } from '@/lib/utils';
 import { isNativeApp, canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 import { toast } from 'sonner';
@@ -87,6 +88,27 @@ export const getCategoryEmoji = (category?: string) => {
   return '🍻';
 };
 
+// Resolve a URL de imagem mais confiável para o produto.
+// 1. Data URLs (base64), blobs e uploads locais (/uploads/) são retornados diretamente.
+// 2. Se já for a rota pública otimizada (/api/public/product-image/), preserva.
+// 3. Se o produto possui ID cadastrado no banco, a rota pública (/api/public/product-image/:id)
+//    é a fonte prioritária: entrega WebP otimizado pelo servidor, sem bloqueio de CORS e sem corromper o canvas.
+// 4. URL original direta serve de fallback.
+export const resolveProductImageUrl = (product?: Product | { id?: string; imageUrl?: string | null }): string => {
+  if (!product) return '';
+  const direct = product.imageUrl?.trim();
+  if (direct && (direct.startsWith('data:') || direct.startsWith('blob:') || direct.startsWith('/uploads/'))) {
+    return direct;
+  }
+  if (direct && direct.startsWith('/api/public/product-image/')) {
+    return direct;
+  }
+  if (product.id) {
+    return `/api/public/product-image/${encodeURIComponent(product.id)}`;
+  }
+  return direct || '';
+};
+
 interface CardProductPhotoProps {
   product: Product;
   size?: 'hero' | 'column' | 'compact';
@@ -94,8 +116,34 @@ interface CardProductPhotoProps {
 }
 
 function CardProductPhoto({ product, size = 'column', isLight = true }: CardProductPhotoProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const primaryUrl = useMemo(() => resolveProductImageUrl(product), [product.id, product.imageUrl]);
+  const fallbackUrl = useMemo(() => {
+    const raw = product.imageUrl?.trim();
+    return (raw && raw !== primaryUrl) ? raw : null;
+  }, [product.imageUrl, primaryUrl]);
+
+  const [currentSrc, setCurrentSrc] = useState<string>(primaryUrl);
+  const [triedFallback, setTriedFallback] = useState<boolean>(false);
+  const [imgFailed, setImgFailed] = useState<boolean>(!primaryUrl);
   const emoji = getCategoryEmoji(product.category);
+
+  // Sincroniza quando o produto mudar
+  useEffect(() => {
+    const url = resolveProductImageUrl(product);
+    setCurrentSrc(url);
+    setTriedFallback(false);
+    setImgFailed(!url);
+  }, [product.id, product.imageUrl]);
+
+  const handleImageError = () => {
+    // Se a rota otimizada falhar e tiver uma fallbackUrl externa direta, tenta ela
+    if (fallbackUrl && !triedFallback && currentSrc !== fallbackUrl) {
+      setTriedFallback(true);
+      setCurrentSrc(fallbackUrl);
+    } else {
+      setImgFailed(true);
+    }
+  };
 
   const containerCls = {
     hero: 'w-40 h-40 sm:w-48 sm:h-48 mb-3',
@@ -107,7 +155,7 @@ function CardProductPhoto({ product, size = 'column', isLight = true }: CardProd
     ? 'bg-gradient-to-b from-stone-50 to-amber-50/40 border border-amber-100/80 shadow-inner'
     : 'bg-white/[0.04] border border-white/10';
 
-  if (!product.imageUrl || imgFailed) {
+  if (!currentSrc || imgFailed) {
     return (
       <div className={`${containerCls} rounded-2xl ${bgCls} flex flex-col items-center justify-center p-2 text-center select-none`}>
         <span className={size === 'hero' ? 'text-6xl' : (size === 'column' ? 'text-4xl' : 'text-2xl')}>
@@ -122,14 +170,18 @@ function CardProductPhoto({ product, size = 'column', isLight = true }: CardProd
     );
   }
 
+  // Se for mesma origem ou data:, usa crossOrigin para permitir captura limpa em canvas
+  const isSameOriginOrData = currentSrc.startsWith('/') || currentSrc.startsWith('data:') || currentSrc.startsWith('blob:');
+
   return (
     <div className={`${containerCls} rounded-2xl ${bgCls} flex items-center justify-center p-1.5 overflow-hidden relative`}>
       <img
-        src={product.imageUrl}
+        src={currentSrc}
         alt={product.name}
-        crossOrigin="anonymous"
-        onError={() => setImgFailed(true)}
+        crossOrigin={isSameOriginOrData ? 'anonymous' : undefined}
+        onError={handleImageError}
         className="w-full h-full object-contain drop-shadow-md"
+        loading="eager"
       />
     </div>
   );
@@ -184,8 +236,29 @@ export function SharePriceCardModal({
       }));
       setItems(initialConfigs);
       setCopiedSuccess(false);
+      // Garante carregamento das fotos de produtos em background se ainda não carregadas
+      void ensureProductImagesLoaded();
     }
   }, [isOpen, initialProducts]);
+
+  // Se o store atualizar produtos (ex: fotos carregadas pelo /api/product-media), sincroniza nos itens do card
+  useDataSync(['productsUpdated'], () => {
+    const freshProducts = getProducts();
+    if (!freshProducts || freshProducts.length === 0) return;
+    const freshMap = new Map(freshProducts.map(p => [p.id, p]));
+    setItems(prevItems =>
+      prevItems.map(item => {
+        const fresh = freshMap.get(item.product.id);
+        if (fresh && fresh.imageUrl && fresh.imageUrl !== item.product.imageUrl) {
+          return {
+            ...item,
+            product: { ...item.product, imageUrl: fresh.imageUrl },
+          };
+        }
+        return item;
+      })
+    );
+  });
 
   // Atualiza tier de todos os itens quando o global muda
   const handleGlobalTierChange = (newTier: PriceTier) => {
@@ -701,25 +774,42 @@ export function SharePriceCardModal({
               {/* Dropdown de Resultados da Busca */}
               {showSearchDropdown && filteredSearchProducts.length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-1.5 z-20 bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-zinc-800/60">
-                  {filteredSearchProducts.map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleAddProduct(p)}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-800/80 flex items-center justify-between gap-2 transition-colors text-xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-white truncate">{p.name}</p>
-                        <p className="text-[11px] text-zinc-400">{p.category} {p.unit ? `• ${p.unit}` : ''}</p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span className="font-extrabold text-amber-400">{formatCurrency(p.sellPrice)}</span>
-                        <div className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5 justify-end">
-                          <Plus className="w-3 h-3" /> Adicionar
+                  {filteredSearchProducts.map(p => {
+                    const searchThumb = resolveProductImageUrl(p);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleAddProduct(p)}
+                        className="w-full px-3 py-2 text-left hover:bg-zinc-800/80 flex items-center justify-between gap-2.5 transition-colors text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="w-7 h-7 rounded-lg bg-zinc-800 shrink-0 overflow-hidden flex items-center justify-center text-amber-400 font-bold text-[10px]">
+                            {searchThumb ? (
+                              <img
+                                src={searchThumb}
+                                alt=""
+                                className="w-full h-full object-cover"
+                                onError={e => { e.currentTarget.style.display = 'none'; }}
+                              />
+                            ) : (
+                              getCategoryEmoji(p.category)
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-bold text-white truncate">{p.name}</p>
+                            <p className="text-[11px] text-zinc-400">{p.category} {p.unit ? `• ${p.unit}` : ''}</p>
+                          </div>
                         </div>
-                      </div>
-                    </button>
-                  ))}
+                        <div className="text-right shrink-0">
+                          <span className="font-extrabold text-amber-400">{formatCurrency(p.sellPrice)}</span>
+                          <div className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5 justify-end">
+                            <Plus className="w-3 h-3" /> Adicionar
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -735,6 +825,7 @@ export function SharePriceCardModal({
                 {items.map((item, idx) => {
                   const display = getItemDisplayPrice(item);
                   const isEditingCustom = customPriceEditingId === item.product.id;
+                  const itemThumb = resolveProductImageUrl(item.product);
 
                   return (
                     <div 
@@ -744,8 +835,13 @@ export function SharePriceCardModal({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <div className="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center text-xs font-black text-amber-400 shrink-0 overflow-hidden">
-                            {item.product.imageUrl ? (
-                              <img src={item.product.imageUrl} alt="" className="w-full h-full object-cover" />
+                            {itemThumb ? (
+                              <img
+                                src={itemThumb}
+                                alt=""
+                                className="w-full h-full object-cover"
+                                onError={e => { e.currentTarget.style.display = 'none'; }}
+                              />
                             ) : (
                               idx + 1
                             )}
