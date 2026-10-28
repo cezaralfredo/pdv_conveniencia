@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
-import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Check, Tag, Truck, FileText } from 'lucide-react';
+import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Tag, Truck } from 'lucide-react';
 import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf } from '@/lib/utils';
-import { SharePriceCardModal } from '@/components/SharePriceCardModal';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { toast } from 'sonner';
 
@@ -209,27 +208,7 @@ export default function Catalog() {
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [infoTab, setInfoTab] = useState<'sobre' | 'horario' | 'pagamento'>('sobre');
 
-  // Cotação / Card de Preços para WhatsApp
-  const [isQuoteMode, setIsQuoteMode] = useState(false);
-  const [selectedQuoteIds, setSelectedQuoteIds] = useState<Set<string>>(new Set());
-  const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false);
-  const [quoteProducts, setQuoteProducts] = useState<Product[]>([]);
 
-  const toggleQuoteSelect = (id: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setSelectedQuoteIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const openQuoteModalWith = (prods: Product[]) => {
-    setQuoteProducts(prods);
-    setIsQuoteModalOpen(true);
-  };
-  
   // Customer Info
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -1022,28 +1001,12 @@ export default function Catalog() {
     const outOfStock = isOutOfStock(product);
     const onPromo = promoOf(product);
     const effStock = getEffectiveStock(product);
-    const isQuoteSelected = selectedQuoteIds.has(product.id);
 
     return (
       <article
         key={product.id}
-        className={`group relative flex items-center gap-3.5 sm:gap-5 rounded-3xl bg-white p-4 sm:p-5 border transition-all hover:shadow-md ${
-          isQuoteSelected
-            ? 'border-emerald-500 ring-2 ring-emerald-500/30'
-            : 'border-stone-200/90 hover:border-amber-300'
-        }`}
+        className="group relative flex items-center gap-3.5 sm:gap-5 rounded-3xl bg-white p-4 sm:p-5 border border-stone-200/90 transition-all hover:border-amber-300 hover:shadow-md"
       >
-        {isQuoteMode && (
-          <button
-            type="button"
-            onClick={(e) => toggleQuoteSelect(product.id, e)}
-            className={`absolute top-3 left-3 z-20 flex h-7 w-7 items-center justify-center rounded-full border-2 transition-all ${
-              isQuoteSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white/90 border-stone-300 text-transparent'
-            }`}
-          >
-            <Check className="h-4 w-4 stroke-[3]" />
-          </button>
-        )}
 
         {/* Foto Grande à Esquerda */}
         <div 
@@ -1132,28 +1095,12 @@ export default function Catalog() {
     const outOfStock = isOutOfStock(product);
     const onPromo = promoOf(product);
     const effStock = getEffectiveStock(product);
-    const isQuoteSelected = selectedQuoteIds.has(product.id);
 
     return (
       <article
         key={product.id}
-        className={`group relative flex flex-col justify-between rounded-2xl sm:rounded-3xl bg-white p-3.5 sm:p-4 border transition-all hover:shadow-md ${
-          isQuoteSelected
-            ? 'border-emerald-500 ring-2 ring-emerald-500/30'
-            : 'border-stone-200/90 hover:border-amber-300'
-        }`}
+        className="group relative flex flex-col justify-between rounded-2xl sm:rounded-3xl bg-white p-3.5 sm:p-4 border border-stone-200/90 transition-all hover:border-amber-300 hover:shadow-md"
       >
-        {isQuoteMode && (
-          <button
-            type="button"
-            onClick={(e) => toggleQuoteSelect(product.id, e)}
-            className={`absolute top-2.5 left-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
-              isQuoteSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white/90 border-stone-300 text-transparent'
-            }`}
-          >
-            <Check className="h-3.5 w-3.5 stroke-[3]" />
-          </button>
-        )}
 
         {/* Foto Centralizada Alta */}
         <div 
@@ -1334,7 +1281,7 @@ export default function Catalog() {
               </div>
             </div>
 
-            {/* Lado Direito: Status Aberto + Entrega + WhatsApp (+ Card WhatsApp) */}
+            {/* Lado Direito: Status Aberto + Entrega + WhatsApp */}
             <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
               {/* Status e Info de Entrega */}
               <div className="hidden sm:flex flex-col items-end text-right">
@@ -1368,40 +1315,6 @@ export default function Catalog() {
                   </button>
                 </div>
               </div>
-
-              {/* Botão Card WhatsApp / Cotação */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedQuoteIds.size > 0) {
-                    const selected = products.filter(p => selectedQuoteIds.has(p.id));
-                    openQuoteModalWith(selected);
-                  } else {
-                    setIsQuoteMode(prev => !prev);
-                    if (!isQuoteMode) {
-                      toast.info('Modo Cotação ativado! Marque os produtos para gerar o card.');
-                    }
-                  }
-                }}
-                className={`h-10 sm:h-11 px-3 sm:px-3.5 rounded-full border flex items-center gap-1.5 text-xs font-black transition-all ${
-                  selectedQuoteIds.size > 0
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                    : isQuoteMode
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-400 ring-2 ring-emerald-400/30'
-                      : 'bg-stone-50 text-stone-700 border-stone-200/90 hover:bg-stone-100'
-                }`}
-                title="Gera card com foto e preço para o WhatsApp"
-              >
-                <FileText className={`h-4 w-4 ${selectedQuoteIds.size > 0 ? 'text-white' : 'text-stone-600'}`} />
-                <span className="hidden xl:inline">
-                  {selectedQuoteIds.size > 0 ? `Card (${selectedQuoteIds.size})` : (isQuoteMode ? 'Selecionando...' : 'Card WhatsApp')}
-                </span>
-                {selectedQuoteIds.size > 0 && (
-                  <span className="xl:hidden px-1.5 py-0.2 rounded-full bg-white text-emerald-900 text-[10px] font-black">
-                    {selectedQuoteIds.size}
-                  </span>
-                )}
-              </button>
 
               {/* Botão Verde WhatsApp */}
               {whatsappHref && (
@@ -2070,49 +1983,7 @@ export default function Catalog() {
         </div>
       )}
 
-      {/* Barra flutuante de seleção de bebidas para cotação WhatsApp */}
-      {selectedQuoteIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-zinc-950/95 border border-zinc-700/80 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-xs sm:text-sm font-black whitespace-nowrap">
-              {selectedQuoteIds.size} {selectedQuoteIds.size === 1 ? 'bebida marcada' : 'bebidas marcadas'}
-            </span>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              const selected = products.filter(p => selectedQuoteIds.has(p.id));
-              openQuoteModalWith(selected);
-            }}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-black text-xs rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition-all active:scale-95 whitespace-nowrap"
-          >
-            <MessageCircle className="w-4 h-4" />
-            <span>Gerar Card WhatsApp</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedQuoteIds(new Set());
-              setIsQuoteMode(false);
-            }}
-            className="px-2 py-1.5 text-zinc-400 hover:text-white text-xs font-bold transition-colors"
-          >
-            Fechar
-          </button>
-        </div>
-      )}
-
-      {/* Modal Gerador de Card de Preços para WhatsApp */}
-      <SharePriceCardModal
-        isOpen={isQuoteModalOpen}
-        onClose={() => setIsQuoteModalOpen(false)}
-        initialProducts={quoteProducts}
-        allProducts={products}
-        companySettings={settings}
-      />
 
     </div>
   );
