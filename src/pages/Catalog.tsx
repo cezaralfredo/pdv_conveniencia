@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
-import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Check } from 'lucide-react';
+import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Check, Tag, Truck, FileText } from 'lucide-react';
 import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf } from '@/lib/utils';
 import { SharePriceCardModal } from '@/components/SharePriceCardModal';
 import { startUpdateWatcher } from '@/lib/appUpdate';
@@ -40,10 +40,72 @@ const prettyCategory = (c: string) => {
 
 const promoOf = (p: Product) => !!(p.promoActive && p.promoPrice && p.promoPrice > 0);
 const priceOf = (p: Product) => (promoOf(p) ? p.promoPrice! : p.sellPrice);
-// Faixa dos destaques de Ofertas: uma linha que passa pro lado (2 cards
-// visíveis no computador, setas ‹ ›; arrastar no celular). Passa sozinha a
-// cada 4 s e para enquanto o cliente mexe (mouse em cima, toque, foco) ou se
-// o sistema pede menos animação; no fim volta pro começo.
+
+// Helper para exibição limpa de títulos e especificações (Lata, Long Neck, 350 ml, etc.)
+const getCatalogProductDisplay = (p: Product) => {
+  const rawName = (p.name || '').trim();
+
+  // Kits / Combos
+  if (p.isKit || /\b(kit|combo)\b/i.test(rawName) || rawName.includes('+')) {
+    return {
+      title: rawName,
+      subtitle: (p.description || '').trim() || (rawName.includes('+') ? 'Combo Especial' : 'Kit Especial'),
+      containerLabel: 'Combo',
+      vol: '',
+    };
+  }
+
+  const volumeRegex = /\b(\d+(?:[.,]\d+)?\s*(?:mll?|litros?|l|kg|g))\b/i;
+  const containerTypeRegex = /\b(lata|lt|long\s*neck|l\s*\/?\s*n|ln|garrafa|gf|pet|pack|retorn[aá]vel|ret|descart[aá]vel|desc)\b/i;
+
+  const volMatch = rawName.match(volumeRegex);
+  const containerMatch = rawName.match(containerTypeRegex);
+
+  let cleanTitle = rawName;
+  if (volMatch) cleanTitle = cleanTitle.replace(volumeRegex, '');
+  if (containerMatch) cleanTitle = cleanTitle.replace(containerTypeRegex, '');
+
+  let containerLabel = '';
+  if (containerMatch) {
+    const raw = containerMatch[1].toLowerCase().replace(/[\s/]/g, '');
+    if (raw === 'lata' || raw === 'lt') containerLabel = 'Lata';
+    else if (raw === 'longneck' || raw === 'ln') containerLabel = 'Long Neck';
+    else if (raw === 'garrafa' || raw === 'gf') containerLabel = 'Garrafa';
+    else if (raw === 'pet') containerLabel = 'PET';
+    else if (raw === 'pack') containerLabel = 'Pack';
+    else if (raw.startsWith('ret')) containerLabel = 'Retornável';
+    else if (raw.startsWith('desc')) containerLabel = 'Descartável';
+  }
+
+  cleanTitle = cleanTitle
+    .replace(/^[-–—•·/\\,]\s*/g, '')
+    .replace(/[-–—•·/\\,]\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!cleanTitle) cleanTitle = rawName;
+
+  let vol = '';
+  if (volMatch) {
+    vol = volMatch[1].trim()
+      .replace(/(\d+)\s*mll?/i, '$1 ml')
+      .replace(/(\d+)\s*(g|kg)/i, '$1 $2')
+      .replace(/(\d+)\s*l(itros?)?/i, '$1 L');
+  } else if (p.packageWeightGrams && p.packageWeightGrams > 0) {
+    vol = p.packageWeightGrams >= 1000 ? `${(p.packageWeightGrams / 1000).toFixed(1)} kg` : `${p.packageWeightGrams} g`;
+  }
+
+  const parts = [containerLabel, vol].filter(Boolean);
+  const subtitle = parts.length > 0 ? parts.join(' • ') : (p.unit || 'Unidade');
+
+  return {
+    title: cleanTitle,
+    subtitle,
+    containerLabel,
+    vol,
+  };
+};
+
+// Faixa dos destaques de Ofertas
 const DEALS_AUTOPLAY_MS = 4000;
 function DealsCarousel({ count, children }: { count: number; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -76,7 +138,7 @@ function DealsCarousel({ count, children }: { count: number; children: React.Rea
     const timer = reduce ? undefined : window.setInterval(() => {
       const el = ref.current;
       if (!el || pausedRef.current || document.visibilityState !== 'visible') return;
-      if (el.scrollWidth <= el.clientWidth + 4) return; // tudo cabe: não anda
+      if (el.scrollWidth <= el.clientWidth + 4) return;
       step(1);
     }, DEALS_AUTOPLAY_MS);
     return () => { window.removeEventListener('resize', onResize); if (timer) clearInterval(timer); };
@@ -115,7 +177,7 @@ const UnitTag = ({ product, dark = false }: { product: Product; dark?: boolean }
 
 const getCategoryIcon = (category: string) => {
   const norm = (category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (norm.includes('oferta') || norm.includes('promo')) return Flame;
+  if (norm.includes('oferta') || norm.includes('promo')) return Tag;
   if (norm.includes('cervej') || norm.includes('chopp')) return Beer;
   if (norm.includes('destilad') || norm.includes('whisky') || norm.includes('vodka') || norm.includes('gin') || norm.includes('vinho') || norm.includes('espumante') || norm.includes('licor') || norm.includes('cacha')) return Wine;
   if (norm.includes('gelo') || norm.includes('carva') || norm.includes('congel')) return Snowflake;
@@ -785,23 +847,28 @@ export default function Catalog() {
   // atalhos que rolam até o bloco. Com busca, vira uma lista única.
   const isSearching = !!deferredSearch.trim();
   const blocks = useMemo(() => {
-    type Block = { key: string; title: string; products: Product[]; deals: Product[]; more?: number };
+    type Block = { key: string; title: string; subtitle?: string; products: Product[]; deals: Product[]; more?: number };
     if (isSearching) return [] as Block[];
     const list: Block[] = [];
-    // Ofertas: TODAS as marcadas "Destaque em Ofertas" em cards grandes
-    // (antes eram só 4 e uma oferta nova com destaque podia não aparecer).
-    // Sem nenhum destaque, as 4 primeiras promoções. As outras promoções
-    // aparecem no "Ver todas as ofertas" e no bloco da categoria delas.
     const promos = filteredProducts.filter(p => promoOf(p));
-    if (promos.length > 0) {
-      const featured = promos.filter(p => p.superPromo);
-      const deals = featured.length > 0 ? featured : promos.slice(0, 4);
-      const dealIds = new Set(deals.map(p => p.id));
-      const others = promos.filter(p => !dealIds.has(p.id));
-      list.push({ key: 'Ofertas', title: 'Vai de quê hoje? 🍻', deals, products: showAllOffers ? others : [], more: others.length });
+    const featured = promos.filter(p => p.superPromo);
+    let deals = featured.length > 0 ? featured : promos.slice(0, 4);
+    if (deals.length === 0 && filteredProducts.length > 0) {
+      deals = filteredProducts.slice(0, 2);
     }
+    const dealIds = new Set(deals.map(p => p.id));
+    const others = promos.filter(p => !dealIds.has(p.id));
+    list.push({
+      key: 'Ofertas',
+      title: 'Vai de quê hoje?',
+      subtitle: 'Escolha suas favoritas. A gente entrega gelada.',
+      deals,
+      products: showAllOffers ? others : [],
+      more: others.length
+    });
+
     const kits = filteredProducts.filter(p => p.isKit);
-    if (kits.length > 0) list.push({ key: 'Kit', title: 'Kits e Combos', deals: [], products: kits });
+    if (kits.length > 0) list.push({ key: 'Kit', title: 'Combos para hoje', deals: [], products: kits });
     for (const category of categories) {
       if (category === 'Todos' || category === 'Ofertas' || category === 'Kit') continue;
       const items = filteredProducts.filter(p => p.category === category);
@@ -896,29 +963,27 @@ export default function Catalog() {
   );
 
   const renderSearch = (className = '') => (
-    <label className={`flex items-center justify-between rounded-2xl px-4 text-stone-500 shadow-sm transition-all focus-within:ring-2 focus-within:ring-amber-500/40 focus-within:bg-white focus-within:border-amber-400 ${className}`}>
+    <label className={`flex items-center px-4 text-stone-500 transition-all focus-within:ring-2 focus-within:ring-amber-400/40 focus-within:border-amber-400 bg-white ${className}`}>
+      <Search className="h-4 w-4 text-stone-400 mr-2.5 shrink-0" strokeWidth={2.5} />
       <input
         type="search"
         aria-label="Buscar produtos"
-        placeholder="Buscar cerveja, gelo, combos..."
+        placeholder="Buscar cerveja, energético, gelo..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        className="h-full min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-zinc-900 placeholder:text-stone-400 focus:outline-none"
+        className="h-full min-w-0 flex-1 bg-transparent text-[13px] sm:text-[14px] font-semibold text-stone-900 placeholder:text-stone-400 focus:outline-none"
       />
-      <div className="flex items-center gap-1.5 shrink-0 ml-2">
-        {search && (
-          <button type="button" onClick={() => setSearch('')} aria-label="Limpar busca" className="flex h-7 w-7 items-center justify-center rounded-full text-stone-400 hover:bg-stone-200">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-        <Search className="h-4.5 w-4.5 text-amber-500" strokeWidth={2.5} />
-      </div>
+      {search && (
+        <button type="button" onClick={() => setSearch('')} aria-label="Limpar busca" className="flex h-6 w-6 items-center justify-center rounded-full text-stone-400 hover:bg-stone-200 shrink-0 ml-1">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
     </label>
   );
 
   const renderPrice = (product: Product, size: 'sm' | 'lg' = 'sm') => (
     <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-      <span className={`cat-display whitespace-nowrap font-black leading-none text-zinc-950 ${size === 'lg' ? 'text-[28px]' : 'text-[17px]'}`}>
+      <span className={`cat-display whitespace-nowrap font-black leading-none text-stone-950 ${size === 'lg' ? 'text-[28px]' : 'text-[17px]'}`}>
         {formatCurrency(priceOf(product))}
       </span>
       {promoOf(product) && (
@@ -927,153 +992,236 @@ export default function Catalog() {
     </div>
   );
 
-  const renderStepper = (productId: string, quantity: number, maxReached: boolean, variant: 'dark' | 'light' = 'dark') => (
-    <div className={`flex h-8 items-center justify-between rounded-lg ${variant === 'dark' ? 'bg-zinc-900 text-stone-50' : 'border border-stone-200 bg-stone-50 text-zinc-900'}`}>
-      <button type="button" onClick={() => updateQuantity(productId, -1)} aria-label="Remover um" className="flex h-8 w-7 items-center justify-center rounded-l-lg active:scale-95 hover:bg-black/5">
-        <Minus className="h-3 w-3" strokeWidth={2.5} />
+  const renderStepper = (productId: string, quantity: number, maxReached: boolean, variant: 'dark' | 'light' = 'light') => (
+    <div className="flex h-8 sm:h-9 items-center justify-between rounded-full bg-stone-100 border border-stone-200/90 text-stone-950 px-1 shadow-2xs">
+      <button
+        type="button"
+        onClick={() => updateQuantity(productId, -1)}
+        aria-label="Remover um"
+        className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-stone-200 text-stone-700 active:scale-95 transition-all"
+      >
+        <Minus className="h-3.5 w-3.5" strokeWidth={2.8} />
       </button>
-      <span className="min-w-[18px] text-center text-xs font-black tabular-nums">{quantity}</span>
-      <button type="button" onClick={() => updateQuantity(productId, 1)} disabled={maxReached} aria-label="Adicionar mais um" className={`flex h-8 w-7 items-center justify-center rounded-r-lg active:scale-95 disabled:opacity-30 hover:bg-black/5 ${variant === 'dark' ? 'text-amber-400' : 'text-zinc-900'}`}>
-        <Plus className="h-3 w-3" strokeWidth={2.5} />
+      <span className="min-w-[22px] text-center text-xs font-black tabular-nums">{quantity}</span>
+      <button
+        type="button"
+        onClick={() => updateQuantity(productId, 1)}
+        disabled={maxReached}
+        aria-label="Adicionar mais um"
+        className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-stone-950 hover:bg-amber-500 active:scale-95 disabled:opacity-30 transition-all font-black"
+      >
+        <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
       </button>
     </div>
   );
 
-  const renderProductCard = (product: Product) => {
+  {/* Card Horizontal Grande para a Seção "Vai de quê hoje?" */}
+  const renderFeaturedDealCard = (product: Product) => {
+    const info = getCatalogProductDisplay(product);
     const cartItem = cart.find(item => item.productId === product.id);
     const outOfStock = isOutOfStock(product);
     const onPromo = promoOf(product);
     const effStock = getEffectiveStock(product);
     const isQuoteSelected = selectedQuoteIds.has(product.id);
+
     return (
-      <article key={product.id} className={`cat-card group relative flex flex-col justify-between rounded-2xl bg-white p-3 shadow-xs border transition-all hover:shadow-md ${
-        isQuoteSelected ? 'border-emerald-500 ring-2 ring-emerald-500/30' : 'border-stone-200/80 hover:border-amber-300/80'
-      }`}>
-        {/* Botão de seleção de cotação / Card WhatsApp */}
-        <button
-          type="button"
-          onClick={(e) => {
-            if (!isQuoteMode) setIsQuoteMode(true);
-            toggleQuoteSelect(product.id, e);
-          }}
-          className={`absolute right-2.5 top-2.5 z-10 w-7 h-7 rounded-xl border flex items-center justify-center transition-all ${
-            isQuoteSelected
-              ? 'bg-emerald-600 border-emerald-600 text-white shadow-md scale-105 opacity-100'
-              : (isQuoteMode 
-                  ? 'bg-white border-emerald-400 text-emerald-600 shadow-sm opacity-100' 
-                  : 'bg-white/90 border-stone-200 text-stone-400 hover:border-emerald-500 hover:text-emerald-600 opacity-0 group-hover:opacity-100 focus:opacity-100'
-                )
-          }`}
-          title={isQuoteSelected ? 'Remover do card WhatsApp' : 'Adicionar ao card WhatsApp'}
-        >
-          {isQuoteSelected ? (
-            <Check className="w-3.5 h-3.5 stroke-[3]" />
-          ) : (
-            <MessageCircle className="w-3.5 h-3.5" />
-          )}
-        </button>
-        <div>
+      <article
+        key={product.id}
+        className={`group relative flex items-center gap-3.5 sm:gap-5 rounded-3xl bg-white p-4 sm:p-5 border transition-all hover:shadow-md ${
+          isQuoteSelected
+            ? 'border-emerald-500 ring-2 ring-emerald-500/30'
+            : 'border-stone-200/90 hover:border-amber-300'
+        }`}
+      >
+        {isQuoteMode && (
           <button
             type="button"
-            onClick={() => !outOfStock && openModal(product)}
-            onPointerEnter={() => !outOfStock && prefetchBigImage(product.imageUrl)}
-            onPointerDown={() => !outOfStock && prefetchBigImage(product.imageUrl)}
-            aria-label={`Ver detalhes de ${product.name}`}
-            className="relative flex h-[140px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#faf9f7] p-2 transition-colors sm:h-[155px]"
+            onClick={(e) => toggleQuoteSelect(product.id, e)}
+            className={`absolute top-3 left-3 z-20 flex h-7 w-7 items-center justify-center rounded-full border-2 transition-all ${
+              isQuoteSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white/90 border-stone-300 text-transparent'
+            }`}
           >
-            {product.imageUrl ? (
-              <img
-                src={withWidth(product.imageUrl, 320)}
-                srcSet={imgSrcSet(product.imageUrl)}
-                sizes={CARD_IMG_SIZES}
-                alt={product.name}
-                loading="lazy"
-                decoding="async"
-                onError={hideBrokenImg}
-                className={`h-[120px] w-[110px] object-contain mix-blend-multiply sm:h-[135px] sm:w-[120px] transition-transform duration-300 group-hover:scale-105 ${outOfStock ? 'opacity-50 grayscale' : ''}`}
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center text-stone-300 select-none">
-                <Beer className="h-10 w-10 text-stone-300/80 stroke-[1.6]" />
-                <span className="mt-1 text-[9px] font-black uppercase tracking-wider text-stone-400">Geladão Sul</span>
-              </div>
-            )}
-            {outOfStock ? (
-              <span className="absolute left-2.5 top-2.5 rounded-full bg-stone-800 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">Esgotado</span>
-            ) : onPromo ? (
-              <span className="absolute left-2.5 top-2.5 rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">Oferta</span>
-            ) : null}
+            <Check className="h-4 w-4 stroke-[3]" />
           </button>
-          <div className="pt-2">
-            <h3 className="line-clamp-1 text-[13px] sm:text-[14px] font-bold text-stone-900 group-hover:text-amber-600 transition-colors">{product.name}</h3>
-            <p className="text-[11px] font-semibold text-stone-500 mt-0.5">({saleUnitOf(product)})</p>
-          </div>
+        )}
+
+        {/* Foto Grande à Esquerda */}
+        <div 
+          onClick={() => openModal(product)}
+          className="w-28 sm:w-36 h-36 sm:h-44 shrink-0 flex items-center justify-center p-1 cursor-pointer select-none"
+        >
+          {product.imageUrl ? (
+            <img
+              src={withWidth(product.imageUrl, 320)}
+              srcSet={imgSrcSet(product.imageUrl)}
+              sizes={CARD_IMG_SIZES}
+              alt={product.name}
+              loading="lazy"
+              decoding="async"
+              onError={hideBrokenImg}
+              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-200 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center text-stone-300">
+              <Beer className="h-14 w-14 text-stone-300 stroke-[1.4]" />
+            </div>
+          )}
         </div>
 
-        <div className="mt-3 flex items-center justify-between">
-          <div className="flex items-baseline gap-1">
-            <span className="cat-display text-[15px] sm:text-[17px] font-black text-stone-950">
-              {formatCurrency(priceOf(product))}
-            </span>
+        {/* Detalhes à Direita */}
+        <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-0.5">
+          <div>
+            <h3 
+              onClick={() => openModal(product)}
+              className="text-base sm:text-lg font-black text-stone-950 leading-tight line-clamp-2 cursor-pointer hover:text-amber-600 transition-colors"
+            >
+              {info.title}
+            </h3>
+            <div className="mt-1 text-xs font-semibold text-stone-500 flex flex-col gap-0.5">
+              {info.containerLabel && <span>{info.containerLabel}</span>}
+              {info.vol ? <span>{info.vol}</span> : (!info.containerLabel && <span>{info.subtitle}</span>)}
+            </div>
+
             {onPromo && (
-              <span className="text-[11px] font-semibold text-stone-400 line-through">
+              <div className="mt-2.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-stone-950 shadow-2xs">
+                  OFERTA
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Bloco de Preço */}
+          <div className="mt-3">
+            {onPromo && (
+              <span className="text-xs sm:text-sm font-semibold text-stone-400 line-through block mb-0.5">
                 {formatCurrency(product.sellPrice)}
               </span>
             )}
+            <span className="cat-display text-xl sm:text-2xl font-black text-stone-950 leading-none">
+              {formatCurrency(priceOf(product))}
+            </span>
           </div>
+        </div>
 
-          <div>
-            {outOfStock ? (
-              <span className="text-[11px] font-bold text-stone-400">Esgotado</span>
-            ) : !isOrderingBlocked && cartItem ? (
-              renderStepper(product.id, cartItem.quantity, cartItem.quantity >= effStock, 'light')
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleAddClick(product)}
-                aria-label={`Adicionar ${product.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#ea580c] text-white hover:bg-[#c2410c] hover:shadow-md font-black shadow-sm transition-all active:scale-90"
-              >
-                <Plus className="h-4.5 w-4.5" strokeWidth={2.8} />
-              </button>
-            )}
-          </div>
+        {/* Botão Adicionar (+) Circular Amarelo ou Stepper */}
+        <div className="absolute bottom-4 right-4 sm:bottom-5 sm:right-5">
+          {outOfStock ? (
+            <span className="text-[11px] font-bold text-stone-400">Esgotado</span>
+          ) : !isOrderingBlocked && cartItem ? (
+            renderStepper(product.id, cartItem.quantity, cartItem.quantity >= effStock, 'light')
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleAddClick(product)}
+              aria-label={`Adicionar ${product.name}`}
+              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-amber-400 text-stone-950 font-black shadow-xs hover:bg-amber-500 hover:shadow-md transition-all active:scale-90"
+            >
+              <Plus className="h-5 w-5" strokeWidth={3} />
+            </button>
+          )}
         </div>
       </article>
     );
   };
 
-  const renderSuperDeal = (product: Product) => {
+  {/* Card Vertical em Grade de 4 Colunas para Categorias */}
+  const renderVerticalProductCard = (product: Product) => {
+    const info = getCatalogProductDisplay(product);
+    const cartItem = cart.find(item => item.productId === product.id);
+    const outOfStock = isOutOfStock(product);
+    const onPromo = promoOf(product);
+    const effStock = getEffectiveStock(product);
+    const isQuoteSelected = selectedQuoteIds.has(product.id);
+
     return (
-      <article key={product.id} className="relative flex h-[135px] w-[280px] shrink-0 snap-start items-center justify-between rounded-2xl bg-[#fffefc] border border-amber-200/90 p-3 shadow-xs hover:shadow-md transition-all lg:w-[calc(50%-8px)]">
-        <div className="flex min-w-0 flex-1 flex-col justify-between h-full py-0.5 pr-2">
-          <div>
-            <span className="inline-block rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[10px] font-black uppercase text-white shadow-xs">Oferta</span>
-            <h3 className="line-clamp-2 text-[13px] font-bold leading-snug text-stone-900 mt-1.5">{product.name}</h3>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="cat-display text-[17px] font-black text-stone-950">{formatCurrency(priceOf(product))}</span>
-            <span className="text-[12px] font-medium text-stone-400 line-through">{formatCurrency(product.sellPrice)}</span>
-          </div>
-        </div>
-        <div className="relative h-full w-[85px] shrink-0 flex items-center justify-center">
-          <button type="button" onClick={() => openModal(product)} aria-label={`Ver detalhes de ${product.name}`} className="flex h-full w-full items-center justify-center">
-            {product.imageUrl ? (
-              <img src={withWidth(product.imageUrl, 180)} alt={product.name} loading="lazy" decoding="async" onError={hideBrokenImg} className="h-[105px] w-[75px] object-contain mix-blend-multiply transition-transform hover:scale-105" />
-            ) : (
-              <div className="flex flex-col items-center justify-center text-stone-300">
-                <Beer className="h-9 w-9 text-stone-300 stroke-[1.6]" />
-              </div>
-            )}
-          </button>
+      <article
+        key={product.id}
+        className={`group relative flex flex-col justify-between rounded-2xl sm:rounded-3xl bg-white p-3.5 sm:p-4 border transition-all hover:shadow-md ${
+          isQuoteSelected
+            ? 'border-emerald-500 ring-2 ring-emerald-500/30'
+            : 'border-stone-200/90 hover:border-amber-300'
+        }`}
+      >
+        {isQuoteMode && (
           <button
             type="button"
-            onClick={() => handleAddClick(product)}
-            aria-label={`Adicionar ${product.name}`}
-            className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-[#ea580c] text-white font-black shadow-sm active:scale-90 hover:bg-[#c2410c] transition-all"
+            onClick={(e) => toggleQuoteSelect(product.id, e)}
+            className={`absolute top-2.5 left-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
+              isQuoteSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white/90 border-stone-300 text-transparent'
+            }`}
           >
-            <Plus className="h-4.5 w-4.5" strokeWidth={2.8} />
+            <Check className="h-3.5 w-3.5 stroke-[3]" />
           </button>
+        )}
+
+        {/* Foto Centralizada Alta */}
+        <div 
+          onClick={() => openModal(product)}
+          className="w-full h-36 sm:h-44 flex items-center justify-center p-2 mb-2 cursor-pointer select-none"
+        >
+          {product.imageUrl ? (
+            <img
+              src={withWidth(product.imageUrl, 320)}
+              srcSet={imgSrcSet(product.imageUrl)}
+              sizes={CARD_IMG_SIZES}
+              alt={product.name}
+              loading="lazy"
+              decoding="async"
+              onError={hideBrokenImg}
+              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-200 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center text-stone-300">
+              <Beer className="h-12 w-12 text-stone-300 stroke-[1.4]" />
+            </div>
+          )}
+        </div>
+
+        {/* Detalhes do Produto */}
+        <div className="flex-1 flex flex-col justify-between min-w-0">
+          <div>
+            <h3 
+              onClick={() => openModal(product)}
+              className="text-[13px] sm:text-[15px] font-black text-stone-950 leading-tight line-clamp-2 cursor-pointer hover:text-amber-600 transition-colors"
+            >
+              {info.title}
+            </h3>
+            <p className="text-[11px] sm:text-xs font-semibold text-stone-500 mt-1 line-clamp-1">
+              {info.vol || info.containerLabel || info.subtitle}
+            </p>
+          </div>
+
+          {/* Preço e Botão Adicionar */}
+          <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-1.5">
+            <div className="flex flex-col min-w-0">
+              {onPromo && (
+                <span className="text-[10px] sm:text-[11px] font-semibold text-stone-400 line-through leading-none mb-0.5">
+                  {formatCurrency(product.sellPrice)}
+                </span>
+              )}
+              <span className="cat-display text-sm sm:text-base font-black text-stone-950 leading-none">
+                {formatCurrency(priceOf(product))}
+              </span>
+            </div>
+
+            <div>
+              {outOfStock ? (
+                <span className="text-[10px] font-bold text-stone-400">Esgotado</span>
+              ) : !isOrderingBlocked && cartItem ? (
+                renderStepper(product.id, cartItem.quantity, cartItem.quantity >= effStock, 'light')
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleAddClick(product)}
+                  aria-label={`Adicionar ${product.name}`}
+                  className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-amber-400 text-stone-950 font-black shadow-xs hover:bg-amber-500 transition-all active:scale-90"
+                >
+                  <Plus className="h-4.5 w-4.5 sm:h-5 sm:w-5" strokeWidth={3} />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </article>
     );
@@ -1151,270 +1299,393 @@ export default function Catalog() {
         @media (prefers-reduced-motion: reduce) { .cat-card, .cat-sheet, .cat-fade { animation: none; } }
       `}</style>
 
-      {/* ── Cabeçalho Clean / Light (fiel à referência) ── */}
-      <header className="bg-white border-b border-stone-200/70 shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
-        <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-3 flex flex-col gap-3 lg:px-8">
-          <div className="flex items-center justify-between gap-2.5">
-            {/* Logo + Nome */}
-            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+      {/* ── Cabeçalho Principal (idêntico à proposta visual) ── */}
+      <header className="bg-white border-b border-stone-200/80 sticky top-0 z-30 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+        <div className="mx-auto max-w-[1440px] px-4 py-3 sm:py-3.5 lg:px-8">
+          <div className="flex items-center justify-between gap-3 sm:gap-6">
+            
+            {/* Logo + Nome da Loja */}
+            <div className="flex items-center gap-3 shrink-0">
               {logoUrl ? (
                 <img
                   src={logoUrl}
                   alt={settings?.name || 'Logo'}
-                  className="h-[68px] w-[68px] sm:h-[84px] sm:w-[84px] shrink-0 rounded-2xl bg-white object-contain p-1 shadow-sm ring-1 ring-stone-200/90 transition-transform hover:scale-105"
+                  className="h-11 w-11 sm:h-13 sm:w-13 rounded-2xl bg-white object-contain p-0.5 shadow-2xs ring-1 ring-stone-200"
                 />
               ) : (
-                <div className="flex h-[68px] w-[68px] sm:h-[84px] sm:w-[84px] shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-sm font-black text-2xl sm:text-3xl ring-2 ring-amber-400/40">
-                  <Store className="h-8 w-8 sm:h-10 sm:w-10" />
+                <div className="flex h-11 w-11 sm:h-13 sm:w-13 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 font-black shadow-2xs ring-2 ring-amber-400/30">
+                  <Store className="h-6 w-6" />
                 </div>
               )}
-              <div className="flex flex-col justify-center min-w-0">
-                <span className="cat-display text-[19px] sm:text-[24px] font-black tracking-tight text-zinc-950 leading-tight truncate">
+              <div className="flex flex-col">
+                <span className="cat-display text-lg sm:text-2xl font-black text-stone-950 tracking-tight leading-tight">
                   {settings?.name || 'Geladão Sul'}
                 </span>
-                <p className="text-[12px] sm:text-[13px] font-medium text-stone-500 leading-tight mt-0.5 truncate">
-                  {settings?.subtitle || 'Pediu, chegou gelada! ❄️'}
+                <p className="text-[11px] sm:text-xs font-semibold text-stone-500 leading-tight">
+                  {settings?.subtitle || 'Pediu, chegou gelada!'}
                 </p>
               </div>
             </div>
 
-            {/* Status Loja + Entrega à direita */}
-            <div className="flex flex-col items-end shrink-0 gap-0.5">
-              {isOffline ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] sm:text-xs font-extrabold text-amber-700">
-                  Pausado
+            {/* Barra de Busca Centralizada (Pill) */}
+            <div className="hidden md:flex flex-1 max-w-lg mx-2">
+              <div className="w-full">
+                {renderSearch('h-11 w-full rounded-full border border-stone-200/90 bg-stone-50/70 hover:bg-stone-50 shadow-2xs text-xs sm:text-sm')}
+              </div>
+            </div>
+
+            {/* Lado Direito: Status Aberto + Entrega + WhatsApp (+ Card WhatsApp) */}
+            <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+              {/* Status e Info de Entrega */}
+              <div className="hidden sm:flex flex-col items-end text-right">
+                <div>
+                  {isOffline ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-0.5 text-xs font-bold text-amber-800">
+                      Pausado
+                    </span>
+                  ) : (
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-extrabold ${
+                      storeStatus && !storeStatus.open ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    }`}>
+                      <span className={`h-2 w-2 rounded-full ${storeStatus && !storeStatus.open ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                      <span>{storeStatus ? (storeStatus.open ? 'Aberto' : 'Fechado') : 'Aberto'}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-[11px] font-semibold text-stone-500 mt-0.5">
+                  <span>
+                    {firstDeliveryTier 
+                      ? `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km`
+                      : 'Entrega grátis até 1 km'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
+                    aria-label="Ver informações de entrega"
+                    className="hover:text-stone-800 transition-colors"
+                  >
+                    <Info className="h-3.5 w-3.5 text-stone-400" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Botão Card WhatsApp / Cotação */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedQuoteIds.size > 0) {
+                    const selected = products.filter(p => selectedQuoteIds.has(p.id));
+                    openQuoteModalWith(selected);
+                  } else {
+                    setIsQuoteMode(prev => !prev);
+                    if (!isQuoteMode) {
+                      toast.info('Modo Cotação ativado! Marque os produtos para gerar o card.');
+                    }
+                  }
+                }}
+                className={`h-10 sm:h-11 px-3 sm:px-3.5 rounded-full border flex items-center gap-1.5 text-xs font-black transition-all ${
+                  selectedQuoteIds.size > 0
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                    : isQuoteMode
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-400 ring-2 ring-emerald-400/30'
+                      : 'bg-stone-50 text-stone-700 border-stone-200/90 hover:bg-stone-100'
+                }`}
+                title="Gera card com foto e preço para o WhatsApp"
+              >
+                <FileText className={`h-4 w-4 ${selectedQuoteIds.size > 0 ? 'text-white' : 'text-stone-600'}`} />
+                <span className="hidden xl:inline">
+                  {selectedQuoteIds.size > 0 ? `Card (${selectedQuoteIds.size})` : (isQuoteMode ? 'Selecionando...' : 'Card WhatsApp')}
                 </span>
-              ) : storeStatus ? (
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black text-white shadow-xs ${storeStatus.open ? 'bg-emerald-600' : 'bg-red-600'}`}>
-                  <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                  <span>{storeStatus.open ? 'Aberto' : 'Fechado'}</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black text-white shadow-xs bg-emerald-600">
-                  <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                  <span>Aberto</span>
-                </span>
-              )}
-              {firstDeliveryTier ? (
-                <span className="text-[11px] font-semibold text-stone-600 whitespace-nowrap mt-0.5">
-                  🛵 {firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'Grátis'} até {firstDeliveryTier.maxKm}km
-                </span>
-              ) : (
-                <span className="text-[11px] font-semibold text-stone-600 whitespace-nowrap mt-0.5">
-                  🛵 Grátis até 1km
-                </span>
+                {selectedQuoteIds.size > 0 && (
+                  <span className="xl:hidden px-1.5 py-0.2 rounded-full bg-white text-emerald-900 text-[10px] font-black">
+                    {selectedQuoteIds.size}
+                  </span>
+                )}
+              </button>
+
+              {/* Botão Verde WhatsApp */}
+              {whatsappHref && (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Falar no WhatsApp"
+                  className="flex h-10 sm:h-11 items-center gap-2 rounded-full bg-[#25D366] hover:bg-[#20bd5a] px-4 sm:px-5 text-xs sm:text-sm font-black text-white shadow-xs transition-colors"
+                >
+                  <MessageCircle className="h-4 w-4 fill-white" />
+                  <span>WhatsApp</span>
+                </a>
               )}
             </div>
           </div>
 
-          {/* Barra de Busca com largura total no mobile */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex-1">
-              {renderSearch('h-[42px] sm:h-[44px] w-full rounded-2xl border border-stone-200/70 bg-[#f4f4f6]')}
+          {/* Busca visível no Mobile */}
+          <div className="mt-2.5 md:hidden">
+            {renderSearch('h-10 w-full rounded-full border border-stone-200/90 bg-stone-50/70 shadow-2xs text-xs')}
+          </div>
+        </div>
+
+        {/* ── Barra de Categorias Horizontal no Topo (com Ícones da Referência) ── */}
+        <div className="border-t border-stone-100 bg-white">
+          <div className="mx-auto max-w-[1440px] px-4 py-2.5 lg:px-8">
+            <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto cat-scroll">
+              {categories.map(cat => {
+                const isOfertas = cat === 'Ofertas';
+                const isSelected = selectedCategory === cat || (selectedCategory === 'Todos' && isOfertas);
+                const IconComponent = getCategoryIcon(cat);
+                return (
+                  <button
+                    key={cat}
+                    ref={el => { if (el) chipRefs.current.set(cat, el); }}
+                    type="button"
+                    onClick={() => goToCategory(cat)}
+                    className={`flex items-center gap-2 shrink-0 rounded-full px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-black transition-all ${
+                      isSelected
+                        ? 'bg-stone-950 text-white shadow-xs'
+                        : 'bg-stone-100 hover:bg-stone-200/80 text-stone-700'
+                    }`}
+                  >
+                    <IconComponent className={`h-4 w-4 ${isOfertas && isSelected ? 'text-amber-400 fill-amber-400' : ''}`} />
+                    <span>{cat === 'Kit' ? 'Combos' : prettyCategory(cat)}</span>
+                  </button>
+                );
+              })}
             </div>
-            {/* Botão Card WhatsApp / Cotação */}
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedQuoteIds.size > 0) {
-                  const selected = products.filter(p => selectedQuoteIds.has(p.id));
-                  openQuoteModalWith(selected);
-                } else {
-                  setIsQuoteMode(prev => !prev);
-                  if (!isQuoteMode) {
-                    toast.info('Modo Cotação ativado! Marque as bebidas no catálogo para gerar o print com preços.');
-                  }
-                }
-              }}
-              className={`h-[42px] sm:h-[44px] px-3 sm:px-4 shrink-0 rounded-2xl border flex items-center gap-1.5 sm:gap-2 text-xs font-black transition-all ${
-                selectedQuoteIds.size > 0
-                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-md'
-                  : isQuoteMode
-                    ? 'bg-emerald-500/15 text-emerald-800 border-emerald-400 ring-2 ring-emerald-400/30'
-                    : 'bg-[#f4f4f6] text-stone-700 border-stone-200/70 hover:bg-stone-100'
-              }`}
-              title="Gera card com imagem e preço para o WhatsApp do cliente"
-            >
-              <MessageCircle className={`h-4 w-4 ${selectedQuoteIds.size > 0 ? 'text-white' : 'text-emerald-600'}`} />
-              <span className="hidden sm:inline">
-                {selectedQuoteIds.size > 0 ? `Gerar Card (${selectedQuoteIds.size})` : (isQuoteMode ? 'Selecionando...' : 'Card WhatsApp')}
-              </span>
-              {selectedQuoteIds.size > 0 && (
-                <span className="sm:hidden px-1.5 py-0.2 rounded-full bg-white text-emerald-900 text-[10px] font-black">
-                  {selectedQuoteIds.size}
-                </span>
-              )}
-            </button>
-            {hasStoreInfo && (
-              <button
-                type="button"
-                onClick={() => { setIsInfoOpen(true); setInfoTab('sobre'); }}
-                aria-label="Informações da loja"
-                className="hidden sm:flex h-[42px] w-[42px] sm:h-[44px] sm:w-[44px] shrink-0 items-center justify-center rounded-2xl bg-[#f4f4f6] border border-stone-200/70 text-stone-600 hover:bg-stone-100 transition-colors"
-              >
-                <Info className="h-5 w-5" />
-              </button>
-            )}
-            {whatsappHref && (
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Falar no WhatsApp"
-                className="hidden lg:flex h-[44px] shrink-0 items-center gap-2 rounded-2xl bg-emerald-600 px-4 text-xs font-black text-white shadow-sm hover:bg-emerald-700 transition-colors"
-              >
-                <MessageCircle className="h-4 w-4" />
-                WhatsApp
-              </a>
-            )}
           </div>
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1440px] gap-6 lg:px-8 lg:pt-5">
-        <main className="min-w-0 flex-1 pb-32 lg:pb-12">
-          {/* ── Banner Hero Preto Premium com Dourado ── */}
-          {!isSearching && (
-            <div className="mx-4 mb-4 sm:mb-5 lg:mx-0 lg:mb-6 relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 border border-zinc-800/80 px-3 py-2.5 sm:px-6 sm:py-3.5 text-white shadow-[0_4px_20px_rgba(0,0,0,0.14)] flex items-center justify-center text-center">
-              {/* Glow decorativo sutil */}
-              <div className="absolute -right-8 -top-8 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-              <div className="absolute -left-8 -bottom-8 w-36 h-36 bg-amber-400/10 rounded-full blur-2xl pointer-events-none" />
-
-              <span className="relative z-10 inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 text-zinc-950 px-3.5 py-1.5 sm:px-5 sm:py-2 text-[12px] sm:text-[14px] lg:text-[15px] font-black uppercase tracking-tight sm:tracking-wider shadow-sm">
-                <Zap className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-zinc-950 text-zinc-950 shrink-0" />
-                <span className="leading-none">Cerveja trincando de gelada!</span>
-                <span className="text-base sm:text-lg select-none leading-none">🍻</span>
-              </span>
-            </div>
-          )}
-
-          {/* Aviso de loja fechada / pedidos pausados */}
-          {isOrderingBlocked && (
-            <div className="mx-4 mt-2 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 lg:mx-0 lg:mt-0 lg:mb-6">
-              <span className="text-xl" aria-hidden="true">{isOffline ? '🔒' : '🕐'}</span>
-              <div>
-                <p className="text-sm font-extrabold text-amber-900">{isOffline ? 'Pedidos temporariamente pausados' : 'Loja fechada no momento'}</p>
-                <p className="mt-0.5 text-xs font-semibold text-amber-800">
-                  {isOffline ? 'Você pode olhar o catálogo; em breve voltamos a aceitar pedidos.' : `${storeStatus?.text || 'Fora do horário de funcionamento'} — pedidos liberados quando abrirmos.`}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {isSearching ? (
-            /* Busca: lista única de resultados */
-            <section className="px-4 pt-6 lg:px-0 lg:pt-0">
-              <div className="flex items-baseline justify-between gap-3 pb-3">
-                <h2 className="cat-display truncate text-[22px] font-extrabold lg:text-[26px]">{gridTitle}</h2>
-                <span className="shrink-0 text-[13px] font-semibold text-stone-600">{productCount} {productCount === 1 ? 'produto' : 'produtos'}</span>
-              </div>
-              {filteredProducts.length > 0 ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 xl:gap-4">
-                  {filteredProducts.map(renderProductCard)}
+      {/* ── Conteúdo Central em 2 Colunas (Produtos na Esquerda, Carrinho na Direita) ── */}
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:py-8 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          
+          {/* ── Coluna Esquerda: Produtos (8 colunas) ── */}
+          <main className="lg:col-span-8 space-y-8 pb-28 lg:pb-12 min-w-0">
+            {/* Aviso de pedidos pausados / fechado */}
+            {isOrderingBlocked && (
+              <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <span className="text-xl" aria-hidden="true">{isOffline ? '🔒' : '🕐'}</span>
+                <div>
+                  <p className="text-sm font-extrabold text-amber-900">{isOffline ? 'Pedidos temporariamente pausados' : 'Loja fechada no momento'}</p>
+                  <p className="mt-0.5 text-xs font-semibold text-amber-800">
+                    {isOffline ? 'Você pode olhar o catálogo; em breve voltamos a aceitar pedidos.' : `${storeStatus?.text || 'Fora do horário de funcionamento'} — pedidos liberados quando abrirmos.`}
+                  </p>
                 </div>
-              ) : (
-                <div className="py-20 text-center">
-                  <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
-                  <p className="text-sm font-bold text-stone-600">Nenhum produto encontrado</p>
-                  <p className="mt-1 text-xs font-semibold text-stone-500">Tente buscar por outro termo</p>
-                </div>
-              )}
-            </section>
-          ) : !dataLoaded ? (
-            <section className="px-4 pt-6 lg:px-0 lg:pt-0" aria-hidden="true">
-              <div className="mb-4 h-7 w-40 animate-pulse rounded-lg bg-stone-200/70" />
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 xl:gap-4">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="h-[268px] animate-pulse rounded-[20px] bg-stone-200/70" />
-                ))}
               </div>
-            </section>
-          ) : blocks.length === 0 ? (
-            <div className="py-20 text-center">
-              <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
-              <p className="text-sm font-bold text-stone-600">Nenhum produto disponível no momento</p>
-            </div>
-          ) : (
-            /* Vitrine: um bloco por categoria */
-            blocks.map((block, i) => (
-              <section
-                key={block.key}
-                id={blockId(block.key)}
-                aria-label={block.title}
-                className={`scroll-mt-[72px] lg:scroll-mt-6 ${i === 0 ? 'pt-3.5 lg:pt-0' : 'pt-8 lg:pt-10'}`}
-              >
-                <h2 className="cat-display px-4 pb-3 text-[22px] font-extrabold lg:px-0 lg:text-[26px]">{block.title}</h2>
-                {block.deals.length > 0 && (
-                  <DealsCarousel count={block.deals.length}>
-                    {block.deals.map(renderSuperDeal)}
-                  </DealsCarousel>
-                )}
-                {block.products.length > 0 && (
-                  <div className={`grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-0 xl:grid-cols-4 xl:gap-4 ${block.deals.length > 0 ? 'mt-4' : ''}`}>
-                    {block.products.map(renderProductCard)}
+            )}
+
+            {isSearching ? (
+              /* Busca */
+              <section>
+                <div className="flex items-baseline justify-between gap-3 pb-3">
+                  <h2 className="cat-display text-xl sm:text-2xl font-black text-stone-950 tracking-tight">{gridTitle}</h2>
+                  <span className="shrink-0 text-xs sm:text-sm font-semibold text-stone-500">{productCount} {productCount === 1 ? 'produto' : 'produtos'}</span>
+                </div>
+                {filteredProducts.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                    {filteredProducts.map(renderVerticalProductCard)}
                   </div>
-                )}
-                {!!block.more && (
-                  <div className="mt-4 px-4 lg:px-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowAllOffers(v => !v)}
-                      aria-expanded={showAllOffers}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-zinc-900 bg-white text-xs sm:text-sm font-black text-zinc-950 transition-colors hover:bg-stone-50 shadow-2xs"
-                    >
-                      {showAllOffers
-                        ? 'Mostrar só os destaques'
-                        : `Ver todas as ofertas (${block.deals.length + block.more})`}
-                    </button>
+                ) : (
+                  <div className="py-20 text-center">
+                    <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
+                    <p className="text-sm font-bold text-stone-600">Nenhum produto encontrado</p>
+                    <p className="mt-1 text-xs font-semibold text-stone-500">Tente buscar por outro termo</p>
                   </div>
                 )}
               </section>
-            ))
-          )}
-        </main>
+            ) : !dataLoaded ? (
+              <section className="space-y-4">
+                <div className="h-7 w-48 animate-pulse rounded-lg bg-stone-200/70" />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-72 animate-pulse rounded-2xl bg-stone-200/70" />
+                  ))}
+                </div>
+              </section>
+            ) : blocks.length === 0 ? (
+              <div className="py-20 text-center">
+                <Package className="mx-auto mb-4 h-12 w-12 text-stone-300" />
+                <p className="text-sm font-bold text-stone-600">Nenhum produto disponível no momento</p>
+              </div>
+            ) : (
+              /* Blocos de Produtos */
+              blocks.map((block) => (
+                <section
+                  key={block.key}
+                  id={blockId(block.key)}
+                  aria-label={block.title}
+                  className="scroll-mt-36"
+                >
+                  {/* Seção de Ofertas ("Vai de quê hoje?") */}
+                  {block.key === 'Ofertas' ? (
+                    <div>
+                      <div className="mb-4">
+                        <h2 className="cat-display text-2xl sm:text-3xl font-black text-stone-950 tracking-tight leading-tight">
+                          {block.title}
+                        </h2>
+                        {block.subtitle && (
+                          <p className="text-sm sm:text-base font-normal text-stone-500 mt-1">
+                            {block.subtitle}
+                          </p>
+                        )}
+                      </div>
 
-        {/* ── Pedido (computador): sempre visível à direita ── */}
-        <aside aria-label="Seu pedido" className="sticky top-6 hidden w-[330px] shrink-0 flex-col gap-3.5 self-start rounded-3xl bg-white p-5 shadow-[0_2px_16px_rgba(24,24,27,0.06)] border border-stone-200/70 lg:flex">
-          <div className="flex items-center justify-between">
-            <h2 className="cat-display text-[22px] font-black text-zinc-900">Seu pedido</h2>
-            <ShoppingBag className="h-5 w-5 text-amber-500" />
-          </div>
-          {cart.length === 0 ? (
-            <div className="py-8 text-center">
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-stone-100 text-stone-400">
-                <ShoppingBag className="h-7 w-7" />
+                      {/* Cards Grandes Horizontais em 2 colunas */}
+                      {block.deals.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {block.deals.map(renderFeaturedDealCard)}
+                        </div>
+                      )}
+
+                      {/* Outras ofertas em grade vertical */}
+                      {block.products.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-4">
+                          {block.products.map(renderVerticalProductCard)}
+                        </div>
+                      )}
+
+                      {!!block.more && (
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() => setShowAllOffers(v => !v)}
+                            aria-expanded={showAllOffers}
+                            className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-stone-300 bg-white text-xs sm:text-sm font-black text-stone-900 transition-colors hover:bg-stone-50 shadow-2xs"
+                          >
+                            {showAllOffers
+                              ? 'Mostrar só os destaques'
+                              : `Ver todas as ofertas (${block.deals.length + block.more})`}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* Categorias com Grade de 4 Colunas */
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3.5">
+                        <h2 className="cat-display text-xl sm:text-2xl font-black text-stone-950 tracking-tight">
+                          {block.title}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => goToCategory(block.key)}
+                          className="text-xs sm:text-sm font-bold text-stone-600 hover:text-stone-950 flex items-center gap-1 transition-colors"
+                        >
+                          <span>Ver todas</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                        {block.products.map(renderVerticalProductCard)}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              ))
+            )}
+          </main>
+
+          {/* ── Coluna Direita: Carrinho Fixo "Seu pedido" (4 colunas) ── */}
+          <aside aria-label="Seu pedido" className="hidden lg:block lg:col-span-4 sticky top-24">
+            <div className="rounded-3xl bg-white p-6 border border-stone-200/80 shadow-[0_4px_24px_rgba(0,0,0,0.04)] flex flex-col">
+              
+              {/* Topo do Carrinho */}
+              <div className="flex items-center gap-3 pb-5 border-b border-stone-100">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400 text-stone-950 shadow-2xs">
+                  <ShoppingBag className="h-5 w-5" strokeWidth={2.4} />
+                </div>
+                <h2 className="cat-display text-xl font-black text-stone-950 tracking-tight">
+                  Seu pedido
+                </h2>
               </div>
-              <p className="text-sm font-bold text-stone-700">Seu carrinho está vazio</p>
-              <p className="mt-1 text-xs font-medium text-stone-500">Adicione cervejas, gelo ou combos para começar</p>
-            </div>
-          ) : (
-            <>
-              <div className="max-h-[45vh] overflow-y-auto pr-1">{renderCartLines(true)}</div>
-              <div className="h-px bg-stone-100" />
-              <div className="flex items-baseline justify-between">
-                <span className="text-[15px] font-extrabold text-stone-700">Total</span>
-                <span className="cat-display whitespace-nowrap text-[28px] font-black text-zinc-950">{formatCurrency(cartSubtotal)}</span>
-              </div>
-              <span className="-mt-2 text-xs font-semibold text-stone-500">{cartItemsCount} {cartItemsCount === 1 ? 'item' : 'itens'} · entrega calculada no próximo passo</span>
-              {isOrderingBlocked ? (
-                <button type="button" onClick={offlineToast} className="h-[54px] rounded-2xl bg-stone-100 text-[15px] font-extrabold text-stone-500">{isOffline ? 'Pedidos pausados' : 'Loja fechada'}</button>
+
+              {/* Conteúdo do Carrinho */}
+              {cart.length === 0 ? (
+                <div className="py-12 flex flex-col items-center justify-center text-center">
+                  <div className="relative mb-4 flex items-center justify-center">
+                    {/* Linhas de brilho radiantes */}
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-14 flex justify-between pointer-events-none text-stone-400">
+                      <span className="block w-0.5 h-2 bg-stone-300 rotate-[-25deg] rounded-full" />
+                      <span className="block w-0.5 h-2.5 bg-stone-300 -translate-y-1 rounded-full" />
+                      <span className="block w-0.5 h-2 bg-stone-300 rotate-[25deg] rounded-full" />
+                    </div>
+                    <div className="flex h-20 w-20 items-center justify-center text-stone-400">
+                      <ShoppingBag className="h-16 w-16 stroke-[1.25]" />
+                    </div>
+                  </div>
+                  <p className="text-base font-black text-stone-900">Seu carrinho está vazio</p>
+                  <p className="mt-1 text-xs text-stone-500">Escolha seus produtos para começar.</p>
+                </div>
               ) : (
-                <>
-                  <button type="button" onClick={() => { setIsCartOpen(true); setIsCheckout(true); }} className="h-[54px] rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 text-[15px] font-black text-zinc-950 hover:from-amber-400 hover:to-amber-300 shadow-md transition-all active:scale-[0.99]">
-                    Finalizar pedido
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { if (window.confirm('Tirar todos os itens do carrinho?')) setCart([]); }}
-                    className="text-xs font-bold text-stone-500 underline-offset-4 hover:text-red-600 hover:underline text-center"
-                  >
-                    Esvaziar carrinho
-                  </button>
-                </>
+                <div className="pt-4 flex flex-col gap-4">
+                  <div className="max-h-[42vh] overflow-y-auto pr-1">
+                    {renderCartLines(true)}
+                  </div>
+                  
+                  <div className="h-px bg-stone-100" />
+
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-sm font-bold text-stone-600">Total</span>
+                    <span className="cat-display text-2xl font-black text-stone-950 leading-none">
+                      {formatCurrency(cartSubtotal)}
+                    </span>
+                  </div>
+
+                  <p className="-mt-2 text-[11px] font-semibold text-stone-500">
+                    {cartItemsCount} {cartItemsCount === 1 ? 'item' : 'itens'} · taxa de entrega calculada no próximo passo
+                  </p>
+
+                  {isOrderingBlocked ? (
+                    <button
+                      type="button"
+                      onClick={offlineToast}
+                      className="h-12 w-full rounded-2xl bg-stone-100 text-sm font-black text-stone-500 cursor-not-allowed"
+                    >
+                      {isOffline ? 'Pedidos pausados' : 'Loja fechada'}
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => { setIsCartOpen(true); setIsCheckout(true); }}
+                        className="h-12 w-full rounded-2xl bg-amber-400 hover:bg-amber-500 text-stone-950 font-black text-sm shadow-xs transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+                      >
+                        <span>Finalizar pedido</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { if (window.confirm('Tirar todos os itens do carrinho?')) setCart([]); }}
+                        className="w-full text-center text-xs font-bold text-stone-400 hover:text-red-600 transition-colors py-1"
+                      >
+                        Esvaziar carrinho
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
-            </>
-          )}
-        </aside>
+
+              {/* Banner Inferior: Entrega ou Retirada */}
+              <div 
+                onClick={() => { setIsCartOpen(true); setIsCheckout(true); }}
+                className="mt-6 pt-4 border-t border-stone-100 flex items-center justify-between gap-3 text-stone-700 hover:text-stone-950 cursor-pointer transition-colors group"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Truck className="h-5 w-5 shrink-0 text-stone-600 group-hover:text-amber-600 transition-colors" />
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs font-black text-stone-900 leading-tight">Entrega ou retirada</span>
+                    <span className="text-[11px] font-medium text-stone-500 truncate">Consulte o prazo para seu endereço</span>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-stone-400 group-hover:text-stone-700 transition-colors" />
+              </div>
+
+            </div>
+          </aside>
+
+        </div>
       </div>
 
       {/* ── Barra do carrinho (celular estilo cápsula moderna) ── */}
