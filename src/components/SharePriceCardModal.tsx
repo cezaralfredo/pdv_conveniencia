@@ -109,10 +109,10 @@ export const getCleanProductInfo = (item: CardItemConfig, display: ReturnType<ty
     };
   }
 
-  // Regex para detectar volume no nome: ex: 350ml, 350 ml, 2L, 2 litros, 965ml, 1L, 600ml, 473ml, 269ml, 355ml, etc.
-  const volumeRegex = /\b(\d+(?:[.,]\d+)?\s*(?:ml|l|litros?|g|kg))\b/i;
-  // Palavras de formato/recipiente comuns no nome
-  const containerTypeRegex = /\b(lata|long\s*neck|garrafa|pet|pack|retorn[aá]vel|descart[aá]vel)\b/i;
+  // Regex para detectar volume no nome: ex: 350ml, 350 ml, 330mll, 2L, 2 litros, 965ml, 1L, 600ml, 473ml, 269ml, 355ml, etc.
+  const volumeRegex = /\b(\d+(?:[.,]\d+)?\s*(?:mll?|litros?|l|kg|g))\b/i;
+  // Palavras ou abreviações de formato/recipiente comuns no nome (Lata, LT, Long Neck, LN, L/N, Garrafa, GF, PET, Pack, etc.)
+  const containerTypeRegex = /\b(lata|lt|long\s*neck|l\s*\/?\s*n|ln|garrafa|gf|pet|pack|retorn[aá]vel|ret|descart[aá]vel|desc)\b/i;
 
   const volMatch = rawName.match(volumeRegex);
   const containerMatch = rawName.match(containerTypeRegex);
@@ -125,26 +125,66 @@ export const getCleanProductInfo = (item: CardItemConfig, display: ReturnType<ty
     cleanTitle = cleanTitle.replace(containerTypeRegex, '');
   }
 
-  // Remove traços ou pontuações que sobraram no final
-  cleanTitle = cleanTitle.replace(/[-–—•·/]\s*$/g, '').replace(/\s{2,}/g, ' ').trim();
+  // Normaliza o tipo de recipiente para um rótulo legível
+  let containerLabel = '';
+  if (containerMatch) {
+    const raw = containerMatch[1].toLowerCase().replace(/[\s/]/g, '');
+    if (raw === 'lata' || raw === 'lt') containerLabel = 'Lata';
+    else if (raw === 'longneck' || raw === 'ln') containerLabel = 'Long Neck';
+    else if (raw === 'garrafa' || raw === 'gf') containerLabel = 'Garrafa';
+    else if (raw === 'pet') containerLabel = 'PET';
+    else if (raw === 'pack') containerLabel = 'Pack';
+    else if (raw.startsWith('ret')) containerLabel = 'Retornável';
+    else if (raw.startsWith('desc')) containerLabel = 'Descartável';
+  }
+
+  // Remove traços, barras ou pontuações que sobraram no começo ou fim do título
+  cleanTitle = cleanTitle
+    .replace(/^[-–—•·/\\,]\s*/g, '')
+    .replace(/[-–—•·/\\,]\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   if (!cleanTitle) cleanTitle = rawName;
 
-  // Subtítulo: Volume formatado + unidade/tier (ex: "350 ml • Unidade")
+  // Subtítulo: Volume formatado + Recipiente ou Unidade
   const parts: string[] = [];
   if (volMatch) {
     let vol = volMatch[1].trim();
-    vol = vol.replace(/(\d+)\s*(ml|g|kg)/i, '$1 $2').replace(/(\d+)\s*l(itros?)?/i, '$1 L');
+    vol = vol
+      .replace(/(\d+)\s*mll?/i, '$1 ml')
+      .replace(/(\d+)\s*(g|kg)/i, '$1 $2')
+      .replace(/(\d+)\s*l(itros?)?/i, '$1 L');
     parts.push(vol);
   } else if (p.packageWeightGrams && p.packageWeightGrams > 0) {
     parts.push(p.packageWeightGrams >= 1000 ? `${(p.packageWeightGrams / 1000).toFixed(1)} kg` : `${p.packageWeightGrams} g`);
   }
 
-  const tierLabel = display.label || p.unit || 'Unidade';
-  parts.push(tierLabel);
+  if (containerLabel) {
+    parts.push(containerLabel);
+  }
+
+  // Tier de preço (se for Fardo ou Atacado)
+  const isSpecialTier = item.tier === 'box' || item.tier === 'wholesale';
+  if (isSpecialTier && display.label) {
+    parts.push(display.label);
+  } else if (parts.length === 0) {
+    // Se não tem nem volume nem recipiente, usa o label da unidade
+    const defaultLabel = (display.label || p.unit || 'Unidade').trim();
+    if (defaultLabel) parts.push(defaultLabel);
+  } else if (!containerLabel) {
+    // Se tem volume mas NÃO tem recipiente (ex: 350 ml sem a palavra Lata), adiciona a unidade para ficar "350 ml • Unidade"
+    const unitLabel = (p.unit || display.label || 'Unidade').trim();
+    if (unitLabel && !parts.includes(unitLabel)) {
+      parts.push(unitLabel);
+    }
+  }
+
+  const cleanParts = parts.map(s => (s || '').trim()).filter(Boolean);
+  const subtitle = cleanParts.join(' • ');
 
   return {
     title: cleanTitle,
-    subtitle: parts.join(' • '),
+    subtitle: subtitle || 'Unidade',
   };
 };
 
@@ -1311,7 +1351,7 @@ export function SharePriceCardModal({
                             className={`p-2.5 sm:p-3 rounded-3xl flex items-center gap-2.5 sm:gap-3.5 ${themeStyles.itemCard} relative overflow-hidden`}
                           >
                             {/* Foto à esquerda (Sem sombras coladas) */}
-                            <div className="w-22 sm:w-28 h-28 sm:h-36 shrink-0 flex items-center justify-center p-0.5">
+                            <div className="w-20 sm:w-24 h-28 sm:h-36 shrink-0 flex items-center justify-center p-0.5">
                               <CardProductPhoto product={item.product} size="medium" isLight={themeStyles.isLight} borderless />
                             </div>
 
@@ -1326,7 +1366,7 @@ export function SharePriceCardModal({
                                 <h4 className={`text-sm sm:text-base font-black leading-tight line-clamp-2 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                                   {info.title}
                                 </h4>
-                                <p className={`text-[11px] sm:text-xs font-semibold mt-0.5 line-clamp-1 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
+                                <p className={`text-[11px] sm:text-xs font-semibold mt-0.5 line-clamp-2 leading-snug break-words ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
                                   {info.subtitle}
                                 </p>
                               </div>
