@@ -111,7 +111,7 @@ export const resolveProductImageUrl = (product?: Product | { id?: string; imageU
 
 interface CardProductPhotoProps {
   product: Product;
-  size?: 'hero' | 'column' | 'compact';
+  size?: 'hero' | 'column' | 'medium' | 'compact';
   isLight?: boolean;
 }
 
@@ -146,22 +146,23 @@ function CardProductPhoto({ product, size = 'column', isLight = true }: CardProd
   };
 
   const containerCls = {
-    hero: 'w-40 h-40 sm:w-48 sm:h-48 mb-3',
-    column: 'w-full h-28 sm:h-36 mb-2',
-    compact: 'w-14 h-14 sm:w-16 sm:h-16 shrink-0',
+    hero: 'w-48 h-56 sm:w-56 sm:h-64 mb-3',
+    column: 'w-full h-36 sm:h-44 mb-2',
+    medium: 'w-20 h-24 sm:w-24 sm:h-28 shrink-0',
+    compact: 'w-16 h-20 sm:w-20 sm:h-24 shrink-0',
   }[size];
 
   const bgCls = isLight
-    ? 'bg-gradient-to-b from-stone-50 to-amber-50/40 border border-amber-100/80 shadow-inner'
+    ? 'bg-white border-2 border-amber-200/80 shadow-xs'
     : 'bg-white/[0.04] border border-white/10';
 
   if (!currentSrc || imgFailed) {
     return (
       <div className={`${containerCls} rounded-2xl ${bgCls} flex flex-col items-center justify-center p-2 text-center select-none`}>
-        <span className={size === 'hero' ? 'text-6xl' : (size === 'column' ? 'text-4xl' : 'text-2xl')}>
+        <span className={size === 'hero' ? 'text-6xl' : (size === 'column' ? 'text-4xl' : 'text-3xl')}>
           {emoji}
         </span>
-        {size !== 'compact' && (
+        {size !== 'compact' && size !== 'medium' && (
           <span className="text-[9px] font-black uppercase text-amber-800 tracking-wider mt-1 opacity-80 truncate max-w-full px-1">
             {product.category || 'Bebida'}
           </span>
@@ -174,13 +175,13 @@ function CardProductPhoto({ product, size = 'column', isLight = true }: CardProd
   const isSameOriginOrData = currentSrc.startsWith('/') || currentSrc.startsWith('data:') || currentSrc.startsWith('blob:');
 
   return (
-    <div className={`${containerCls} rounded-2xl ${bgCls} flex items-center justify-center p-1.5 overflow-hidden relative`}>
+    <div className={`${containerCls} rounded-2xl ${bgCls} flex items-center justify-center p-1 overflow-hidden relative`}>
       <img
         src={currentSrc}
         alt={product.name}
         crossOrigin={isSameOriginOrData ? 'anonymous' : undefined}
         onError={handleImageError}
-        className="w-full h-full object-contain drop-shadow-md"
+        className="max-h-full max-w-full object-contain drop-shadow-md"
         loading="eager"
       />
     </div>
@@ -971,7 +972,7 @@ export function SharePriceCardModal({
             </div>
 
             {/* Container onde fica o Card renderizado em HTML/CSS pronto para foto */}
-            <div className="w-full max-w-[540px] shadow-2xl rounded-3xl overflow-hidden border border-gray-200/90">
+            <div className="w-full max-w-[580px] shadow-2xl rounded-3xl overflow-hidden border border-gray-200/90">
               <div 
                 ref={cardRef}
                 className={`w-full p-4 sm:p-5 relative transition-colors ${themeStyles.cardBg}`}
@@ -980,17 +981,19 @@ export function SharePriceCardModal({
                 {/* Glow decorativo de fundo */}
                 <div className={`absolute top-0 left-0 right-0 h-32 bg-gradient-to-b ${themeStyles.headerGlow} pointer-events-none`} />
 
-                {/* Header do Card (APENAS A LOGO DA EMPRESA NO TOPO) */}
+                {/* Header do Card (APENAS A LOGO DA EMPRESA NO TOPO COM CANTOS REDONDOS E MOLDURA) */}
                 <div className={`relative z-10 flex flex-col items-center justify-center pb-3 mb-3 border-b-2 ${themeStyles.headerBorder}`}>
                   {logoUrl ? (
-                    <img 
-                      src={logoUrl}
-                      alt={company?.name || 'Geladão Sul'}
-                      crossOrigin="anonymous"
-                      className="max-h-16 sm:max-h-20 max-w-[280px] object-contain drop-shadow-sm" 
-                    />
+                    <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-md border-2 border-amber-400/80 bg-white p-1 inline-flex items-center justify-center">
+                      <img 
+                        src={logoUrl}
+                        alt={company?.name || 'Geladão Sul'}
+                        crossOrigin="anonymous"
+                        className="max-h-20 sm:max-h-24 max-w-[260px] object-contain rounded-xl sm:rounded-2xl block" 
+                      />
+                    </div>
                   ) : (
-                    <div className="flex items-center gap-2 py-1">
+                    <div className="flex items-center gap-2 py-1.5 px-4 rounded-2xl bg-amber-500/10 border border-amber-400/40">
                       <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-zinc-950 font-black shadow-sm text-xl">
                         🍺
                       </div>
@@ -1000,8 +1003,8 @@ export function SharePriceCardModal({
                     </div>
                   )}
 
-                  <div className="mt-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
-                    <span className={`px-2.5 py-0.5 rounded-full ${themeStyles.titleBadge}`}>
+                  <div className="mt-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
+                    <span className={`px-3 py-0.5 rounded-full ${themeStyles.titleBadge}`}>
                       {cardTitle}
                     </span>
                     {showDate && (
@@ -1023,15 +1026,15 @@ export function SharePriceCardModal({
                         <CardProductPhoto product={item.product} size="hero" isLight={themeStyles.isLight} />
 
                         <span className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full mb-1.5 ${themeStyles.tagColor}`}>
-                          {item.product.category}
+                          {item.product.category || 'Bebida'} {item.product.unit ? `• ${item.product.unit}` : ''}
                         </span>
 
-                        <h3 className={`text-lg sm:text-xl font-black leading-tight max-w-md mb-1 ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
+                        <h3 className={`text-lg sm:text-2xl font-black leading-tight max-w-md mb-1 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                           {item.product.name}
                         </h3>
 
                         <p className={`text-xs font-bold mb-3 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
-                          {display.label}
+                          {display.label} {item.product.description ? `• ${item.product.description}` : ''}
                         </p>
 
                         <div className={`px-6 py-2.5 rounded-2xl ${themeStyles.pricePlaque} flex items-baseline justify-center gap-1.5 shadow-md`}>
@@ -1063,11 +1066,18 @@ export function SharePriceCardModal({
                             <div className="w-full flex flex-col items-center">
                               <CardProductPhoto product={item.product} size="column" isLight={themeStyles.isLight} />
 
-                              <span className={`text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mb-1 max-w-full truncate ${themeStyles.tagColor}`}>
-                                {item.product.category}
-                              </span>
+                              <div className="flex items-center gap-1 mb-1 flex-wrap justify-center">
+                                <span className={`text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full ${themeStyles.tagColor}`}>
+                                  {item.product.category || 'Bebida'}
+                                </span>
+                                {item.product.unit && (
+                                  <span className={`text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded-full ${themeStyles.isLight ? 'bg-stone-100 text-stone-700 border border-stone-200' : 'bg-white/10 text-zinc-300'}`}>
+                                    {item.product.unit}
+                                  </span>
+                                )}
+                              </div>
 
-                              <h4 className={`text-xs sm:text-[13px] font-black leading-tight line-clamp-2 min-h-[28px] sm:min-h-[32px] mb-0.5 ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
+                              <h4 className={`text-xs sm:text-[13px] font-black leading-tight line-clamp-2 min-h-[28px] sm:min-h-[32px] mb-0.5 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                                 {item.product.name}
                               </h4>
 
@@ -1095,68 +1105,63 @@ export function SharePriceCardModal({
                     </div>
                   )}
 
-                  {/* CASO 3: 4 produtos (Grade 2x2 Balanceada) */}
-                  {itemCount === 4 && (
-                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  {/* CASO 3: 4 ou mais produtos (Linhas Full-Width Espaçosas com Foto Grande e Descrição Completa Sem Corte) */}
+                  {itemCount >= 4 && (
+                    <div className="space-y-2.5">
                       {items.map(item => {
                         const display = getItemDisplayPrice(item);
                         return (
                           <div 
                             key={item.product.id}
-                            className={`p-2.5 rounded-2xl flex items-center gap-2.5 ${themeStyles.itemCard}`}
+                            className={`p-3 sm:p-3.5 rounded-2xl flex items-center justify-between gap-3 sm:gap-4 ${themeStyles.itemCard}`}
                           >
-                            <CardProductPhoto product={item.product} size="compact" isLight={themeStyles.isLight} />
+                            {/* Foto Grande e Nítida da Bebida */}
+                            <CardProductPhoto 
+                              product={item.product} 
+                              size={itemCount <= 6 ? 'medium' : 'compact'} 
+                              isLight={themeStyles.isLight} 
+                            />
 
-                            <div className="min-w-0 flex-1">
-                              <span className={`text-[8px] font-black uppercase tracking-wide px-1.5 py-0.2 rounded ${themeStyles.tagColor}`}>
-                                {item.product.category}
-                              </span>
-                              <h4 className={`text-xs font-black leading-tight truncate mt-0.5 ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
+                            {/* Informações Completas: Categoria, Nome Sem Corte e Descrição/Embalagem */}
+                            <div className="min-w-0 flex-1 pr-1">
+                              <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                                <span className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${themeStyles.tagColor}`}>
+                                  {item.product.category || 'Bebida'}
+                                </span>
+                                {item.product.unit && (
+                                  <span className={`text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-md ${themeStyles.isLight ? 'bg-stone-100 text-stone-700 border border-stone-200' : 'bg-white/10 text-zinc-300'}`}>
+                                    {item.product.unit}
+                                  </span>
+                                )}
+                              </div>
+
+                              <h4 className={`text-sm sm:text-[15px] font-black leading-snug break-words line-clamp-2 ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                                 {item.product.name}
                               </h4>
-                              <p className={`text-[10px] font-semibold truncate ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
-                                {display.label}
-                              </p>
-                              <div className={`mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${themeStyles.pricePlaque}`}>
-                                <span className="text-[9px] font-bold opacity-80">R$</span>
-                                <span className="text-sm font-black leading-none">
+
+                              <div className={`text-xs font-semibold mt-1 flex items-center gap-2 flex-wrap ${themeStyles.isLight ? 'text-stone-600' : 'text-zinc-400'}`}>
+                                <span className="font-bold text-amber-600">{display.label}</span>
+                                {item.product.description && (
+                                  <span className={`line-clamp-1 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-500'}`}>
+                                    • {item.product.description}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Placa de Preço Dourada em Destaque */}
+                            <div className={`px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl ${themeStyles.pricePlaque} shrink-0 text-right min-w-[95px] sm:min-w-[115px] flex flex-col items-end justify-center shadow-md`}>
+                              <div className="flex items-baseline gap-1">
+                                <span className="text-[10px] sm:text-xs font-black opacity-80">R$</span>
+                                <span className="text-xl sm:text-2xl font-black tracking-tight leading-none">
                                   {display.price.toFixed(2).replace('.', ',')}
                                 </span>
                               </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* CASO 4: 5 ou mais produtos (Grade Compacta Elegante) */}
-                  {itemCount >= 5 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {items.map(item => {
-                        const display = getItemDisplayPrice(item);
-                        return (
-                          <div 
-                            key={item.product.id}
-                            className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 ${themeStyles.itemCard}`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <CardProductPhoto product={item.product} size="compact" isLight={themeStyles.isLight} />
-                              <div className="min-w-0 flex-1">
-                                <h4 className={`text-[11px] sm:text-xs font-black leading-snug truncate ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
-                                  {item.product.name}
-                                </h4>
-                                <p className={`text-[10px] font-medium truncate ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
-                                  {item.product.category} • {display.label}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className={`px-2.5 py-1 rounded-lg ${themeStyles.pricePlaque} shrink-0 text-right`}>
-                              <span className="text-[9px] font-bold opacity-80 mr-0.5">R$</span>
-                              <span className="text-xs sm:text-sm font-black">
-                                {display.price.toFixed(2).replace('.', ',')}
-                              </span>
+                              {display.isPromo && (
+                                <span className="mt-1 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-red-700 bg-white/90 px-1.5 py-0.5 rounded-full shadow-xs">
+                                  🔥 Oferta
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
