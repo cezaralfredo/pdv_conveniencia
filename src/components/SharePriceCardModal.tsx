@@ -78,6 +78,24 @@ export const getItemDisplayPrice = (item: CardItemConfig) => {
   };
 };
 
+export const getProductSubtitle = (item: CardItemConfig, display: ReturnType<typeof getItemDisplayPrice>) => {
+  const p = item.product;
+  if (p.isKit && p.description) {
+    return p.description;
+  }
+  if (p.unit && display.label) {
+    if (p.unit.toLowerCase() === display.label.toLowerCase()) {
+      return p.unit;
+    }
+    return `${p.unit} • ${display.label}`;
+  }
+  if (p.unit) return p.unit;
+  if (display.label) {
+    return p.category ? `${p.category} • ${display.label}` : display.label;
+  }
+  return p.category || 'Bebida';
+};
+
 export const getCategoryEmoji = (category?: string) => {
   const cat = (category || '').toLowerCase();
   if (cat.includes('cerveja') || cat.includes('chopp')) return '🍺';
@@ -113,9 +131,10 @@ interface CardProductPhotoProps {
   product: Product;
   size?: 'hero' | 'column' | 'medium' | 'compact';
   isLight?: boolean;
+  borderless?: boolean;
 }
 
-function CardProductPhoto({ product, size = 'column', isLight = true }: CardProductPhotoProps) {
+function CardProductPhoto({ product, size = 'column', isLight = true, borderless = false }: CardProductPhotoProps) {
   const primaryUrl = useMemo(() => resolveProductImageUrl(product), [product.id, product.imageUrl]);
   const fallbackUrl = useMemo(() => {
     const raw = product.imageUrl?.trim();
@@ -147,19 +166,21 @@ function CardProductPhoto({ product, size = 'column', isLight = true }: CardProd
 
   const containerCls = {
     hero: 'w-48 h-56 sm:w-56 sm:h-64 mb-3',
-    column: 'w-full h-36 sm:h-44 mb-2',
+    column: 'w-full h-36 sm:h-44 mb-1.5',
     medium: 'w-20 h-24 sm:w-24 sm:h-28 shrink-0',
     compact: 'w-16 h-20 sm:w-20 sm:h-24 shrink-0',
   }[size];
 
-  const bgCls = isLight
-    ? 'bg-white border-2 border-amber-200/80 shadow-xs'
-    : 'bg-white/[0.04] border border-white/10';
+  const bgCls = borderless
+    ? 'bg-transparent'
+    : (isLight
+      ? 'bg-white border-2 border-amber-200/80 shadow-xs rounded-2xl'
+      : 'bg-white/[0.04] border border-white/10 rounded-2xl');
 
   if (!currentSrc || imgFailed) {
     return (
-      <div className={`${containerCls} rounded-2xl ${bgCls} flex flex-col items-center justify-center p-2 text-center select-none`}>
-        <span className={size === 'hero' ? 'text-6xl' : (size === 'column' ? 'text-4xl' : 'text-3xl')}>
+      <div className={`${containerCls} ${bgCls} flex flex-col items-center justify-center p-2 text-center select-none`}>
+        <span className={size === 'hero' ? 'text-6xl' : (size === 'column' ? 'text-5xl' : 'text-3xl')}>
           {emoji}
         </span>
         {size !== 'compact' && size !== 'medium' && (
@@ -175,13 +196,13 @@ function CardProductPhoto({ product, size = 'column', isLight = true }: CardProd
   const isSameOriginOrData = currentSrc.startsWith('/') || currentSrc.startsWith('data:') || currentSrc.startsWith('blob:');
 
   return (
-    <div className={`${containerCls} rounded-2xl ${bgCls} flex items-center justify-center p-1 overflow-hidden relative`}>
+    <div className={`${containerCls} ${bgCls} flex items-center justify-center p-1 relative`}>
       <img
         src={currentSrc}
         alt={product.name}
         crossOrigin={isSameOriginOrData ? 'anonymous' : undefined}
         onError={handleImageError}
-        className="max-h-full max-w-full object-contain drop-shadow-md"
+        className="max-h-full max-w-full object-contain drop-shadow-md select-none"
         loading="eager"
       />
     </div>
@@ -516,16 +537,16 @@ export function SharePriceCardModal({
   // Temas visuais
   const themeStyles = {
     clean: {
-      cardBg: 'bg-white text-stone-900 border-2 border-amber-300 shadow-2xl',
-      headerGlow: 'from-amber-200/50 via-amber-50/20 to-transparent',
+      cardBg: 'bg-gradient-to-b from-[#fffbeb] via-[#fffdf5] to-[#fffbeb] text-stone-900 border-2 border-amber-300 shadow-2xl',
+      headerGlow: 'from-amber-200/40 via-amber-50/10 to-transparent',
       headerBorder: 'border-amber-200',
-      titleBadge: 'bg-gradient-to-r from-amber-400 to-amber-500 text-stone-950 font-black border border-amber-300 shadow-sm',
-      itemCard: 'bg-white border-2 border-amber-200/80 rounded-2xl shadow-md shadow-amber-950/5',
+      titleBadge: 'bg-amber-400 text-stone-950 font-black border border-amber-300 shadow-sm',
+      itemCard: 'bg-white border border-amber-200/70 rounded-3xl shadow-xs',
       priceColor: 'text-stone-950',
-      pricePlaque: 'bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 text-stone-950 font-black shadow-sm',
-      tagColor: 'bg-amber-100/80 text-amber-900 border border-amber-200/60',
+      pricePlaque: 'bg-amber-400 text-stone-950 font-black shadow-xs',
+      tagColor: 'bg-amber-100 text-amber-900 border border-amber-200/60',
       footerBorder: 'border-amber-200',
-      footerBanner: 'bg-zinc-950 text-white border border-amber-400/40 shadow-lg',
+      footerBanner: 'bg-stone-950 text-white border border-stone-800 shadow-lg',
       accentText: 'text-amber-600',
       isLight: true,
     },
@@ -975,193 +996,132 @@ export function SharePriceCardModal({
             <div className="w-full max-w-[580px] shadow-2xl rounded-3xl overflow-hidden border border-gray-200/90">
               <div 
                 ref={cardRef}
-                className={`w-full p-4 sm:p-5 relative transition-colors ${themeStyles.cardBg}`}
+                className={`w-full p-3.5 sm:p-4 relative transition-colors ${themeStyles.cardBg}`}
                 style={{ minHeight: '380px' }}
               >
-                {/* Glow decorativo de fundo */}
+                {/* Glow decorativo de fundo sutil */}
                 <div className={`absolute top-0 left-0 right-0 h-32 bg-gradient-to-b ${themeStyles.headerGlow} pointer-events-none`} />
 
-                {/* Header do Card (APENAS A LOGO DA EMPRESA NO TOPO COM CANTOS REDONDOS E MOLDURA) */}
-                <div className={`relative z-10 flex flex-col items-center justify-center pb-3 mb-3 border-b-2 ${themeStyles.headerBorder}`}>
-                  {logoUrl ? (
-                    <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-md border-2 border-amber-400/80 bg-white p-1 inline-flex items-center justify-center">
+                {/* 1. Header do Card: Barra Compacta com Logo, Título Slanted e Data */}
+                <div className="relative z-10 bg-stone-950 text-white px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl flex items-center justify-between shadow-md mb-3 border border-stone-800">
+                  {/* Lado Esquerdo: Logo da Empresa */}
+                  <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                    {logoUrl ? (
                       <img 
                         src={logoUrl}
                         alt={company?.name || 'Geladão Sul'}
                         crossOrigin="anonymous"
-                        className="max-h-20 sm:max-h-24 max-w-[260px] object-contain rounded-xl sm:rounded-2xl block" 
+                        className="h-9 sm:h-11 max-w-[120px] sm:max-w-[140px] object-contain rounded-lg block" 
                       />
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 py-1.5 px-4 rounded-2xl bg-amber-500/10 border border-amber-400/40">
-                      <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-zinc-950 font-black shadow-sm text-xl">
-                        🍺
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xl">🍺</span>
+                        <span className="text-base sm:text-lg font-black uppercase text-amber-400">
+                          {company?.name || 'GELADÃO SUL'}
+                        </span>
                       </div>
-                      <span className={`text-xl sm:text-2xl font-black uppercase tracking-tight ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
-                        {company?.name || 'GELADÃO SUL'}
+                    )}
+
+                    {/* Divisória Vertical */}
+                    <div className="h-7 w-[1.5px] bg-white/20 hidden xs:block" />
+                  </div>
+
+                  {/* Centro: Título da Tabela de Preços em Amarelo Itálico */}
+                  <div className="flex-1 text-center px-2">
+                    <h3 className="text-amber-400 font-black italic tracking-wider text-lg sm:text-2xl uppercase leading-none drop-shadow-xs">
+                      {cardTitle}
+                    </h3>
+                  </div>
+
+                  {/* Lado Direito: Data */}
+                  {showDate && (
+                    <div className="flex items-center gap-1.5 text-zinc-300 text-[10px] sm:text-xs font-bold pl-2 shrink-0">
+                      <span className="text-amber-400 text-xs sm:text-sm">📅</span>
+                      <span>
+                        {new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())}
                       </span>
                     </div>
                   )}
-
-                  <div className="mt-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
-                    <span className={`px-3 py-0.5 rounded-full ${themeStyles.titleBadge}`}>
-                      {cardTitle}
-                    </span>
-                    {showDate && (
-                      <span className={themeStyles.isLight ? 'text-stone-400 font-bold' : 'text-zinc-400 font-bold'}>
-                        {new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())}
-                      </span>
-                    )}
-                  </div>
                 </div>
 
-                {/* Conteúdo Dinâmico dos Produtos */}
-                <div className="relative z-10 space-y-3">
-                  {/* CASO 1: Um único produto (Destaque Hero Gigante) */}
+                {/* 2. Conteúdo dos Produtos: 2 Colunas Limpas e Compactas */}
+                <div className="relative z-10">
+                  {/* Caso de 1 produto sozinho */}
                   {itemCount === 1 && items[0] && (() => {
                     const item = items[0];
                     const display = getItemDisplayPrice(item);
                     return (
-                      <div className={`p-5 rounded-2xl flex flex-col items-center text-center ${themeStyles.itemCard}`}>
-                        <CardProductPhoto product={item.product} size="hero" isLight={themeStyles.isLight} />
+                      <div className={`p-4 sm:p-5 rounded-3xl flex flex-col items-center text-center max-w-sm mx-auto ${themeStyles.itemCard} relative overflow-hidden`}>
+                        {display.isPromo && (
+                          <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] sm:text-[10px] flex items-center gap-1 shadow-xs uppercase tracking-wider z-10">
+                            <span>🔥</span> <span>OFERTA</span>
+                          </div>
+                        )}
 
-                        <span className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full mb-1.5 ${themeStyles.tagColor}`}>
-                          {item.product.category || 'Bebida'} {item.product.unit ? `• ${item.product.unit}` : ''}
-                        </span>
+                        <div className="w-full h-48 sm:h-56 flex items-center justify-center p-1 mb-2">
+                          <CardProductPhoto product={item.product} size="hero" isLight={themeStyles.isLight} borderless />
+                        </div>
 
-                        <h3 className={`text-lg sm:text-2xl font-black leading-tight max-w-md mb-1 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
+                        <h3 className={`text-base sm:text-lg font-black leading-tight max-w-md mb-1 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                           {item.product.name}
                         </h3>
 
                         <p className={`text-xs font-bold mb-3 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
-                          {display.label} {item.product.description ? `• ${item.product.description}` : ''}
+                          {getProductSubtitle(item, display)}
                         </p>
 
-                        <div className={`px-6 py-2.5 rounded-2xl ${themeStyles.pricePlaque} flex items-baseline justify-center gap-1.5 shadow-md`}>
-                          <span className="text-sm font-black opacity-80">R$</span>
-                          <span className="text-3xl sm:text-4xl font-black tracking-tight">
+                        <div className="w-full py-2.5 px-4 rounded-2xl bg-amber-400 text-stone-950 font-black flex items-center justify-center gap-1.5 shadow-sm mt-auto">
+                          <span className="text-sm font-black opacity-90">R$</span>
+                          <span className="text-3xl sm:text-4xl font-black tracking-tight leading-none">
                             {display.price.toFixed(2).replace('.', ',')}
                           </span>
                         </div>
-
-                        {display.isPromo && (
-                          <div className="mt-2.5 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-red-600 text-white shadow-sm flex items-center gap-1">
-                            <span>🔥</span> <span>Super Oferta</span>
-                          </div>
-                        )}
                       </div>
                     );
                   })()}
 
-                  {/* CASO 2: 2 ou 3 produtos (Colunas Verticais Balanceadas) */}
-                  {(itemCount === 2 || itemCount === 3) && (
-                    <div className={`grid ${itemCount === 2 ? 'grid-cols-2 gap-3' : 'grid-cols-3 gap-2 sm:gap-2.5'}`}>
-                      {items.map(item => {
+                  {/* Caso de 2 ou mais produtos (Grade de 2 Colunas) */}
+                  {itemCount >= 2 && (
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                      {items.map((item, index) => {
                         const display = getItemDisplayPrice(item);
+                        const isLastOdd = itemCount % 2 !== 0 && index === items.length - 1;
+
                         return (
                           <div 
                             key={item.product.id}
-                            className={`p-2.5 sm:p-3 rounded-2xl flex flex-col justify-between items-center text-center ${themeStyles.itemCard}`}
+                            className={`p-3 sm:p-3.5 rounded-3xl flex flex-col justify-between items-center text-center ${themeStyles.itemCard} relative overflow-hidden ${
+                              isLastOdd ? 'col-span-2 max-w-[280px] mx-auto w-full' : ''
+                            }`}
                           >
-                            <div className="w-full flex flex-col items-center">
-                              <CardProductPhoto product={item.product} size="column" isLight={themeStyles.isLight} />
-
-                              <div className="flex items-center gap-1 mb-1 flex-wrap justify-center">
-                                <span className={`text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full ${themeStyles.tagColor}`}>
-                                  {item.product.category || 'Bebida'}
-                                </span>
-                                {item.product.unit && (
-                                  <span className={`text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded-full ${themeStyles.isLight ? 'bg-stone-100 text-stone-700 border border-stone-200' : 'bg-white/10 text-zinc-300'}`}>
-                                    {item.product.unit}
-                                  </span>
-                                )}
+                            {/* Badge de Oferta (se houver) no canto superior */}
+                            {display.isPromo && (
+                              <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] sm:text-[10px] flex items-center gap-1 shadow-xs uppercase tracking-wider z-10">
+                                <span>🔥</span> <span>OFERTA</span>
                               </div>
+                            )}
 
-                              <h4 className={`text-xs sm:text-[13px] font-black leading-tight line-clamp-2 min-h-[28px] sm:min-h-[32px] mb-0.5 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
+                            {/* Foto Grande Direta (Sem molduras dentro de molduras) */}
+                            <div className="w-full h-36 sm:h-44 flex items-center justify-center p-1 mb-1.5">
+                              <CardProductPhoto product={item.product} size="column" isLight={themeStyles.isLight} borderless />
+                            </div>
+
+                            {/* Nome e Detalhes Centralizados */}
+                            <div className="w-full text-center mb-2.5 flex flex-col items-center justify-center">
+                              <h4 className={`text-sm sm:text-base font-black text-center leading-tight line-clamp-2 min-h-[38px] sm:min-h-[42px] flex items-center justify-center break-words px-1 ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                                 {item.product.name}
                               </h4>
-
-                              <p className={`text-[10px] font-bold line-clamp-1 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
-                                {display.label}
+                              <p className={`text-[11px] sm:text-xs font-semibold text-center mt-1 line-clamp-1 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-400'}`}>
+                                {getProductSubtitle(item, display)}
                               </p>
                             </div>
 
-                            <div className="w-full mt-2">
-                              <div className={`w-full py-1.5 px-2 rounded-xl ${themeStyles.pricePlaque} flex items-center justify-center gap-1 shadow-sm`}>
-                                <span className="text-[10px] font-extrabold opacity-80">R$</span>
-                                <span className="text-lg sm:text-xl font-black tracking-tight leading-none">
-                                  {display.price.toFixed(2).replace('.', ',')}
-                                </span>
-                              </div>
-                              {display.isPromo && (
-                                <span className="inline-block mt-1 text-[8px] sm:text-[9px] font-black text-red-600 uppercase tracking-wide">
-                                  🔥 Oferta
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* CASO 3: 4 ou mais produtos (Linhas Full-Width Espaçosas com Foto Grande e Descrição Completa Sem Corte) */}
-                  {itemCount >= 4 && (
-                    <div className="space-y-2.5">
-                      {items.map(item => {
-                        const display = getItemDisplayPrice(item);
-                        return (
-                          <div 
-                            key={item.product.id}
-                            className={`p-3 sm:p-3.5 rounded-2xl flex items-center justify-between gap-3 sm:gap-4 ${themeStyles.itemCard}`}
-                          >
-                            {/* Foto Grande e Nítida da Bebida */}
-                            <CardProductPhoto 
-                              product={item.product} 
-                              size={itemCount <= 6 ? 'medium' : 'compact'} 
-                              isLight={themeStyles.isLight} 
-                            />
-
-                            {/* Informações Completas: Categoria, Nome Sem Corte e Descrição/Embalagem */}
-                            <div className="min-w-0 flex-1 pr-1">
-                              <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                                <span className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${themeStyles.tagColor}`}>
-                                  {item.product.category || 'Bebida'}
-                                </span>
-                                {item.product.unit && (
-                                  <span className={`text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-md ${themeStyles.isLight ? 'bg-stone-100 text-stone-700 border border-stone-200' : 'bg-white/10 text-zinc-300'}`}>
-                                    {item.product.unit}
-                                  </span>
-                                )}
-                              </div>
-
-                              <h4 className={`text-sm sm:text-[15px] font-black leading-snug break-words line-clamp-2 ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
-                                {item.product.name}
-                              </h4>
-
-                              <div className={`text-xs font-semibold mt-1 flex items-center gap-2 flex-wrap ${themeStyles.isLight ? 'text-stone-600' : 'text-zinc-400'}`}>
-                                <span className="font-bold text-amber-600">{display.label}</span>
-                                {item.product.description && (
-                                  <span className={`line-clamp-1 ${themeStyles.isLight ? 'text-stone-500' : 'text-zinc-500'}`}>
-                                    • {item.product.description}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Placa de Preço Dourada em Destaque */}
-                            <div className={`px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl ${themeStyles.pricePlaque} shrink-0 text-right min-w-[95px] sm:min-w-[115px] flex flex-col items-end justify-center shadow-md`}>
-                              <div className="flex items-baseline gap-1">
-                                <span className="text-[10px] sm:text-xs font-black opacity-80">R$</span>
-                                <span className="text-xl sm:text-2xl font-black tracking-tight leading-none">
-                                  {display.price.toFixed(2).replace('.', ',')}
-                                </span>
-                              </div>
-                              {display.isPromo && (
-                                <span className="mt-1 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-red-700 bg-white/90 px-1.5 py-0.5 rounded-full shadow-xs">
-                                  🔥 Oferta
-                                </span>
-                              )}
+                            {/* Preço em Destaque Alinhado na Base */}
+                            <div className="w-full py-2 sm:py-2.5 px-3 rounded-2xl bg-amber-400 text-stone-950 font-black flex items-center justify-center gap-1.5 shadow-sm mt-auto">
+                              <span className="text-xs sm:text-sm font-black opacity-90">R$</span>
+                              <span className="text-2xl sm:text-3xl font-black tracking-tight leading-none">
+                                {display.price.toFixed(2).replace('.', ',')}
+                              </span>
                             </div>
                           </div>
                         );
@@ -1176,17 +1136,38 @@ export function SharePriceCardModal({
                   )}
                 </div>
 
-                {/* Rodapé do Card (WhatsApp e Contato) */}
-                <div className={`relative z-10 mt-4 px-3.5 py-2.5 rounded-xl ${themeStyles.footerBanner} flex items-center justify-between text-xs font-black shadow-md`}>
-                  <div className="flex items-center gap-2">
-                    <MessageCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>
-                      {showPhone && company?.phone ? `Peça no WhatsApp: ${formatPhone(company.phone)}` : 'Peça no WhatsApp'}
-                    </span>
+                {/* 3. Rodapé do Card: WhatsApp em Super Destaque */}
+                <div className="relative z-10 mt-3.5 bg-stone-950 text-white px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl flex items-center justify-between shadow-lg text-xs font-black border border-stone-800">
+                  {/* WhatsApp com Ícone Verde Redondo e Texto Evidente */}
+                  <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-white shadow-xs shrink-0">
+                      <MessageCircle className="w-5 h-5 fill-white text-emerald-500" />
+                    </div>
+                    <div className="flex flex-col text-left leading-tight">
+                      <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wider text-stone-400">
+                        PEÇA PELO
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-amber-400 tracking-wide">
+                        WHATSAPP
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-1 text-[11px] font-extrabold tracking-wide uppercase text-amber-400/90">
-                    <span>🛵 Entrega Rápida & Gelada</span>
+                  {/* Divisória Vertical */}
+                  <div className="h-6 w-[1.5px] bg-white/20 hidden xs:block" />
+
+                  {/* Número de Telefone em Destaque Branco */}
+                  <div className="text-sm sm:text-base font-black tracking-wider text-white text-center px-1">
+                    {company?.phone ? formatPhone(company.phone) : '(85) 98865-6900'}
+                  </div>
+
+                  {/* Divisória Vertical */}
+                  <div className="h-6 w-[1.5px] bg-white/20 hidden sm:block" />
+
+                  {/* Entrega Rápida e Gelada */}
+                  <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-black uppercase tracking-wide text-amber-400 shrink-0">
+                    <span className="text-sm sm:text-base">🚚</span>
+                    <span>ENTREGA RÁPIDA E GELADA</span>
                   </div>
                 </div>
               </div>
