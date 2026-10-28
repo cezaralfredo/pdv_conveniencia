@@ -82,11 +82,30 @@ export const getCleanProductInfo = (item: CardItemConfig, display: ReturnType<ty
   const p = item.product;
   const rawName = (p.name || '').trim();
 
-  // Se for kit e tiver descrição, mantém o nome do kit e a descrição como subtítulo
-  if (p.isKit && p.description) {
+  // Verifica se é Kit / Combo ou contém múltiplos itens com '+'
+  const isKitOrCombo = Boolean(
+    p.isKit ||
+    /\b(kit|combo)\b/i.test(rawName) ||
+    rawName.includes('+')
+  );
+
+  if (isKitOrCombo) {
+    // Para kits e combos, não devemos recortar volumes parciais do meio do nome (ex: "Baly 2L")
+    let kitSubtitle = (p.description || '').trim();
+    // Se a descrição for vazia ou apenas uma unidade genérica/volume que não descreve o combo, usa rótulo limpo
+    if (!kitSubtitle || /^(\d+\s*(ml|l|litros?|g|kg)|unidade)$/i.test(kitSubtitle)) {
+      if (rawName.includes('+')) {
+        kitSubtitle = 'Combo Especial';
+      } else if (p.isKit || /\bkit\b/i.test(rawName)) {
+        kitSubtitle = 'Kit Especial';
+      } else {
+        kitSubtitle = display.label || p.unit || 'Combo';
+      }
+    }
+
     return {
       title: rawName,
-      subtitle: p.description,
+      subtitle: kitSubtitle,
     };
   }
 
@@ -1204,12 +1223,6 @@ export function SharePriceCardModal({
                     const info = getCleanProductInfo(item, display);
                     return (
                       <div className={`p-4 sm:p-5 rounded-3xl flex items-center gap-4 sm:gap-6 ${themeStyles.itemCard} relative overflow-hidden`}>
-                        {display.isPromo && (
-                          <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] sm:text-[10px] flex items-center gap-1 shadow-xs uppercase tracking-wider z-10">
-                            <span>🔥</span> <span>OFERTA</span>
-                          </div>
-                        )}
-
                         {/* Foto Grande à Esquerda */}
                         <div className="w-32 sm:w-44 h-36 sm:h-48 shrink-0 flex items-center justify-center p-1">
                           <CardProductPhoto product={item.product} size="hero" isLight={themeStyles.isLight} borderless />
@@ -1218,6 +1231,11 @@ export function SharePriceCardModal({
                         {/* Detalhes e Preço à Direita */}
                         <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-1">
                           <div>
+                            {display.isPromo && (
+                              <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-400 text-stone-950 font-black text-[10px] sm:text-xs uppercase tracking-wider mb-2 shadow-xs">
+                                <span>🔥</span> <span>OFERTA</span>
+                              </div>
+                            )}
                             <h3 className={`text-xl sm:text-2xl font-black leading-tight mb-1 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                               {info.title}
                             </h3>
@@ -1253,13 +1271,6 @@ export function SharePriceCardModal({
                               key={item.product.id}
                               className={`col-span-1 sm:col-span-2 p-3 sm:p-4 rounded-3xl flex items-center gap-3.5 sm:gap-6 ${themeStyles.itemCard} relative overflow-hidden`}
                             >
-                              {/* Badge de Oferta (se houver) no canto superior */}
-                              {display.isPromo && (
-                                <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] sm:text-[10px] flex items-center gap-1 shadow-xs uppercase tracking-wider z-10">
-                                  <span>🔥</span> <span>OFERTA</span>
-                                </div>
-                              )}
-
                               {/* Foto à esquerda (Sem sombras coladas) */}
                               <div className="w-28 sm:w-44 h-28 sm:h-36 shrink-0 flex items-center justify-center p-1">
                                 <CardProductPhoto product={item.product} size="column" isLight={themeStyles.isLight} borderless />
@@ -1268,6 +1279,11 @@ export function SharePriceCardModal({
                               {/* Nome, Subtítulo e Preço à direita */}
                               <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-0.5">
                                 <div>
+                                  {display.isPromo && (
+                                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] sm:text-[10px] uppercase tracking-wider mb-1.5 shadow-xs">
+                                      <span>🔥</span> <span>OFERTA</span>
+                                    </div>
+                                  )}
                                   <h4 className={`text-base sm:text-2xl font-black leading-tight line-clamp-2 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                                     {info.title}
                                   </h4>
@@ -1277,7 +1293,7 @@ export function SharePriceCardModal({
                                 </div>
 
                                 {/* Preço em Destaque Alinhado à Base */}
-                                <div className="w-full max-w-[280px] sm:max-w-[340px] py-2 sm:py-2.5 px-4 rounded-2xl bg-amber-400 text-stone-950 font-black flex items-baseline justify-center gap-1.5 shadow-sm mt-2 sm:mt-3">
+                                <div className="w-full max-w-[280px] sm:max-w-[340px] py-2 sm:py-2.5 px-4 rounded-2xl bg-amber-400 text-stone-950 font-black flex items-baseline justify-center gap-1.5 shadow-sm mt-auto">
                                   <span className="text-xs sm:text-sm font-black opacity-90">R$</span>
                                   <span className="text-3xl sm:text-4xl font-black tracking-tight leading-none">
                                     {display.price.toFixed(2).replace('.', ',')}
@@ -1294,21 +1310,19 @@ export function SharePriceCardModal({
                             key={item.product.id}
                             className={`p-2.5 sm:p-3 rounded-3xl flex items-center gap-2.5 sm:gap-3.5 ${themeStyles.itemCard} relative overflow-hidden`}
                           >
-                            {/* Badge de Oferta (se houver) no canto superior */}
-                            {display.isPromo && (
-                              <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] flex items-center gap-0.5 shadow-xs uppercase tracking-wider z-10">
-                                <span>🔥</span> <span>OFERTA</span>
-                              </div>
-                            )}
-
                             {/* Foto à esquerda (Sem sombras coladas) */}
-                            <div className="w-20 sm:w-24 h-28 sm:h-36 shrink-0 flex items-center justify-center p-1">
+                            <div className="w-22 sm:w-28 h-28 sm:h-36 shrink-0 flex items-center justify-center p-0.5">
                               <CardProductPhoto product={item.product} size="medium" isLight={themeStyles.isLight} borderless />
                             </div>
 
                             {/* Conteúdo à direita: Nome, Subtítulo e Preço */}
                             <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-0.5">
                               <div>
+                                {display.isPromo && (
+                                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-black text-[9px] sm:text-[10px] uppercase tracking-wider mb-1.5 shadow-xs">
+                                    <span>🔥</span> <span>OFERTA</span>
+                                  </div>
+                                )}
                                 <h4 className={`text-sm sm:text-base font-black leading-tight line-clamp-2 break-words ${themeStyles.isLight ? 'text-stone-950' : 'text-white'}`}>
                                   {info.title}
                                 </h4>
@@ -1318,7 +1332,7 @@ export function SharePriceCardModal({
                               </div>
 
                               {/* Preço em Destaque Alinhado na Base */}
-                              <div className="w-full py-1.5 sm:py-2 px-2.5 rounded-2xl bg-amber-400 text-stone-950 font-black flex items-baseline justify-center gap-1 shadow-xs mt-2">
+                              <div className="w-full py-1.5 sm:py-2 px-2.5 rounded-2xl bg-amber-400 text-stone-950 font-black flex items-baseline justify-center gap-1 shadow-xs mt-auto">
                                 <span className="text-xs sm:text-sm font-black opacity-90">R$</span>
                                 <span className="text-2xl sm:text-3xl font-black tracking-tight leading-none">
                                   {display.price.toFixed(2).replace('.', ',')}
