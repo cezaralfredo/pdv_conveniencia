@@ -6,6 +6,7 @@ import {
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate, formatTitleCase, matchesSearch } from '@/lib/utils';
 import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
+import { isBeerProduct, detectBeerType, getBeerTypeBadge } from '@/lib/beer';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -194,6 +195,7 @@ export default function ProductForm() {
   const [superPromo, setSuperPromo] = useState(false);
   const [isActive,    setIsActive]    = useState(true);
   const [hideFromCatalog, setHideFromCatalog] = useState(false);
+  const [beerType, setBeerType] = useState<string>('');
   const [minStockInput, setMinStockInput] = useState('0');
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
   const [boxTypeInput, setBoxTypeInput] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
@@ -233,6 +235,7 @@ export default function ProductForm() {
     setCode('');
     setBarcode('');
     setCategory('');
+    setBeerType('');
     setDescription('');
     setImageUrl('');
     setUrlInput('');
@@ -381,6 +384,7 @@ export default function ProductForm() {
     setSuperPromo(!!p.superPromo);
     setIsActive(p.isActive !== false); // default true
     setHideFromCatalog(!!p.hideFromCatalog);
+    setBeerType(p.beerType || '');
     setMinStockInput(p.minStock ? String(p.minStock) : '0');
     setBoxQuantityInput(p.boxQuantity ? String(p.boxQuantity) : '1');
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
@@ -882,6 +886,7 @@ export default function ProductForm() {
       superPromo,
       isActive,
       hideFromCatalog,
+      beerType: (beerType as any) || undefined,
       stock: isKit ? kitVirtualStock : finalStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
@@ -1285,6 +1290,47 @@ export default function ProductForm() {
               )}
             </div>
           </div>
+
+          {/* ── Classificação de Cerveja (Puro Malte, Ultra, Sem Glúten) ── */}
+          {(isBeerProduct({ name, category, beerType }) || category.toLowerCase().includes('cerveja') || beerType) && (
+            <div className="rounded-xl border border-stone-200 bg-[#f9f8f5] p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold text-zinc-800 flex items-center gap-1.5">
+                  <span>🍺 Classificação / Estilo de Cerveja</span>
+                </label>
+                {!beerType && (
+                  <span className="text-[11px] font-semibold text-zinc-500">
+                    Auto-detectado: <strong className="text-zinc-800">{getBeerTypeBadge(detectBeerType({ name, description, category }))?.badge || 'Tradicional'}</strong>
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                {[
+                  { value: '', label: '⚙️ Automático' },
+                  { value: 'puro_malte', label: '🌾 Puro Malte' },
+                  { value: 'ultra', label: '⚡ Ultra' },
+                  { value: 'sem_gluten', label: '🌿 Sem Glúten' },
+                  { value: 'comum', label: '🍺 Tradicional' },
+                ].map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setBeerType(opt.value)}
+                    className={`h-9 px-2 rounded-lg text-xs font-extrabold transition-all border ${
+                      beerType === opt.value
+                        ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
+                        : 'bg-white text-zinc-700 border-stone-200 hover:bg-stone-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-zinc-500">
+                Define como esta cerveja aparece nos filtros e abas do catálogo e PDV. Se deixar em Automático, o sistema identifica pelo nome.
+              </p>
+            </div>
+          )}
 
           {/* ── Código de Barras + Código ── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

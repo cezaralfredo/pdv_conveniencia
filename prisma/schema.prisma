@@ -61,6 +61,7 @@ model Product {
   isActive           Boolean  @default(true)
   // Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal
   hideFromCatalog    Boolean  @default(false)
+  beerType           String?  // 'puro_malte' | 'ultra' | 'sem_gluten' | 'comum'
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

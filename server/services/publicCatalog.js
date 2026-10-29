@@ -86,6 +86,7 @@ export async function buildPublicCatalogPayload(prisma) {
     isActive: p.isActive !== false,
     isKit: !!p.isKit,
     kitItems: p.isKit ? (kitComponentsMap.get(p.id) || []) : undefined,
+    beerType: p.beerType || null,
     imageUrl: publicProductImageUrl(p),
   }));
   return { products: formattedProducts, settings: settings || {}, categoryOrder };

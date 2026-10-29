@@ -138,6 +138,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
             isActive: item.isActive !== false,
             // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
             ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
+            ...(item.beerType !== undefined && { beerType: item.beerType || null }),
             // Idem validade da oferta: quem salva sem os campos não apaga as datas
             ...(item.promoStart !== undefined && { promoStart: normalizePromoDate(item.promoStart) }),
             ...(item.promoEnd !== undefined && { promoEnd: normalizePromoDate(item.promoEnd) }),
@@ -453,6 +454,7 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         isActive: item.isActive !== false,
         // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
         ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
+        ...(item.beerType !== undefined && { beerType: item.beerType || null }),
         // Idem validade da oferta: quem salva sem os campos não apaga as datas
         ...(item.promoStart !== undefined && { promoStart: normalizePromoDate(item.promoStart) }),
         ...(item.promoEnd !== undefined && { promoEnd: normalizePromoDate(item.promoEnd) }),

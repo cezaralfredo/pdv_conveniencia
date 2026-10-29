@@ -56,7 +56,8 @@ export async function applyMigrations(prisma) {
       ADD COLUMN IF NOT EXISTS "packageWeightGrams" DOUBLE PRECISION DEFAULT 0,
       ADD COLUMN IF NOT EXISTS "atacarejoPrice" DOUBLE PRECISION DEFAULT 0,
       ADD COLUMN IF NOT EXISTS "atacarejoMinQty" INTEGER DEFAULT 0,
-      ADD COLUMN IF NOT EXISTS "packagesConfig" TEXT
+      ADD COLUMN IF NOT EXISTS "packagesConfig" TEXT,
+      ADD COLUMN IF NOT EXISTS "beerType" TEXT
     `);
     await prisma.$executeRawUnsafe(`
       ALTER TABLE "SaleItem"

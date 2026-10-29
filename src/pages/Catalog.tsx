@@ -3,6 +3,7 @@ import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data
 import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Tag, Truck } from 'lucide-react';
 import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf, matchesSearch } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
+import { BeerType, BEER_TYPE_OPTIONS, detectBeerType, getBeerTypeBadge } from '@/lib/beer';
 import { toast } from 'sonner';
 
 // Fontes do catálogo (só nesta página — o painel continua com as dele).
@@ -195,6 +196,7 @@ export default function Catalog() {
   const [showAllOffers, setShowAllOffers] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
+  const [selectedBeerType, setSelectedBeerType] = useState<BeerType | 'all'>('all');
   // Foto grande do detalhe já carregou (id do produto) — até lá fica a do card
   const [bigImageReady, setBigImageReady] = useState<string | null>(null);
   // Ordem dos blocos definida em Produtos → Categorias (nomes, na ordem)
@@ -514,6 +516,10 @@ export default function Catalog() {
     const raw = deferredSearch.trim();
     return visibleProducts
       .filter(p => {
+        if (selectedBeerType !== 'all') {
+          const type = detectBeerType(p);
+          if (type !== selectedBeerType) return false;
+        }
         if (!raw) return true;
         return (
           matchesSearch([p.name, p.category], raw) ||
@@ -1045,6 +1051,18 @@ export default function Catalog() {
               {info.vol ? <span>{info.vol}</span> : (!info.containerLabel && <span>{info.subtitle}</span>)}
             </div>
 
+            {(() => {
+              const bBadge = getBeerTypeBadge(detectBeerType(product));
+              return bBadge ? (
+                <div className="mt-1.5">
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black border ${bBadge.bgClass} ${bBadge.textClass} ${bBadge.borderClass}`}>
+                    <span>{bBadge.emoji}</span>
+                    <span>{bBadge.badge}</span>
+                  </span>
+                </div>
+              ) : null;
+            })()}
+
             {onPromo && (
               <div className="mt-2.5">
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-stone-950 shadow-2xs">
@@ -1137,6 +1155,17 @@ export default function Catalog() {
             <p className="text-[11px] sm:text-xs font-semibold text-stone-500 mt-1 line-clamp-1">
               {info.vol || info.containerLabel || info.subtitle}
             </p>
+            {(() => {
+              const bBadge = getBeerTypeBadge(detectBeerType(product));
+              return bBadge ? (
+                <div className="mt-1">
+                  <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-black border ${bBadge.bgClass} ${bBadge.textClass} ${bBadge.borderClass}`}>
+                    <span>{bBadge.emoji}</span>
+                    <span>{bBadge.badge}</span>
+                  </span>
+                </div>
+              ) : null;
+            })()}
           </div>
 
           {/* Preço e Botão Adicionar */}
@@ -1364,6 +1393,37 @@ export default function Catalog() {
                 );
               })}
             </div>
+          </div>
+        </div>
+
+        {/* ── Sub-abas de Cerveja (Puro Malte, Ultra, Sem Glúten) ── */}
+        <div className="border-t border-stone-200/80 bg-stone-50/95 py-2 px-4 lg:px-8">
+          <div className="mx-auto max-w-[1440px] flex items-center gap-1.5 sm:gap-2 overflow-x-auto cat-scroll">
+            <span className="text-[11px] font-black uppercase tracking-wider text-stone-500 shrink-0 mr-1 flex items-center gap-1">
+              <Beer className="h-3.5 w-3.5 text-stone-600" />
+              <span>Cervejas:</span>
+            </span>
+            {BEER_TYPE_OPTIONS.map(opt => {
+              const isSelected = selectedBeerType === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBeerType(opt.key);
+                    if (isSearching) setSearch('');
+                  }}
+                  className={`shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1 sm:py-1.5 text-xs font-bold transition-all ${
+                    isSelected
+                      ? 'bg-amber-400 text-stone-950 font-black shadow-xs ring-2 ring-amber-400/40'
+                      : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100 hover:text-stone-900 shadow-2xs'
+                  }`}
+                >
+                  <span className="text-xs">{opt.emoji}</span>
+                  <span>{opt.badge}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </header>
@@ -1947,6 +2007,15 @@ export default function Catalog() {
                   <div className="flex flex-wrap items-center gap-2">
                     {selectedProduct.category && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{prettyCategory(selectedProduct.category)}</span>}
                     <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-xs font-extrabold text-amber-900">{saleUnitOf(selectedProduct)}</span>
+                    {(() => {
+                      const bBadge = getBeerTypeBadge(detectBeerType(selectedProduct));
+                      return bBadge ? (
+                        <span className={`rounded-full px-3 py-1 text-xs font-black border flex items-center gap-1 ${bBadge.bgClass} ${bBadge.textClass} ${bBadge.borderClass}`}>
+                          <span>{bBadge.emoji}</span>
+                          <span>{bBadge.badge}</span>
+                        </span>
+                      ) : null;
+                    })()}
                     {promoOf(selectedProduct) && <span className="rounded-full bg-gradient-to-r from-amber-500 to-amber-400 px-3 py-1 text-xs font-black uppercase text-zinc-950 shadow-sm">Oferta</span>}
                     {isOutOfStock(selectedProduct) && <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-extrabold text-white">Esgotado</span>}
                   </div>

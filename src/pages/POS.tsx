@@ -18,6 +18,7 @@ import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDispla
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
 import { calculatePrice, getDefaultPrice, suggestBetterTier, applyTierSuggestion, TierSuggestion, officialPriceForMode, priceDeviatesFromOfficial, discountExceedsThreshold } from '@/lib/pricing';
+import { BeerType, BEER_TYPE_OPTIONS, detectBeerType, getBeerTypeBadge } from '@/lib/beer';
 import { toast } from 'sonner';
 
 export default function POS() {
@@ -67,6 +68,7 @@ export default function POS() {
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'products' | 'cart'>('products');
   const [mobileCategory, setMobileCategory] = useState<string>('all');
+  const [posBeerFilter, setPosBeerFilter] = useState<BeerType | 'all'>('all');
   const [companySettings, setCompanySettings] = useState<CompanySettings>(getCompanySettings());
   const [selectedProductForAdd, setSelectedProductForAdd] = useState<Product | null>(null);
   const [addQuantity, setAddQuantity] = useState<string>('');
@@ -1066,26 +1068,36 @@ export default function POS() {
   // depende disso — ela sempre mostra o catálogo inteiro, sem categorias.
   const filteredProducts = useMemo(() => {
     const raw = deferredSearch.trim();
-    if (!raw) return [];
-    return products
-      .filter(p =>
+    if (!raw && posBeerFilter === 'all') return [];
+    let list = products;
+    if (posBeerFilter !== 'all') {
+      list = list.filter(p => detectBeerType(p) === posBeerFilter);
+    }
+    if (raw) {
+      list = list.filter(p =>
         matchesSearch([p.name, p.category], raw) ||
         p.barcode?.includes(raw) ||
         p.code?.toString() === raw
-      )
+      );
+    }
+    return list
       .sort((a, b) => {
         if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
         return a.name.localeCompare(b.name);
       })
       .slice(0, 80);
-  }, [deferredSearch, products]);
+  }, [deferredSearch, products, posBeerFilter]);
 
   const browseProducts = useMemo(() => {
-    return [...products].sort((a, b) => {
+    let list = products;
+    if (posBeerFilter !== 'all') {
+      list = list.filter(p => detectBeerType(p) === posBeerFilter);
+    }
+    return [...list].sort((a, b) => {
       if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
       return a.name.localeCompare(b.name);
     });
-  }, [products]);
+  }, [products, posBeerFilter]);
 
   const productCategories = useMemo(() => {
     const cats = new Set<string>();
@@ -3130,7 +3142,7 @@ export default function POS() {
           )}
 
           {/* Dropdown de resultados — só desktop xl+, no mobile renderiza direto na aba de produtos */}
-          {search.trim().length > 0 && !selectedProductForAdd && (
+          {(search.trim().length > 0 || posBeerFilter !== 'all') && !selectedProductForAdd && (
             <div className="pos-search-results hidden xl:block absolute z-40 left-0 right-0 top-full mt-2 max-h-[460px] overflow-y-auto">
               {filteredProducts.length === 0 ? (
                 <div className="pos-result-empty">Nenhum produto encontrado</div>
@@ -3165,6 +3177,14 @@ export default function POS() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <p className="pos-result-name truncate">{product.name}</p>
+                          {(() => {
+                            const bBadge = getBeerTypeBadge(detectBeerType(product));
+                            return bBadge ? (
+                              <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${bBadge.bgClass} ${bBadge.textClass} ${bBadge.borderClass}`}>
+                                {bBadge.emoji} {bBadge.badge}
+                              </span>
+                            ) : null;
+                          })()}
                           {product.isKit && (
                             <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-extrabold uppercase border border-amber-500/30">
                               Kit
@@ -3196,6 +3216,31 @@ export default function POS() {
               )}
             </div>
           )}
+        </div>
+
+        {/* Filtros Rápidos de Cerveja Desktop */}
+        <div className="hidden xl:flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
+          <span className="text-[11px] font-bold text-stone-300 shrink-0 flex items-center gap-1">
+            🍺 Cervejas:
+          </span>
+          {BEER_TYPE_OPTIONS.map(opt => {
+            const isSelected = posBeerFilter === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setPosBeerFilter(opt.key)}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1 ${
+                  isSelected
+                    ? 'bg-amber-400 text-stone-950 font-black shadow-xs ring-1 ring-amber-500'
+                    : 'bg-blue-950/80 border border-blue-700/80 text-stone-200 hover:bg-blue-800/80 hover:text-white shadow-2xs'
+                }`}
+              >
+                <span>{opt.emoji}</span>
+                <span>{opt.badge}</span>
+              </button>
+            );
+          })}
         </div>
 
         <span className="pos-register-state"><i className={currentRegister ? 'open' : ''}/>{currentRegister ? 'Caixa aberto' : 'Caixa fechado'}</span>
@@ -4021,6 +4066,31 @@ export default function POS() {
                 })}
               </div>
 
+              {/* Chips de Cervejas Touch no Mobile */}
+              <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto pb-2 pt-0 scrollbar-none px-0.5">
+                <span className="text-[10px] font-bold text-stone-500 shrink-0 flex items-center gap-1">
+                  🍺 Cervejas:
+                </span>
+                {BEER_TYPE_OPTIONS.map(opt => {
+                  const isSelected = posBeerFilter === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setPosBeerFilter(opt.key)}
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+                        isSelected
+                          ? 'bg-amber-400 text-stone-950 font-black shadow-xs ring-1 ring-amber-500'
+                          : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 shadow-2xs'
+                      }`}
+                    >
+                      <span>{opt.emoji}</span>
+                      <span>{opt.badge}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Lista de Produtos Touch */}
               <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 pb-3">
                 {mobileDisplayProducts.length === 0 ? (
@@ -4071,6 +4141,14 @@ export default function POS() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <p className="text-sm font-bold text-stone-900 truncate">{product.name}</p>
+                            {(() => {
+                              const bBadge = getBeerTypeBadge(detectBeerType(product));
+                              return bBadge ? (
+                                <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${bBadge.bgClass} ${bBadge.textClass} ${bBadge.borderClass}`}>
+                                  {bBadge.emoji} {bBadge.badge}
+                                </span>
+                              ) : null;
+                            })()}
                             {product.isKit && (
                               <span className="shrink-0 px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase border border-amber-300">
                                 Kit

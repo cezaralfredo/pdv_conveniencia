@@ -94,6 +94,7 @@ export type Product = {
   isActive?: boolean;
   /** Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal */
   hideFromCatalog?: boolean;
+  beerType?: 'puro_malte' | 'ultra' | 'sem_gluten' | 'comum' | null;
 };
 
 export type Customer = {
