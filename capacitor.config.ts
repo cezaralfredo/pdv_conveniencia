@@ -12,6 +12,11 @@ const config: CapacitorConfig = {
     url: 'https://geladaosul.com.br/painel',
     cleartext: false,
   },
+  ios: {
+    contentInset: 'always',
+    preferredContentMode: 'mobile',
+    scheme: 'GeladaoSul',
+  },
 };
 
 export default config;
