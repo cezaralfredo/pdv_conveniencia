@@ -338,7 +338,10 @@ export default function Layout() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0 main-mobile-pb">
+      <main className={cn(
+        "flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0",
+        !isProductFormRoute && !isPdvRoute && "main-mobile-pb"
+      )}>
         {/* Barra de progresso sutil enquanto sync inicial não terminou */}
         {!syncDone && (
           <div className="absolute top-0 left-0 right-0 z-50 h-0.5 bg-gray-200 overflow-hidden">

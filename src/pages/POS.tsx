@@ -3988,7 +3988,7 @@ export default function POS() {
         {/* ── VISÃO MOBILE DO PDV (xl:hidden) ── */}
         <div className="xl:hidden flex-1 flex flex-col min-h-0 overflow-hidden">
           {mobileTab === 'products' ? (
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden pb-16">
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
               {/* Chips de Categorias com rolagem horizontal touch */}
               <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto pb-2.5 pt-0.5 scrollbar-none px-0.5">
                 <button
@@ -4022,7 +4022,7 @@ export default function POS() {
               </div>
 
               {/* Lista de Produtos Touch */}
-              <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+              <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 pb-3">
                 {mobileDisplayProducts.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
                     <Package className="w-12 h-12 text-stone-400 mb-2" />
