@@ -537,6 +537,27 @@ export const computeCardFee = (baseAmount: number, method: string, settings: Com
   return 0;
 };
 
+/**
+ * Extrai a taxa de cartão que está embutida num valor bruto (repasse simples adicionado ao cliente).
+ * Se o valor bruto é G = B + (B * v / 100) = B * (1 + v / 100),
+ * então B = G / (1 + v / 100), e a taxa é G - B = G * (v / (100 + v)).
+ */
+export const extractCardFeeFromGross = (grossAmount: number, method: string, settings: CompanySettings | null): number => {
+  if (!settings || grossAmount <= 0) return 0;
+  const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const getFeeCfg = () => {
+    if (m === 'debito') return { type: settings.debitoFeeType, val: settings.debitoFeeValue || 0 };
+    if (m === 'credito') return { type: settings.creditoFeeType, val: settings.creditoFeeValue || 0 };
+    if (m === 'credito parcelado') return { type: settings.parceladoFeeType, val: settings.parceladoFeeValue || 0 };
+    return null;
+  };
+  const cfg = getFeeCfg();
+  if (!cfg || cfg.val <= 0) return 0;
+  if (cfg.type === 'fixed') return Math.min(cfg.val, grossAmount);
+  const fee = grossAmount * (cfg.val / (100 + cfg.val));
+  return parseFloat(fee.toFixed(2));
+};
+
 const isCardPaymentMethod = (method: string) =>
   method === 'Débito' || method === 'Crédito' || method === 'Crédito Parcelado' || method === 'Cartão';
 
@@ -567,7 +588,7 @@ export const buildPaymentCashFlowEntries = (params: {
       .map(([method, amt]) => ({
         id: generateId(),
         type: 'in',
-        amount: isCardPaymentMethod(method) ? Math.round((amt - computeCardFee(amt, method, companySettings)) * 100) / 100 : amt,
+        amount: isCardPaymentMethod(method) ? Math.round((amt - extractCardFeeFromGross(amt, method, companySettings)) * 100) / 100 : amt,
         description: `${descriptionPrefix} - ${method}`,
         date: now,
         registerId,

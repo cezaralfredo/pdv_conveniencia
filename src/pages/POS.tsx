@@ -1,7 +1,7 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -156,14 +156,15 @@ export default function POS() {
   const discountParsed = useMemo(() => parseCurrency(discount) || 0, [discount]);
   const baseTotal = useMemo(() => roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + deliveryFeeParsed - discountParsed)), [cart, deliveryFeeParsed, discountParsed]);
   const cardFee = useMemo(() => {
-    // Sem nenhum valor digitado: forma única selecionada → taxa sobre o total
-    // (venda cheia no cartão, operador só clica F8).
-    const anyAmount = paymentEntries.some(e => parseCurrency(e.amount) > 0) || parseCurrency(amountReceived) > 0;
-    if (!anyAmount) return computeCardFee(baseTotal, paymentMethod, companySettings);
-    // Com valores digitados: taxa por forma sobre o valor de cada cartão,
-    // somada ao total — repasse ao cliente (igual à venda só no cartão).
-    return roundCurrency(paymentEntries.reduce((s, e) => s + computeCardFee(parseCurrency(e.amount), e.method, companySettings), 0));
-  }, [paymentEntries, amountReceived, baseTotal, paymentMethod, companySettings]);
+    // Venda normal sem split: a taxa é SEMPRE sobre a baseTotal
+    // (ex.: R$ 118,27 * 3.09% = R$ 3,65), garantindo 100% de paridade com o pedido/comprovante.
+    if (!isSplitPayment) {
+      const activeMethod = paymentEntries[0]?.method || paymentMethod;
+      return computeCardFee(baseTotal, activeMethod, companySettings);
+    }
+    // Com pagamento dividido: taxa extraída de cada valor pago no cartão
+    return roundCurrency(paymentEntries.reduce((s, e) => s + extractCardFeeFromGross(parseCurrency(e.amount), e.method, companySettings), 0));
+  }, [paymentEntries, isSplitPayment, baseTotal, paymentMethod, companySettings]);
   const total = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
   const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
   // Sprint Visual: valor SÓ PARA EXIBIÇÃO no rodapé do carrinho (soma dos
@@ -275,7 +276,7 @@ export default function POS() {
   const remainingBaseToCover = () => {
     let baseCovered = paymentEntries.reduce((s, e) => {
       const amt = parseCurrency(e.amount);
-      return amt > 0 ? s + (amt - computeCardFee(amt, e.method, companySettings)) : s;
+      return amt > 0 ? s + (amt - extractCardFeeFromGross(amt, e.method, companySettings)) : s;
     }, 0);
     const dinPrimary = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
     if (dinPrimary) baseCovered += parseCurrency(amountReceived);
@@ -283,12 +284,11 @@ export default function POS() {
   };
 
   // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
-  // (repasse). Ex.: base R$ 29,95 e débito 2% → R$ 30,56.
+  // (repasse). Ex.: base R$ 118,27 e crédito 3,09% → R$ 121,92 (taxa R$ 3,65).
   const grossChargeFor = (method: string, base: number) => {
-    const cfg = cardFeeConfig(method);
-    if (!cfg || cfg.val <= 0) return base;
-    if (cfg.type === 'fixed') return roundCurrency(base + cfg.val);
-    return roundCurrency(base / (1 - cfg.val / 100));
+    if (base <= 0) return 0;
+    const fee = computeCardFee(base, method, companySettings);
+    return roundCurrency(base + fee);
   };
 
   // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
@@ -2102,7 +2102,7 @@ export default function POS() {
             changeLeft = roundCurrency(changeLeft - deducted);
             if (amt <= 0) continue;
           }
-          const net = isCardMethod(entry.method) ? roundCurrency(amt - computeCardFee(amt, entry.method, companySettings)) : amt;
+          const net = isCardMethod(entry.method) ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings)) : amt;
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
       } else {

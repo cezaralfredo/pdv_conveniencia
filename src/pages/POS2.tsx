@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   getProducts, getCustomers, getCurrentRegister, getCurrentUser, getCompanySettings,
-  getSales, submitCheckout, computeCardFee, adjustCustomerCredit, saveCustomerFast, hasPermission,
+  getSales, submitCheckout, computeCardFee, extractCardFeeFromGross, adjustCustomerCredit, saveCustomerFast, hasPermission,
   adjustProductStock, saveOrderFast, getOrders,
   Product, Customer, SaleItem, Sale, CashFlow, Order,
 } from '@/store/data';
@@ -377,7 +377,7 @@ export default function POS2() {
     const isSplit = activeEntries.length >= 2;
     const primaryMethod: PaymentMethod = isFiado ? 'Pagar Depois' : (activeEntries[0]?.method || 'Dinheiro');
 
-    const cardFeeTotal = roundCurrency(activeEntries.reduce((s, e) => s + computeCardFee(parseCurrency(e.amount), e.method, companySettings), 0));
+    const cardFeeTotal = roundCurrency(activeEntries.reduce((s, e) => s + extractCardFeeFromGross(parseCurrency(e.amount), e.method, companySettings), 0));
 
     const newSale: Sale = {
       id: generateId(),
@@ -413,7 +413,7 @@ export default function POS2() {
           changeLeft = roundCurrency(changeLeft - deducted);
           if (amt <= 0) continue;
         }
-        const net = isCardMethod(entry.method) ? roundCurrency(amt - computeCardFee(amt, entry.method, companySettings)) : amt;
+        const net = isCardMethod(entry.method) ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings)) : amt;
         cashFlowEntries.push({
           id: generateId(), type: 'in', amount: net, description: `Venda PDV2 - ${entry.method}`,
           date: new Date().toISOString(), registerId: currentRegister.id, paymentMethod: entry.method,
