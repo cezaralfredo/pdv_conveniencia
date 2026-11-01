@@ -238,29 +238,31 @@ export default function Layout() {
       )}
 
       {/* Mobile Header */}
-      <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-mr-red text-white flex items-center justify-between px-4 shadow-md z-30">
-        <div className="flex items-center gap-2 overflow-hidden min-w-0">
-          <div className="w-8 h-8 bg-mr-yellow rounded-full flex items-center justify-center shrink-0 overflow-hidden">
-            {companySettings?.logoUrl ? (
-              <img src={companySettings.logoUrl} alt="Logo" className="w-full h-full object-cover" />
-            ) : (
-              <Beer className="w-5 h-5 text-mr-red" />
-            )}
+      <div className="md:hidden fixed top-0 left-0 right-0 bg-mr-red text-white shadow-md z-30 pt-safe">
+        <div className="h-14 flex items-center justify-between px-4">
+          <div className="flex items-center gap-2 overflow-hidden min-w-0">
+            <div className="w-8 h-8 bg-mr-yellow rounded-full flex items-center justify-center shrink-0 overflow-hidden">
+              {companySettings?.logoUrl ? (
+                <img src={companySettings.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+              ) : (
+                <Beer className="w-5 h-5 text-mr-red" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-mr-yellow truncate">{companySettings?.name || 'MR Bebidas'}</h1>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold text-mr-yellow truncate">{companySettings?.name || 'MR Bebidas'}</h1>
-          </div>
+          {hasPermission('configuracoes') && (
+            <button
+              onClick={toggleCatalog}
+              disabled={isTogglingCatalog}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-medium border border-white/20 text-white transition-all shrink-0 disabled:opacity-60`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-400' : 'bg-red-400'}`} />
+              {companySettings?.catalogOnline !== false ? 'Online' : 'Offline'}
+            </button>
+          )}
         </div>
-        {hasPermission('configuracoes') && (
-          <button
-            onClick={toggleCatalog}
-            disabled={isTogglingCatalog}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-medium border border-white/20 text-white transition-all shrink-0 disabled:opacity-60`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-400' : 'bg-red-400'}`} />
-            {companySettings?.catalogOnline !== false ? 'Online' : 'Offline'}
-          </button>
-        )}
       </div>
 
       {/* Mobile Menu Overlay */}
@@ -324,7 +326,7 @@ export default function Layout() {
                 })}
               </nav>
 
-              <div className="p-6 bg-gray-50 border-t border-gray-100">
+              <div className="p-6 bg-gray-50 border-t border-gray-100 pb-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+1rem))]">
                 <button
                   onClick={handleLogout}
                   className="flex items-center justify-center gap-3 px-4 py-4 w-full rounded-sm bg-white border border-gray-300 text-red-600 font-medium active:scale-95 transition-transform"
@@ -339,7 +341,7 @@ export default function Layout() {
 
       {/* Main Content Area */}
       <main className={cn(
-        "flex-1 flex flex-col h-full overflow-hidden relative pt-16 md:pt-0",
+        "flex-1 flex flex-col h-full overflow-hidden relative mobile-header-spacing",
         !isProductFormRoute && !isPdvRoute && "main-mobile-pb"
       )}>
         {/* Barra de progresso sutil enquanto sync inicial não terminou */}
@@ -443,7 +445,7 @@ export default function Layout() {
         {/* Mobile Bottom Navigation — some no cadastro/edição de produto
             e no PDV (que possui controles e finalização próprios) */}
         {!isProductFormRoute && !isPdvRoute && (
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex justify-around items-center h-20 pb-safe z-40 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] px-2">
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex justify-around items-end pt-1 pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.35rem))] z-40 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] px-2">
           {filteredBottomNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;
@@ -453,23 +455,23 @@ export default function Layout() {
                 <button
                   key={item.name}
                   onClick={() => setIsMobileMenuOpen(true)}
-                  className={cn('flex flex-col items-center justify-center flex-1 h-full space-y-1 transition-colors', isMobileMenuOpen ? 'text-mr-red' : 'text-gray-400')}
+                  className={cn('flex flex-col items-center justify-center flex-1 py-1 transition-colors', isMobileMenuOpen ? 'text-mr-red' : 'text-gray-400')}
                 >
-                  <div className={cn('p-2 rounded-xl transition-all duration-200', isMobileMenuOpen ? 'bg-mr-red/5' : 'bg-transparent')}>
-                    <Icon size={24} />
+                  <div className={cn('p-1 rounded-xl transition-all duration-200', isMobileMenuOpen ? 'bg-mr-red/5' : 'bg-transparent')}>
+                    <Icon size={22} />
                   </div>
-                  <span className="text-[10px] font-medium uppercase tracking-tighter">{item.name}</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-tight leading-none mt-1">{item.name}</span>
                 </button>
               );
             }
 
             if (item.isFab) {
               return (
-                <Link key={item.path} to={item.path} className="flex flex-col items-center justify-center -mt-10 relative">
-                  <div className={cn('w-16 h-16 rounded-full flex items-center justify-center shadow-xl transition-all active:scale-90', isActive ? 'bg-mr-yellow text-mr-red ring-4 ring-white' : 'bg-mr-red text-white ring-4 ring-white')}>
-                    <Icon size={32} strokeWidth={2.5} />
+                <Link key={item.path} to={item.path} className="flex flex-col items-center justify-center -mt-7 relative px-2 shrink-0">
+                  <div className={cn('w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-all active:scale-90', isActive ? 'bg-mr-yellow text-mr-red ring-4 ring-white' : 'bg-mr-red text-white ring-4 ring-white')}>
+                    <Icon size={28} strokeWidth={2.5} />
                   </div>
-                  <span className={cn('text-[10px] font-medium uppercase tracking-widest mt-2', isActive ? 'text-mr-red' : 'text-gray-500')}>{item.name}</span>
+                  <span className={cn('text-[10px] font-bold uppercase tracking-widest leading-none mt-1.5', isActive ? 'text-mr-red' : 'text-gray-500')}>{item.name}</span>
                 </Link>
               );
             }
@@ -484,15 +486,15 @@ export default function Layout() {
                     window.location.href = item.path;
                   }
                 }}
-                className={cn('flex flex-col items-center justify-center flex-1 h-full space-y-1 transition-colors', isActive ? 'text-mr-red' : 'text-gray-400')}
+                className={cn('flex flex-col items-center justify-center flex-1 py-1 transition-colors', isActive ? 'text-mr-red' : 'text-gray-400')}
               >
-                <div className={cn('relative p-2 rounded-xl transition-all duration-200', isActive ? 'bg-mr-red/5' : 'bg-transparent')}>
-                  <Icon size={24} strokeWidth={isActive ? 2.5 : 2} />
+                <div className={cn('relative p-1 rounded-xl transition-all duration-200', isActive ? 'bg-mr-red/5' : 'bg-transparent')}>
+                  <Icon size={22} strokeWidth={isActive ? 2.5 : 2} />
                   {item.path === '/painel/pedidos' && awaitingConfirmationCount > 0 && (
                     <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" aria-hidden />
                   )}
                 </div>
-                <span className="text-[10px] font-medium uppercase tracking-tighter">{item.name}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-tight leading-none mt-1">{item.name}</span>
               </Link>
             );
           })}

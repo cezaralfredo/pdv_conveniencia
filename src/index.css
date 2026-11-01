@@ -29,13 +29,22 @@
 }
 
 @layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
   .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: max(0.75rem, calc(0.75rem + env(safe-area-inset-bottom, 0px)));
+  }
+  .mobile-header-spacing {
+    padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
   .main-mobile-pb {
     padding-bottom: max(5rem, calc(5rem + env(safe-area-inset-bottom, 0px)));
   }
   @media (min-width: 768px) {
+    .mobile-header-spacing {
+      padding-top: 0;
+    }
     .main-mobile-pb {
       padding-bottom: 0;
     }
