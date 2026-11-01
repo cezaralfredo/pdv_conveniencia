@@ -1976,7 +1976,7 @@ export default function Catalog() {
           <div role="dialog" aria-modal="true" aria-label={selectedProduct.name} className="cat-sheet relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl md:w-[680px] md:max-w-2xl md:rounded-[28px]" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
             <button type="button" onClick={() => setSelectedProduct(null)} aria-label="Fechar" className="absolute right-3.5 top-3.5 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow text-zinc-800 hover:bg-white"><X className="h-5 w-5" /></button>
             <div className="flex flex-col overflow-auto md:flex-row">
-              <div className="flex h-64 w-full items-center justify-center bg-gradient-to-b from-[#fafaf8] to-[#f2f1ed] p-4 md:h-auto md:min-h-[320px] md:w-72 md:shrink-0">
+              <div className="flex h-64 w-full items-center justify-center bg-white p-4 md:h-auto md:min-h-[320px] md:w-72 md:shrink-0">
                 {selectedProduct.imageUrl ? (
                   // Foto do card (já baixada) aparece na hora; a versão grande
                   // entra por cima assim que chega — sem tela carregando
@@ -1988,7 +1988,7 @@ export default function Catalog() {
                       alt=""
                       aria-hidden="true"
                       onError={hideBrokenImg}
-                      className="absolute inset-0 h-full w-full object-contain mix-blend-multiply"
+                      className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-200 ${bigImageReady === selectedProduct.id ? 'opacity-0' : 'opacity-100'}`}
                     />
                     <img
                       key={selectedProduct.id}
@@ -1997,7 +1997,7 @@ export default function Catalog() {
                       decoding="async"
                       onLoad={() => setBigImageReady(selectedProduct.id)}
                       onError={hideBrokenImg}
-                      className={`absolute inset-0 h-full w-full object-contain mix-blend-multiply transition-opacity duration-200 ${bigImageReady === selectedProduct.id ? 'opacity-100' : 'opacity-0'}`}
+                      className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-200 ${bigImageReady === selectedProduct.id ? 'opacity-100' : 'opacity-0'}`}
                     />
                   </div>
                 ) : <Package className="h-16 w-16 text-stone-300" />}
