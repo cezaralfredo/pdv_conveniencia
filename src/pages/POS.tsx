@@ -149,8 +149,12 @@ export default function POS() {
   // Derived payment state (drop-in replacements for the old individual useState variables)
   const paymentMethod = isFiado ? 'Pagar Depois' as const : paymentEntries[0].method;
   const paymentMethod2 = paymentEntries[1]?.method ?? 'Dinheiro';
-  const isSplitPayment = paymentEntries.filter(e => parseCurrency(e.amount) > 0).length >= 2;
-  const splitAmount1 = paymentEntries[0]?.amount ?? '';
+  const isSplitPayment = useMemo(() => {
+    return paymentEntries.filter((e, i) => parseCurrency(e.amount) > 0 || (i === 0 && e.method === 'Dinheiro' && parseCurrency(amountReceived) > 0)).length >= 2;
+  }, [paymentEntries, amountReceived]);
+  const splitAmount1 = (paymentEntries[0]?.method === 'Dinheiro' && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) > 0)
+    ? amountReceived
+    : (paymentEntries[0]?.amount ?? '');
   const splitAmount2 = paymentEntries[1]?.amount ?? '';
   const deliveryFeeParsed = useMemo(() => parseCurrency(deliveryFee) || 0, [deliveryFee]);
   const discountParsed = useMemo(() => parseCurrency(discount) || 0, [discount]);
@@ -172,7 +176,15 @@ export default function POS() {
   // cálculo de checkout, desconto ou total real da venda.
   const cartItemsSubtotal = useMemo(() => roundCurrency(cart.reduce((sum, item) => sum + getItemLineTotal(item), 0)), [cart]);
   const totalItems = useMemo(() => cart.reduce((sum, item) => sum + (item.isWeighted ? 1 : item.quantity), 0), [cart]);
-  const totalEntered = useMemo(() => roundCurrency(paymentEntries.reduce((s, e) => s + parseCurrency(e.amount), 0)), [paymentEntries]);
+  const totalEntered = useMemo(() => {
+    return roundCurrency(paymentEntries.reduce((s, e, i) => {
+      let amt = parseCurrency(e.amount);
+      if (amt <= 0 && e.method === 'Dinheiro' && i === 0 && parseCurrency(amountReceived) > 0) {
+        amt = parseCurrency(amountReceived);
+      }
+      return s + amt;
+    }, 0));
+  }, [paymentEntries, amountReceived]);
   const remainder = useMemo(() => roundCurrency(Math.max(0, totalToPay - totalEntered)), [totalToPay, totalEntered]);
   const amountReceivedNum = useMemo(() => parseCurrency(amountReceived), [amountReceived]);
   const ENTRY_COLORS = [
@@ -182,24 +194,100 @@ export default function POS() {
     { border: 'border-green-400', text: 'text-green-700', bg: 'bg-green-50' },
     { border: 'border-rose-400', text: 'text-rose-700', bg: 'bg-rose-50' },
   ] as const;
+  const isCardMethod = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
+
+  // Config de taxa por forma de cartão (tipo + valor), lida das configurações
+  const cardFeeConfig = (method: string) => {
+    const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (m === 'debito') return { type: companySettings?.debitoFeeType, val: companySettings?.debitoFeeValue || 0 };
+    if (m === 'credito') return { type: companySettings?.creditoFeeType, val: companySettings?.creditoFeeValue || 0 };
+    if (m === 'credito parcelado') return { type: companySettings?.parceladoFeeType, val: companySettings?.parceladoFeeValue || 0 };
+    return null;
+  };
+
+  // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
+  // (repasse). Ex.: base R$ 118,27 e crédito 3,09% → R$ 121,92 (taxa R$ 3,65).
+  const grossChargeFor = (method: string, base: number) => {
+    if (base <= 0) return 0;
+    const fee = computeCardFee(base, method, companySettings);
+    return roundCurrency(base + fee);
+  };
+
+  // Base restante a cobrir (sem taxa), considerando o que já foi digitado
+  // (cada forma com valor cobre valor − taxa da própria forma)
+  const remainingBaseToCover = () => {
+    let baseCovered = paymentEntries.reduce((s, e, i) => {
+      let amt = parseCurrency(e.amount);
+      if (amt <= 0 && e.method === 'Dinheiro' && i === 0 && parseCurrency(amountReceived) > 0) {
+        amt = parseCurrency(amountReceived);
+      }
+      return amt > 0 ? s + (amt - extractCardFeeFromGross(amt, e.method, companySettings)) : s;
+    }, 0);
+    return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
+  };
+
+  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
+  // JÁ com a taxa embutida (repasse).
+  const cardChargeForRemaining = (method: string) => {
+    if (!cardFeeConfig(method)) return 0;
+    const remainingBase = remainingBaseToCover();
+    if (remainingBase <= 0.005) return 0;
+    return grossChargeFor(method, remainingBase);
+  };
+
+  const calculateSecondLegAmount = (method2: string, amount1Str: string) => {
+    const val1 = parseCurrency(amount1Str);
+    const m1 = paymentEntries[0]?.method || 'Pix';
+    const fee1 = isCardMethod(m1) ? extractCardFeeFromGross(val1, m1, companySettings) : 0;
+    const base1 = Math.max(0, val1 - fee1);
+    const netTotalBase = Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid);
+    const remainingBase = Math.max(0, netTotalBase - base1);
+    if (remainingBase <= 0.005) return 0;
+    return cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase) : remainingBase;
+  };
+
   // Compat setters used throughout the component
   const setPaymentMethod = (m: typeof paymentMethod) => {
     if (m === 'Pagar Depois') { setIsFiado(true); return; }
     setIsFiado(false);
-    setPaymentEntries(prev => [{ method: m, amount: prev[0].amount }, ...prev.slice(1)]);
+    setPaymentEntries(prev => {
+      const first = { method: m, amount: prev[0]?.amount || '' };
+      if (prev.length >= 2) {
+        const secondMethod = prev[1]?.method ?? 'Dinheiro';
+        const rest = calculateSecondLegAmount(secondMethod, first.amount);
+        const second = { method: secondMethod, amount: rest > 0 ? formatPaymentEntryAmount(rest) : (prev[1]?.amount ?? '') };
+        return [first, second];
+      }
+      return [first];
+    });
   };
   const setPaymentMethod2 = (m: PaymentKey) => {
-    setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, method: m } : e) : [...prev, { method: m, amount: '' }]);
+    setPaymentEntries(prev => {
+      const first = prev[0] || { method: 'Pix', amount: '' };
+      const rest = calculateSecondLegAmount(m, splitAmount1);
+      const second = { method: m, amount: rest > 0 ? formatPaymentEntryAmount(rest) : (prev[1]?.amount ?? '') };
+      return [first, second];
+    });
   };
   const setIsSplitPayment = (v: boolean | ((prev: boolean) => boolean)) => {
     setPaymentEntries(prev => {
       const cur = prev.filter(e => parseCurrency(e.amount) > 0).length >= 2;
       const next = typeof v === 'function' ? v(cur) : v;
       if (!next) return [{ method: prev[0].method, amount: '' }];
-      return prev.length < 2 ? [...prev, { method: 'Dinheiro' as PaymentKey, amount: '' }] : prev;
+      const m2 = prev[1]?.method ?? 'Dinheiro';
+      const rest = calculateSecondLegAmount(m2, prev[0]?.amount || '');
+      return prev.length < 2 ? [...prev, { method: m2, amount: rest > 0 ? formatPaymentEntryAmount(rest) : '' }] : prev;
     });
   };
-  const setSplitAmount1 = (a: string) => setPaymentEntries(prev => [{ ...prev[0], amount: a }, ...prev.slice(1)]);
+  const setSplitAmount1 = (a: string) => {
+    setPaymentEntries(prev => {
+      const first = { ...prev[0], amount: a };
+      const secondMethod = prev[1]?.method ?? 'Dinheiro';
+      const rest = calculateSecondLegAmount(secondMethod, a);
+      const second = { method: secondMethod, amount: rest > 0 ? formatPaymentEntryAmount(rest) : (prev[1]?.amount ?? '') };
+      return [first, second];
+    });
+  };
   const setSplitAmount2 = (a: string) => setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, amount: a } : e) : [...prev, { method: 'Dinheiro' as PaymentKey, amount: a }]);
   const formatPaymentEntryAmount = (value: number) =>
     roundCurrency(Math.max(0, value)).toFixed(2).replace('.', ',');
@@ -207,7 +295,7 @@ export default function POS() {
     const preservedAmount = primaryEntry.amount || '';
     if (primaryEntry.method === 'Dinheiro') {
       setAmountReceived(preservedAmount);
-      setPaymentEntries([{ method: primaryEntry.method, amount: '' }]);
+      setPaymentEntries([{ method: primaryEntry.method, amount: preservedAmount }]);
       return;
     }
     setAmountReceived('');
@@ -232,7 +320,10 @@ export default function POS() {
     const entryIdx = paymentEntries.findIndex(e => e.method === focusedKey);
     const isPrimary = entryIdx === 0;
     if (focusedKey === 'Dinheiro' && isPrimary && !isSplitPayment) {
-      setAmountReceived(amountStr); setAddChangeAsCredit(false); return;
+      setAmountReceived(amountStr);
+      setPaymentEntries(prev => prev.map((en, i) => i === 0 ? { ...en, amount: amountStr } : en));
+      setAddChangeAsCredit(false);
+      return;
     }
     if (focusedKey === 'Dinheiro' && entryIdx < 0) {
       // Se já existe outra forma com valor (split em andamento), adiciona o
@@ -246,58 +337,28 @@ export default function POS() {
         });
         return;
       }
-      setAmountReceived(amountStr); setPaymentEntries([{ method: 'Dinheiro', amount: '' }]); return;
+      setAmountReceived(amountStr);
+      setPaymentEntries([{ method: 'Dinheiro', amount: amountStr }]);
+      return;
     }
     if (entryIdx >= 0) {
       setPaymentEntries(prev => prev.map((en, i) => i === entryIdx ? { ...en, amount: amountStr } : en));
     } else {
       if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
-        setAmountReceived(''); setPaymentEntries([{ method: focusedKey, amount: amountStr }]);
+        setAmountReceived(focusedKey === 'Dinheiro' ? amountStr : '');
+        setPaymentEntries([{ method: focusedKey, amount: amountStr }]);
       } else {
         setPaymentEntries(prev => {
-          const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
+          const me = prev.map((en, i) => {
+            if (i === 0 && en.method === 'Dinheiro' && !parseCurrency(en.amount) && parseCurrency(amountReceived) > 0) {
+              return { ...en, amount: amountReceived };
+            }
+            return en;
+          }).filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
           return [...me, { method: focusedKey, amount: amountStr }];
         });
       }
     }
-  };
-
-  // Config de taxa por forma de cartão (tipo + valor), lida das configurações
-  const cardFeeConfig = (method: string) => {
-    const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    if (m === 'debito') return { type: companySettings?.debitoFeeType, val: companySettings?.debitoFeeValue || 0 };
-    if (m === 'credito') return { type: companySettings?.creditoFeeType, val: companySettings?.creditoFeeValue || 0 };
-    if (m === 'credito parcelado') return { type: companySettings?.parceladoFeeType, val: companySettings?.parceladoFeeValue || 0 };
-    return null;
-  };
-
-  // Base restante a cobrir (sem taxa), considerando o que já foi digitado
-  // (cada forma com valor cobre valor − taxa da própria forma)
-  const remainingBaseToCover = () => {
-    let baseCovered = paymentEntries.reduce((s, e) => {
-      const amt = parseCurrency(e.amount);
-      return amt > 0 ? s + (amt - extractCardFeeFromGross(amt, e.method, companySettings)) : s;
-    }, 0);
-    const dinPrimary = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
-    if (dinPrimary) baseCovered += parseCurrency(amountReceived);
-    return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
-  };
-
-  // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
-  // (repasse). Ex.: base R$ 118,27 e crédito 3,09% → R$ 121,92 (taxa R$ 3,65).
-  const grossChargeFor = (method: string, base: number) => {
-    if (base <= 0) return 0;
-    const fee = computeCardFee(base, method, companySettings);
-    return roundCurrency(base + fee);
-  };
-
-  // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
-  // JÁ com a taxa embutida (repasse).
-  const cardChargeForRemaining = (method: string) => {
-    if (!cardFeeConfig(method)) return 0;
-    const remainingBase = remainingBaseToCover();
-    if (remainingBase <= 0.005) return 0;
-    return grossChargeFor(method, remainingBase);
   };
 
   // Clique (ou Enter) numa forma de pagamento: preenche o campo com o valor
@@ -307,7 +368,7 @@ export default function POS() {
   const fillPaymentMethod = (key: PaymentKey) => {
     const dinPrimary = key === 'Dinheiro' && paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
     const currentVal = dinPrimary
-      ? parseCurrency(amountReceived)
+      ? (parseCurrency(amountReceived) || parseCurrency(paymentEntries[0]?.amount))
       : parseCurrency(paymentEntries.find(e => e.method === key)?.amount || '');
     if (currentVal > 0) return;
 
@@ -324,7 +385,7 @@ export default function POS() {
       const switched = grossChargeFor(key, fullBase);
       if (key === 'Dinheiro') {
         setAmountReceived(formatPaymentEntryAmount(switched));
-        setPaymentEntries([{ method: 'Dinheiro', amount: '' }]);
+        setPaymentEntries([{ method: 'Dinheiro', amount: formatPaymentEntryAmount(switched) }]);
         setAddChangeAsCredit(false);
       } else {
         setAmountReceived('');
@@ -338,7 +399,7 @@ export default function POS() {
     if (key === 'Dinheiro' && nothingTypedYet) {
       // Dinheiro como forma única usa amountReceived (permite receber a mais e dar troco)
       setAmountReceived(formatPaymentEntryAmount(charge));
-      setPaymentEntries([{ method: 'Dinheiro', amount: '' }]);
+      setPaymentEntries([{ method: 'Dinheiro', amount: formatPaymentEntryAmount(charge) }]);
       setAddChangeAsCredit(false);
       setPendingPaymentSelectAllKey(key);
       return;
@@ -1848,14 +1909,21 @@ export default function POS() {
     const toPayCents = Math.round(totalToPay * 100);
 
     if (paymentMethod === 'Dinheiro' && !isSplitPayment) {
-      const received = parseCurrency(amountReceived);
+      const received = parseCurrency(amountReceived) || parseCurrency(paymentEntries[0]?.amount);
       if (Math.round(received * 100) < toPayCents) {
         return invalid('Valor recebido é menor que o total da venda!');
       }
     }
 
     const enteredCents = Math.round(totalEntered * 100);
-    const cashEnteredCents = Math.round(paymentEntries.reduce((s, e) => s + (e.method === 'Dinheiro' ? parseCurrency(e.amount) : 0), 0) * 100);
+    const cashEntered = paymentEntries.reduce((s, e, i) => {
+      let amt = e.method === 'Dinheiro' ? parseCurrency(e.amount) : 0;
+      if (amt <= 0 && e.method === 'Dinheiro' && i === 0 && parseCurrency(amountReceived) > 0) {
+        amt = parseCurrency(amountReceived);
+      }
+      return s + amt;
+    }, 0);
+    const cashEnteredCents = Math.round(cashEntered * 100);
     if (enteredCents > 0 && enteredCents < toPayCents) {
       return invalid(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(totalToPay)}). Faltam ${formatCurrency((toPayCents - enteredCents) / 100)}.`);
     }
@@ -1873,7 +1941,14 @@ export default function POS() {
       }
     }
 
-    const activeEntries = paymentEntries.filter(e => parseCurrency(e.amount) > 0);
+    const activeEntries = paymentEntries
+      .map((e, i) => {
+        if (e.method === 'Dinheiro' && i === 0 && parseCurrency(e.amount) <= 0 && parseCurrency(amountReceived) > 0) {
+          return { ...e, amount: amountReceived };
+        }
+        return e;
+      })
+      .filter(e => parseCurrency(e.amount) > 0);
     // Método efetivo vem da(s) forma(s) que TÊM valor — não de uma forma
     // pré-selecionada vazia (senão uma venda no débito era gravada como "Pix").
     // Sem entradas com valor (dinheiro puro / fiado), usa o método primário.
@@ -3042,9 +3117,20 @@ export default function POS() {
                             <button key={m} onClick={() => setPaymentMethod2(m)} className={`py-1.5 text-xs font-medium rounded-lg border transition-all ${paymentMethod2 === m ? 'bg-blue-500 border-blue-500 text-white' : 'bg-blue-950 border-blue-700 text-blue-200 hover:border-blue-400 hover:text-blue-100'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
                           ))}
                         </div>
-                        <div className="flex items-center justify-between px-3 py-2 bg-blue-950 rounded-lg border border-blue-700">
-                          <span className="text-xs text-blue-300">Restante</span>
-                          <span className="font-bold text-blue-200">{formatCurrency(Math.max(0, total - parseCurrency(splitAmount1 || '0')))}</span>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">R$</span>
+                          <Input
+                            type="text"
+                            inputMode="numeric"
+                            className="w-full h-10 pl-10 rounded-lg border-blue-700 bg-white font-bold focus:ring-2 focus:ring-blue-400 focus:border-transparent"
+                            value={splitAmount2 || ''}
+                            onChange={(e) => setSplitAmount2(formatCurrencyInput(e.target.value))}
+                            placeholder={formatPaymentEntryAmount(Math.max(0, totalToPay - parseCurrency(splitAmount1 || '0')))}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between px-3 py-1.5 bg-blue-950 rounded-lg border border-blue-700">
+                          <span className="text-xs text-blue-300">Restante calculado</span>
+                          <span className="font-bold text-blue-200">{formatCurrency(Math.max(0, totalToPay - parseCurrency(splitAmount1 || '0')))}</span>
                         </div>
                       </div>
                     </div>
@@ -5196,13 +5282,19 @@ export default function POS() {
                   let handleChange: React.ChangeEventHandler<HTMLInputElement>;
                   if (isActive) {
                     if (isPrimary && !isSplitPayment && key === 'Dinheiro') {
-                      value = amountReceived || '';
-                      handleChange = (e) => { setAmountReceived(formatCurrencyInput(e.target.value)); setAddChangeAsCredit(false); };
+                      value = amountReceived || paymentEntries[0]?.amount || '';
+                      handleChange = (e) => {
+                        const formatted = formatCurrencyInput(e.target.value);
+                        setAmountReceived(formatted);
+                        setPaymentEntries(prev => prev.map((en, i) => i === 0 ? { ...en, amount: formatted } : en));
+                        setAddChangeAsCredit(false);
+                      };
                     } else {
-                      value = paymentEntries[entryIdx].amount || '';
+                      value = paymentEntries[entryIdx].amount || (isPrimary && key === 'Dinheiro' ? amountReceived : '') || '';
                       handleChange = (e) => {
                         const v = formatCurrencyInput(e.target.value);
                         setPaymentEntries(prev => prev.map((en, i) => i === entryIdx ? { ...en, amount: v } : en));
+                        if (isPrimary && key === 'Dinheiro') setAmountReceived(v);
                       };
                     }
                   } else {
@@ -5211,20 +5303,26 @@ export default function POS() {
                       const v = formatCurrencyInput(e.target.value);
                       if (!v) return;
                       if (paymentEntries.length === 1 && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) <= 0) {
-                        if (key === 'Dinheiro') { setAmountReceived(v); setPaymentEntries([{ method: key, amount: '' }]); }
-                        else { setAmountReceived(''); setPaymentEntries([{ method: key, amount: v }]); }
+                        setAmountReceived(key === 'Dinheiro' ? v : '');
+                        setPaymentEntries([{ method: key, amount: v }]);
                         return;
                       }
                       setPaymentEntries(prev => {
-                        const me = prev.filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
+                        const me = prev.map((en, i) => {
+                          if (i === 0 && en.method === 'Dinheiro' && !parseCurrency(en.amount) && parseCurrency(amountReceived) > 0) {
+                            return { ...en, amount: amountReceived };
+                          }
+                          return en;
+                        }).filter((en, i) => i === 0 || parseCurrency(en.amount) > 0);
                         return [...me, { method: key, amount: v }];
                       });
                     };
                   }
 
-                  const hasAmount = isActive && (key === 'Dinheiro' && !isSplitPayment && isPrimary
-                    ? parseCurrency(amountReceived) > 0
-                    : parseCurrency(paymentEntries[entryIdx]?.amount || '') > 0);
+                  const hasAmount = isActive && (
+                    parseCurrency(paymentEntries[entryIdx]?.amount || '') > 0 ||
+                    (key === 'Dinheiro' && isPrimary && parseCurrency(amountReceived) > 0)
+                  );
 
                   return (
                     <div
@@ -5309,7 +5407,7 @@ export default function POS() {
               {/* Faltam / Troco / Completo */}
               {(() => {
                 const dinSingle = paymentEntries[0]?.method === 'Dinheiro' && !isSplitPayment;
-                const effectiveEntered = dinSingle ? amountReceivedNum : totalEntered;
+                const effectiveEntered = dinSingle ? (amountReceivedNum || parseCurrency(paymentEntries[0]?.amount)) : totalEntered;
                 const faltam = roundCurrency(Math.max(0, totalToPay - effectiveEntered));
                 const troco = roundCurrency(Math.max(0, effectiveEntered - totalToPay));
                 if (faltam > 0.005) return (

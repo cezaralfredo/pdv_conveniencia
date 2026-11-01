@@ -384,7 +384,7 @@ export default function POS2() {
       date: new Date().toISOString(),
       items: cart,
       total: totalLiquido,
-      paymentMethod: primaryMethod,
+      paymentMethod: (isSplit ? activeEntries.map(e => e.method).join(' + ') : primaryMethod) as any,
       discount: discountValue || 0,
       cardFee: cardFeeTotal > 0 ? cardFeeTotal : undefined,
       registerId: currentRegister?.id,
