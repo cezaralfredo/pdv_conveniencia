@@ -3958,8 +3958,8 @@ export default function POS() {
                 </div>
               )}
 
-              {/* Rodapé Fixo do Modal */}
-              <div className="p-3.5 bg-stone-50 border-t border-stone-200 shrink-0 space-y-2.5">
+              {/* Rodapé Fixo do Modal com safe area para botões do Android */}
+              <div className="p-3.5 bg-stone-50 border-t border-stone-200 shrink-0 space-y-2.5 pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))]">
                 <div className="flex items-center justify-between px-1">
                   <span className="text-xs font-bold text-stone-500 uppercase tracking-wide">Subtotal</span>
                   <span className="text-2xl font-black text-stone-900 tabular-nums">
@@ -4178,7 +4178,7 @@ export default function POS() {
               </div>
 
               {/* Lista de Produtos Touch */}
-              <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 pb-3">
+              <div className={`flex-1 overflow-y-auto space-y-2 pr-0.5 ${cart.length > 0 ? 'pb-28' : 'pb-6'}`}>
                 {mobileDisplayProducts.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
                     <Package className="w-12 h-12 text-stone-400 mb-2" />
@@ -4278,7 +4278,7 @@ export default function POS() {
             </div>
           ) : (
             /* TAB VENDA ATUAL NO MOBILE */
-            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto space-y-3 pb-8 pr-0.5">
+            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto space-y-3 pb-[max(2.5rem,calc(env(safe-area-inset-bottom,0px)+2rem))] pr-0.5">
               {cart.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
                   <ShoppingCart className="w-14 h-14 text-stone-300 mb-3" />
@@ -4573,7 +4573,7 @@ export default function POS() {
                   </div>
 
                   {/* Botões de Ação Final */}
-                  <div className="grid grid-cols-2 gap-2.5 pt-1 pb-4">
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))]">
                     <Button
                       type="button"
                       disabled={cart.length === 0}
@@ -4981,7 +4981,7 @@ export default function POS() {
           (1280px) — faixa 768-1279px tinha os dois se sobrepondo. */}
       {/* Mobile: Barra de Resumo Flutuante quando na aba Buscar e com itens no carrinho */}
       {mobileTab === 'products' && cart.length > 0 && (
-        <div className="xl:hidden fixed bottom-2 left-2 right-2 z-40">
+        <div className="xl:hidden fixed bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] left-2 right-2 z-40">
           <button
             type="button"
             onClick={() => setMobileTab('cart')}
@@ -5445,7 +5445,7 @@ export default function POS() {
               })()}
 
               {/* Rodapé: Fiado + Concluir */}
-              <div className="px-3.5 pt-2 pb-3 shrink-0 space-y-2 border-t border-blue-800">
+              <div className="px-3.5 pt-2 pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] shrink-0 space-y-2 border-t border-blue-800">
                 {/* Fiado */}
                 {selectedCustomer && (
                   <button
