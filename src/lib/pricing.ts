@@ -68,6 +68,8 @@ export type CartItemForPricing = {
   isWeighted?: boolean;
   isWholesale?: boolean;
   isAtacarejo?: boolean;
+  overrideAuthToken?: string;
+  priceOverride?: any;
 };
 
 /** Entrada para calculatePrice. */
@@ -297,6 +299,7 @@ export function calculatePrice(input: PricingInput): PricingResult {
 export function applyUnitPriceRules<T extends CartItemForPricing>(
   items: T[],
   product: ProductPricingData,
+  preferWholesale = false,
 ): T[] {
   const sellPrice       = n(product.sellPrice);
   const wholesalePrice  = n(product.wholesalePrice);
@@ -318,9 +321,12 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
   ];
 
   // Item foi fixado manualmente (modo sem qty mínima configurada não faz auto-switch)
+  // ou teve sobrescrita manual de preço/autorização
   const isManuallyFixed = (it: CartItemForPricing): boolean =>
     (!!it.isWholesale && wholesaleMinQty === 0) ||
-    (!!it.isAtacarejo && atacarejoMinQty === 0);
+    (!!it.isAtacarejo && atacarejoMinQty === 0) ||
+    !!it.priceOverride ||
+    !!it.overrideAuthToken;
 
   // Itens sujeitos a reavaliação automática
   const relevant = items.filter(it =>
@@ -336,7 +342,7 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
 
   // Soma a quantidade total para determinar o tier correto
   const totalQty = relevant.reduce((sum, it) => sum + n(it.quantity), 0);
-  const { price: targetPrice, isWholesale, isAtacarejo } = resolveUnitPriceTier(product, totalQty);
+  const { price: targetPrice, isWholesale, isAtacarejo } = resolveUnitPriceTier(product, totalQty, preferWholesale);
 
   // Aplica o novo preço/tier a todos os itens elegíveis
   const updated = items.map(it => {
@@ -355,6 +361,8 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
       n(it.price).toFixed(4),
       it.isBox  ? '1' : '0',
       it.isKit  ? '1' : '0',
+      it.overrideAuthToken || 'none',
+      it.priceOverride ? JSON.stringify(it.priceOverride) : 'none',
     ].join('|');
 
     const existing = merged.find(m =>
@@ -363,6 +371,8 @@ export function applyUnitPriceRules<T extends CartItemForPricing>(
         n(m.price).toFixed(4),
         m.isBox ? '1' : '0',
         m.isKit ? '1' : '0',
+        m.overrideAuthToken || 'none',
+        m.priceOverride ? JSON.stringify(m.priceOverride) : 'none',
       ].join('|') === key,
     );
 

@@ -357,6 +357,32 @@ test('applyUnitPriceRules — preço fora dos tiers conhecidos NÃO é reavaliad
   assert.equal(result[0].price, 7.0); // preço manual preservado
 });
 
+test('applyUnitPriceRules — preço alterado (ex: 6.0 quando sellPrice é 4.0) é preservado mesmo com aumento de quantidade', () => {
+  const items = [
+    makeItem({ productId: refri.id, price: 6.0, quantity: 8, name: 'Refri Alterado' }),
+  ];
+  const result = applyUnitPriceRules(items, refri);
+  assert.equal(result[0].price, 6.0); // Preço alterado pelo operador é preservado intacto
+});
+
+test('applyUnitPriceRules — item com overrideAuthToken é preservado mesmo que bata quantidade atacado', () => {
+  const items = [
+    makeItem({ productId: refri.id, price: 5.0, quantity: 10, name: 'Refri Autorizado', overrideAuthToken: 'token-123' }),
+  ];
+  const result = applyUnitPriceRules(items, refri);
+  assert.equal(result[0].price, 5.0);
+  assert.equal(result[0].overrideAuthToken, 'token-123');
+});
+
+test('applyUnitPriceRules — preferWholesale = true aplica preço de atacado direto para cliente atacado', () => {
+  const items = [
+    makeItem({ productId: refri.id, price: 8.0, quantity: 1, name: 'Refri Varejo' }),
+  ];
+  const result = applyUnitPriceRules(items, refri, true);
+  assert.equal(result[0].price, 6.5);
+  assert.equal(result[0].isWholesale, true);
+});
+
 // ---------------------------------------------------------------------------
 // calcWeightedAvgCost
 // ---------------------------------------------------------------------------

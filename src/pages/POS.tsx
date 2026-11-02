@@ -17,7 +17,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId, isSimpleProduct, shouldConfirmQuickPay, matchesSearch } from '@/lib/utils';
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
-import { calculatePrice, getDefaultPrice, suggestBetterTier, applyTierSuggestion, TierSuggestion, officialPriceForMode, priceDeviatesFromOfficial, discountExceedsThreshold } from '@/lib/pricing';
+import { calculatePrice, getDefaultPrice, applyUnitPriceRules, officialPriceForMode, priceDeviatesFromOfficial, discountExceedsThreshold } from '@/lib/pricing';
 import { BeerType, BEER_TYPE_OPTIONS, detectBeerType, getBeerTypeBadge } from '@/lib/beer';
 import { toast } from 'sonner';
 
@@ -838,60 +838,7 @@ export default function POS() {
     [customers, selectedCustomer]
   );
 
-  // Sugestão de camada melhor (ex.: várias adições de varejo que juntas já
-  // bateriam atacado) — só leitura, nunca troca o preço sozinha. O operador
-  // decide clicando em "Aplicar"; ver suggestBetterTier em pricing.ts.
-  const [dismissedSuggestions, setDismissedSuggestions] = useState<Set<string>>(new Set());
-  const tierSuggestions = useMemo(() => {
-    const seenProducts = new Set<string>();
-    const result: TierSuggestion[] = [];
-    for (const item of cart) {
-      if (seenProducts.has(item.productId)) continue;
-      seenProducts.add(item.productId);
-      const product = products.find(p => p.id === item.productId);
-      if (!product) continue;
-      const suggestion = suggestBetterTier(cart, product);
-      if (!suggestion) continue;
-      const key = `${suggestion.productId}:${suggestion.suggestedPrice}`;
-      if (dismissedSuggestions.has(key)) continue;
-      result.push(suggestion);
-    }
-    return result;
-  }, [cart, products, dismissedSuggestions]);
 
-  const applySuggestion = (s: TierSuggestion) => {
-    setCart(prev => applyTierSuggestion(prev, s));
-  };
-  const dismissSuggestion = (s: TierSuggestion) => {
-    setDismissedSuggestions(prev => new Set(prev).add(`${s.productId}:${s.suggestedPrice}`));
-  };
-
-  const renderTierSuggestions = () => (
-    <>
-      {tierSuggestions.map(s => (
-        <div key={`${s.productId}:${s.suggestedPrice}`} className="mx-4 mb-3 p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-sm">
-          <p className="text-amber-200">
-            Este produto atingiu condição <strong>{s.suggestedLabel}</strong>.
-            {' '}Aplicar preço {s.suggestedLabel} e economizar <strong>{formatCurrency(s.savings)}</strong>?
-          </p>
-          <div className="flex gap-2 mt-2">
-            <button
-              onClick={() => applySuggestion(s)}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 text-amber-950 text-xs font-bold hover:bg-amber-400"
-            >
-              Aplicar
-            </button>
-            <button
-              onClick={() => dismissSuggestion(s)}
-              className="px-3 py-1.5 rounded-lg border border-amber-500/50 text-amber-200 text-xs font-bold hover:bg-amber-500/10"
-            >
-              Manter preço atual
-            </button>
-          </div>
-        </div>
-      ))}
-    </>
-  );
 
   // Sprint 2 (UX/UI) — Fase 2: atalho de pagamento rápido. Reusa
   // fillPaymentMethod (mesmo cálculo de taxa/valor do modal completo) — só
@@ -1422,10 +1369,7 @@ export default function POS() {
       }];
     }
 
-    // Preço/camada ficam congelados na linha a partir daqui — nada recalcula
-    // sozinho depois (ver suggestBetterTier/applyTierSuggestion em pricing.ts
-    // pra correção explícita quando a soma do carrinho passa a qualificar
-    // uma camada melhor).
+    nextCart = applyUnitPriceRules(nextCart, product, isWholesaleCustomer);
     setCart(nextCart);
     toast.success(`+${qty} ${product.name} adicionado`);
 
@@ -1885,12 +1829,19 @@ export default function POS() {
       return item;
     });
 
-    // Preço/camada congelados — mudar quantidade nunca reavalia sozinho.
+    if (product) {
+      nextCart = applyUnitPriceRules(nextCart, product, isWholesaleCustomer);
+    }
     setCart(nextCart);
   };
 
   const removeFromCart = (line: SaleItem) => {
-    setCart(prev => prev.filter(item => !isSameLine(item, line)));
+    const product = products.find(p => p.id === line.productId);
+    let nextCart = cart.filter(item => !isSameLine(item, line));
+    if (product) {
+      nextCart = applyUnitPriceRules(nextCart, product, isWholesaleCustomer);
+    }
+    setCart(nextCart);
   };
 
   // Validação dos valores informados no pagamento + método/troco efetivos.
@@ -2892,7 +2843,6 @@ export default function POS() {
           )}
         </AnimatePresence>
       </div>
-      {renderTierSuggestions()}
       <div className="border-t border-blue-800 bg-blue-950 z-10">
         {/* Resumo da venda — mesmo botão/toggle de sempre, só o conteúdo
             interno virou blocos (Sprint Visual 5). Regra de exibição do
@@ -4380,8 +4330,6 @@ export default function POS() {
                     ))}
                   </div>
 
-                  {renderTierSuggestions()}
-
                   {/* Cliente / Entrega / Desconto em Acordeões Touch */}
                   <div className="space-y-2 pt-1">
                     {/* Cliente */}
@@ -4707,7 +4655,6 @@ export default function POS() {
               )}
             </AnimatePresence>
           </div>
-          {renderTierSuggestions()}
         </div>
 
         {/* BARRA LATERAL (xl+): Cliente/Entrega/Desconto + Atalhos —
