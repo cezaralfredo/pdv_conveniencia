@@ -4981,29 +4981,33 @@ export default function POS() {
           (1280px) — faixa 768-1279px tinha os dois se sobrepondo. */}
       {/* Mobile: Barra de Resumo Flutuante quando na aba Buscar e com itens no carrinho */}
       {mobileTab === 'products' && cart.length > 0 && (
-        <div className="xl:hidden fixed bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] left-2 right-2 z-40">
+        <div className="xl:hidden fixed bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] left-2.5 right-2.5 z-40">
           <button
             type="button"
             onClick={() => setMobileTab('cart')}
-            className="w-full bg-gradient-to-r from-blue-900 to-blue-950 border-2 border-amber-400 text-white rounded-2xl p-3 shadow-2xl flex items-center justify-between active:scale-[0.99] transition-transform"
+            className="pos-floating-cart-bar w-full rounded-2xl p-3 flex items-center justify-between active:scale-[0.99] transition-all cursor-pointer"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-amber-400 text-blue-950 shrink-0 font-bold">
-                <ShoppingCart className="w-5 h-5" />
-                <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-blue-950">
+            <div className="flex items-center gap-3">
+              <div className="relative flex items-center justify-center w-11 h-11 rounded-xl bg-amber-400 text-zinc-950 shrink-0 font-bold shadow-xs">
+                <ShoppingCart className="w-5 h-5 text-zinc-950" />
+                <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-zinc-900">
                   {totalItems}
                 </span>
               </div>
               <div className="text-left min-w-0">
-                <p className="text-[11px] font-extrabold text-amber-300 uppercase tracking-wide leading-tight">Venda em andamento</p>
-                <p className="text-xs text-blue-200 truncate">{cart.length} {cart.length === 1 ? 'item' : 'itens'}</p>
+                <p className="pos-floating-title text-[11px] font-black uppercase tracking-wider leading-tight">
+                  Venda em andamento
+                </p>
+                <p className="pos-floating-subtitle text-xs truncate font-semibold">
+                  {cart.length} {cart.length === 1 ? 'item' : 'itens'}
+                </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="font-black text-lg text-white tabular-nums">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="pos-floating-total font-black text-lg tabular-nums tracking-tight">
                 {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
               </span>
-              <span className="bg-amber-400 text-blue-950 px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 shadow-sm">
+              <span className="pos-floating-btn px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm active:scale-95 transition-transform">
                 Ver Venda <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </div>
