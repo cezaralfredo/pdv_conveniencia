@@ -154,10 +154,10 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         create: { id: 'company', ...settingsData }
       });
 
+      purgeCatalog();
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
       if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
-      else io.emit('data:changed', { model: 'companySettings' });
-      purgeCatalog();
+      io.emit('data:changed', { model: 'companySettings' });
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
@@ -171,9 +171,10 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         update: { packagesGlobalConfig: packagesGlobalConfig || null },
         create: { id: 'company', name: 'MR Bebidas', packagesGlobalConfig: packagesGlobalConfig || null }
       });
+      purgeCatalog();
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
       if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
-      else io.emit('data:changed', { model: 'companySettings' });
+      io.emit('data:changed', { model: 'companySettings' });
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
@@ -186,9 +187,10 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         update: { priceFieldsConfig: priceFieldsConfig || null },
         create: { id: 'company', name: 'MR Bebidas', priceFieldsConfig: priceFieldsConfig || null }
       });
+      purgeCatalog();
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
       if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
-      else io.emit('data:changed', { model: 'companySettings' });
+      io.emit('data:changed', { model: 'companySettings' });
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });

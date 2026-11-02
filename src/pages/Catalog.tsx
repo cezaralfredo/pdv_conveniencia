@@ -314,9 +314,18 @@ export default function Catalog() {
     }, POLL_INTERVAL);
     const clockInterval = setInterval(() => setClockTick(t => t + 1), 60_000);
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastFetchAt >= POLL_INTERVAL) load();
+      if (document.visibilityState === 'visible') load();
     };
+    const handleFocus = () => load();
+    const handleSettingsUpdated = () => {
+      lastFetchAt = 0;
+      load();
+      loadLogo(true);
+    };
+    window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('settingsUpdated', handleSettingsUpdated);
+    window.addEventListener('companySettingsUpdated', handleSettingsUpdated);
 
     let socket: { on: (ev: string, cb: (p: any) => void) => void; disconnect: () => void } | null = null;
     import('socket.io-client').then(({ io }) => {
@@ -328,11 +337,16 @@ export default function Catalog() {
           if (model === 'companySettings') loadLogo(true);
         }
       });
-      // Terminal logado (cookie de sessão) também recebe o registro completo;
-      // mesmo assim recarrega pela rota pública — ela é que traz a foto
-      // otimizada e só os campos do catálogo.
-      socket.on('data:push', ({ model }: { model?: string }) => {
-        if (model === 'product') {
+      // Recebe push direto (terminais logados na sala auth)
+      socket.on('data:push', ({ model, record }: { model?: string; record?: any }) => {
+        if (model === 'companySettings') {
+          lastFetchAt = 0;
+          if (record) {
+            setSettings(prev => ({ ...(prev || {}), ...record }));
+          }
+          load();
+          loadLogo(true);
+        } else if (model === 'product' || model === 'products') {
           lastFetchAt = 0;
           load();
         }
@@ -342,7 +356,10 @@ export default function Catalog() {
     return () => {
       clearInterval(dataInterval);
       clearInterval(clockInterval);
+      window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+      window.removeEventListener('companySettingsUpdated', handleSettingsUpdated);
       socket?.disconnect();
     };
   }, []);

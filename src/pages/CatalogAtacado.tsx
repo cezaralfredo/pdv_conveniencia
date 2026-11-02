@@ -92,6 +92,20 @@ export default function CatalogAtacado() {
     window.addEventListener('focus', load);
 
     // Atualização em tempo real: preço alterado no admin reflete na hora,
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    const handleSettingsUpdated = () => {
+      lastFetchAt = 0;
+      load();
+      loadLogo(true);
+    };
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('settingsUpdated', handleSettingsUpdated);
+    window.addEventListener('companySettingsUpdated', handleSettingsUpdated);
+
+    // Socket.io: atualiza produtos e configurações em tempo real
     // sem esperar o polling de 60s (servidor já invalida seu cache em memória
     // antes de emitir esse evento — ver purgeCatalog() em products.routes.js)
     let socket: { on: (ev: string, cb: (p: any) => void) => void; disconnect: () => void } | null = null;
@@ -105,7 +119,14 @@ export default function CatalogAtacado() {
         }
       });
       socket.on('data:push', ({ model, action, record }: { model?: string; action?: string; record?: any }) => {
-        if (model === 'product') {
+        if (model === 'companySettings') {
+          lastFetchAt = 0;
+          if (record) {
+            setSettings(prev => ({ ...(prev || {}), ...record }));
+          }
+          load();
+          loadLogo(true);
+        } else if (model === 'product') {
           if (action === 'update' && record?.id) {
             setProducts(prev => prev.map(p => p.id === record.id ? { ...p, ...record } : p));
           } else if (action === 'delete' && record?.id) {
@@ -122,6 +143,9 @@ export default function CatalogAtacado() {
       clearInterval(dataInterval);
       clearInterval(clockInterval);
       window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('settingsUpdated', handleSettingsUpdated);
+      window.removeEventListener('companySettingsUpdated', handleSettingsUpdated);
       socket?.disconnect();
     };
   }, []);
