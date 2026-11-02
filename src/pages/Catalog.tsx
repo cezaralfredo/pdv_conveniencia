@@ -189,6 +189,7 @@ const getCategoryIcon = (category: string) => {
 };
 
 export default function Catalog() {
+  const headerRef = useRef<HTMLElement | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [shuffleSeed] = useState(() => Math.random());
@@ -498,19 +499,39 @@ export default function Catalog() {
     [products, productMap]
   );
 
+  const isKitCategoryName = (c: string) => {
+    const norm = (c || '').trim().toLowerCase();
+    return norm === 'kit' || norm === 'combos' || norm === 'combo';
+  };
+  const isKitProduct = (p: Product) => !!(p.isKit || isKitCategoryName(p.category || ''));
+
   const hasPromos = useMemo(() => visibleProducts.some(p => p.promoActive && p.promoPrice && p.promoPrice > 0), [visibleProducts]);
-  const hasKits = useMemo(() => visibleProducts.some(p => p.isKit), [visibleProducts]);
-  const categories = useMemo(() => [
-    'Todos',
-    ...(hasPromos ? ['Ofertas'] : []),
-    ...(hasKits ? ['Kit'] : []),
-    ...Array.from(new Set(visibleProducts.map(p => p.category).filter(Boolean))).sort((a, b) => {
-      const ra = categoryOrder.indexOf(String(a));
-      const rb = categoryOrder.indexOf(String(b));
-      if (ra !== rb) return (ra < 0 ? Number.MAX_SAFE_INTEGER : ra) - (rb < 0 ? Number.MAX_SAFE_INTEGER : rb);
-      return String(a).localeCompare(String(b), 'pt-BR');
-    })
-  ], [visibleProducts, hasPromos, hasKits, categoryOrder]);
+  const hasKits = useMemo(() => visibleProducts.some(isKitProduct), [visibleProducts]);
+  const categories = useMemo(() => {
+    const rawCategories = Array.from(
+      new Set(visibleProducts.map(p => p.category?.trim()).filter(Boolean) as string[])
+    ).filter(c => !isKitCategoryName(c));
+
+    const sortedCats = rawCategories.sort((a, b) => {
+      const getOrderIndex = (cat: string) => {
+        const exact = categoryOrder.indexOf(cat);
+        if (exact >= 0) return exact;
+        const upper = categoryOrder.findIndex(c => c.toUpperCase() === cat.toUpperCase());
+        return upper >= 0 ? upper : Number.MAX_SAFE_INTEGER;
+      };
+      const ra = getOrderIndex(a);
+      const rb = getOrderIndex(b);
+      if (ra !== rb) return ra - rb;
+      return a.localeCompare(b, 'pt-BR');
+    });
+
+    return [
+      'Todos',
+      ...(hasPromos ? ['Ofertas'] : []),
+      ...(hasKits ? ['Kit'] : []),
+      ...sortedCats,
+    ];
+  }, [visibleProducts, hasPromos, hasKits, categoryOrder]);
 
   // Categoria escolhida ficou sem nada disponível (último item esgotou): volta pra Todos
   useEffect(() => {
@@ -869,11 +890,11 @@ export default function Catalog() {
       more: others.length
     });
 
-    const kits = filteredProducts.filter(p => p.isKit);
+    const kits = filteredProducts.filter(isKitProduct);
     if (kits.length > 0) list.push({ key: 'Kit', title: 'Combos para hoje', deals: [], products: kits });
     for (const category of categories) {
-      if (category === 'Todos' || category === 'Ofertas' || category === 'Kit') continue;
-      const items = filteredProducts.filter(p => p.category === category);
+      if (category === 'Todos' || category === 'Ofertas' || isKitCategoryName(category)) continue;
+      const items = filteredProducts.filter(p => p.category === category && !p.isKit);
       if (items.length > 0) list.push({ key: category, title: prettyCategory(category), deals: [], products: items });
     }
     return list;
@@ -881,40 +902,82 @@ export default function Catalog() {
   }, [filteredProducts, categories, isSearching, showAllOffers]);
   const productCount = filteredProducts.length;
 
-  const blockId = (key: string) => `bloco-${key.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}`;
+  const blockId = (key: string) =>
+    `bloco-${key.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '')}`;
   const spyLockUntil = useRef(0);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
 
-  // Clique na categoria: rola até o bloco dela (Todos = topo)
+  // Clique na categoria: rola suavemente até o bloco dela com o recuo exato do cabeçalho fixo
   const goToCategory = (category: string) => {
     setSelectedCategory(category);
     spyLockUntil.current = Date.now() + 900;
     if (isSearching) setSearch('');
     requestAnimationFrame(() => {
-      if (category === 'Todos') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-      document.getElementById(blockId(category))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (category === 'Todos') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const el = document.getElementById(blockId(category));
+      if (el) {
+        const headerHeight = headerRef.current?.offsetHeight || 180;
+        const targetY = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerHeight - 12);
+        window.scrollTo({ top: targetY, behavior: 'smooth' });
+      }
     });
   };
 
-  // Destaca a categoria do bloco que está no topo da tela enquanto rola
+  // Scroll-spy: seleciona automaticamente a categoria cujo bloco está visível na tela
   useEffect(() => {
     if (isSearching || blocks.length === 0) return;
+
+    let ticking = false;
+
     const onScroll = () => {
-      if (Date.now() < spyLockUntil.current) return;
-      if (window.scrollY < 120) { setSelectedCategory('Todos'); return; }
-      let current = 'Todos';
-      for (const b of blocks) {
-        const el = document.getElementById(blockId(b.key));
-        if (el && el.getBoundingClientRect().top <= 140) current = b.key;
-      }
-      setSelectedCategory(prev => (prev === current ? prev : current));
+      if (ticking) return;
+      ticking = true;
+
+      requestAnimationFrame(() => {
+        ticking = false;
+        if (Date.now() < spyLockUntil.current) return;
+
+        // Bem no topo da página
+        if (window.scrollY < 80) {
+          setSelectedCategory('Todos');
+          return;
+        }
+
+        // Fim da página: seleciona a última categoria disponível
+        const isBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 60;
+        if (isBottom && blocks.length > 0) {
+          setSelectedCategory(blocks[blocks.length - 1].key);
+          return;
+        }
+
+        // Linha de leitura: logo abaixo do cabeçalho fixo
+        const headerHeight = headerRef.current?.offsetHeight || 180;
+        const readingLine = headerHeight + 50;
+
+        let current = blocks[0]?.key || 'Todos';
+
+        for (const b of blocks) {
+          const el = document.getElementById(blockId(b.key));
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= readingLine) {
+            current = b.key;
+          }
+        }
+
+        setSelectedCategory(prev => (prev === current ? prev : current));
+      });
     };
+
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocks, isSearching]);
 
-  // Celular: a pílula da categoria ativa fica visível na faixa do topo
+  // Celular e desktop: a pílula da categoria ativa fica sempre visível e centralizada na faixa do topo
   useEffect(() => {
     chipRefs.current.get(selectedCategory)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }, [selectedCategory]);
@@ -1293,7 +1356,7 @@ export default function Catalog() {
       `}</style>
 
       {/* ── Cabeçalho Principal (idêntico à proposta visual) ── */}
-      <header className="bg-white border-b border-stone-200/80 sticky top-0 z-30 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+      <header ref={headerRef} className="bg-white border-b border-stone-200/80 sticky top-0 z-30 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
         <div className="mx-auto max-w-[1440px] px-4 py-3 sm:py-3.5 lg:px-8">
           <div className="flex items-center justify-between gap-3 sm:gap-6">
             
@@ -1390,7 +1453,7 @@ export default function Catalog() {
             <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto cat-scroll">
               {categories.map(cat => {
                 const isOfertas = cat === 'Ofertas';
-                const isSelected = selectedCategory === cat || (selectedCategory === 'Todos' && isOfertas);
+                const isSelected = selectedCategory === cat;
                 const IconComponent = getCategoryIcon(cat);
                 return (
                   <button
@@ -1504,7 +1567,7 @@ export default function Catalog() {
                   key={block.key}
                   id={blockId(block.key)}
                   aria-label={block.title}
-                  className="scroll-mt-36"
+                  className="scroll-mt-48 sm:scroll-mt-44"
                 >
                   {/* Seção de Ofertas ("Vai de quê hoje?") */}
                   {block.key === 'Ofertas' ? (
