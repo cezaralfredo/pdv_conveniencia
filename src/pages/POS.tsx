@@ -3179,7 +3179,7 @@ export default function POS() {
 
           {/* Dropdown de resultados — só desktop xl+, no mobile renderiza direto na aba de produtos */}
           {(search.trim().length > 0 || posBeerFilter !== 'all') && !selectedProductForAdd && (
-            <div className="pos-search-results hidden xl:block absolute z-40 left-0 right-0 top-full mt-2 max-h-[460px] overflow-y-auto">
+            <div className="pos-search-results hidden xl:block absolute z-40 left-0 top-full mt-2 max-h-[min(560px,calc(100vh-140px))] overflow-y-auto">
               {filteredProducts.length === 0 ? (
                 <div className="pos-result-empty">Nenhum produto encontrado</div>
 
@@ -3191,9 +3191,9 @@ export default function POS() {
                   const lowStock = getEffectiveStock(product) <= Math.max(Number((product as any).minStock) || 0, 3);
                   // Até 3 preços já na lista: varejo (ou promo), atacado e fardo/caixa
                   const resultPrices = [
-                    { label: product.promoActive && product.promoPrice > 0 ? 'Promo' : priceLabels.retail, value: displayPrice },
-                    ...(product.wholesalePrice > 0 ? [{ label: `${priceLabels.wholesale}${product.wholesaleMinQty ? ` ${product.wholesaleMinQty}+` : ''}`, value: product.wholesalePrice }] : []),
-                    ...(product.boxPrice > 0 ? [{ label: `${product.boxType === 'caixa' ? 'Caixa' : 'Fardo'}${product.boxQuantity ? ` ${product.boxQuantity}` : ''}`, value: product.boxPrice }] : []),
+                    { label: product.promoActive && product.promoPrice > 0 ? 'Promo' : priceLabels.retail, value: displayPrice, tone: product.promoActive && product.promoPrice > 0 ? 'promo' : 'retail' },
+                    ...(product.wholesalePrice > 0 ? [{ label: `${priceLabels.wholesale}${product.wholesaleMinQty ? ` ${product.wholesaleMinQty}+` : ''}`, value: product.wholesalePrice, tone: 'wholesale' }] : []),
+                    ...(product.boxPrice > 0 ? [{ label: `${product.boxType === 'caixa' ? 'Caixa' : 'Fardo'}${product.boxQuantity ? ` ${product.boxQuantity}` : ''}`, value: product.boxPrice, tone: 'box' }] : []),
                   ].slice(0, 3);
                   return (
                     <button
@@ -3210,9 +3210,9 @@ export default function POS() {
                           {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                         </div>
                       )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <p className="pos-result-name truncate">{product.name}</p>
+                      <div className="pos-result-info">
+                        <div className="flex items-start gap-1.5 min-w-0">
+                          <p className="pos-result-name" title={product.name}>{product.name}</p>
                           {(() => {
                             const bBadge = getBeerTypeBadge(detectBeerType(product));
                             return bBadge ? (
@@ -3228,7 +3228,7 @@ export default function POS() {
                           )}
                         </div>
                         <div className="pos-result-meta">
-                          <span className={`pos-stock ${inactive || outOfStock ? 'is-off' : lowStock ? 'is-low' : 'is-ok'}`}>
+                          <span className={`pos-stock ${inactive ? 'is-off' : outOfStock ? 'is-empty' : lowStock ? 'is-low' : 'is-ok'}`}>
                             {inactive ? 'Desativado' : outOfStock ? 'Sem estoque' : product.isKit ? `${getEffectiveStock(product)} kits` : formatStockDisplay(getEffectiveStock(product), product.boxQuantity, product.isWeighted, product.boxType)}
                           </span>
                           {product.code != null && String(product.code) !== '' && <span>Cód. {product.code}</span>}
@@ -3236,7 +3236,7 @@ export default function POS() {
                       </div>
                       <div className="pos-result-prices">
                         {resultPrices.map(p => (
-                          <div key={p.label}>
+                          <div key={p.label} className={`is-${p.tone}`}>
                             <span>{p.label}</span>
                             <strong>{formatCurrency(p.value)}</strong>
                           </div>
