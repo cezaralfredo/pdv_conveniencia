@@ -711,9 +711,13 @@ type ApiFetchInit = RequestInit & {
   timeoutMs?: number;
 };
 
-// Electron: URL base do servidor da loja selecionada (vazio no browser normal)
+// Electron com cópia embutida (file://, instaladores antigos): URL base do servidor.
+// No navegador e no app desktop v1.1+ (que abre o site direto) fica vazio → mesma origem.
 const API_BASE: string = (() => {
-  try { return (window as any).electronAPI?.apiBase ?? ''; } catch { return ''; }
+  try {
+    if (window.location.protocol !== 'file:') return '';
+    return (window as any).electronAPI?.apiBase ?? '';
+  } catch { return ''; }
 })();
 
 export const apiFetch = async (input: RequestInfo | URL, init: ApiFetchInit = {}) => {

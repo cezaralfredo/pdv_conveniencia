@@ -1,19 +1,39 @@
 'use strict';
 
+// App desktop Geladão Sul (v1.1+).
+//
+// O app abre o SITE direto (https://geladaosul.com.br/painel) em vez de levar
+// uma cópia embutida do sistema: todo deploy (git push) chega no app sem
+// reinstalar. O Electron só acrescenta o que o navegador não faz:
+//   - impressão silenciosa na térmica escolhida (print-html / silent-print)
+//   - captura do comprovante em PNG com o Chromium real (capture-receipt-png)
+//   - janela própria, atalho na área de trabalho, tela de "sem conexão"
+
 const { app, BrowserWindow, shell, ipcMain, dialog, Menu } = require('electron');
-const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs   = require('fs');
 
-let mainWindow    = null;
-let selectorWindow = null;
-let selectedPrinter = null;
-let currentApiBase  = '';
+const DEFAULT_URL = 'https://geladaosul.com.br/painel';
+// `npm run electron:dev` passa --dev: abre o Vite local em vez do site
+const IS_DEV = process.argv.includes('--dev');
+const START_URL = IS_DEV ? 'http://localhost:3000/painel' : loadStartUrl();
+const START_ORIGIN = new URL(START_URL).origin;
 
-// ─── lojas disponíveis ────────────────────────────────────────────────────────
-const STORES = [
-  { id: 'geladaosul', name: 'Geladão Sul', url: 'https://geladaosul.com.br/painel', icon: '🍦' },
-];
+let mainWindow   = null;
+let splashWindow = null;
+let selectedPrinter = null;
+
+// ─── URL do sistema ──────────────────────────────────────────────────────────
+// Padrão: site oficial. Dá pra apontar pra outro servidor criando
+// %APPDATA%/Geladão Sul/server-config.json com {"url": "https://.../painel"}.
+function loadStartUrl() {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'server-config.json'), 'utf-8'));
+    // Instaladores antigos gravavam a mesma URL aqui — continua valendo.
+    if (cfg.url && /^https?:\/\//.test(cfg.url)) return cfg.url;
+  } catch {}
+  return DEFAULT_URL;
+}
 
 // ─── persistência da impressora escolhida ────────────────────────────────────
 function printerConfigPath() {
@@ -29,27 +49,20 @@ function savePrinterConfig() {
   try { fs.writeFileSync(printerConfigPath(), JSON.stringify({ printer: selectedPrinter })); } catch {}
 }
 
-// ─── persistência da loja selecionada ────────────────────────────────────────
-function serverConfigPath() {
-  return path.join(app.getPath('userData'), 'server-config.json');
+// ─── tamanho/posição da janela ───────────────────────────────────────────────
+function windowStatePath() {
+  return path.join(app.getPath('userData'), 'window-state.json');
 }
-// URL pré-configurada no build (para instaladores por loja)
-function getBuiltInStoreUrl() {
+function loadWindowState() {
+  try { return JSON.parse(fs.readFileSync(windowStatePath(), 'utf-8')); } catch { return null; }
+}
+function saveWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
-    const cfgPath = path.join(__dirname, 'store-default.json');
-    return JSON.parse(fs.readFileSync(cfgPath, 'utf-8')).url || null;
-  } catch { return null; }
-}
-function loadServerConfig() {
-  try {
-    const data = JSON.parse(fs.readFileSync(serverConfigPath(), 'utf-8'));
-    return data.url || getBuiltInStoreUrl();
-  } catch {
-    return getBuiltInStoreUrl();
-  }
-}
-function saveServerConfig(url) {
-  try { fs.writeFileSync(serverConfigPath(), JSON.stringify({ url })); } catch {}
+    const maximized = mainWindow.isMaximized();
+    const bounds = maximized ? (loadWindowState()?.bounds || mainWindow.getNormalBounds()) : mainWindow.getBounds();
+    fs.writeFileSync(windowStatePath(), JSON.stringify({ maximized, bounds }));
+  } catch {}
 }
 
 // ─── IPC: listagem e seleção de impressora ────────────────────────────────────
@@ -221,137 +234,208 @@ ipcMain.on('silent-print', () => {
   });
 });
 
-// ─── IPC: seleção de loja ─────────────────────────────────────────────────────
-ipcMain.on('store-selected', (_e, url) => {
-  saveServerConfig(url);
-  currentApiBase = url;
-  if (selectorWindow) {
-    selectorWindow.close();
-    selectorWindow = null;
-  }
-  createMainWindow();
-});
-
-// ─── janela de seleção de loja ────────────────────────────────────────────────
-function createSelectorWindow() {
-  selectorWindow = new BrowserWindow({
-    width: 520,
-    height: 400,
+// ─── tela de carregamento ────────────────────────────────────────────────────
+function createSplash() {
+  splashWindow = new BrowserWindow({
+    width: 420,
+    height: 280,
+    frame: false,
+    transparent: true,
     resizable: false,
     center: true,
-    title: 'Geladão Sul — Selecionar Loja',
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: true,
     icon: path.join(__dirname, 'icon.png'),
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      preload: path.join(__dirname, 'preload-selector.cjs'),
-    },
+    webPreferences: { nodeIntegration: false, contextIsolation: true },
   });
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+  splashWindow.on('closed', () => { splashWindow = null; });
+}
+function closeSplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
+  splashWindow = null;
+}
 
-  selectorWindow.setMenuBarVisibility(false);
-  selectorWindow.loadFile(path.join(__dirname, 'select-store.html'));
-  selectorWindow.on('closed', () => { selectorWindow = null; });
+// ─── sem conexão ─────────────────────────────────────────────────────────────
+function showOffline(failedUrl) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Volta pra URL que falhou (mantém a tela em que o operador estava);
+  // só aceita URLs do próprio sistema.
+  let retry = START_URL;
+  if (failedUrl && isPanel(failedUrl)) retry = failedUrl;
+  mainWindow.loadFile(path.join(__dirname, 'offline.html'), { query: { retry } });
 }
 
 // ─── janela principal ─────────────────────────────────────────────────────────
+function isInternal(url) {
+  try { return new URL(url).origin === START_ORIGIN; } catch { return false; }
+}
+// O app desktop é SÓ o painel administrativo: /painel/... e /login.
+// Catálogo público (/, /catalogo, /atacado) abre no navegador padrão.
+function isPanel(url) {
+  try {
+    const u = new URL(url);
+    if (u.origin !== START_ORIGIN) return false;
+    return u.pathname === '/painel' || u.pathname.startsWith('/painel/') || u.pathname === '/login' || u.pathname.startsWith('/login/');
+  } catch { return false; }
+}
+// Página do site fora do painel → navegador padrão, e o app volta pro painel
+function leavePanel(url) {
+  shell.openExternal(url);
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(START_URL);
+}
+
 function createMainWindow() {
+  const state = loadWindowState();
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: state?.bounds?.width || 1366,
+    height: state?.bounds?.height || 768,
+    x: state?.bounds?.x,
+    y: state?.bounds?.y,
     minWidth: 1024,
-    minHeight: 680,
+    minHeight: 640,
     show: false,
     title: 'Geladão Sul',
+    backgroundColor: '#18181b',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: false,
       preload: path.join(__dirname, 'preload.cjs'),
-      additionalArguments: [`--api-base=${currentApiBase}`],
+      spellcheck: false,
     },
   });
 
   mainWindow.setMenuBarVisibility(false);
 
-  // Menu de contexto com opção para trocar de loja
-  mainWindow.webContents.on('context-menu', () => {
-    const menu = Menu.buildFromTemplate([
-      {
-        label: 'Trocar de loja',
-        click: () => {
-          mainWindow.close();
-          createSelectorWindow();
-        },
-      },
-      { type: 'separator' },
-      { role: 'reload', label: 'Recarregar' },
-      { role: 'toggleDevTools', label: 'DevTools' },
-    ]);
-    menu.popup({ window: mainWindow });
-  });
-
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  // Primeira abertura (ou última vez maximizado): abre maximizado — o PDV
+  // foi desenhado pra tela cheia (1366x768 nos caixas).
+  const startMaximized = !state || state.maximized;
 
   mainWindow.once('ready-to-show', () => {
+    closeSplash();
+    if (startMaximized) mainWindow.maximize();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  // Se o site demorar demais, mostra a janela mesmo assim (não fica preso no splash)
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      closeSplash();
+      if (startMaximized) mainWindow.maximize();
+      mainWindow.show();
+    }
+  }, 15000);
+
+  mainWindow.on('close', saveWindowState);
+  mainWindow.on('closed', () => { mainWindow = null; });
+
+  // Falha ao carregar o sistema (sem internet, servidor fora) → tela "sem conexão"
+  mainWindow.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 /* ERR_ABORTED: navegação cancelada, não é erro */) return;
+    if (url && url.startsWith('file:')) return;
+    showOffline(url);
+  });
+
+  // Links externos (WhatsApp, Google Maps, iFood...) abrem no navegador padrão;
+  // páginas do próprio sistema abertas em nova aba ficam dentro do app.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === 'about:blank' || isPanel(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true,
+          icon: path.join(__dirname, 'icon.png'),
+          webPreferences: { nodeIntegration: false, contextIsolation: true },
+        },
+      };
+    }
+    if (/^(https?|mailto|tel|whatsapp):/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  // A janela principal nunca sai do sistema (segurança: o preload expõe a impressão)
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (isPanel(url) || url.startsWith('file:')) return;
+    e.preventDefault();
+    if (/^(https?|mailto|tel|whatsapp):/i.test(url)) shell.openExternal(url);
+  });
+  // Navegação interna do React (pushState) não passa pelo will-navigate:
+  // se o painel mandar pra uma rota pública (ex.: link "catálogo" do login),
+  // abre no navegador e o app continua no painel.
+  mainWindow.webContents.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+    if (isMainFrame && isInternal(url) && !isPanel(url)) leavePanel(url);
+  });
+  mainWindow.webContents.on('did-navigate', (_e, url) => {
+    if (isInternal(url) && !isPanel(url)) leavePanel(url);
+  });
+
+  // Atalhos: F5 recarrega, Ctrl+F5 recarrega sem cache, F11 tela cheia, F12 DevTools,
+  // Ctrl +/-/0 zoom (útil em monitores pequenos)
+  mainWindow.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const wc = mainWindow.webContents;
+    if (input.key === 'F5') { e.preventDefault(); input.control ? wc.reloadIgnoringCache() : wc.reload(); }
+    else if (input.key === 'F11') { e.preventDefault(); mainWindow.setFullScreen(!mainWindow.isFullScreen()); }
+    else if (input.key === 'F12') { e.preventDefault(); wc.toggleDevTools(); }
+    else if (input.control && (input.key === '=' || input.key === '+')) { e.preventDefault(); wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 3)); }
+    else if (input.control && input.key === '-') { e.preventDefault(); wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -3)); }
+    else if (input.control && input.key === '0') { e.preventDefault(); wc.setZoomLevel(0); }
+  });
+
+  // Botão direito: copiar/colar + recarregar
+  mainWindow.webContents.on('context-menu', (_e, params) => {
+    const template = [];
+    if (params.isEditable) {
+      template.push({ role: 'cut', label: 'Recortar' }, { role: 'copy', label: 'Copiar' }, { role: 'paste', label: 'Colar' }, { type: 'separator' });
+    } else if (params.selectionText) {
+      template.push({ role: 'copy', label: 'Copiar' }, { type: 'separator' });
+    }
+    template.push(
+      { label: 'Recarregar (F5)', click: () => mainWindow?.webContents.reload() },
+      { label: 'Tela cheia (F11)', click: () => mainWindow?.setFullScreen(!mainWindow.isFullScreen()) },
+      { type: 'separator' },
+      { label: `Geladão Sul v${app.getVersion()}`, enabled: false },
+    );
+    Menu.buildFromTemplate(template).popup({ window: mainWindow });
+  });
+
+  mainWindow.loadURL(START_URL);
+}
+
+// ─── IPC: "tentar de novo" na tela sem conexão ───────────────────────────────
+ipcMain.on('retry-load', (_e, url) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.loadURL(isPanel(url) ? url : START_URL);
+});
+
+// ─── ciclo de vida ────────────────────────────────────────────────────────────
+// Uma instância só: clicar no atalho de novo traz a janela aberta pra frente
+// (evita dois PDVs abertos no mesmo caixa).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
   });
 
-  mainWindow.webContents.on('before-input-event', (_e, input) => {
-    if (input.key === 'F12') mainWindow.webContents.openDevTools();
-  });
-
-  if (app.isPackaged) {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-  } else {
-    mainWindow.loadURL('http://localhost:3000');
-  }
-
-  mainWindow.on('closed', () => { mainWindow = null; });
-}
-
-// ─── auto-update ─────────────────────────────────────────────────────────────
-function setupAutoUpdater() {
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-
-  autoUpdater.on('update-downloaded', () => {
-    dialog.showMessageBox({
-      type: 'info',
-      title: 'Atualização disponível',
-      message: 'Uma nova versão foi baixada. O aplicativo será reiniciado para instalar a atualização.',
-      buttons: ['Reiniciar agora', 'Mais tarde'],
-      defaultId: 0,
-    }).then(({ response }) => {
-      if (response === 0) autoUpdater.quitAndInstall();
-    });
-  });
-
-  autoUpdater.on('error', (err) => {
-    console.error('[AutoUpdater] Erro:', err?.message ?? err);
-  });
-
-  autoUpdater.checkForUpdatesAndNotify();
-}
-
-// ─── ciclo de vida ────────────────────────────────────────────────────────────
-app.whenReady().then(() => {
-  loadPrinterConfig();
-
-  const savedUrl = loadServerConfig();
-  if (savedUrl) {
-    currentApiBase = savedUrl;
+  app.whenReady().then(() => {
+    loadPrinterConfig();
+    Menu.setApplicationMenu(null);
+    createSplash();
     createMainWindow();
-    setupAutoUpdater();
-  } else {
-    createSelectorWindow();
-    setupAutoUpdater();
-  }
-});
+  });
 
-app.on('window-all-closed', () => {
-  app.quit();
+  app.on('window-all-closed', () => {
+    app.quit();
+  });
+}
+
+process.on('uncaughtException', (err) => {
+  console.error('[Electron] erro não tratado:', err);
+  try { dialog.showErrorBox('Geladão Sul', `Erro inesperado: ${err?.message || err}`); } catch {}
 });

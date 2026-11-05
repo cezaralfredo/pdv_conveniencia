@@ -2,12 +2,12 @@
 
 const { ipcRenderer, contextBridge } = require('electron');
 
-// Lê o apiBase passado pelo main.cjs via additionalArguments
-const apiBase = process.argv.find(a => a.startsWith('--api-base='))?.split('=')[1] ?? '';
-
-// Expõe API via contextBridge (método primário)
+// v1.1+: o app abre o próprio site, então a API é a mesma origem (apiBase vazio).
+// O campo continua existindo por compatibilidade com o frontend.
 contextBridge.exposeInMainWorld('electronAPI', {
-  apiBase,
+  apiBase: '',
+  isDesktopApp: true,
+  retryLoad:           (url)          => ipcRenderer.send('retry-load', url),
   getPrinters:         ()             => ipcRenderer.invoke('get-printers'),
   getSelectedPrinter:  ()             => ipcRenderer.invoke('get-selected-printer'),
   setPrinter:          (name)         => ipcRenderer.invoke('set-printer', name),

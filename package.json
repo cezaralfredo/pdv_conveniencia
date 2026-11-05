@@ -15,31 +15,30 @@
     "products:normalize-names": "node scripts/normalize-product-names.js",
     "import:firebase-products": "node importar_dados.js",
     "import:firebase-live": "node importar_dados.js",
-    "electron:dev": "electron electron/main.cjs",
-    "electron:build": "electron-builder --win",
-    "electron:release": "electron-builder --win --publish always",
-    "electron:package": "npx prisma generate && npx vite build --mode electron && electron-builder --win",
-    "electron:package:release": "npm run build && electron-builder --win --publish always",
-    "electron:package:geladaosul": "node -e \"require('fs').writeFileSync('electron/store-default.json',JSON.stringify({url:'https://geladaosul.com.br/painel'}))\" && npx prisma generate && npx vite build --mode electron && electron-builder --win",
-    "android:release": "node scripts/build-android-release.js"
+    "electron:dev": "electron electron/main.cjs --dev",
+    "electron:package": "electron-builder --win",
+    "android:release": "node scripts/build-android-release.js",
+    "electron:site": "electron electron/main.cjs"
   },
   "build": {
     "appId": "br.com.geladaosul.app",
     "productName": "Geladão Sul",
-    "asar": false,
+    "electronVersion": "42.1.0",
+    "asar": true,
+    "npmRebuild": false,
     "directories": {
+      "app": "electron",
       "output": "dist-electron"
     },
     "files": [
-      "electron/**/*",
-      "dist/**/*",
-      "node_modules/**/*",
-      "!node_modules/electron/**/*",
-      "!node_modules/electron-builder/**/*"
+      "**/*",
+      "!package-lock.json",
+      "!node_modules/**/*"
     ],
     "win": {
       "target": "nsis",
-      "icon": "electron/icon.png"
+      "icon": "electron/icon.png",
+      "artifactName": "GeladaoSul-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -48,12 +47,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Geladão Sul"
     },
-    "publish": {
-      "provider": "github",
-      "owner": "rsetb",
-      "repo": "Gelad-o-Sul-Remix",
-      "releaseType": "release"
-    }
+    "publish": null
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.2.0",

@@ -6,8 +6,11 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 
-const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
-const Router = isElectron ? HashRouter : BrowserRouter;
+// HashRouter só quando o app desktop carrega a cópia embutida (file://, instaladores
+// antigos até v1.0.4). A partir da v1.1 o app abre o site direto (https) e usa as
+// mesmas rotas /painel/... do navegador.
+const isElectronFile = typeof window !== 'undefined' && !!(window as any).electronAPI && window.location.protocol === 'file:';
+const Router = isElectronFile ? HashRouter : BrowserRouter;
 import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
