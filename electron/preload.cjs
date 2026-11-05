@@ -8,6 +8,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   apiBase: '',
   isDesktopApp: true,
   retryLoad:           (url)          => ipcRenderer.send('retry-load', url),
+  // Modo offline (electron/offline.cjs): dados locais em disco + estado da conexão
+  offlineStoreGet:     (key)          => ipcRenderer.invoke('offline-store:get', key),
+  offlineStoreSet:     (key, value)   => ipcRenderer.invoke('offline-store:set', key, value),
+  getConnectivity:     ()             => ipcRenderer.invoke('offline:status'),
+  requestProbe:        ()             => ipcRenderer.send('offline:probe'),
+  cacheImages:         (urls)         => ipcRenderer.send('offline:cache-images', urls),
+  onConnectivity:      (cb) => {
+    const listener = (_e, status) => { try { cb(status); } catch {} };
+    ipcRenderer.on('connectivity', listener);
+    return () => ipcRenderer.removeListener('connectivity', listener);
+  },
   getPrinters:         ()             => ipcRenderer.invoke('get-printers'),
   getSelectedPrinter:  ()             => ipcRenderer.invoke('get-selected-printer'),
   setPrinter:          (name)         => ipcRenderer.invoke('set-printer', name),

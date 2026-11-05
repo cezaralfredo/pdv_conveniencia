@@ -12,11 +12,20 @@
 const { app, BrowserWindow, shell, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs   = require('fs');
+const { setupOffline } = require('./offline.cjs');
+let offline = null; // ver electron/offline.cjs (criado no app.whenReady)
 
 const DEFAULT_URL = 'https://geladaosul.com.br/painel';
 // `npm run electron:dev` passa --dev: abre o Vite local em vez do site
 const IS_DEV = process.argv.includes('--dev');
-const START_URL = IS_DEV ? 'http://localhost:3000/painel' : loadStartUrl();
+// Só fora do instalador (testes): --url=<endereço do painel> e
+// --profile=<pasta> (perfil separado, pra não mexer no app instalado)
+const argValue = (name) => {
+  const a = process.argv.find(x => x.startsWith(`--${name}=`));
+  return a ? a.slice(name.length + 3) : null;
+};
+if (!app.isPackaged && argValue('profile')) app.setPath('userData', argValue('profile'));
+const START_URL = (!app.isPackaged && argValue('url')) || (IS_DEV ? 'http://localhost:3000/painel' : loadStartUrl());
 const START_ORIGIN = new URL(START_URL).origin;
 
 let mainWindow   = null;
@@ -336,7 +345,18 @@ function createMainWindow() {
   mainWindow.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 /* ERR_ABORTED: navegação cancelada, não é erro */) return;
     if (url && url.startsWith('file:')) return;
+    // Sem internet mas com cópia do sistema no disco → abre a cópia (PDV
+    // continua vendendo, vendas vão pra fila). Sem cópia → tela "sem conexão".
+    if (offline && offline.goOfflineForLoad()) {
+      mainWindow.loadURL(url && isPanel(url) ? url : START_URL);
+      return;
+    }
     showOffline(url);
+  });
+  // Sistema aberto com internet: atualiza a cópia offline (só baixa o que mudou)
+  mainWindow.webContents.on('did-finish-load', () => {
+    const url = mainWindow?.webContents.getURL() || '';
+    if (offline && url.startsWith('http') && offline.isOnline()) void offline.refreshCache();
   });
 
   // Links externos (WhatsApp, Google Maps, iFood...) abrem no navegador padrão;
@@ -426,6 +446,9 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     loadPrinterConfig();
     Menu.setApplicationMenu(null);
+    offline = setupOffline({ startUrl: START_URL, getMainWindow: () => mainWindow });
+    // Atualiza a cópia offline também com o app aberto o dia todo (deploys novos)
+    setInterval(() => { if (offline.isOnline()) void offline.refreshCache(); }, 10 * 60 * 1000);
     createSplash();
     createMainWindow();
   });

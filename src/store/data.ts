@@ -1,4 +1,8 @@
 import { companyLogoUrl, generateId } from '@/lib/utils';
+import {
+  isDesktopOffline, offlineGet, offlineSet, isNetworkError, isOnline, setOnlineState,
+  onConnectivityChange, requestConnectivityProbe, initDesktopConnectivity, cacheProductImages,
+} from '@/lib/desktopOffline';
 
 const genId = (): string =>
   `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
@@ -665,14 +669,26 @@ export const restoreSessionFromServer = async () => {
     if (!res.ok) {
       currentSessionId = null;
       currentUserData = null;
+      void offlineSet(OFFLINE_SESSION_KEY, null);
       return false;
     }
     const user = await res.json().catch(() => null);
     const headerSessionId = res.headers.get('X-Session-Id');
     currentUserData = user;
     if (headerSessionId) currentSessionId = headerSessionId;
+    if (user) void saveOfflineSession();
     return !!user;
   } catch {
+    // App desktop sem internet: entra com o último usuário logado neste
+    // computador (a sessão continua valendo no servidor; quando a internet
+    // voltar, as vendas da fila sobem com ela).
+    const saved = await offlineGet<{ sessionId: string; user: User & { settings?: any } }>(OFFLINE_SESSION_KEY);
+    if (saved?.user && saved.sessionId) {
+      currentSessionId = saved.sessionId;
+      currentUserData = saved.user;
+      setOnlineState(false);
+      return true;
+    }
     currentSessionId = null;
     currentUserData = null;
     return false;
@@ -696,13 +712,256 @@ export const setSession = (sessionId: string, user: User & { settings?: any }) =
   _cashflowLoaded = false;
   _logsLoaded = false;
   _productImagesLoaded = false;
+  void saveOfflineSession();
   void refreshAllData();
+  // Vendas feitas offline aguardando: sobem assim que alguém loga
+  void flushOfflineQueue();
 };
 
 export const clearSession = () => {
   currentSessionId = null;
   currentUserData = null;
   _authResolved = true;
+  void offlineSet(OFFLINE_SESSION_KEY, null);
+};
+
+// ──────────────────────────────────────────────────────────────
+// MODO OFFLINE (somente app desktop — ver src/lib/desktopOffline.ts)
+// Sem internet o PDV continua vendendo: a venda vai para uma fila gravada
+// em disco e é enviada ao /api/checkout (idempotente pelo sale.id) quando a
+// conexão volta. Produtos, clientes, caixa e configurações vêm do último
+// snapshot salvo enquanto estava online.
+// ──────────────────────────────────────────────────────────────
+const OFFLINE_SESSION_KEY = 'session';
+const OFFLINE_SNAPSHOT_KEY = 'snapshot';
+const OFFLINE_QUEUE_KEY = 'sale-queue';
+const OFFLINE_FAILED_KEY = 'sale-failed';
+
+export interface OfflineQueuedSale {
+  sale: Sale;
+  stockChanges: CheckoutStockChange[];
+  cashFlowEntries: CashFlow[];
+  queuedAt: string;
+  operatorName?: string;
+  error?: string;
+}
+
+let offlineQueue: OfflineQueuedSale[] = [];
+let offlineFailed: OfflineQueuedSale[] = [];
+let offlineSyncing = false;
+let offlineNeedsLogin = false;
+let offlineInitDone = false;
+
+export interface OfflineSyncStatus {
+  enabled: boolean;
+  online: boolean;
+  pending: number;
+  pendingTotal: number;
+  failed: OfflineQueuedSale[];
+  syncing: boolean;
+  needsLogin: boolean;
+}
+
+export const getOfflineSyncStatus = (): OfflineSyncStatus => ({
+  enabled: isDesktopOffline(),
+  online: isOnline(),
+  pending: offlineQueue.length,
+  pendingTotal: Math.round(offlineQueue.reduce((s, q) => s + (Number(q.sale.total) || 0), 0) * 100) / 100,
+  failed: offlineFailed,
+  syncing: offlineSyncing,
+  needsLogin: offlineNeedsLogin,
+});
+
+const emitOfflineStatus = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('offlineStatusChanged'));
+};
+
+const saveOfflineSession = async () => {
+  if (!isDesktopOffline() || !currentSessionId || !currentUserData) return;
+  await offlineSet(OFFLINE_SESSION_KEY, { sessionId: currentSessionId, user: currentUserData });
+};
+
+// Snapshot do que o PDV precisa para vender sem internet: o ÚLTIMO estado
+// conhecido (estoque, clientes, caixa, preços). Gravado poucos segundos depois
+// de cada mudança vinda do servidor e na hora em que a conexão cai. Nunca
+// grava com vendas na fila: o estoque do snapshot tem de ser o do servidor,
+// e as vendas da fila são descontadas por cima ao carregar.
+let snapshotTimer: ReturnType<typeof setTimeout> | null = null;
+const writeOfflineSnapshot = () => {
+  if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
+  if (!isDesktopOffline() || offlineQueue.length > 0 || state.products.length === 0) return;
+  const { logoUrl: _logo, ...settingsWithoutLogo } = (state.settings || {}) as any;
+  void offlineSet(OFFLINE_SNAPSHOT_KEY, {
+    savedAt: new Date().toISOString(),
+    products: state.products,
+    categories: state.categories,
+    units: state.units,
+    customers: state.customers,
+    registers: state.registers.filter(r => r.status === 'open'),
+    settings: settingsWithoutLogo,
+    users: state.users,
+    roles: state.roles,
+  });
+  // Fotos dos produtos: o app baixa só as que ainda não tem
+  if (isOnline()) cacheProductImages(state.products.map(p => p.imageUrl || '').filter(Boolean));
+};
+const scheduleOfflineSnapshot = () => {
+  if (!isDesktopOffline() || snapshotTimer) return;
+  snapshotTimer = setTimeout(writeOfflineSnapshot, 5_000);
+};
+
+const hydrateFromOfflineSnapshot = async () => {
+  if (state.products.length > 0) return false;
+  const snap = await offlineGet<any>(OFFLINE_SNAPSHOT_KEY);
+  if (!snap || state.products.length > 0) return false;
+  state.products = snap.products || [];
+  state.categories = snap.categories || [];
+  state.units = snap.units || [];
+  state.customers = snap.customers || [];
+  state.registers = snap.registers || [];
+  state.settings = withCompanySettingsDefaults(snap.settings);
+  state.users = snap.users || [];
+  state.roles = ensureDefaultRoles(snap.roles || []);
+  // Vendas que ainda estão na fila: o estoque do snapshot pode ser de antes delas
+  for (const q of offlineQueue) applyStockChangesLocally(q.stockChanges);
+  for (const ev of ['products', 'categories', 'units', 'customers', 'registers', 'settings', 'users', 'roles']) {
+    window.dispatchEvent(new Event(`${ev}Updated`));
+  }
+  console.log(`[offline] dados do computador carregados (salvos em ${snap.savedAt})`);
+  return true;
+};
+
+const applyStockChangesLocally = (stockChanges: CheckoutStockChange[]) => {
+  for (const { productId, delta } of stockChanges) {
+    state.products = state.products.map((p: any) =>
+      p.id === productId ? { ...p, stock: Math.max(0, p.stock - delta) } : p
+    );
+  }
+};
+
+/** O que não dá pra fazer sem internet (precisa do servidor pra validar). */
+export const getOfflineBlockReason = (sale: Partial<Sale> & Record<string, any>): string | null => {
+  if (sale.presaleId) return 'Confirmar pedido precisa de internet.';
+  if (Number(sale.usedCredit) > 0) return 'Usar crédito do cliente precisa de internet.';
+  if (sale.deliveryAddress || Number(sale.deliveryFee) > 0) return 'Entrega precisa de internet. Sem internet, só venda no balcão.';
+  return null;
+};
+
+const persistOfflineQueue = async () => {
+  const ok = await offlineSet(OFFLINE_QUEUE_KEY, offlineQueue);
+  await offlineSet(OFFLINE_FAILED_KEY, offlineFailed);
+  emitOfflineStatus();
+  return ok;
+};
+
+const enqueueOfflineSale = async (
+  sale: Sale,
+  stockChanges: CheckoutStockChange[],
+  cashFlowEntries: CashFlow[],
+): Promise<{ ok: boolean; error?: string; total?: number; offline?: boolean }> => {
+  const blocked = getOfflineBlockReason(sale as any);
+  if (blocked) return { ok: false, error: `Sem internet. ${blocked}` };
+  if (offlineQueue.some(q => q.sale.id === sale.id)) return { ok: true, total: sale.total, offline: true };
+  offlineQueue = [...offlineQueue, {
+    sale, stockChanges, cashFlowEntries,
+    queuedAt: new Date().toISOString(),
+    operatorName: currentUserData?.name || currentUserData?.username,
+  }];
+  // A venda só é dada como feita depois de gravada no disco
+  const saved = await persistOfflineQueue();
+  if (!saved) {
+    offlineQueue = offlineQueue.filter(q => q.sale.id !== sale.id);
+    emitOfflineStatus();
+    return { ok: false, error: 'Sem internet e não foi possível guardar a venda neste computador.' };
+  }
+  applyCheckoutLocally(sale, stockChanges, cashFlowEntries, sale.total);
+  return { ok: true, total: sale.total, offline: true };
+};
+
+/** Envia as vendas da fila, na ordem em que foram feitas. */
+export const flushOfflineQueue = async (): Promise<void> => {
+  if (!isDesktopOffline() || offlineSyncing || offlineQueue.length === 0 || !currentSessionId) return;
+  offlineSyncing = true;
+  offlineNeedsLogin = false;
+  emitOfflineStatus();
+  let synced = 0;
+  const shortages: { productName: string; shortage: number }[] = [];
+  try {
+    while (offlineQueue.length > 0) {
+      const item = offlineQueue[0];
+      let res: Response;
+      try {
+        res = await apiFetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sale: item.sale, stockChanges: item.stockChanges, cashFlowEntries: item.cashFlowEntries,
+            offline: true, offlineQueuedAt: item.queuedAt,
+          }),
+          timeoutMs: 30000,
+        });
+      } catch (err) {
+        if (isNetworkError(err)) { setOnlineState(false); requestConnectivityProbe(); }
+        break; // sem conexão: tenta de novo depois
+      }
+      if (res.status === 401) { offlineNeedsLogin = true; break; }
+      if (res.status >= 500 || res.status === 429) break; // servidor instável: tenta depois
+      const body = await res.json().catch(() => ({} as any));
+      offlineQueue = offlineQueue.slice(1);
+      if (res.ok) {
+        synced++;
+        for (const s of body.stockShortages || []) shortages.push({ productName: s.productName, shortage: s.shortage });
+      } else {
+        // Recusada pelo servidor (ex.: autorização vencida): fica guardada
+        // para o gerente ver — nunca é descartada sozinha.
+        offlineFailed = [...offlineFailed, { ...item, error: body.error || `Erro ${res.status}` }];
+      }
+      await persistOfflineQueue();
+    }
+  } finally {
+    offlineSyncing = false;
+    emitOfflineStatus();
+  }
+  if (synced > 0) {
+    setOnlineState(true);
+    window.dispatchEvent(new CustomEvent('offlineSalesSynced', { detail: { synced, shortages } }));
+    void refreshAllData();
+    refreshLoadedLazyModels();
+  }
+};
+
+/** Coloca as vendas recusadas de volta na fila e tenta enviar de novo. */
+export const retryFailedOfflineSales = async () => {
+  if (offlineFailed.length === 0) return;
+  offlineQueue = [...offlineFailed.map(({ error: _e, ...q }) => q), ...offlineQueue];
+  offlineFailed = [];
+  await persistOfflineQueue();
+  await flushOfflineQueue();
+};
+
+const initOfflineMode = async () => {
+  if (offlineInitDone || !isDesktopOffline()) return;
+  offlineInitDone = true;
+  await initDesktopConnectivity();
+  offlineQueue = (await offlineGet<OfflineQueuedSale[]>(OFFLINE_QUEUE_KEY)) || [];
+  offlineFailed = (await offlineGet<OfflineQueuedSale[]>(OFFLINE_FAILED_KEY)) || [];
+  emitOfflineStatus();
+  // Qualquer mudança vinda do servidor (estoque, cliente, caixa, preço)
+  // atualiza o snapshot — sem internet, o PDV vende pelo último estado.
+  for (const ev of ['productsUpdated', 'customersUpdated', 'registersUpdated', 'settingsUpdated', 'categoriesUpdated']) {
+    window.addEventListener(ev, () => { if (isOnline() && offlineQueue.length === 0) scheduleOfflineSnapshot(); });
+  }
+  onConnectivityChange((online) => {
+    emitOfflineStatus();
+    // Caiu a conexão: grava agora o último estado (se houver mudança pendente)
+    if (!online && snapshotTimer) writeOfflineSnapshot();
+    if (online) {
+      void flushOfflineQueue().then(() => {
+        void refreshAllData();
+        refreshLoadedLazyModels();
+      });
+    }
+  });
 };
 
 export const getSessionId = () => currentSessionId;
@@ -1104,6 +1363,7 @@ const connectSocket = () => {
     });
     let _firstConnect = true;
     _socket.on('connect', () => {
+      if (offlineQueue.length > 0) void flushOfflineQueue();
       if (_firstConnect) {
         _firstConnect = false;
         console.log('⚡ Socket.io conectado — sincronização em tempo real ativa');
@@ -1123,6 +1383,13 @@ const connectSocket = () => {
 };
 
 export const initializeDataPolling = async () => {
+  // App desktop: fila de vendas offline + dados guardados no computador.
+  // Carrega o snapshot ANTES do sync — sem internet é dele que o PDV vende.
+  if (isDesktopOffline()) {
+    await initOfflineMode();
+    if (currentSessionId) await hydrateFromOfflineSnapshot();
+  }
+
   // Se já existe sessão salva, libera a UI imediatamente e carrega dados em background.
   // Isso elimina o spinner longo em recarregamentos — o usuário vê a tela de imediato
   // com skeletons enquanto os dados chegam, em vez de uma tela branca por vários segundos.
@@ -1131,6 +1398,10 @@ export const initializeDataPolling = async () => {
     window.dispatchEvent(new Event('dataReady'));
 
   }
+
+  // Vendas feitas offline em outra abertura do app: envia antes do sync,
+  // pra o estoque que chega do servidor já estar com elas descontadas.
+  await flushOfflineQueue();
 
   // Carrega somente o sync leve no bootstrap. O historico pesado fica sob demanda por tela.
   await refreshAllData();
@@ -1175,6 +1446,7 @@ export const initializeDataPolling = async () => {
   // Polling de backup (30s) para cobrir reconexões e casos extremos
   if (!pollingInterval) {
     pollingInterval = setInterval(async () => {
+      if (offlineQueue.length > 0) await flushOfflineQueue();
       await refreshAllData();
       // Socket fora do ar: nenhum aviso de venda/caixa chega — busca direto.
       // Com o socket conectado não precisa (evita baixar as vendas a cada 30s).
@@ -1333,6 +1605,9 @@ const applyFastSync = async (): Promise<boolean> => {
     window.dispatchEvent(new Event('settingsUpdated'));
   }
   _fastSyncDone = true;
+  // App desktop: guarda os dados no computador para vender se a internet cair.
+  // Não grava enquanto há vendas na fila (o estoque do servidor ainda não as tem).
+  if (offlineQueue.length === 0) scheduleOfflineSnapshot();
   if (!_dataReady) { _dataReady = true; window.dispatchEvent(new Event('dataReady')); }
   if (!_initialSyncComplete) {
     _initialSyncComplete = true;
@@ -1935,12 +2210,20 @@ export const submitCheckout = async (
   sale: Sale,
   stockChanges: CheckoutStockChange[],
   cashFlowEntries: CashFlow[] = []
-): Promise<{ ok: boolean; error?: string; total?: number }> => {
+): Promise<{ ok: boolean; error?: string; total?: number; offline?: boolean }> => {
+  const offlineCapable = isDesktopOffline();
+  // App desktop já sabe que está sem internet: nem tenta (evita esperar o timeout)
+  if (offlineCapable && !isOnline()) {
+    return enqueueOfflineSale(sale, stockChanges, cashFlowEntries);
+  }
   try {
     const res = await apiFetch('/api/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sale, stockChanges, cashFlowEntries }),
+      // No app desktop, sem resposta em 20 s a venda vai pra fila (reenvio é
+      // seguro: o servidor ignora o mesmo sale.id se já tiver processado)
+      ...(offlineCapable ? { timeoutMs: 20000 } : {}),
     });
 
     if (!res.ok) {
@@ -1949,39 +2232,45 @@ export const submitCheckout = async (
     }
 
     const body = await res.json();
-
-    // Atualiza estado local otimisticamente
-    const saleFinal = { ...sale, total: body.total ?? sale.total };
-    state.sales = [...state.sales.filter((s: any) => s.id !== sale.id), saleFinal];
-    window.dispatchEvent(new Event('salesUpdated'));
-
-    // Atualiza estoque local
-    for (const { productId, delta } of stockChanges) {
-      state.products = state.products.map((p: any) =>
-        p.id === productId ? { ...p, stock: Math.max(0, p.stock - delta) } : p
-      );
-    }
-    window.dispatchEvent(new Event('productsUpdated'));
-
-    // Atualiza cashflow local
-    if (cashFlowEntries.length > 0) {
-      state.cashflow = [...cashFlowEntries, ...state.cashflow];
-      window.dispatchEvent(new Event('cashflowUpdated'));
-    }
-
-    // Se a venda veio de um pedido, marca como completed no estado local imediatamente
-    const presaleId = (sale as any).presaleId;
-    if (presaleId) {
-      state.orders = state.orders.map((o: any) =>
-        o.id === presaleId ? { ...o, status: 'completed' } : o
-      );
-      window.dispatchEvent(new Event('ordersUpdated'));
-    }
-
+    applyCheckoutLocally(sale, stockChanges, cashFlowEntries, body.total ?? sale.total);
     return { ok: true, total: body.total };
   } catch (err) {
+    if (offlineCapable && isNetworkError(err)) {
+      setOnlineState(false);
+      requestConnectivityProbe();
+      return enqueueOfflineSale(sale, stockChanges, cashFlowEntries);
+    }
     console.error('submitCheckout:', err);
     return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
+// Atualiza o estado local depois de uma venda (aceita pelo servidor ou na fila offline)
+const applyCheckoutLocally = (
+  sale: Sale,
+  stockChanges: CheckoutStockChange[],
+  cashFlowEntries: CashFlow[],
+  total: number,
+) => {
+  const saleFinal = { ...sale, total };
+  state.sales = [...state.sales.filter((s: any) => s.id !== sale.id), saleFinal];
+  window.dispatchEvent(new Event('salesUpdated'));
+
+  applyStockChangesLocally(stockChanges);
+  window.dispatchEvent(new Event('productsUpdated'));
+
+  if (cashFlowEntries.length > 0) {
+    state.cashflow = [...cashFlowEntries, ...state.cashflow];
+    window.dispatchEvent(new Event('cashflowUpdated'));
+  }
+
+  // Se a venda veio de um pedido, marca como completed no estado local imediatamente
+  const presaleId = (sale as any).presaleId;
+  if (presaleId) {
+    state.orders = state.orders.map((o: any) =>
+      o.id === presaleId ? { ...o, status: 'completed' } : o
+    );
+    window.dispatchEvent(new Event('ordersUpdated'));
   }
 };
 

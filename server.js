@@ -194,6 +194,24 @@ try {
 } catch { /* dist ausente (ambiente de dev) — mantém 'dev' */ }
 app.get('/api/version', (req, res) => res.json({ v: buildVersion }));
 
+// ---------- MODO OFFLINE DO APP DESKTOP (electron/offlineCache.cjs) ----------
+// Lista de arquivos do build (JS/CSS/imagens com hash). O app desktop baixa
+// todos para o disco enquanto está online, e assim consegue abrir o PDV
+// mesmo sem internet. Público: são os mesmos arquivos estáticos do site.
+let offlineAssetList = [];
+try {
+  const assetsRoot = path.join(__dirname, 'dist', 'assets');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+  offlineAssetList = walk(assetsRoot)
+    .map(f => '/assets/' + path.relative(assetsRoot, f).split(path.sep).join('/'))
+    .filter(f => !f.endsWith('.map'));
+} catch { /* dist ausente (dev) */ }
+app.get('/api/desktop/offline-manifest', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ v: buildVersion, files: offlineAssetList });
+});
+
 // ---------- VERSÃO DO APP ANDROID (auto-update do APK, src/lib/appUpdateNative.ts) ----------
 // releases/android-version.json é editado manualmente a cada novo APK gerado
 // (raro — só quando algo nativo muda, não o site em si). releases/geladaosul.apk

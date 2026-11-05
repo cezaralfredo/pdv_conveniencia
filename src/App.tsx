@@ -15,6 +15,7 @@ import { Toaster, toast } from 'sonner';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import OfflineStatus from './components/OfflineStatus';
 import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved, initializeIframeMode } from '@/store/data';
 import { startUpdateWatcher, applyUpdateAndReload } from '@/lib/appUpdate';
 import { startNativeUpdateWatcher, downloadAndInstallUpdate } from '@/lib/appUpdateNative';
@@ -221,6 +222,7 @@ export default function App() {
   return (
     <ErrorBoundary>
     <Toaster position="top-right" richColors duration={3500} />
+    <OfflineStatus />
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />

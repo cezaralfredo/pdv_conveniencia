@@ -63,6 +63,12 @@ const CheckoutSchema = z.object({
   }).passthrough(),
   stockChanges: z.array(StockChangeSchema).default([]),
   cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
+  // Venda feita no app desktop SEM internet e enviada depois (fila offline).
+  // A venda já aconteceu de verdade (o cliente levou o produto), então falta
+  // de estoque no servidor não a rejeita: baixa o que existe (estoque vai a 0)
+  // e registra a divergência para conferência — ver passo 1.
+  offline: z.boolean().optional(),
+  offlineQueuedAt: z.string().max(40).optional(),
 });
 
 export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
@@ -81,6 +87,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     // frontend atual, mas não é mais usado: o servidor deriva a baixa de
     // estoque sozinho a partir de `sale.items` (F14, ver abaixo).
     const { sale, cashFlowEntries } = parsed.data;
+    const isOfflineSale = parsed.data.offline === true;
     const session = req.sessionData;
 
     // Venda só gera ENTRADA no caixa. Uma "saída" junto com a venda baixaria o
@@ -214,6 +221,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         }
 
         const stockChangesApplied = [];
+        const stockShortages = []; // só venda offline (ver `isOfflineSale`)
         for (const [productId, delta] of derivedDelta) {
           if (delta === 0) continue;
 
@@ -259,20 +267,32 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
             select: { id: true, name: true, stock: true },
           });
           if (!product) throw new Error(`Produto não encontrado: ${productId}`);
+
+          // Venda offline: baixa só o que existe (o constraint stock >= 0
+          // continua valendo) e registra quanto faltou. Venda normal: rejeita.
+          let applied = delta;
+          let shortage = 0;
           if (product.stock < delta) {
-            // Mensagem amigável — não expõe valores internos ao frontend
-            throw new Error('Estoque insuficiente para finalizar a venda.');
+            if (!isOfflineSale) {
+              // Mensagem amigável — não expõe valores internos ao frontend
+              throw new Error('Estoque insuficiente para finalizar a venda.');
+            }
+            applied  = Math.max(0, Math.round(product.stock * 1000) / 1000);
+            shortage = Math.round((delta - applied) * 1000) / 1000;
+            stockShortages.push({ productId, productName: product.name, sold: delta, shortage });
           }
 
           const previousStock = product.stock;
-          const newStock      = Math.round((previousStock - delta) * 1000) / 1000;
+          const newStock      = Math.round((previousStock - applied) * 1000) / 1000;
 
           // Decremento atômico via SQL: UPDATE "Product" SET stock = stock - delta
           // O constraint stock >= 0 é a última barreira caso dois terminais vendam o mesmo item
-          await tx.product.update({
-            where: { id: productId },
-            data: { stock: { decrement: delta } },
-          });
+          if (applied > 0) {
+            await tx.product.update({
+              where: { id: productId },
+              data: { stock: { decrement: applied } },
+            });
+          }
 
           // Registra movimentação de saída por venda. `unitCost` busca o
           // preço do item de venda correspondente quando existe diretamente
@@ -288,15 +308,17 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
             operatorName: session?.username || null,
             registerId:   sale.registerId   || null,
             type:        'sale',
-            quantity:    -delta,
+            quantity:    -applied,
             previousStock,
             newStock,
             unitCost:    unitPrice,
-            totalCost:   unitPrice != null ? Math.round(unitPrice * delta * 100) / 100 : null,
-            reason:      null,
+            totalCost:   unitPrice != null ? Math.round(unitPrice * applied * 100) / 100 : null,
+            reason:      shortage > 0
+              ? `Venda offline: vendido ${delta}, estoque no servidor só tinha ${applied} (faltaram ${shortage}) — conferir estoque`
+              : (isOfflineSale ? 'Venda offline sincronizada' : null),
             referenceId: sale.id?.toString() || null,
           });
-          stockChangesApplied.push({ productId, delta, newStock });
+          stockChangesApplied.push({ productId, delta: applied, newStock });
         }
 
         // 2. Prepara dados da venda (recálculo server-side obrigatório)
@@ -521,7 +543,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
-        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0, appliedOverrides, stockChangesApplied };
+        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0, appliedOverrides, stockChangesApplied, stockShortages };
       }, { isolationLevel: 'Serializable', timeout: 15000 }));
 
       // F1 — venda repetida (mesmo sale.id já processado antes): nenhum
@@ -544,8 +566,18 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         userId: session?.userId, username: session?.username,
         action: 'SALE_CREATED', entityType: 'sale', entityId: result.id,
         newValue: { total: result.total, items: sale.items?.length, stockChanges: result.stockChangesApplied.length, creditConsumed: result.creditConsumed },
+        ...(isOfflineSale ? { meta: { offline: true, soldAt: sale.date || null, queuedAt: parsed.data.offlineQueuedAt || null } } : {}),
         ip: req.ip
       });
+      // Divergência de estoque de venda offline: log próprio para conferência
+      if (result.stockShortages.length > 0) {
+        auditLog({
+          userId: session?.userId, username: session?.username,
+          action: 'OFFLINE_SALE_STOCK_SHORTAGE', entityType: 'sale', entityId: result.id,
+          meta: { shortages: result.stockShortages, soldAt: sale.date || null },
+          ip: req.ip
+        });
+      }
 
       // Sprint 1 da auditoria do PDV — Correção 3: log da AÇÃO REALMENTE
       // APLICADA (só chega aqui se a venda foi persistida com sucesso — uma
@@ -587,7 +619,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
       // Notifica outros terminais para re-sincronizar produtos (sem limpar o cache do servidor)
       io.emit('data:changed', { model: 'productStock' });
 
-      res.json({ success: true, saleId: result.id, total: result.total });
+      res.json({ success: true, saleId: result.id, total: result.total, stockShortages: result.stockShortages });
     } catch (error) {
       console.error('[CHECKOUT]', error.message);
       auditLog({

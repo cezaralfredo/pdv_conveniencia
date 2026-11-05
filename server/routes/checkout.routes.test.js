@@ -119,6 +119,28 @@ test('F1 — checkout: estoque insuficiente é rejeitado e não altera o estoque
   }
 });
 
+test('OFFLINE — venda sincronizada depois com estoque insuficiente é aceita, zera o estoque e informa a falta', async () => {
+  const product = await createTestProduct({ stock: 5, sellPrice: 10 });
+  const saleId = testId('sale');
+  try {
+    const sale = makeSale(saleId, [{ productId: product.id, quantity: 6, price: 10 }]);
+
+    const res = await api('POST', '/api/checkout', { sale, stockChanges: [], cashFlowEntries: [], offline: true });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(await getProductStock(product.id), 0, 'baixa só o que existia (5 → 0), nunca negativo');
+    assert.equal(res.json.stockShortages.length, 1);
+    assert.equal(res.json.stockShortages[0].shortage, 1, 'faltou 1 unidade');
+
+    // Reenvio da mesma venda offline (fila reenviou após timeout) não baixa de novo
+    const again = await api('POST', '/api/checkout', { sale, stockChanges: [], cashFlowEntries: [], offline: true });
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    assert.equal(await getProductStock(product.id), 0);
+  } finally {
+    await cleanupSale(saleId);
+    await cleanupProduct(product.id);
+  }
+});
+
 test('CONCORRÊNCIA — duas vendas simultâneas disputando o mesmo estoque nunca consomem mais do que existe', async () => {
   // Estoque = 10; Venda A pede 7, Venda B pede 6 — juntas passariam de 10.
   const product = await createTestProduct({ stock: 10, sellPrice: 1 });

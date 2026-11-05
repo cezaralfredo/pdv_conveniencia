@@ -1,7 +1,8 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
+import { isDesktopOffline, isOnline } from '@/lib/desktopOffline';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -1066,10 +1067,20 @@ export default function POS() {
     return Math.floor(Math.min(...quantities));
   };
 
+  const isOfflineNow = () => isDesktopOffline() && !isOnline();
   const showAlert = (msg: string, ms = 4000) => {
     setAlertMessage(msg);
     setTimeout(() => setAlertMessage(''), ms);
   };
+
+  // "Salvar Pedido" abre por vários caminhos (F7, botões): sem internet, fecha
+  // na hora e avisa — pedido precisa do servidor, só venda no balcão funciona.
+  useEffect(() => {
+    if (isSaveOrderPayOpen && isOfflineNow()) {
+      setIsSaveOrderPayOpen(false);
+      showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000);
+    }
+  }, [isSaveOrderPayOpen]);
 
   // Resultados da busca — usados só pelo dropdown embaixo da busca e pela
   // navegação por teclado (Enter/setas). A grade de produtos, abaixo, não
@@ -1913,6 +1924,33 @@ export default function POS() {
   const handleCheckout = async (discountOverrideToken?: string) => {
     if (cart.length === 0 || isCheckoutProcessing) return;
 
+    // App desktop sem internet: só venda simples no balcão (vai pra fila e é
+    // enviada quando a conexão voltar). O resto precisa do servidor.
+    if (isOfflineNow()) {
+      const blocked = tradeFromSaleId
+        ? 'Troca precisa de internet.'
+        : addChangeAsCredit
+          ? 'Troco como crédito do cliente precisa de internet. Desmarque essa opção.'
+          : getOfflineBlockReason({
+              presaleId: editingOrderId || undefined,
+              usedCredit,
+              deliveryAddress: deliveryAddress.trim() || undefined,
+              deliveryFee: parseCurrency(deliveryFee) || 0,
+            });
+      if (blocked) {
+        showAlert(`Sem internet. ${blocked}`, 6000);
+        return;
+      }
+      if (!discountOverrideToken) {
+        const discountValue = parseCurrency(discount) || 0;
+        const cartSubtotal = cart.reduce((sum, item) => sum + getItemLineTotal(item), 0);
+        if (discountExceedsThreshold(discountValue, cartSubtotal, companySettings)) {
+          showAlert('Sem internet. Desconto acima do limite precisa da senha do gerente, que precisa de internet.', 6000);
+          return;
+        }
+      }
+    }
+
     if (!currentRegister && paymentMethod !== 'Pagar Depois') {
       showAlert('O caixa está FECHADO! Para finalizar esta venda, você deve primeiro abrir o caixa na aba lateral.');
       return;
@@ -2155,6 +2193,9 @@ export default function POS() {
       toast.error(checkoutResult.error || 'Erro ao finalizar venda');
       return;
     }
+    if (checkoutResult.offline) {
+      toast.warning('Sem internet: venda guardada neste computador. Ela será enviada sozinha quando a conexão voltar.', { duration: 6000 });
+    }
 
     // Atualiza UI local com estado retornado pela função (já atualizado dentro de submitCheckout)
     setProducts(getProducts());
@@ -2163,7 +2204,7 @@ export default function POS() {
     // atomicamente dentro da transação do /api/checkout (server-side) —
     // repetir aqui duplicaria o débito. Só falta o troco convertido em
     // crédito, aplicado como delta atômico (nunca cálculo absoluto local).
-    if (selectedCustomer) {
+    if (selectedCustomer && !checkoutResult.offline) {
       const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
       const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
@@ -2204,6 +2245,7 @@ export default function POS() {
   // (ver `confirmPreFinalizedOrder` em Orders.tsx), via /api/checkout.
   const handlePreFinalize = async () => {
     if (cart.length === 0 || isCheckoutProcessing || tradeFromSaleId || paymentMethod === 'Pagar Depois') return;
+    if (isOfflineNow()) { showAlert('Sem internet. Pré-finalizar pedido precisa de internet.', 6000); return; }
 
     const breakdown = computePaymentBreakdown();
     if (breakdown.error !== null) {
@@ -2316,6 +2358,7 @@ export default function POS() {
 
   const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null, cashAmount?: number) => {
     if (cart.length === 0) return;
+    if (isOfflineNow()) { showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000); return; }
 
     // Taxa de cartão embutida no pedido quando a forma combinada é débito/crédito
     const orderCardFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
