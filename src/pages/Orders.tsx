@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale, fetchCancelledOrders, isManagerialRole, type CancelledOrder } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -375,6 +375,8 @@ export default function Orders() {
   const [sharePreview, setSharePreview] = useState<{ order: Order; blob: Blob; url: string; fileName: string; copied: boolean; native?: boolean } | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [receivingPayment, setReceivingPayment] = useState(false);
+  const receivingPaymentRef = useRef(false);
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(() => !isOrdersLoaded());
@@ -693,9 +695,11 @@ export default function Orders() {
     setPaymentOrderId(order.id);
   };
 
-  const handleConfirmPayment = () => {
-    if (!paymentOrderId) return;
-    const amount = parseCurrency(paymentAmount);
+  const handleConfirmPayment = async () => {
+    // Trava síncrona contra clique repetido (o pedido #415 chegou a receber
+    // 3x o próprio valor em 40 segundos)
+    if (!paymentOrderId || receivingPaymentRef.current) return;
+    let amount = parseCurrency(paymentAmount);
     if (amount <= 0) return;
 
     const allOrders = getOrders();
@@ -703,6 +707,30 @@ export default function Orders() {
     if (!order) return;
 
     const currentRegister = getCurrentRegister();
+    // Sem caixa aberto o dinheiro entrava sem caixa e ficava fora do fechamento
+    if (!currentRegister) {
+      toast.error('Abra o caixa antes de receber pagamento.');
+      return;
+    }
+
+    // Nunca recebe mais do que falta. Em dinheiro, o excedente é troco: lança
+    // só o que fica e avisa quanto devolver.
+    const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+    const remaining = roundCurrency(order.total - paidSoFar);
+    if (remaining <= 0.004) {
+      toast.error('Este pedido já está totalmente pago.');
+      return;
+    }
+    let change = 0;
+    if (amount > remaining + 0.004) {
+      if (paymentMethod !== 'Dinheiro') {
+        toast.error(`Valor maior que o saldo a receber (${formatCurrency(remaining)}).`);
+        return;
+      }
+      change = roundCurrency(amount - remaining);
+      amount = remaining;
+    }
+
     const newPayment: OrderPayment = {
       id: crypto.randomUUID(),
       date: new Date().toISOString(),
@@ -711,31 +739,43 @@ export default function Orders() {
       registerId: currentRegister?.id,
     };
 
-    const updatedOrders = allOrders.map(o =>
-      o.id === paymentOrderId
-        ? { ...o, payments: [...(o.payments || []), newPayment] }
-        : o
-    );
-    const changedOrder = updatedOrders.find(o => o.id === paymentOrderId);
-    if (changedOrder) saveOrderFast(changedOrder);
-
-    const orderNum = `#${changedOrder ? getOrderNumber(changedOrder) : paymentOrderId.slice(-6).toUpperCase()}`;
+    const changedOrder = { ...order, payments: [...(order.payments || []), newPayment] };
+    const orderNum = `#${getOrderNumber(changedOrder)}`;
     const newEntry = {
       id: crypto.randomUUID(),
       type: 'in' as const,
       amount,
       description: `Pagamento Parcial Pedido ${orderNum}`,
       date: new Date().toISOString(),
-      registerId: currentRegister?.id,
+      registerId: currentRegister.id,
       paymentMethod,
-      orderId: paymentOrderId,
+      orderId: order.id,
     };
-    // Envia só o lançamento novo (antes reenviava a lista inteira do caixa).
-    void addCashFlowEntry(newEntry);
 
-    setOrders(updatedOrders.filter(o => isPending(o.status)));
-    setPaymentOrderId(null);
-    setPaymentAmount('');
+    receivingPaymentRef.current = true;
+    setReceivingPayment(true);
+    try {
+      // 1º o dinheiro no caixa (é o que vale); só depois marca no pedido.
+      // Antes nada era esperado: se a conexão falhasse, a tela mostrava
+      // "recebido" sem nada gravado — e o operador recebia de novo.
+      const flowOk = await addCashFlowEntry(newEntry);
+      if (!flowOk) {
+        toast.error('Não foi possível registrar o recebimento. Verifique a conexão e tente de novo.');
+        return;
+      }
+      const orderOk = await saveOrderFast(changedOrder);
+      if (!orderOk) {
+        toast.warning('Recebimento lançado no caixa, mas o pedido não atualizou. Recarregue a página antes de receber de novo.', { duration: 10000 });
+      }
+      setOrders(getOrders().filter(o => isPending(o.status)));
+      setPaymentOrderId(null);
+      setPaymentAmount('');
+      if (change > 0) toast.success(`Recebido ${formatCurrency(amount)}. Troco: ${formatCurrency(change)}`, { duration: 8000 });
+      else toast.success(`Recebido ${formatCurrency(amount)}`);
+    } finally {
+      receivingPaymentRef.current = false;
+      setReceivingPayment(false);
+    }
   };
 
   // Confirma um pedido pré-finalizado no PDV (troco/maquininha pendente):
@@ -1178,9 +1218,10 @@ export default function Orders() {
                   <Button
                     className="w-full h-11 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl text-base"
                     onClick={handleConfirmPayment}
+                    disabled={receivingPayment}
                   >
                     <CheckCircle2 className="w-5 h-5 mr-2" />
-                    Confirmar Recebimento — {paymentAmount}
+                    {receivingPayment ? 'Registrando…' : `Confirmar Recebimento — ${paymentAmount}`}
                   </Button>
                 </div>
               </motion.div>

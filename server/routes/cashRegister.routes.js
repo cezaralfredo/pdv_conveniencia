@@ -75,14 +75,17 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
             else if (!isCard(m))                byPM.dinheiro += amt;
           }
         } else {
-          const net = total - fee; // valor da venda sem a taxa do cartão
-          if (pm === 'Pagar Depois')           byPM.pagarDepois += total;
-          else if (pm === 'Pix')               byPM.pix += total;
+          // Sinal de pedido já contado no caixa/forma em que foi pago:
+          // aqui entra só o restante (split já chega com os valores do restante)
+          const due = total - (Number(s.prepaidAmount) || 0);
+          const net = due - fee; // valor da venda sem a taxa do cartão
+          if (pm === 'Pagar Depois')           byPM.pagarDepois += due;
+          else if (pm === 'Pix')               byPM.pix += due;
           else if (pm === 'Débito')            { byPM.debito += net; byPM.cartaoTotal += net; }
           else if (pm === 'Crédito')           { byPM.credito += net; byPM.cartaoTotal += net; }
           else if (pm === 'Crédito Parcelado') { byPM.parcelado += net; byPM.cartaoTotal += net; }
           else if (pm === 'Cartão')            byPM.cartaoTotal += net;
-          else if (!isCard(pm))                byPM.dinheiro += total;
+          else if (!isCard(pm))                byPM.dinheiro += due;
         }
 
         for (const item of (s.items || [])) {
@@ -116,7 +119,7 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
 
       // Entradas de vendas excluem a taxa de cartão e o valor a prazo/fiado ("Pagar Depois")
       const salesIn = Math.round(
-        (dbSales.reduce((a, s) => a + (Number(s.total) - (Number(s.cardFee) || 0)), 0) - byPM.pagarDepois) * 100
+        (dbSales.reduce((a, s) => a + (Number(s.total) - (Number(s.cardFee) || 0) - (Number(s.prepaidAmount) || 0)), 0) - byPM.pagarDepois) * 100
       ) / 100;
       const manualFlowIn = Math.round(dbFlows
         .filter(f =>

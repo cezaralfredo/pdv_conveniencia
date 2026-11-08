@@ -27,6 +27,7 @@ import { registerAuthRoutes } from './auth.routes.js';
 import { registerPublicRoutes } from './public.routes.js';
 import { registerMediaRoutes } from './media.routes.js';
 import { registerPixRoutes } from './pix.routes.js';
+import { registerCashRegisterRoutes } from './cashRegister.routes.js';
 import { auditLog } from '../services/audit.js';
 
 // Tudo que as rotas mandariam por data:push — pra conferir que nenhum envio
@@ -70,6 +71,7 @@ export async function startTestServer() {
   registerEmployeeRoutes(app, { prisma, io });
   registerMediaRoutes(app, { prisma, uploadsDir });
   registerPixRoutes(app, { prisma, io });
+  registerCashRegisterRoutes(app, { prisma, io }); // fechamento (teste do sinal de pedido)
 
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));

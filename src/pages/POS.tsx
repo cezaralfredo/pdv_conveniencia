@@ -1,7 +1,7 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, saveOrders, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
 import { isDesktopOffline, isOnline } from '@/lib/desktopOffline';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -92,6 +92,9 @@ export default function POS() {
   // Saldo de crédito do cliente depois da venda — só pro cupom
   const [receiptCreditBalance, setReceiptCreditBalance] = useState<number | null>(null);
   const [orderPreviouslyPaid, setOrderPreviouslyPaid] = useState(0);
+  // Trava síncrona de "salvar pedido" (o state só muda no próximo render —
+  // dois cliques/atalhos no mesmo instante passavam pela checagem)
+  const saveOrderLockRef = useRef(false);
   const [orderPreviousPaymentsLabel, setOrderPreviousPaymentsLabel] = useState('');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   // Itens do pedido aberto como estavam ao abrir: o estoque deles já está
@@ -2126,7 +2129,10 @@ export default function POS() {
       id: generateId(),
       date: new Date().toISOString(),
       items: cart,
-      total: totalToPay,
+      // Valor CHEIO (bate com os itens). Sinal já recebido do pedido o
+      // servidor lê do banco e grava em prepaidAmount — o caixa conta só o
+      // restante, que é o que os lançamentos abaixo registram.
+      total,
       paymentMethod: effectivePaymentMethod,
       deliveryFee: parseCurrency(deliveryFee) || 0,
       discount: parseCurrency(discount) || 0,
@@ -2229,10 +2235,9 @@ export default function POS() {
       }
     }
 
-    if (editingOrderId) {
-      const orders = getOrders();
-      saveOrders(orders.filter(o => o.id !== editingOrderId));
-    }
+    // O servidor já marcou o pedido como concluído dentro do /api/checkout —
+    // aqui só tira da lista local (sem reenviar os outros pedidos)
+    if (editingOrderId) setOrderLocal(editingOrderId, null);
 
     setIsCompleted(true);
     setIsMobileCartOpen(false);
@@ -2345,6 +2350,16 @@ export default function POS() {
 
       const saved = await saveOrderFast(newOrder);
       if (!saved) {
+        // Desfaz a reserva de estoque feita acima (senão sumia sem pedido)
+        setOrderLocal(newOrder.id, oldOrder || null);
+        if (orderStockChanges.length > 0) {
+          const undo = await adjustProductStock(
+            orderStockChanges.map(c => ({ ...c, delta: -c.delta, reason: 'Desfazer: pré-finalização não foi salva' })),
+            getCurrentRegister()?.id,
+          );
+          if (undo.ok) setProducts(getProducts());
+          else toast.error('O estoque não pôde ser devolvido automaticamente. Confira o estoque desses produtos.', { duration: 10000 });
+        }
         toast.error('Erro ao pré-finalizar. Verifique a conexão e tente novamente.');
         return;
       }
@@ -2357,7 +2372,9 @@ export default function POS() {
   };
 
   const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null, cashAmount?: number) => {
-    if (cart.length === 0) return;
+    // Trava contra clique duplo: sem isso o mesmo pedido era criado 2x e o
+    // estoque baixava 2x
+    if (cart.length === 0 || isCheckoutProcessing || saveOrderLockRef.current) return;
     if (isOfflineNow()) { showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000); return; }
 
     // Taxa de cartão embutida no pedido quando a forma combinada é débito/crédito
@@ -2421,6 +2438,9 @@ export default function POS() {
         reason: editingOrderId ? 'Editar pedido' : 'Salvar pedido', referenceId: editingOrderId || undefined,
       }));
 
+    saveOrderLockRef.current = true;
+    setIsCheckoutProcessing(true);
+    try {
     if (orderStockChanges.length > 0) {
       const stockResult = await adjustProductStock(orderStockChanges, getCurrentRegister()?.id);
       if (!stockResult.ok) {
@@ -2462,9 +2482,29 @@ export default function POS() {
     if (customerName.trim()) newOrder.customerName = customerName.trim();
     if (deliveryAddress.trim()) newOrder.customerAddress = deliveryAddress.trim();
 
-    saveOrderFast(newOrder);
+    // Só diz "salvo" depois que o servidor confirmou. Se falhar, devolve o
+    // estoque que acabou de ser reservado (senão ele sumia sem pedido) e
+    // mantém o carrinho pra tentar de novo.
+    const saved = await saveOrderFast(newOrder);
+    if (!saved) {
+      setOrderLocal(newOrder.id, oldOrder || null);
+      if (orderStockChanges.length > 0) {
+        const undo = await adjustProductStock(
+          orderStockChanges.map(c => ({ ...c, delta: -c.delta, reason: 'Desfazer: pedido não foi salvo' })),
+          getCurrentRegister()?.id,
+        );
+        if (undo.ok) setProducts(getProducts());
+        else toast.error('O pedido não salvou e o estoque não pôde ser devolvido automaticamente. Confira o estoque desses produtos.', { duration: 10000 });
+      }
+      toast.error('Não foi possível salvar o pedido. Verifique a conexão e tente de novo.');
+      return;
+    }
     showAlert(editingOrderId ? 'Pedido atualizado com sucesso!' : 'Pedido salvo com sucesso!');
     resetPOS();
+    } finally {
+      saveOrderLockRef.current = false;
+      setIsCheckoutProcessing(false);
+    }
   };
 
   const resetPOS = () => {

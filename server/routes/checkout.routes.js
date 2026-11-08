@@ -367,6 +367,12 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
+        // Sinal já recebido (lido do banco, nunca do cliente): fica registrado
+        // na venda pra que o caixa conte só o restante na forma de pagamento
+        // final. Limitado ao total (sinal maior que a venda não vira negativo).
+        const prepaid = Math.round(priorOrderPayments.reduce((a, f) => a + (Number(f.amount) || 0), 0) * 100) / 100;
+        cleanSale.prepaidAmount = Math.min(prepaid, Math.max(0, cleanSale.total));
+
         // 2.6. Sprint 1 da auditoria do PDV — Correção 3: desconto acima do
         // limite configurado ou item com preço fora da camada oficial exige
         // um token de autorização REAL (emitido só depois de validar a
@@ -507,41 +513,13 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
-        // 6.5. Estorna o(s) sinal(is) recebido(s) antes da confirmação (passo 0.5)
-        // — o valor deles já está embutido no total cheio da venda (passo 2),
-        // então o lançamento avulso original ficaria duplicando o valor no
-        // Total Geral do caixa. Só roda numa venda NOVA (isNewSale), pra não
-        // reestornar de novo num retry/upsert da mesma venda já existente.
-        //
-        // Sem lançamento de reversão aqui de propósito: o dinheiro/pix do
-        // sinal foi mesmo recebido, então precisa continuar contando no
-        // detalhamento por forma de pagamento e na gaveta (o cálculo de
-        // byPM/dinheiro em Cashier.tsx e cashRegister.routes.js já inclui
-        // lançamentos estornados de propósito, só o Total Geral exclui). Um
-        // lançamento de saída "fantasma" aqui subtrairia esse valor de novo
-        // do Total Geral (dessa vez pra menos), reproduzindo o mesmo tipo de
-        // bug só que ao contrário. Só marcar voided=true já é suficiente:
-        // exclui do Total Geral e mantém o motivo registrado (auditoria).
-        if (isNewSale && priorOrderPayments.length > 0) {
-          for (const entry of priorOrderPayments) {
-            await tx.cashFlow.update({
-              where: { id: entry.id },
-              data: {
-                voided: true,
-                voidedAt: new Date(),
-                voidedBy: session?.username || null,
-                voidedReason: 'Pedido confirmado como venda — valor já contabilizado no total da venda',
-              },
-            });
-            await tx.$executeRawUnsafe(
-              `INSERT INTO "CashFlowVoid" ("id","originalEntryId","voidedBy","reason","reversalEntryId")
-               VALUES ($1,$2,$3,$4,NULL) ON CONFLICT ("originalEntryId") DO NOTHING`,
-              `void_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
-              entry.id, session?.username || null,
-              'Pedido confirmado como venda — valor já contabilizado no total da venda'
-            );
-          }
-        }
+        // 6.5. O(s) sinal(is) recebido(s) antes (passo 0.5) NÃO são mais
+        // estornados (nov/2026). Antes eram anulados e a venda inteira caía na
+        // forma de pagamento final: sinal em dinheiro + resto no Pix virava
+        // "tudo Pix" (gaveta faltando o sinal no fechamento), e sinal pago em
+        // outro dia passava a contar no caixa de hoje, que nunca o recebeu.
+        // Agora o sinal continua no caixa e na forma em que foi pago, e a venda
+        // grava `prepaidAmount` — o caixa conta só total − prepaidAmount.
 
         return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0, appliedOverrides, stockChangesApplied, stockShortages };
       }, { isolationLevel: 'Serializable', timeout: 15000 }));

@@ -13,6 +13,8 @@ export async function applyMigrations(prisma) {
     `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "registerId" TEXT`,
     `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "orderNumber" INTEGER`,
     `ALTER TABLE "CashFlow" ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
+    // Sinal de pedido já recebido antes da venda (nov/2026) — aditiva
+    `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "prepaidAmount" DOUBLE PRECISION DEFAULT 0`,
   ];
   for (const sql of sprint3bColumns) {
     try {

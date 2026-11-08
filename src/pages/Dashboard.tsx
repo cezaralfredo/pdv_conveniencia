@@ -184,7 +184,7 @@ export default function Dashboard() {
       let fee = Number(s.cardFee) || 0;
       const parts: [string, number][] = pm.includes(' + ')
         ? pm.split(' + ').map((m, i) => [m, Number(i === 0 ? s.splitAmount1 : s.splitAmount2) || 0])
-        : [[pm, Number(s.total) || 0]];
+        : [[pm, (Number(s.total) || 0) - (Number(s.prepaidAmount) || 0)]];
       for (const [m, amt] of parts) {
         const b = bucket(m);
         if (!b) continue;

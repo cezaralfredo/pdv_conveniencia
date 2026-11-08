@@ -35,8 +35,10 @@ export function filterSalesForRegister<T extends { registerId?: string | null; d
 // dividido (ex: "Pix + Pagar Depois"). Mesma regra usada no fechamento de
 // caixa (Cashier.tsx/calculateFinancials) — usar aqui evita duas contas
 // escritas separadas que divergem quando há venda fiada no dia.
-export function getSaleCashNet(sale: { total: number; cardFee?: number | null; paymentMethod?: string | null; splitAmount1?: number | null; splitAmount2?: number | null }): number {
-  const total = Number(sale.total) || 0;
+// Sinal de pedido recebido antes (prepaidAmount) também fica de fora: ele já
+// entrou no caixa como lançamento próprio, no dia e na forma em que foi pago.
+export function getSaleCashNet(sale: { total: number; cardFee?: number | null; paymentMethod?: string | null; splitAmount1?: number | null; splitAmount2?: number | null; prepaidAmount?: number | null }): number {
+  const total = (Number(sale.total) || 0) - (Number(sale.prepaidAmount) || 0);
   const fee = Number(sale.cardFee) || 0;
   const pm = String(sale.paymentMethod || '');
 

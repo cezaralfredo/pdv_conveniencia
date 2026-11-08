@@ -242,6 +242,10 @@ model Sale {
   discount       Float?   @default(0)
   cardFee        Float?   @default(0)
   usedCredit     Float?   @default(0)
+  // Sinal de pedido já recebido antes (lançamento "Pagamento Parcial Pedido"
+  // no caixa onde foi pago). `total` continua cheio; o caixa conta só
+  // total − prepaidAmount na forma de pagamento da venda.
+  prepaidAmount  Float?   @default(0)
   amountReceived Float?
   splitAmount1   Float? // Valor pago na 1ª forma (pagamento dividido)
   splitAmount2   Float? // Valor pago na 2ª forma (pagamento dividido)

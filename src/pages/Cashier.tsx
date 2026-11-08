@@ -578,14 +578,17 @@ export default function Cashier() {
           else dinheiro += amt;
         });
       } else {
-        const net = total - fee; // valor da venda sem a taxa do cartão
-        if (pm === 'Pix') pix += total;
+        // Sinal de pedido já entrou no caixa/forma em que foi pago (lançamento
+        // com orderId): a venda só conta o restante
+        const due = total - (Number((s as any).prepaidAmount) || 0);
+        const net = due - fee; // valor da venda sem a taxa do cartão
+        if (pm === 'Pix') pix += due;
         else if (pm === 'Débito') { cartao += net; debito += net; }
         else if (pm === 'Crédito') { cartao += net; credito += net; }
         else if (pm === 'Crédito Parcelado') { cartao += net; parcelado += net; }
         else if (pm === 'Cartão') { cartao += net; }
-        else if (pm === 'Pagar Depois') { pagarDepois += total; }
-        else dinheiro += total;
+        else if (pm === 'Pagar Depois') { pagarDepois += due; }
+        else dinheiro += due;
       }
     });
 
@@ -635,7 +638,7 @@ export default function Cashier() {
     const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
     const totalPagarDepois = currentFin.pagarDepois;
     // Entradas do caixa excluem a taxa de cartão (vai para a operadora, não é receita da loja)
-    const salesIn = Math.round((currentRegisterSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - totalPagarDepois) * 100) / 100;
+    const salesIn = Math.round((currentRegisterSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0) - totalPagarDepois) * 100) / 100;
     const totalIn = Math.round((salesIn + manualFlowIn + currentFin.orderPaymentsTotal) * 100) / 100;
     const totalDinheiroIn = Math.round((currentFin.dinheiro + manualCashIn) * 100) / 100;
     const expectedDinheiro = Math.round(((currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut) * 100) / 100;
@@ -776,7 +779,7 @@ export default function Cashier() {
         profitVarejo: pVarejo,
         profitAtacado: pAtacado,
         profitFardo: pFardo,
-        totalIn: registerSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0), 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
+        totalIn: registerSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
         totalOut: tOut,
         countedCash: register.status === 'closed' ? (register.countedCash ?? null) : null,
         cashDifference: register.status === 'closed' ? (register.cashDifference ?? null) : null,
@@ -860,7 +863,7 @@ export default function Cashier() {
                 {otherOpen.map(reg => {
                   const regSales = (salesByRegisterId.get(reg.id) ?? [])
                     .filter(s => (s as any).status !== 'cancelled' && (s as any).paymentMethod !== 'Pagar Depois');
-                  const totalVendas = regSales.reduce((a, s) => a + s.total - (Number((s as any).cardFee) || 0), 0);
+                  const totalVendas = regSales.reduce((a, s) => a + s.total - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0);
                   const qtdVendas = regSales.length;
                   return (
                     <button
@@ -1954,7 +1957,7 @@ export default function Cashier() {
           const vrCashOut = vrFlow.filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
 
           const vrFin = calculateFinancials(vrSales, vrFlow);
-          const vrSalesIn = Math.round((vrSales.reduce((a, s) => a + (Number(s.total) || 0) - (Number((s as any).cardFee) || 0), 0) - vrFin.pagarDepois) * 100) / 100;
+          const vrSalesIn = Math.round((vrSales.reduce((a, s) => a + (Number(s.total) || 0) - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0) - vrFin.pagarDepois) * 100) / 100;
           const vrTotalIn = Math.round((vrSalesIn + vrManualIn + vrFin.orderPaymentsTotal) * 100) / 100;
           const vrTotal = Math.round(((vr.openingBalance || 0) + vrTotalIn - vrOut) * 100) / 100;
           const vrPix = vrFin.pix;

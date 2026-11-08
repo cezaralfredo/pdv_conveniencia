@@ -153,6 +153,8 @@ export type Sale = {
   discount?: number;
   cardFee?: number;
   usedCredit?: number;
+  /** Sinal de pedido recebido antes (já contado no caixa onde foi pago) — definido pelo servidor */
+  prepaidAmount?: number;
   amountReceived?: number;
   splitAmount1?: number;
   splitAmount2?: number;
@@ -2632,10 +2634,16 @@ export const createManualCashEntry = async (
 };
 
 // Fast single cash flow entry — only sends the new entry via PUT (no bulk sync)
-export const addCashFlowEntry = (entry: CashFlow): Promise<boolean> => {
+export const addCashFlowEntry = async (entry: CashFlow): Promise<boolean> => {
   state.cashflow = [entry, ...state.cashflow];
   window.dispatchEvent(new Event('cashflowUpdated'));
-  return upsertOne('cashFlow', entry);
+  const ok = await upsertOne('cashFlow', entry);
+  // Servidor recusou/falhou: tira da tela o lançamento que não existe no banco
+  if (!ok) {
+    state.cashflow = state.cashflow.filter(c => c.id !== entry.id);
+    window.dispatchEvent(new Event('cashflowUpdated'));
+  }
+  return ok;
 };
 
 export const getRegisters = (): CashRegister[] => state.registers;
@@ -2710,6 +2718,20 @@ export const saveOrderFast = (order: Order): Promise<boolean> => {
     : [...state.orders, order];
   window.dispatchEvent(new Event('ordersUpdated'));
   return upsertOne('presale', order);
+};
+
+// Atualiza SÓ a memória local (sem enviar nada ao servidor). Usado quando o
+// servidor já gravou a mudança (ex.: /api/checkout marcou o pedido como
+// concluído) ou pra desfazer uma gravação otimista que falhou. Antes o PDV
+// usava saveOrders(), que reenviava TODOS os pedidos do cache — uma cópia
+// antiga podia desfazer o que outro computador tinha acabado de mudar.
+export const setOrderLocal = (id: string, order: Order | null) => {
+  state.orders = order
+    ? (state.orders.some((o: Order) => o.id === id)
+        ? state.orders.map((o: Order) => o.id === id ? order : o)
+        : [...state.orders, order])
+    : state.orders.filter((o: Order) => o.id !== id);
+  window.dispatchEvent(new Event('ordersUpdated'));
 };
 
 // F9 (auditoria de estoque): cancela um pedido pendente de forma atômica no
