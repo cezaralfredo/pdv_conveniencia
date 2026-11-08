@@ -26,37 +26,37 @@ export function SidebarGroup({ group, isCollapsed, isGroupCollapsed, onToggle, b
   const effectivelyCollapsed = isCollapsible && isGroupCollapsed;
 
   return (
-    <div className="mt-5 first:mt-2">
+    <div className="mt-4 first:mt-1">
       {!isCollapsed ? (
         isCollapsible ? (
           <button
             onClick={onToggle}
-            className="w-full flex items-center justify-between px-3 mb-1 group/hdr"
+            className="gs-side-group w-full flex items-center justify-between px-2.5 mb-1 group/hdr transition-colors"
           >
-            <span className="text-[9px] font-medium uppercase tracking-[0.12em] text-white/45 group-hover/hdr:text-white/65 transition-colors select-none">
+            <span className="text-[11px] font-semibold select-none">
               {group.label}
             </span>
             <ChevronDown
               size={11}
               className={cn(
-                'text-white/35 group-hover/hdr:text-white/60 transition-transform duration-200',
+                'opacity-70 transition-transform duration-200',
                 isGroupCollapsed && '-rotate-90',
               )}
             />
           </button>
         ) : (
-          <div className="w-full flex items-center px-3 mb-1">
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/45 select-none">
+          <div className="gs-side-group w-full flex items-center px-2.5 mb-1">
+            <span className="text-[11px] font-semibold select-none">
               {group.label}
             </span>
           </div>
         )
       ) : (
-        <div className="h-px bg-white/[0.12] mx-2 mb-2" />
+        <div className="gs-side-sep h-px mx-2 mb-2" />
       )}
 
       {(!effectivelyCollapsed || isCollapsed) && (
-        <div className="overflow-hidden space-y-0.5">
+        <div className="overflow-hidden space-y-px">
           {visibleItems.map(item => (
             <SidebarItem key={item.id} item={item} isCollapsed={isCollapsed} badgeCount={badges?.[item.id]} />
           ))}

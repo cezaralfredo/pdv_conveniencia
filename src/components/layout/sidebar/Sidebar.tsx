@@ -32,31 +32,29 @@ export const Sidebar = memo(function Sidebar({
   return (
     <aside
       className={cn(
-        'hidden md:flex flex-col text-white shadow-2xl z-20',
-        'bg-gradient-to-b from-mr-red to-black',
-        'border-r border-white/[0.05]',
+        'gs-side hidden md:flex flex-col z-20',
         'transition-[width] duration-300 ease-in-out overflow-hidden shrink-0',
-        isSidebarCollapsed ? 'w-16' : 'w-64',
+        isSidebarCollapsed ? 'w-16' : 'w-60',
       )}
     >
       {/* Header */}
       <div
         className={cn(
-          'flex items-center shrink-0 border-b border-white/[0.06] h-[60px]',
+          'flex items-center shrink-0 h-[64px]',
           isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-4',
         )}
       >
         {isSidebarCollapsed ? (
           <button
             onClick={onToggleSidebar}
-            className="p-2.5 rounded-xl hover:bg-white/10 text-white/45 hover:text-white transition-all"
+            className="gs-side-icon-btn p-2.5 rounded-xl transition-all"
             title="Expandir menu"
           >
             <ChevronRight size={18} />
           </button>
         ) : (
           <>
-            <div className="w-9 h-9 rounded-lg shrink-0 overflow-hidden ring-1 ring-white/10 shadow-md">
+            <div className="w-9 h-9 rounded-[10px] shrink-0 overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.18)]">
               {companySettings?.logoUrl ? (
                 <img src={companySettings.logoUrl} alt="Logo" className="w-full h-full object-cover" />
               ) : (
@@ -65,17 +63,17 @@ export const Sidebar = memo(function Sidebar({
                 </div>
               )}
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-white leading-tight truncate">
+            <div className="gs-side-brand flex-1 min-w-0">
+              <b className="block text-[15px] font-semibold leading-tight tracking-[-0.02em] truncate">
                 {companySettings?.name || 'MR Bebidas'}
-              </p>
-              <p className="text-[9px] font-medium text-mr-yellow/70 uppercase tracking-[0.1em] truncate">
-                {companySettings?.subtitle || 'Distribuidora'}
-              </p>
+              </b>
+              <small className="block text-[11.5px] font-medium truncate">
+                Painel da loja
+              </small>
             </div>
             <button
               onClick={onToggleSidebar}
-              className="shrink-0 p-1.5 rounded-lg hover:bg-white/10 text-white/30 hover:text-white transition-all"
+              className="gs-side-icon-btn shrink-0 p-1.5 rounded-lg transition-all"
               title="Recolher menu"
             >
               <ChevronLeft size={15} />
@@ -88,7 +86,7 @@ export const Sidebar = memo(function Sidebar({
       <nav
         className={cn(
           'flex-1 overflow-y-auto pb-3 custom-scrollbar',
-          isSidebarCollapsed ? 'px-1.5' : 'px-2.5',
+          isSidebarCollapsed ? 'px-2' : 'px-3',
         )}
       >
         {SIDEBAR_GROUPS.map(group => (
@@ -106,14 +104,14 @@ export const Sidebar = memo(function Sidebar({
       {/* Footer */}
       <div
         className={cn(
-          'shrink-0 border-t border-white/[0.06]',
+          'gs-side-foot shrink-0',
           isSidebarCollapsed ? 'p-1.5' : 'px-2.5 pt-3 pb-2.5',
         )}
       >
         {!isSidebarCollapsed && (
-          <div className="px-3 pb-2.5 leading-5 text-white/20">
+          <div className="gs-side-version px-3 pb-2.5 leading-5">
             <div className="text-[10px]">
-              <span className="text-white/35 font-medium">v{__APP_VERSION__}</span>
+              <span className="font-medium">v{__APP_VERSION__}</span>
               {' · '}
               <span>Build {__APP_BUILD_ID__}</span>
             </div>
@@ -124,12 +122,11 @@ export const Sidebar = memo(function Sidebar({
           onClick={onLogout}
           title={isSidebarCollapsed ? 'Sair do Sistema' : undefined}
           className={cn(
-            'flex items-center w-full rounded-xl py-2.5 transition-all duration-150',
-            'text-white/35 hover:text-red-400 hover:bg-red-500/[0.08]',
+            'gs-side-logout flex items-center w-full rounded-[9px] py-2 transition-all duration-150',
             isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
           )}
         >
-          <LogOut size={18} strokeWidth={2} className="shrink-0" />
+          <LogOut size={18} strokeWidth={1.75} className="shrink-0" />
           {!isSidebarCollapsed && (
             <span className="text-sm font-medium">Sair do Sistema</span>
           )}

@@ -1,129 +1,142 @@
-/* Dashboard — Otimização de densidade para notebooks e resoluções menores */
+/* Início — tema Apple (claro/escuro). Cores pelas variáveis --gs-* de
+   src/styles/apple-theme.css; aqui só o layout e as peças da tela. */
 
-@media (max-width: 1536px), (max-height: 860px) {
-  /* Espaçamento geral entre os blocos */
-  .dash-container {
-    gap: 12px !important;
-  }
+.gs-dash { display: flex; flex-direction: column; gap: 20px; max-width: 1520px; margin: 0 auto; padding: 4px 8px 32px; color: var(--gs-ink); }
 
-  /* ── Faixa principal (Hero com resumo e gráfico) ── */
-  .dash-hero {
-    padding: 14px 20px !important;
-    gap: 14px !important;
-    border-radius: 18px !important;
-  }
-  .dash-hero h1 {
-    font-size: 20px !important;
-  }
-  .dash-hero-total {
-    font-size: 34px !important;
-    line-height: 1 !important;
-  }
-  .dash-hero button {
-    height: 32px !important;
-    font-size: 12px !important;
-  }
-  .dash-chart-container {
-    height: 110px !important;
-  }
+/* Cabeçalho da tela */
+.gs-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.gs-eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; color: var(--gs-ink-3); }
+#main-scroll-container .gs-dash .gs-head h1, .gs-dash .gs-head h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; margin: 2px 0 0; color: var(--gs-ink); }
+.gs-refresh { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--gs-ink-3); border-radius: 6px; padding: 1px 6px; }
+.gs-refresh:hover { background: var(--gs-fill); color: var(--gs-ink-2); }
+.gs-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gs-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: var(--gs-ink-2); padding: 6px 4px; }
+.gs-chip i { width: 7px; height: 7px; border-radius: 50%; }
+.gs-chip i.ok { background: #34c759; box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.18); }
+.gs-chip i.off { background: #ff3b30; box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.18); }
+.gs-cents { font-size: 0.5em; font-weight: 500; letter-spacing: -0.02em; color: var(--gs-ink-2); }
 
-  /* ── Caixas de hoje ── */
-  .dash-registers-section {
-    gap: 8px !important;
-  }
-  .dash-registers-section h2 {
-    font-size: 17px !important;
-  }
-  .dash-register-card {
-    padding: 10px 14px !important;
-    gap: 8px !important;
-    border-radius: 14px !important;
-  }
-  .dash-register-card .w-10.h-10 {
-    width: 32px !important;
-    height: 32px !important;
-    font-size: 13px !important;
-    border-radius: 9px !important;
-  }
-  .dash-register-sales {
-    font-size: 20px !important;
-  }
-  .dash-register-card .text-\[15px\] {
-    font-size: 13px !important;
-  }
-  .dash-register-card .rounded-lg.px-2.py-1 {
-    padding: 2px 6px !important;
-    font-size: 11px !important;
-  }
+/* Destaque */
+.gs-hero { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.6fr); gap: 28px; padding: 26px 30px 20px; }
+.gs-hero-left { display: flex; flex-direction: column; min-width: 0; }
+.gs-big { font-size: 60px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; margin: 10px 0 14px; color: var(--gs-ink); }
+.gs-hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 26px; }
+.gs-facts { display: flex; gap: 26px; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--gs-hair); }
+.gs-facts b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.gs-facts span { font-size: 12px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-hero-chart { min-width: 0; }
+.gs-chart-title { display: flex; justify-content: space-between; align-items: baseline; }
+.gs-chart-title b { font-size: 15px; font-weight: 600; }
+.gs-area { position: relative; width: 100%; cursor: crosshair; }
+.gs-area svg { display: block; overflow: visible; }
+.gs-area-tip { position: absolute; transform: translate(-50%, calc(-100% + 6px)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.gs-area-tip span { background: var(--gs-ink); color: var(--gs-bg); font-size: 12px; font-weight: 600; padding: 5px 9px; border-radius: 8px; white-space: nowrap; }
+.gs-area-tip i { width: 11px; height: 11px; border-radius: 50%; background: var(--gs-card); border: 3px solid var(--gs-accent); box-shadow: 0 2px 6px rgba(255, 149, 0, 0.45); }
+.gs-chart-empty { height: 210px; }
 
-  /* ── Blocos de Números (Lucro Bruto, Pedidos, Ticket Médio, Caixa Atual) ── */
-  .dash-stats-grid {
-    gap: 8px !important;
-  }
-  .dash-stat-card {
-    padding: 10px 14px !important;
-    gap: 4px !important;
-    border-radius: 14px !important;
-  }
-  .dash-stat-card span:first-child {
-    font-size: 10px !important;
-  }
-  .dash-stat-value {
-    font-size: 20px !important;
-  }
-  .dash-stat-card span.rounded-md {
-    font-size: 11px !important;
-    padding: 1px 6px !important;
-  }
+/* Caixa + números */
+.gs-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px; }
+.gs-regs { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+.gs-reg { padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+.gs-reg-head { display: flex; align-items: center; gap: 12px; }
+.gs-reg-head b { font-size: 15px; font-weight: 600; }
+.gs-reg-av { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; background: var(--gs-ink); color: var(--gs-bg); display: grid; place-items: center; font-weight: 600; }
+.gs-open { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--gs-green); background: var(--gs-green-soft); padding: 4px 10px; border-radius: 999px; }
+.gs-open i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.gs-reg-body { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+.gs-legend { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.gs-lg { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.gs-lg i { width: 10px; height: 10px; border-radius: 3px; }
+.gs-lg span { color: var(--gs-ink-2); font-weight: 500; white-space: nowrap; }
+.gs-lg em { font-style: normal; font-size: 12px; color: var(--gs-ink-3); width: 34px; text-align: right; }
+.gs-lg b { font-weight: 600; text-align: right; min-width: 84px; }
+.gs-reg-foot { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 14px; border-top: 1px solid var(--gs-hair); }
 
-  /* ── Faixa de reposição / estoque baixo ── */
-  .dash-banner {
-    padding: 8px 14px !important;
-    border-radius: 14px !important;
-    gap: 8px !important;
-  }
-  .dash-banner .w-10.h-10 {
-    width: 32px !important;
-    height: 32px !important;
-  }
-  .dash-banner p {
-    font-size: 13px !important;
-  }
-  .dash-banner button {
-    height: 32px !important;
-    font-size: 12px !important;
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
+.gs-kpis { display: grid; gap: 20px; }
+.gs-kpis.cols-2 { grid-template-columns: 1fr 1fr; }
+.gs-kpis.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.gs-kpis.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.gs-kpi { padding: 20px 22px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: left; border: 0; font: inherit; color: inherit; transition: transform 0.15s, box-shadow 0.15s; }
+.gs-kpi:enabled { cursor: pointer; }
+.gs-kpi:enabled:hover { transform: translateY(-1px); box-shadow: var(--gs-shadow-pop); }
+.gs-kpi-top { display: flex; align-items: center; justify-content: space-between; }
+.gs-kpi-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; }
+.gs-kpi-v { font-size: 32px; font-weight: 600; letter-spacing: -0.04em; line-height: 1.1; margin-top: 4px; color: var(--gs-ink); }
+.gs-kpi-sub { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-spark { width: 100%; height: 30px; margin-top: auto; padding-top: 4px; display: block; }
 
-  /* ── Blocos inferiores (Mais vendidos e Estoque crítico) ── */
-  .dash-bottom-grid {
-    gap: 10px !important;
-  }
-  .dash-bottom-grid section {
-    padding: 12px 14px !important;
-    border-radius: 14px !important;
-  }
-  .dash-bottom-grid h2 {
-    font-size: 16px !important;
-  }
-  .dash-bottom-grid .w-11.h-11 {
-    width: 34px !important;
-    height: 34px !important;
-  }
+/* Aviso de reposição */
+.gs-notice { display: flex; align-items: center; gap: 14px; padding: 16px 20px; flex-wrap: wrap; }
+.gs-notice-ic { width: 36px; height: 36px; border-radius: 11px; background: var(--gs-accent-soft); color: var(--gs-accent-ink); display: grid; place-items: center; flex-shrink: 0; }
+.gs-notice p { font-size: 15px; font-weight: 600; flex: 1; min-width: 220px; }
+.gs-notice p span { display: block; font-size: 13px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-notice-actions { display: flex; gap: 8px; }
 
-  /* ── Blocos de Caixa e Financeiro ── */
-  .dash-cash-grid,
-  .dash-financial-grid {
-    gap: 8px !important;
-  }
-  .dash-cash-grid > div,
-  .dash-financial-grid > div {
-    padding: 8px 10px !important;
-    border-radius: 12px !important;
-  }
-  .dash-cash-grid .text-lg,
-  .dash-financial-grid .text-lg {
-    font-size: 14px !important;
-  }
+/* Listas */
+.gs-row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.gs-list { padding: 22px 24px 12px; }
+.gs-list-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+#main-scroll-container .gs-dash .gs-list-head h2, .gs-dash .gs-list-head h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.025em; margin: 0; color: var(--gs-ink); }
+.gs-it { display: grid; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--gs-hair); }
+.gs-list-head + .gs-it, .gs-list-head + div > .gs-it:first-child { border-top: 0; }
+.gs-it-best { grid-template-columns: 22px 44px minmax(0, 1fr) auto; }
+.gs-it-crit { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.gs-it b { display: block; font-size: 14.5px; font-weight: 600; }
+.gs-it small { font-size: 12.5px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-rank { font-size: 15px; font-weight: 600; color: var(--gs-ink-3); text-align: center; }
+.gs-rank.gold { color: var(--gs-accent); }
+.gs-thumb { width: 44px; height: 44px; border-radius: 12px; background: var(--gs-fill); display: grid; place-items: center; overflow: hidden; font-size: 11px; font-weight: 600; color: var(--gs-ink-3); }
+.gs-thumb img { width: 34px; height: 34px; object-fit: contain; }
+:root[data-theme="light"] .gs-thumb img { mix-blend-mode: multiply; }
+.gs-bar { height: 4px; border-radius: 4px; background: var(--gs-fill); margin-top: 6px; overflow: hidden; }
+.gs-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gs-accent); }
+.gs-cap { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.gs-cap.red { color: var(--gs-red); background: var(--gs-red-soft); }
+.gs-cap.org { color: var(--gs-accent-ink); background: var(--gs-accent-soft); }
+.gs-cap.gray { color: var(--gs-ink-2); background: var(--gs-fill); }
+.gs-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 36px 0; color: var(--gs-ink-3); font-size: 14px; font-weight: 500; }
+.gs-empty svg { opacity: 0.5; }
+
+/* Caixa / financeiro */
+.gs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding-bottom: 10px; }
+.gs-tiles.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.gs-tile { display: flex; flex-direction: column; gap: 4px; background: var(--gs-fill); border-radius: 14px; padding: 14px 16px; }
+.gs-tile b { font-size: 18px; font-weight: 600; }
+.gs-tile small { font-size: 12px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-tile .up { color: var(--gs-green); }
+.gs-tile .down { color: var(--gs-red); }
+
+/* ── 1366x768 e notebooks ── */
+@media (max-width: 1440px), (max-height: 820px) {
+  .gs-dash { gap: 16px; padding: 0 2px 24px; }
+  #main-scroll-container .gs-dash .gs-head h1 { font-size: 28px !important; }
+  .gs-hero { padding: 20px 24px 14px; gap: 22px; }
+  .gs-big { font-size: 46px; margin: 8px 0 10px; }
+  .gs-facts { padding-top: 12px; gap: 20px; }
+  .gs-row2, .gs-row3, .gs-kpis, .gs-regs { gap: 16px; }
+  .gs-reg { padding: 18px 20px; gap: 14px; }
+  .gs-kpi { padding: 16px 18px; gap: 3px; }
+  .gs-kpi-v { font-size: 26px; margin-top: 2px; }
+  .gs-spark { height: 26px; }
+  .gs-list { padding: 18px 20px 8px; }
+  #main-scroll-container .gs-dash .gs-list-head h2 { font-size: 18px !important; }
+}
+
+/* ── Telas estreitas ── */
+@media (max-width: 1180px) {
+  .gs-hero, .gs-row2 { grid-template-columns: 1fr; }
+  .gs-kpis.cols-4 { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .gs-dash { gap: 12px; }
+  #main-scroll-container .gs-dash .gs-head h1 { font-size: 24px !important; }
+  .gs-hero { padding: 18px; }
+  .gs-big { font-size: 40px; }
+  .gs-row3, .gs-kpis.cols-2, .gs-kpis.cols-3, .gs-kpis.cols-4 { grid-template-columns: 1fr 1fr; }
+  .gs-row3 { grid-template-columns: 1fr; }
+  .gs-reg-body { grid-template-columns: 1fr; justify-items: center; }
+  .gs-legend { width: 100%; }
+  .gs-tiles { grid-template-columns: 1fr 1fr; }
+  .gs-tiles.cols-3 { grid-template-columns: 1fr; }
+  .gs-regs { grid-template-columns: 1fr; }
 }

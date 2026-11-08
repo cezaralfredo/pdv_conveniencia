@@ -1,8 +1,9 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, ShoppingBag, Wallet,
-  MoreHorizontal, ChevronDown, X, Beer, Lock, LogOut,
+  MoreHorizontal, ChevronDown, X, Beer, Lock, LogOut, Sun, Moon, Monitor,
 } from 'lucide-react';
+import { getThemePref, setThemePref, type ThemePref } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
@@ -213,6 +214,24 @@ export default function Layout() {
   const isProductFormRoute = location.pathname === '/painel/produtos/novo'
     || location.pathname.startsWith('/painel/produtos/editar/');
 
+  // Tema Apple (src/styles/apple-theme.css): marca o <body> como painel, e o
+  // PDV como exceção (tem visual próprio). Sai ao deixar o painel (login).
+  useEffect(() => {
+    document.body.classList.add('gs-panel');
+    return () => document.body.classList.remove('gs-panel', 'gs-pdv');
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle('gs-pdv', isPdvRoute);
+  }, [isPdvRoute]);
+
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => getThemePref());
+  const chooseTheme = (pref: ThemePref) => { setThemePref(pref); setThemePrefState(pref); };
+  const themeOptions: { id: ThemePref; label: string; Icon: typeof Sun }[] = [
+    { id: 'light', label: 'Claro', Icon: Sun },
+    { id: 'dark', label: 'Escuro', Icon: Moon },
+    { id: 'system', label: 'Automático', Icon: Monitor },
+  ];
+
   const filteredBottomNavItems = useMemo(() => [
     { name: 'Início',   path: '/painel',        icon: LayoutDashboard, permission: 'dashboard' as Permission },
     { name: 'Pedidos',  path: '/painel/pedidos', icon: ShoppingBag,     permission: 'pedidos'  as Permission },
@@ -222,7 +241,7 @@ export default function Layout() {
   ].filter(item => hasPermission(item.permission)), [currentUser]);
 
   return (
-    <div className="flex h-screen bg-mr-bg overflow-hidden">
+    <div className="gs-shell flex h-screen overflow-hidden">
       {/* Desktop Sidebar — some no PDV (tela cheia) */}
       {!isPdvRoute && (
         <Sidebar
@@ -238,7 +257,7 @@ export default function Layout() {
       )}
 
       {/* Mobile Header */}
-      <div className="md:hidden fixed top-0 left-0 right-0 bg-mr-red text-white shadow-md z-30 pt-safe">
+      <div className="gs-top md:hidden fixed top-0 left-0 right-0 z-30 pt-safe">
         <div className="h-14 flex items-center justify-between px-4">
           <div className="flex items-center gap-2 overflow-hidden min-w-0">
             <div className="w-8 h-8 bg-mr-yellow rounded-full flex items-center justify-center shrink-0 overflow-hidden">
@@ -249,14 +268,14 @@ export default function Layout() {
               )}
             </div>
             <div className="min-w-0">
-              <h1 className="text-base font-bold text-mr-yellow truncate">{companySettings?.name || 'MR Bebidas'}</h1>
+              <h1 className="text-base font-semibold tracking-[-0.02em] truncate">{companySettings?.name || 'MR Bebidas'}</h1>
             </div>
           </div>
           {hasPermission('configuracoes') && (
             <button
               onClick={toggleCatalog}
               disabled={isTogglingCatalog}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-medium border border-white/20 text-white transition-all shrink-0 disabled:opacity-60`}
+              className={`gs-pill ${companySettings?.catalogOnline !== false ? 'is-on' : 'is-off'} flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shrink-0 disabled:opacity-60`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-400' : 'bg-red-400'}`} />
               {companySettings?.catalogOnline !== false ? 'Online' : 'Offline'}
@@ -355,77 +374,77 @@ export default function Layout() {
         )}
         {/* Desktop Topbar — some no PDV (tela cheia) */}
         {!isPdvRoute && (
-        <header className="hidden md:flex h-13 lg:h-14 xl:h-16 bg-white border-b border-[#e7e5df] items-center justify-between gap-3 px-4 lg:px-5 xl:px-7 shrink-0 z-10">
-          <nav aria-label="Você está em" className="flex min-w-0 items-center gap-1.5 lg:gap-2 text-xs lg:text-sm font-bold text-stone-500">
+        <header className="gs-top hidden md:flex h-13 lg:h-14 items-center justify-between gap-3 px-4 lg:px-6 xl:px-8 shrink-0 z-10">
+          <nav aria-label="Você está em" className="gs-crumb flex min-w-0 items-center gap-1.5 lg:gap-2 text-[13px] lg:text-sm font-medium">
             {pageInfo.group && pageInfo.group !== pageInfo.label && pageInfo.group !== 'Principal' && (
-              <><span className="truncate">{pageInfo.group}</span><span className="text-stone-300">/</span></>
+              <><span className="truncate">{pageInfo.group}</span><span className="opacity-50">›</span></>
             )}
             {pageInfo.detail ? (
               <>
-                <Link to="/painel/produtos" className="truncate hover:text-zinc-900">{pageInfo.label}</Link>
-                <span className="text-stone-300">/</span>
-                <span className="truncate text-zinc-900">{pageInfo.detail}</span>
+                <Link to="/painel/produtos" className="truncate">{pageInfo.label}</Link>
+                <span className="opacity-50">›</span>
+                <b className="truncate font-semibold">{pageInfo.detail}</b>
               </>
             ) : (
-              <span className="truncate text-zinc-900">{pageTitle}</span>
+              <b className="truncate font-semibold">{pageTitle}</b>
             )}
           </nav>
-          <div className="flex items-center gap-2.5 lg:gap-4">
+          <div className="flex items-center gap-2 lg:gap-3">
+            <div className="gs-seg" role="group" aria-label="Tema">
+              {themeOptions.map(({ id, label, Icon }) => (
+                <button key={id} type="button" aria-pressed={themePref === id} onClick={() => chooseTheme(id)} title={`Tema ${label.toLowerCase()}`} style={{ padding: '5px 9px' }}>
+                  <Icon size={15} strokeWidth={1.9} />
+                  <span className="hidden 2xl:inline">{label}</span>
+                </button>
+              ))}
+            </div>
             {hasPermission('configuracoes') && (
               <button
                 onClick={toggleCatalog}
                 disabled={isTogglingCatalog}
-                className={`flex h-8 lg:h-9 items-center gap-1.5 lg:gap-2 rounded-full px-2.5 lg:px-3.5 text-xs lg:text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${companySettings?.catalogOnline !== false ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-700 hover:bg-red-200'}`}
+                className={`gs-pill ${companySettings?.catalogOnline !== false ? 'is-on' : 'is-off'} flex h-8 items-center gap-2 rounded-full px-3 text-[13px] font-semibold transition-[filter] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60`}
                 title="Ligar/desligar pedidos pelo catálogo"
               >
-                <span className={`w-2 h-2 rounded-full ${companySettings?.catalogOnline !== false ? 'bg-green-600' : 'bg-red-600'}`} />
-                {companySettings?.catalogOnline !== false ? 'Loja Online' : 'Loja Offline'}
+                <span className="w-[7px] h-[7px] rounded-full bg-current" />
+                {companySettings?.catalogOnline !== false ? 'Loja online' : 'Loja offline'}
               </button>
             )}
             <div className="relative">
               <button
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="flex items-center gap-2 lg:gap-3 rounded-xl p-1 lg:p-1.5 transition-colors hover:bg-[#f4f3ef]"
+                className="gs-user flex items-center gap-2.5 rounded-xl py-1 pl-2 pr-1 transition-colors"
               >
-                <div className="text-right hidden sm:block">
-                  <p className="text-xs lg:text-sm font-extrabold text-zinc-900 leading-tight">{currentUser?.name || 'Admin'}</p>
-                  <p className="text-[10px] lg:text-[11px] font-semibold text-stone-500">{userRoleName || 'Administrador'}</p>
+                <div className="text-right hidden sm:block leading-tight">
+                  <p className="text-[13px] font-semibold">{currentUser?.name || 'Admin'}</p>
+                  <small className="text-[11.5px] font-medium">{userRoleName || 'Administrador'}</small>
                 </div>
-                <div className="relative">
-                  <div className="w-8 h-8 lg:w-9 lg:h-9 xl:w-10 xl:h-10 rounded-full bg-amber-500 flex items-center justify-center text-zinc-900 text-xs lg:text-sm font-extrabold">
-                    {currentUser?.name?.charAt(0).toUpperCase() || 'AD'}
-                  </div>
-                  <div className="absolute -bottom-1 -right-1 w-4 h-4 lg:w-5 lg:h-5 bg-white rounded-full border border-gray-200 flex items-center justify-center">
-                    <ChevronDown size={11} className={cn('text-gray-400 transition-transform duration-200', isUserMenuOpen && 'rotate-180')} />
-                  </div>
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white text-[13px] font-semibold">
+                  {currentUser?.name?.charAt(0).toUpperCase() || 'AD'}
                 </div>
+                <ChevronDown size={14} className={cn('opacity-50 transition-transform duration-200', isUserMenuOpen && 'rotate-180')} />
               </button>
 
               {isUserMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setIsUserMenuOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-lg border border-[#e7e5df] py-2 z-20 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-gray-100 mb-1 sm:hidden">
-                        <p className="text-sm font-medium text-gray-900">{currentUser?.name || 'Admin'}</p>
-                        <p className="text-[10px] font-medium text-gray-400">{userRoleName || 'Administrador'}</p>
+                  <div className="gs-menu absolute right-0 mt-2 w-60 rounded-[14px] p-1.5 z-20 overflow-hidden">
+                      <div className="px-3 py-2 sm:hidden">
+                        <p className="text-sm font-semibold">{currentUser?.name || 'Admin'}</p>
+                        <p className="gs-menu-label text-[11px] font-medium">{userRoleName || 'Administrador'}</p>
                       </div>
                       <button
                         onClick={() => { setIsUserMenuOpen(false); setIsChangePasswordOpen(true); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-mr-red/5 hover:text-mr-red transition-colors font-medium group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-[9px] text-sm font-medium transition-colors"
                       >
-                        <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center group-hover:bg-mr-red/10 transition-colors">
-                          <Lock size={16} />
-                        </div>
-                        Alterar Minha Senha
+                        <Lock size={16} strokeWidth={1.8} className="opacity-70" />
+                        Alterar minha senha
                       </button>
                       <button
                         onClick={handleLogout}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-600 hover:bg-red-50 transition-colors font-medium group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-[9px] text-sm font-medium transition-colors text-[var(--gs-red)]"
                       >
-                        <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                          <LogOut size={16} />
-                        </div>
-                        Sair do Sistema
+                        <LogOut size={16} strokeWidth={1.8} />
+                        Sair do sistema
                       </button>
                     </div>
                   </>
@@ -445,7 +464,7 @@ export default function Layout() {
         {/* Mobile Bottom Navigation — some no cadastro/edição de produto
             e no PDV (que possui controles e finalização próprios) */}
         {!isProductFormRoute && !isPdvRoute && (
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex justify-around items-end pt-1 pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.35rem))] z-40 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] px-2">
+        <nav className="gs-top md:hidden fixed bottom-0 left-0 right-0 flex justify-around items-end pt-1 pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.35rem))] z-40 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] px-2">
           {filteredBottomNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;

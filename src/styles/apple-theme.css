@@ -1,0 +1,229 @@
+/* ════════════════════════════════════════════════════════════════════
+   Tema "Apple" do painel — claro e escuro.
+   - Variáveis --gs-* trocam com data-theme no <html> (src/lib/theme.ts).
+   - body.gs-panel: só o painel interno (Layout). Catálogo, login e PDV
+     (body.gs-pdv) ficam fora — o PDV tem visual próprio ("balcão").
+   - A segunda metade traduz as classes de cor que as telas antigas já usam
+     (bg-white, areia #f4f3ef, bordas cinza, textos) para as variáveis, então
+     o tema escuro funciona em todas as telas sem reescrever cada uma.
+   CSS sem @layer: ganha das utilities do Tailwind (que ficam em camada).
+   ════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --gs-bg: #f5f5f7;
+  --gs-card: #ffffff;
+  --gs-elevated: #ffffff;
+  --gs-ink: #1d1d1f;
+  --gs-ink-2: #6e6e73;
+  --gs-ink-3: #86868b;
+  --gs-hair: rgba(0, 0, 0, 0.08);
+  --gs-hair-strong: rgba(0, 0, 0, 0.14);
+  --gs-fill: #f2f2f4;
+  --gs-fill-2: #e8e8ed;
+  --gs-accent: #ff9500;
+  --gs-accent-ink: #c26a00;
+  --gs-accent-soft: rgba(255, 149, 0, 0.13);
+  --gs-green: #248a3d;
+  --gs-green-soft: rgba(52, 199, 89, 0.15);
+  --gs-red: #d70015;
+  --gs-red-soft: rgba(255, 59, 48, 0.12);
+  --gs-blue: #0071e3;
+  --gs-blue-soft: rgba(0, 113, 227, 0.1);
+  --gs-purple: #8944ab;
+  --gs-purple-soft: rgba(175, 82, 222, 0.12);
+  --gs-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 24px rgba(0, 0, 0, 0.05);
+  --gs-shadow-pop: 0 10px 40px rgba(0, 0, 0, 0.14);
+  --gs-side: rgba(250, 250, 252, 0.82);
+  --gs-top: rgba(245, 245, 247, 0.8);
+  --gs-selected: rgba(0, 0, 0, 0.06);
+  --gs-font: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --gs-bg: #000000;
+  --gs-card: #1c1c1e;
+  --gs-elevated: #2c2c2e;
+  --gs-ink: #f5f5f7;
+  --gs-ink-2: #a1a1a6;
+  --gs-ink-3: #8e8e93;
+  --gs-hair: rgba(255, 255, 255, 0.09);
+  --gs-hair-strong: rgba(255, 255, 255, 0.16);
+  --gs-fill: #2c2c2e;
+  --gs-fill-2: #3a3a3c;
+  --gs-accent: #ff9f0a;
+  --gs-accent-ink: #ffb340;
+  --gs-accent-soft: rgba(255, 159, 10, 0.18);
+  --gs-green: #30d158;
+  --gs-green-soft: rgba(48, 209, 88, 0.18);
+  --gs-red: #ff6961;
+  --gs-red-soft: rgba(255, 69, 58, 0.18);
+  --gs-blue: #409cff;
+  --gs-blue-soft: rgba(10, 132, 255, 0.2);
+  --gs-purple: #da8fff;
+  --gs-purple-soft: rgba(191, 90, 242, 0.2);
+  --gs-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --gs-shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 48px rgba(0, 0, 0, 0.6);
+  --gs-side: rgba(22, 22, 24, 0.85);
+  --gs-top: rgba(0, 0, 0, 0.72);
+  --gs-selected: rgba(255, 255, 255, 0.1);
+}
+
+/* ── Base do painel ─────────────────────────────────────────────────── */
+body.gs-panel {
+  background: var(--gs-bg);
+  color: var(--gs-ink);
+}
+.gs-shell {
+  background: var(--gs-bg);
+  color: var(--gs-ink);
+  font-family: var(--gs-font);
+  letter-spacing: -0.011em;
+  font-feature-settings: 'cv11', 'ss01';
+}
+/* Títulos das telas: Inter (antes Bricolage), traço Apple */
+body.gs-panel:not(.gs-pdv) #main-scroll-container h1 {
+  font-family: var(--gs-font);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+body.gs-panel:not(.gs-pdv) #main-scroll-container h2,
+body.gs-panel:not(.gs-pdv) #main-scroll-container h3 { font-family: var(--gs-font); letter-spacing: -0.02em; }
+
+/* ── Barra lateral ──────────────────────────────────────────────────── */
+.gs-side {
+  background: var(--gs-side);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  backdrop-filter: saturate(180%) blur(22px);
+  border-right: 1px solid var(--gs-hair);
+  color: var(--gs-ink);
+}
+.gs-side-brand b { color: var(--gs-ink); }
+.gs-side-brand small { color: var(--gs-ink-3); }
+.gs-side-icon-btn { color: var(--gs-ink-3); }
+.gs-side-icon-btn:hover { background: var(--gs-selected); color: var(--gs-ink); }
+.gs-side-group { color: var(--gs-ink-3); }
+.gs-side-group:hover { color: var(--gs-ink-2); }
+.gs-side-sep { background: var(--gs-hair); }
+.gs-nav { color: var(--gs-ink); opacity: 0.86; }
+.gs-nav svg { color: var(--gs-ink-2); }
+.gs-nav:hover { background: var(--gs-selected); opacity: 1; }
+.gs-nav.is-active { background: var(--gs-selected); opacity: 1; font-weight: 600; }
+.gs-nav.is-active svg { color: var(--gs-accent); }
+.gs-side-foot { border-top: 1px solid var(--gs-hair); }
+.gs-side-version { color: var(--gs-ink-3); }
+.gs-side-logout { color: var(--gs-ink-2); }
+.gs-side-logout:hover { color: var(--gs-red); background: var(--gs-red-soft); }
+.gs-tooltip { background: var(--gs-elevated); color: var(--gs-ink); box-shadow: var(--gs-shadow-pop); }
+
+/* ── Barra do topo ──────────────────────────────────────────────────── */
+.gs-top {
+  background: var(--gs-top);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  backdrop-filter: saturate(180%) blur(22px);
+  border-bottom: 1px solid var(--gs-hair);
+}
+.gs-crumb { color: var(--gs-ink-3); }
+.gs-crumb b, .gs-crumb a:hover { color: var(--gs-ink); }
+.gs-pill { background: var(--gs-fill); color: var(--gs-ink); }
+.gs-pill.is-on { background: var(--gs-green-soft); color: var(--gs-green); }
+.gs-pill.is-off { background: var(--gs-red-soft); color: var(--gs-red); }
+.gs-user:hover { background: var(--gs-selected); }
+.gs-user small { color: var(--gs-ink-3); }
+.gs-menu { background: var(--gs-elevated); color: var(--gs-ink); box-shadow: var(--gs-shadow-pop); border: 1px solid var(--gs-hair); }
+.gs-menu button:hover { background: var(--gs-selected); }
+.gs-menu .gs-menu-label { color: var(--gs-ink-3); }
+
+/* Seletor segmentado (estilo iOS) — tema, períodos */
+.gs-seg { display: inline-flex; background: rgba(118, 118, 128, 0.12); border-radius: 10px; padding: 2px; }
+:root[data-theme="dark"] .gs-seg { background: rgba(118, 118, 128, 0.24); }
+.gs-seg button {
+  border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: var(--gs-ink);
+  padding: 6px 14px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  transition: background 0.15s;
+}
+.gs-seg button[aria-pressed="true"] { background: var(--gs-card); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
+:root[data-theme="dark"] .gs-seg button[aria-pressed="true"] { background: #636366; box-shadow: none; }
+
+/* Peças comuns (usadas pelo Início e pelas telas que forem migrando) */
+.gs-card { background: var(--gs-card); border-radius: 22px; box-shadow: var(--gs-shadow); }
+.gs-label { font-size: 13px; font-weight: 500; color: var(--gs-ink-2); }
+.gs-muted { color: var(--gs-ink-3); }
+.gs-link { color: var(--gs-blue); font-weight: 500; }
+.gs-link:hover { text-decoration: underline; }
+.gs-num { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.gs-delta { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.gs-delta.up { color: var(--gs-green); background: var(--gs-green-soft); }
+.gs-delta.down { color: var(--gs-red); background: var(--gs-red-soft); }
+.gs-delta.flat { color: var(--gs-ink-2); background: var(--gs-fill); }
+.gs-btn { border: 0; font: inherit; font-size: 14px; font-weight: 500; border-radius: 999px; padding: 9px 18px; cursor: pointer; transition: filter 0.15s, background 0.15s; }
+.gs-btn.ghost { background: var(--gs-fill); color: var(--gs-ink); }
+.gs-btn.ghost:hover { background: var(--gs-fill-2); }
+.gs-btn.dark { background: var(--gs-ink); color: var(--gs-bg); }
+.gs-btn.dark:hover { filter: brightness(1.15); }
+
+/* ════════════════════════════════════════════════════════════════════
+   Compatibilidade: cores das telas antigas → tema (claro e escuro)
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Fundo da área de conteúdo e tons "areia" → cinza Apple (os dois temas) */
+body.gs-panel:not(.gs-pdv) #main-scroll-container { background: var(--gs-bg); }
+body.gs-panel:not(.gs-pdv) :is(.bg-mr-bg, .bg-sand, .bg-\[\#f4f3ef\], .bg-\[\#fafaf9\], .bg-\[\#f0eee9\]) { background-color: var(--gs-fill); }
+body.gs-panel:not(.gs-pdv) :is(.border-\[\#e7e5df\], .border-\[\#d6d3cc\], .border-\[\#f0eee9\], .border-line, .border-line-strong, .border-border-flat) { border-color: var(--gs-hair); }
+body.gs-panel:not(.gs-pdv) #main-scroll-container thead th { background: var(--gs-fill); color: var(--gs-ink-2); }
+body.gs-panel:not(.gs-pdv) #main-scroll-container tbody tr { border-color: var(--gs-hair); }
+
+/* ── Só no tema escuro ── */
+:root[data-theme="dark"] body.gs-panel:not(.gs-pdv) {
+  /* superfícies */
+  & :is(.bg-white, .bg-card) { background-color: var(--gs-card); }
+  & :is(.bg-gray-50, .bg-gray-100, .bg-stone-50, .bg-stone-100, .bg-zinc-50, .bg-zinc-100, .bg-slate-50, .bg-slate-100, .bg-neutral-50, .bg-neutral-100, .bg-white\/80, .bg-white\/90, .bg-white\/60) { background-color: var(--gs-fill); }
+  & :is(.bg-gray-200, .bg-stone-200, .bg-zinc-200, .bg-slate-200) { background-color: var(--gs-fill-2); }
+  & :is(.bg-\[\#e7e5df\], .bg-\[\#f9f8f5\], .bg-\[\#f8f9fa\], .bg-\[\#F8F9FA\], .bg-\[\#f6f5f2\], .bg-\[\#F4F5F7\], .bg-\[\#faf9f6\]) { background-color: var(--gs-fill); }
+  & :is(.hover\:bg-gray-50, .hover\:bg-gray-100, .hover\:bg-gray-200, .hover\:bg-stone-50, .hover\:bg-stone-100, .hover\:bg-stone-200, .hover\:bg-zinc-50, .hover\:bg-zinc-100, .hover\:bg-zinc-200, .hover\:bg-slate-50, .hover\:bg-white, .hover\:bg-\[\#f4f3ef\], .hover\:bg-\[\#fafaf9\], .hover\:bg-\[\#faf9f6\], .hover\:bg-\[\#e7e5df\], .hover\:bg-gray-50\/50, .hover\:bg-gray-50\/70, .hover\:bg-mr-red\/5):hover { background-color: var(--gs-fill-2); }
+  & :is(.hover\:bg-red-50, .hover\:bg-red-100, .hover\:bg-red-50\/20):hover { background-color: var(--gs-red-soft); }
+  & :is(.hover\:bg-blue-50):hover { background-color: var(--gs-blue-soft); }
+  & :is(.hover\:bg-amber-100, .hover\:bg-amber-50):hover { background-color: var(--gs-accent-soft); }
+  & :is(.hover\:bg-green-50, .hover\:bg-emerald-50):hover { background-color: var(--gs-green-soft); }
+
+  /* texto */
+  & :is(.text-zinc-900, .text-gray-900, .text-stone-900, .text-slate-900, .text-neutral-900, .text-black, .text-zinc-800, .text-gray-800, .text-stone-800, .text-slate-800, .text-mr-red) { color: var(--gs-ink); }
+  & :is(.text-gray-700, .text-gray-600, .text-stone-700, .text-stone-600, .text-zinc-700, .text-zinc-600, .text-slate-700, .text-slate-600, .text-neutral-700, .text-neutral-600, .text-label) { color: var(--gs-ink-2); }
+  & :is(.text-gray-500, .text-gray-400, .text-stone-500, .text-stone-400, .text-zinc-500, .text-zinc-400, .text-slate-500, .text-slate-400, .text-neutral-500, .text-neutral-400) { color: var(--gs-ink-3); }
+  & :is(.hover\:text-zinc-900, .hover\:text-gray-900, .hover\:text-black):hover { color: var(--gs-ink); }
+
+  /* bordas e divisórias */
+  & :is(.border-gray-100, .border-gray-200, .border-gray-300, .border-stone-100, .border-stone-200, .border-stone-300, .border-zinc-100, .border-zinc-200, .border-zinc-300, .border-slate-100, .border-slate-200, .border-slate-300, .border-neutral-200) { border-color: var(--gs-hair); }
+  & :is(.divide-gray-100, .divide-gray-200, .divide-stone-100, .divide-stone-200, .divide-zinc-100, .divide-zinc-200, .divide-slate-100, .divide-slate-200) > :not(:last-child) { border-color: var(--gs-hair); }
+
+  /* botões/blocos escuros (grafite) ficariam invisíveis no fundo escuro */
+  & :is(.bg-zinc-900, .bg-zinc-950, .bg-gray-900, .bg-stone-900, .bg-black, .bg-mr-red, .bg-mr-red-dark, .bg-slate-900, .bg-neutral-900) { background-color: #3a3a3c; }
+  & :is(.hover\:bg-zinc-800, .hover\:bg-zinc-700, .hover\:bg-gray-800, .hover\:bg-black):hover { background-color: #48484a; }
+
+  /* tons suaves (etiquetas verde/vermelho/âmbar/azul/roxo) */
+  & :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100, .bg-lime-50) { background-color: var(--gs-green-soft); }
+  & :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100) { background-color: var(--gs-red-soft); }
+  & :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50, .bg-orange-100) { background-color: var(--gs-accent-soft); }
+  & :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100, .bg-indigo-50, .bg-indigo-100, .bg-cyan-50) { background-color: var(--gs-blue-soft); }
+  & :is(.bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100, .bg-fuchsia-50) { background-color: var(--gs-purple-soft); }
+  & :is(.text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-emerald-600, .text-emerald-700, .text-emerald-800) { color: var(--gs-green); }
+  & :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-rose-600, .text-rose-700) { color: var(--gs-red); }
+  & :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-orange-600, .text-orange-700, .text-orange-800, .text-yellow-700, .text-yellow-800) { color: var(--gs-accent-ink); }
+  & :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-sky-700, .text-indigo-600, .text-indigo-700) { color: var(--gs-blue); }
+  & :is(.text-purple-600, .text-purple-700, .text-violet-600, .text-violet-700) { color: var(--gs-purple); }
+  & :is(.border-green-200, .border-green-300, .border-red-200, .border-red-300, .border-amber-200, .border-amber-300, .border-blue-200, .border-orange-200, .border-yellow-200) { border-color: var(--gs-hair-strong); }
+
+  /* campos de formulário */
+  & :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) {
+    background-color: var(--gs-fill);
+    color: var(--gs-ink);
+    border-color: var(--gs-hair-strong);
+  }
+  & :is(input, textarea)::placeholder { color: var(--gs-ink-3); }
+  & option { background: var(--gs-elevated); color: var(--gs-ink); }
+
+  /* sombras pesadas viram contorno sutil */
+  & :is(.shadow, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: var(--gs-shadow-pop); }
+
+  /* barra de rolagem */
+  & ::-webkit-scrollbar-thumb { background: #48484a; }
+}

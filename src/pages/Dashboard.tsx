@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DollarSign, Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock, AlertTriangle, RefreshCw, ArrowRight } from "lucide-react";
+import { Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock, AlertTriangle, RefreshCw, ChevronRight } from "lucide-react";
+import { AreaChart, Donut, Spark, SectionCard } from './dashboardCharts';
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole, getPayables, getReceivables } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/utils';
@@ -272,7 +273,7 @@ export default function Dashboard() {
         c + ((Number(i.buyPriceAtSale ?? productMap.get(i.productId)?.buyPrice) || 0) * (Number(i.quantity) || 0)), 0);
       return sum + (saleNet(s) - cost);
     }, 0);
-    return { total, ticket: ySales.length > 0 ? total / ySales.length : 0, profit };
+    return { total, ticket: ySales.length > 0 ? total / ySales.length : 0, profit, count: ySales.length };
   }, [sales, productMap]);
 
   // Pill de comparação: verde/vermelho com % vs ontem; cai no rótulo padrão sem histórico
@@ -465,6 +466,19 @@ export default function Dashboard() {
     return Object.entries(days).map(([name, total]) => ({ name, total }));
   }, [period, chartData, periodSales]);
 
+  // Hoje/ontem: corta as horas vazias antes da primeira venda e depois da
+  // última (ou da hora atual, hoje) — barras mais largas e legíveis.
+  const chartBars = useMemo(() => {
+    if (period !== 'hoje' && period !== 'ontem') return periodChartData;
+    const hourOf = (name: string) => parseInt(name, 10);
+    const withSales = periodChartData.filter(d => (Number(d.total) || 0) > 0);
+    if (withSales.length === 0) return periodChartData;
+    const first = hourOf(withSales[0].name);
+    let last = hourOf(withSales[withSales.length - 1].name);
+    if (period === 'hoje') last = Math.max(last, Math.min(new Date().getHours(), 22));
+    return periodChartData.filter(d => hourOf(d.name) >= first && hourOf(d.name) <= last);
+  }, [period, periodChartData]);
+
   const periodPeakEntry = useMemo(() => {
     if (periodChartData.length === 0) return null;
     const peak = periodChartData.reduce((max, item) => (Number(item.total) > Number(max.total) ? item : max), periodChartData[0]);
@@ -520,7 +534,7 @@ export default function Dashboard() {
     setLastUpdated(new Date());
   };
 
-  // ── Visual "balcão" (mesmo do PDV e do catálogo) ──
+  // ── Visual: tema Apple (claro/escuro) — src/styles/apple-theme.css + Dashboard.css ──
   // Admin/gerente: todos os caixas abertos do dia + lucro, financeiro e
   // períodos anteriores. Operador: só o próprio caixa (sem lucro, sem
   // financeiro e só "Hoje" — os outros períodos somariam a loja toda).
@@ -530,438 +544,417 @@ export default function Dashboard() {
     if (!isManagerUser && period !== 'hoje') setPeriod('hoje');
   }, [isManagerUser, period]);
 
-  useEffect(() => {
-    if (document.getElementById('pos-fonts')) return;
-    const link = document.createElement('link');
-    link.id = 'pos-fonts';
-    link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Manrope:wght@500;600;700;800&display=swap';
-    document.head.appendChild(link);
-  }, []);
-
   const firstName = currentUser?.name?.split(' ')[0] || 'Usuário';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
-  const periodSalesLabel = period === 'hoje' ? 'VENDAS HOJE' : period === 'ontem' ? 'VENDAS ONTEM' : `VENDAS · ${periodLabels[period].toUpperCase()}`;
+  const periodSalesLabel = period === 'hoje' ? 'Vendas hoje' : period === 'ontem' ? 'Vendas ontem' : `Vendas · ${periodLabels[period]}`;
   const salesDelta = isManagerUser && period === 'hoje' && yesterdayStats.total > 0
     ? Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)
     : null;
   const ticketDelta = isManagerUser && period === 'hoje' && yesterdayStats.ticket > 0
     ? Math.round(((averageTicket - yesterdayStats.ticket) / yesterdayStats.ticket) * 100)
     : null;
-  const chartMax = Math.max(1, ...periodChartData.map(d => Number(d.total) || 0));
-  const chartEmpty = periodChartData.every(d => (Number(d.total) || 0) <= 0);
+  const ordersDelta = isManagerUser && period === 'hoje' && yesterdayStats.count > 0
+    ? Math.round(((totalOrdersToday - yesterdayStats.count) / yesterdayStats.count) * 100)
+    : null;
+  const chartEmpty = chartBars.every(d => (Number(d.total) || 0) <= 0);
   const chartTick = (name: string) => (period === 'hoje' || period === 'ontem') ? `${parseInt(name, 10)}h` : name;
-  const chartStep = period === '30dias' ? 5 : period === '7dias' ? 1 : 2;
+  const periodItems = useMemo(() =>
+    periodSales.reduce((sum, s: any) => sum + (Array.isArray(s.items) ? s.items : []).reduce((a: number, i: any) => a + (Number(i.quantity) || 0), 0), 0)
+  , [periodSales]);
 
-  const display = { fontFamily: "'Bricolage Grotesque', Manrope, system-ui, sans-serif" } as const;
-  const cardCls = 'rounded-[22px] border border-[#e7e5df] bg-white';
-  const labelCls = 'text-[11px] font-extrabold tracking-[0.05em] text-stone-600';
+  // Últimos 12 dias (para os minigráficos dos cartões)
+  const dailySeries = useMemo(() => {
+    const dayMs = 86_400_000;
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const first = start.getTime() - 11 * dayMs;
+    const buckets = Array.from({ length: 12 }, () => ({ total: 0, count: 0, items: 0, cost: 0 }));
+    for (const s of sales as any[]) {
+      if (!s || s.status === 'cancelled') continue;
+      const idx = Math.floor((new Date(s.date).getTime() - first) / dayMs);
+      if (idx < 0 || idx > 11) continue;
+      const b = buckets[idx];
+      b.total += saleNet(s);
+      b.count += 1;
+      for (const i of Array.isArray(s.items) ? s.items : []) {
+        const q = Number(i.quantity) || 0;
+        b.items += q;
+        b.cost += (Number(i.buyPriceAtSale ?? productMap.get(i.productId)?.buyPrice) || 0) * q;
+      }
+    }
+    return {
+      total: buckets.map(b => b.total),
+      count: buckets.map(b => b.count),
+      ticket: buckets.map(b => (b.count ? b.total / b.count : 0)),
+      items: buckets.map(b => b.items),
+      profit: buckets.map(b => b.total - b.cost),
+    };
+  }, [sales, productMap]);
+
+  // "Aberto às 22:45" de um caixa aberto ontem parecia hoje — e o faturado
+  // dele (desde ontem) não batia com "Vendas hoje". Deixa explícito.
+  const openedLabel = (iso: string) => {
+    const d = new Date(iso);
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    if (d >= todayStart) return `às ${format(d, 'HH:mm')}`;
+    if (d >= new Date(todayStart.getTime() - 86_400_000)) return `ontem às ${format(d, 'HH:mm')}`;
+    return `em ${format(d, "dd/MM 'às' HH:mm")}`;
+  };
+
+  const money = (v: number) => {
+    const [int, cents] = formatCurrency(v).split(',');
+    return <>{int}<span className="gs-cents">,{cents}</span></>;
+  };
+  const delta = (d: number | null) => d === null ? null : (
+    <span className={`gs-delta ${d >= 0 ? 'up' : 'down'}`}>
+      {d >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+      {Math.abs(d)}%
+    </span>
+  );
+
+  const METHOD_COLORS: Record<'Dinheiro' | 'Pix' | 'Cartão' | 'Fiado', string> = {
+    Dinheiro: '#34c759', Pix: '#30b0c7', 'Cartão': '#af52de', Fiado: '#ff9500',
+  };
+
+  const registerCard = (r: (typeof perRegister)[number]) => {
+    const methods = (['Dinheiro', 'Pix', 'Cartão', 'Fiado'] as const).filter(m => r.byMethod[m] >= 0.005);
+    const methodsTotal = methods.reduce((sum, m) => sum + r.byMethod[m], 0);
+    return (
+      <SectionCard key={r.id} className="gs-reg" aria-label={`Caixa de ${r.operator}`}>
+        <div className="gs-reg-head">
+          <span className="gs-reg-av">{(r.operator || '?').trim().charAt(0).toUpperCase()}</span>
+          <div className="min-w-0">
+            <b className="block truncate">Caixa de {r.operator}</b>
+            <span className="gs-muted text-[13px] font-medium">Aberto {openedLabel(r.openedAt)} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}</span>
+          </div>
+          <span className="gs-open"><i />Aberto</span>
+        </div>
+        {methods.length > 0 && methodsTotal > 0 ? (
+          <div className="gs-reg-body">
+            <Donut
+              parts={methods.map(m => ({ value: r.byMethod[m], color: METHOD_COLORS[m] }))}
+              center={formatCurrency(r.sales).replace('R$', '').trim()}
+              caption="Faturado"
+            />
+            <div className="gs-legend">
+              {methods.map(m => (
+                <div key={m} className="gs-lg">
+                  <i style={{ background: METHOD_COLORS[m] }} />
+                  <span>{m === 'Fiado' ? 'Pagar depois' : m}</span>
+                  <em>{Math.round((r.byMethod[m] / methodsTotal) * 100)}%</em>
+                  <b className="gs-num">{formatCurrency(r.byMethod[m])}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="gs-muted py-6 text-center text-sm font-medium">Sem vendas neste caixa ainda</p>
+        )}
+        <div className="gs-reg-foot">
+          <div>
+            <div className="gs-label">Na gaveta</div>
+            <div className="gs-num text-[22px] font-semibold">{formatCurrency(r.drawer)}</div>
+          </div>
+          {hasPermission('caixa') && (
+            <button type="button" onClick={() => navigate('/painel/caixa')} className="gs-link inline-flex items-center gap-0.5 text-sm">
+              Ver caixa <ChevronRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </SectionCard>
+    );
+  };
+
+  type Kpi = { label: string; value: string; sub: React.ReactNode; spark: number[]; color: string; soft: string; Icon: typeof TrendingUp; to: string | null };
+  const kpis: Kpi[] = [
+    isManagerUser ? {
+      label: 'Lucro bruto', value: formatCurrency(periodProfit),
+      sub: <>Margem {periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1).replace('.', ',') : '0,0'}%</>,
+      spark: dailySeries.profit, color: '#34c759', soft: 'var(--gs-green-soft)', Icon: TrendingUp,
+      to: hasPermission('relatorios') ? '/painel/relatorios' : null,
+    } : {
+      label: 'Itens vendidos', value: String(itemsSoldToday), sub: 'No seu caixa',
+      spark: [], color: '#ff9500', soft: 'var(--gs-accent-soft)', Icon: Package, to: null,
+    },
+    {
+      label: 'Vendas', value: String(periodOrders),
+      sub: ordersDelta !== null ? <>{delta(ordersDelta)} vs ontem</> : (period === 'hoje' ? 'Hoje' : 'No período'),
+      spark: isManagerUser ? dailySeries.count : [], color: '#0a84ff', soft: 'var(--gs-blue-soft)', Icon: ShoppingCart,
+      to: hasPermission('vendas') ? '/painel/vendas' : null,
+    },
+    {
+      label: 'Ticket médio', value: formatCurrency(periodTicket),
+      sub: ticketDelta !== null ? <>{delta(ticketDelta)} vs ontem</> : 'Por venda',
+      spark: isManagerUser ? dailySeries.ticket : [], color: '#af52de', soft: 'var(--gs-purple-soft)', Icon: Wallet,
+      to: hasPermission('vendas') ? '/painel/vendas' : null,
+    },
+    isManagerUser ? {
+      label: 'Itens vendidos', value: periodItems.toLocaleString('pt-BR', { maximumFractionDigits: 1 }),
+      sub: periodOrders > 0 ? `${(periodItems / periodOrders).toFixed(1).replace('.', ',')} por venda` : 'Por venda',
+      spark: dailySeries.items, color: '#ff9500', soft: 'var(--gs-accent-soft)', Icon: Package,
+      to: hasPermission('relatorios') ? '/painel/relatorios' : null,
+    } : {
+      label: 'Caixa atual', value: hasOpenScope ? formatCurrency(cashCurrentBalance) : '—',
+      sub: hasOpenScope ? `Inicial ${formatCurrency(cashOpeningBalance)}` : 'Caixa fechado',
+      spark: [], color: '#34c759', soft: 'var(--gs-green-soft)', Icon: Wallet,
+      to: hasPermission('caixa') ? '/painel/caixa' : null,
+    },
+  ];
+  const kpiGrid = (cols: string) => (
+    <div className={`gs-kpis ${cols}`}>
+      {kpis.map(k => (
+        <button key={k.label} type="button" disabled={!k.to} onClick={() => k.to && navigate(k.to)} className="gs-card gs-kpi">
+          <div className="gs-kpi-top">
+            <span className="gs-label">{k.label}</span>
+            <span className="gs-kpi-ic" style={{ background: k.soft, color: k.color }}><k.Icon className="h-4 w-4" strokeWidth={1.9} /></span>
+          </div>
+          {metricsReady ? <span className="gs-kpi-v gs-num">{k.value}</span> : <Skeleton className="h-8 w-32" />}
+          <span className="gs-kpi-sub">{k.sub}</span>
+          {k.spark.length > 0 && <Spark values={k.spark} color={k.color} />}
+        </button>
+      ))}
+    </div>
+  );
 
   const productThumb = (name: string, imageUrl?: string) => (
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f4f3ef] text-[11px] font-extrabold text-stone-500">
-      {imageUrl ? <img src={imageUrl} alt="" loading="lazy" className="h-9 w-9 object-contain mix-blend-multiply" /> : getProductInitials(name)}
+    <span className="gs-thumb">
+      {imageUrl ? <img src={imageUrl} alt="" loading="lazy" /> : getProductInitials(name)}
     </span>
   );
+  const unitsLabel = (n: number) => `${n} ${n === 1 ? 'unidade' : 'unidades'}`;
 
-  const stockChip = (stock: number, unit?: string) => (
-    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-extrabold tabular-nums ${stock <= 0 ? 'bg-stone-100 text-stone-600' : stock <= 3 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-800'}`}>
-      {stock <= 0 ? 'Esgotado' : `${stock} ${unit || 'un'}`}
-    </span>
+  const lowStockNotice = productsReady && lowStock > 0 && (
+    <SectionCard className="gs-notice" aria-label="Reposição">
+      <span className="gs-notice-ic"><AlertTriangle className="h-[18px] w-[18px]" /></span>
+      <p>
+        {lowStock} {lowStock === 1 ? 'produto precisa' : 'produtos precisam'} de reposição
+        <span>{lowStockProducts.filter(p => p.stock <= 3).length} com 3 unidades ou menos{outOfStockProducts.length > 0 ? ` · ${outOfStockProducts.length} esgotados` : ''}</span>
+      </p>
+      <div className="gs-notice-actions">
+        {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="gs-btn ghost">Ver críticos</button>}
+        {hasPermission('pedido_compra') && <button type="button" onClick={() => navigate('/painel/pedido-compra')} className="gs-btn dark">Gerar pedido de compra</button>}
+      </div>
+    </SectionCard>
   );
 
-  const registerPill = hasOpenScope ? (
-    <span className="flex h-9 items-center gap-2 rounded-full bg-zinc-800 px-3.5 text-[13px] font-bold text-stone-100">
-      <span className="h-2 w-2 rounded-full bg-green-400" />
-      {isManagerUser
-        ? `${scopeRegisters.length} ${scopeRegisters.length === 1 ? 'caixa aberto' : 'caixas abertos'}${showSalesView ? ` · ${formatCurrency(cashCurrentBalance)} ${scopeRegisters.length === 1 ? 'na gaveta' : 'nas gavetas'}` : ''}`
-        : `Seu caixa aberto${showSalesView ? ` · ${formatCurrency(cashCurrentBalance)} na gaveta` : ''}`}
-    </span>
+  const criticalList = (
+    <SectionCard className="gs-list" aria-label="Estoque crítico">
+      <div className="gs-list-head">
+        <h2>Estoque crítico</h2>
+        {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="gs-link text-sm">Ver todos</button>}
+      </div>
+      {lowStockProducts.slice(0, 5).map(product => (
+        <div key={product.id} className="gs-it gs-it-crit">
+          {productThumb(product.name, product.imageUrl)}
+          <div className="min-w-0"><b className="truncate">{product.name}</b><small>{product.category}</small></div>
+          <span className={`gs-cap ${product.stock <= 3 ? 'red' : 'org'}`}>{unitsLabel(product.stock)}</span>
+        </div>
+      ))}
+      {lowStockProducts.length === 0 && (
+        <div className="gs-empty"><Package className="h-9 w-9" /><p>Estoque em dia.</p></div>
+      )}
+    </SectionCard>
+  );
+
+  const registerStatus = hasOpenScope ? (
+    <span className="gs-chip"><i className="ok" />{isManagerUser ? `${scopeRegisters.length} ${scopeRegisters.length === 1 ? 'caixa aberto' : 'caixas abertos'}` : 'Seu caixa está aberto'}</span>
   ) : (
-    <span className="flex h-9 items-center gap-2 rounded-full bg-red-950 px-3.5 text-[13px] font-bold text-red-200">
-      <span className="h-2 w-2 rounded-full bg-red-400" />
-      {isManagerUser ? 'Nenhum caixa aberto' : 'Seu caixa está fechado'}
-    </span>
+    <span className="gs-chip"><i className="off" />{isManagerUser ? 'Nenhum caixa aberto' : 'Seu caixa está fechado'}</span>
   );
 
-  const heroButtons = (
-    <div className="flex flex-wrap items-center gap-2">
-      {registerPill}
+  const headActions = (
+    <div className="gs-head-actions">
+      {registerStatus}
       {!currentRegister && !hasOpenScope && hasPermission('caixa') && (
-        <button type="button" onClick={() => navigate('/painel/caixa')} className="flex h-9 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-[13px] font-extrabold text-zinc-900 hover:bg-amber-400">
-          <Unlock className="h-3.5 w-3.5" /> Abrir caixa
-        </button>
+        <button type="button" onClick={() => navigate('/painel/caixa')} className="gs-btn dark inline-flex items-center gap-1.5"><Unlock className="h-4 w-4" />Abrir caixa</button>
       )}
       {currentRegister && hasPermission('pdv') && (
-        <button type="button" onClick={() => navigate('/painel/pdv')} className="h-9 rounded-full border border-zinc-600 px-4 text-[13px] font-bold text-stone-50 hover:bg-zinc-800">
-          Abrir PDV
-        </button>
+        <button type="button" onClick={() => navigate('/painel/pdv')} className="gs-btn ghost">Abrir PDV</button>
+      )}
+      {isManagerUser && showSalesView && (
+        <div className="gs-seg" role="group" aria-label="Período">
+          {(['hoje', 'ontem', '7dias', '30dias'] as const).map(p => (
+            <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>{periodLabels[p]}</button>
+          ))}
+        </div>
       )}
     </div>
   );
 
-  const lowStockBanner = productsReady && lowStock > 0 && (
-    <section aria-label="Reposição" className="flex flex-col gap-3 rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3.5 sm:flex-row sm:items-center dash-banner">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><AlertTriangle className="h-5 w-5" /></span>
-        <p className="text-[15px] font-extrabold text-amber-900">{lowStock} {lowStock === 1 ? 'produto precisa' : 'produtos precisam'} de reposição</p>
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:flex">
-        {hasPermission('produtos') && (
-          <button type="button" onClick={() => navigate('/painel/estoque')} className="h-10 rounded-xl border border-amber-500 bg-white px-4 text-[13px] font-extrabold text-amber-800 hover:bg-amber-100">Ver críticos</button>
-        )}
-        {hasPermission('pedido_compra') && (
-          <button type="button" onClick={() => navigate('/painel/pedido-compra')} className="h-10 rounded-xl bg-zinc-900 px-4 text-[13px] font-extrabold text-stone-50 hover:bg-zinc-700">Gerar pedido de compra</button>
-        )}
-      </div>
-    </section>
-  );
-
-  const criticalList = (
-    <section aria-label="Estoque crítico" className={`${cardCls} flex flex-col gap-1 p-5`}>
-      <div className="flex items-baseline justify-between pb-1.5">
-        <h2 className="m-0 text-xl font-extrabold" style={display}>Estoque crítico</h2>
-        {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver todos</button>}
-      </div>
-      {lowStockProducts.slice(0, 5).map(product => (
-        <div key={product.id} className="flex items-center gap-3 border-b border-[#f0eee9] px-1 py-2 last:border-0">
-          {productThumb(product.name, product.imageUrl)}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-extrabold">{product.name}</p>
-            <p className="text-xs font-semibold text-stone-500">{product.category}</p>
-          </div>
-          {stockChip(product.stock, product.unit)}
-        </div>
-      ))}
-      {lowStockProducts.length === 0 && (
-        <div className="flex flex-1 flex-col items-center justify-center py-10 text-stone-400">
-          <Package className="mb-2 h-10 w-10 opacity-40" />
-          <p className="text-sm font-semibold">Estoque em dia.</p>
-        </div>
-      )}
-    </section>
-  );
+  const singleRegisterLayout = isManagerUser && perRegister.length === 1;
 
   return (
-    <div className="flex flex-col gap-5 text-zinc-900 dash-container" style={{ fontFamily: 'Manrope, system-ui, -apple-system, sans-serif' }}>
+    <div className="gs-dash">
+      <header className="gs-head">
+        <div>
+          <div className="gs-eyebrow">
+            {format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR }).replace(/^./, c => c.toUpperCase())}
+            <button type="button" onClick={refreshDashboard} title="Atualizar agora" className="gs-refresh"><RefreshCw className="h-3 w-3" />{format(lastUpdated, 'HH:mm')}</button>
+          </div>
+          <h1>{greeting}, {firstName}</h1>
+        </div>
+        {headActions}
+      </header>
+
       {showSalesView ? (
         <>
-          {/* Faixa principal: vendas do período + gráfico */}
-          <section aria-label="Resumo" className="grid gap-6 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)] dash-hero">
-            <div className="flex min-w-0 flex-col gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="m-0 text-2xl font-extrabold sm:text-[26px]" style={display}>{greeting}, {firstName}</h1>
-                <span className="text-sm font-semibold text-zinc-400 first-letter:uppercase">{format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}</span>
+          {/* Destaque: total do período + gráfico */}
+          <SectionCard className="gs-hero" aria-label="Resumo">
+            <div className="gs-hero-left">
+              <span className="gs-label">{periodSalesLabel}</span>
+              {metricsReady ? <span className="gs-big gs-num">{money(periodTotal)}</span> : <Skeleton className="my-3 h-14 w-64" />}
+              <div className="gs-hero-meta">
+                {salesDelta !== null && metricsReady && <>{delta(salesDelta)}<span className="gs-muted text-[13px] font-medium">vs ontem ({formatCurrency(yesterdayStats.total)})</span></>}
+                {salesDelta === null && <span className="gs-muted text-[13px] font-medium">{isManagerUser ? (period === 'hoje' ? 'Todos os caixas' : 'No período') : 'No seu caixa'}</span>}
               </div>
-              <span className="mt-1 text-xs font-extrabold tracking-[0.06em] text-zinc-400">{periodSalesLabel}</span>
-              {metricsReady ? (
-                <span className="text-[44px] font-extrabold leading-[0.95] tabular-nums text-amber-400 sm:text-[60px] dash-hero-total" style={display}>{formatCurrency(periodTotal)}</span>
-              ) : <Skeleton className="h-14 w-64 bg-zinc-800" />}
-              <div className="flex flex-wrap items-center gap-2.5">
-                {salesDelta !== null && metricsReady && (
-                  <span className={`rounded-lg px-2.5 py-1 text-[13px] font-extrabold ${salesDelta >= 0 ? 'bg-green-900 text-green-200' : 'bg-red-950 text-red-200'}`}>
-                    {salesDelta >= 0 ? '+' : ''}{salesDelta}% vs ontem
-                  </span>
-                )}
-                <span className="text-[13px] font-semibold text-zinc-400">
-                  {isManagerUser && period === 'hoje' && yesterdayStats.total > 0
-                    ? `Ontem: ${formatCurrency(yesterdayStats.total)}`
-                    : `${periodOrders} ${periodOrders === 1 ? 'venda' : 'vendas'}${isManagerUser ? (period === 'hoje' ? (todayRegisters.length > 1 ? ` em ${todayRegisters.length} caixas hoje` : ' hoje') : ' no período') : ' no seu caixa'}`}
-                </span>
+              <div className="gs-facts">
+                <div><b className="gs-num">{periodOrders}</b><span>{periodOrders === 1 ? 'venda' : 'vendas'}</span></div>
+                <div><b className="gs-num">{formatCurrency(periodTicket)}</b><span>ticket médio</span></div>
+                <div><b>{periodPeakEntry ? chartTick(periodPeakEntry.name) : '—'}</b><span>{period === 'hoje' || period === 'ontem' ? 'melhor horário' : 'melhor dia'}</span></div>
               </div>
-              <div className="mt-1">{heroButtons}</div>
             </div>
-
-            <div className="flex min-w-0 flex-col gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <button type="button" onClick={refreshDashboard} title="Atualizar agora" className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-200">
-                  <RefreshCw className="h-3.5 w-3.5" /> {format(lastUpdated, 'HH:mm')}
-                </button>
-                {isManagerUser && <div role="group" aria-label="Período" className="flex gap-1 rounded-xl bg-zinc-800 p-1">
-                  {(['hoje', 'ontem', '7dias', '30dias'] as const).map(p => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPeriod(p)}
-                      aria-pressed={period === p}
-                      className={`h-8 rounded-lg px-3 text-[13px] font-extrabold transition-colors ${period === p ? 'bg-amber-500 text-zinc-900' : 'text-zinc-300 hover:text-white'}`}
-                    >
-                      {periodLabels[p]}
-                    </button>
-                  ))}
-                </div>}
-              </div>
+            <div className="gs-hero-chart">
+              <div className="gs-chart-title"><b>Vendas por {period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}</b><span className="gs-muted text-[13px]">{periodLabels[period]}</span></div>
               {chartEmpty ? (
-                <div className="flex h-[168px] flex-col items-center justify-center rounded-2xl bg-zinc-800/60 text-zinc-500 dash-chart-container">
-                  <TrendingUp className="mb-2 h-8 w-8 opacity-50" />
-                  <p className="text-sm font-semibold">Nenhuma venda no período</p>
-                </div>
+                <div className="gs-empty gs-chart-empty"><TrendingUp className="h-8 w-8" /><p>Nenhuma venda no período</p></div>
               ) : (
-                <div className="flex h-[168px] items-end gap-1 dash-chart-container" aria-label={`Vendas por ${period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}`}>
-                  {periodChartData.map((entry, i) => {
-                    const value = Number(entry.total) || 0;
-                    const isPeak = !!periodPeakEntry && entry.name === periodPeakEntry.name;
-                    return (
-                      <div key={entry.name} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${chartTick(entry.name)}: ${formatCurrency(value)}`}>
-                        {isPeak && <span className="whitespace-nowrap text-[10px] font-extrabold tabular-nums text-amber-400">{formatCurrency(value)}</span>}
-                        <div className={`w-full rounded-t-md rounded-b-sm ${isPeak ? 'bg-amber-500' : 'bg-zinc-700'}`} style={{ height: `${Math.max(3, Math.round((value / chartMax) * 112))}px` }} />
-                        <span className="h-3 text-[10px] font-bold text-zinc-500">{i % chartStep === 0 ? chartTick(entry.name) : ''}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <AreaChart data={chartBars.map(d => ({ name: d.name, total: Number(d.total) || 0 }))} height={210} tick={chartTick} peakName={periodPeakEntry?.name} />
               )}
-              <div className="flex justify-between text-xs font-bold text-zinc-400">
-                <span>{period === 'hoje' || period === 'ontem' ? 'Melhor horário' : 'Melhor dia'}: <b className="text-stone-50">{periodPeakEntry ? chartTick(periodPeakEntry.name) : '—'}</b></span>
-                <span>{periodOrders} {periodOrders === 1 ? 'venda' : 'vendas'}</span>
-              </div>
             </div>
-          </section>
+          </SectionCard>
 
-          {/* Caixas abertos: quanto cada um faturou (admin/gerente) */}
-          {isManagerUser && perRegister.length > 0 && (
-            <section aria-label="Caixas abertos" className="flex flex-col gap-3 dash-registers-section">
-              <div className="flex items-baseline justify-between">
-                <h2 className="m-0 text-xl font-extrabold" style={display}>Caixas abertos</h2>
-                {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver caixa</button>}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {perRegister.map(r => (
-                  <div key={r.id} className={`${cardCls} flex flex-col gap-3 p-4 sm:p-5 dash-register-card`}>
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-[15px] font-extrabold text-amber-400">{(r.operator || '?').trim().charAt(0).toUpperCase()}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-extrabold">{r.operator}</p>
-                        <p className="text-xs font-semibold text-stone-500">
-                          Aberto às {format(new Date(r.openedAt), 'HH:mm')} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}
-                        </p>
-                      </div>
-                      <span className="flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-[11px] font-extrabold text-green-800">
-                        <span className="h-1.5 w-1.5 rounded-full bg-green-600" />Aberto
-                      </span>
-                    </div>
-                    <div className="flex items-end justify-between gap-3">
-                      <div className="flex flex-col gap-1">
-                        <span className={labelCls}>FATURADO</span>
-                        <span className="text-[28px] font-extrabold leading-none tabular-nums dash-register-sales" style={display}>{formatCurrency(r.sales)}</span>
-                      </div>
-                      <div className="flex flex-col items-end gap-1">
-                        <span className={labelCls}>NA GAVETA</span>
-                        <span className="text-[15px] font-extrabold tabular-nums">{formatCurrency(r.drawer)}</span>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(['Dinheiro', 'Pix', 'Cartão', 'Fiado'] as const).filter(m => Math.abs(r.byMethod[m]) >= 0.005).map(m => (
-                        <span key={m} className={`rounded-lg px-2 py-1 text-xs font-extrabold tabular-nums ${m === 'Fiado' ? 'bg-orange-100 text-orange-800' : 'bg-[#f4f3ef] text-stone-700'}`}>
-                          {m} {formatCurrency(r.byMethod[m])}
-                        </span>
-                      ))}
-                      {r.count === 0 && <span className="rounded-lg bg-[#f4f3ef] px-2 py-1 text-xs font-extrabold text-stone-500">Sem vendas ainda</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {unlinkedToday.count > 0 && (
-                <p className="text-[13px] font-semibold text-stone-600">
-                  + {formatCurrency(unlinkedToday.total)} em {unlinkedToday.count} {unlinkedToday.count === 1 ? 'venda' : 'vendas'} sem caixa vinculado (já no total do dia)
-                </p>
+          {/* Caixa(s) + números. Um caixa só (o normal): lado a lado. */}
+          {singleRegisterLayout ? (
+            <div className="gs-row2">
+              {registerCard(perRegister[0])}
+              {kpiGrid('cols-2')}
+            </div>
+          ) : (
+            <>
+              {isManagerUser && perRegister.length > 0 && (
+                <div className="gs-regs">{perRegister.map(r => registerCard(r))}</div>
               )}
-            </section>
+              {kpiGrid('cols-4')}
+            </>
+          )}
+          {isManagerUser && unlinkedToday.count > 0 && (
+            <p className="gs-muted -mt-2 text-[13px] font-medium">
+              + {formatCurrency(unlinkedToday.total)} em {unlinkedToday.count} {unlinkedToday.count === 1 ? 'venda' : 'vendas'} sem caixa vinculado (já no total do dia)
+            </p>
           )}
 
-          {/* Números */}
-          <section aria-label="Números" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4 dash-stats-grid">
-            {[
-              isManagerUser ? {
-                label: 'LUCRO BRUTO', value: formatCurrency(periodProfit),
-                note: `Margem ${periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1).replace('.', ',') : '0,0'}%`,
-                tone: 'neutral', to: hasPermission('relatorios') ? '/painel/relatorios' : null,
-              } : {
-                label: 'ITENS VENDIDOS', value: String(itemsSoldToday),
-                note: 'No seu caixa', tone: 'neutral', to: null,
-              },
-              {
-                label: 'PEDIDOS', value: String(periodOrders),
-                note: periodOrders === 1 ? '1 concluído' : `${periodOrders} concluídos`,
-                tone: 'neutral', to: hasPermission('pedidos') ? '/painel/pedidos' : null,
-              },
-              {
-                label: 'TICKET MÉDIO', value: formatCurrency(periodTicket),
-                note: ticketDelta !== null ? `${ticketDelta >= 0 ? '+' : ''}${ticketDelta}% vs ontem` : 'Por venda',
-                tone: ticketDelta === null ? 'neutral' : ticketDelta >= 0 ? 'up' : 'down', to: hasPermission('vendas') ? '/painel/vendas' : null,
-              },
-              {
-                label: isManagerUser && scopeRegisters.length > 1 ? 'NAS GAVETAS' : 'CAIXA ATUAL', value: hasOpenScope ? formatCurrency(cashCurrentBalance) : '—',
-                note: hasOpenScope ? (isManagerUser && scopeRegisters.length > 1 ? `${scopeRegisters.length} caixas abertos` : `Inicial ${formatCurrency(cashOpeningBalance)}`) : 'Caixa fechado',
-                tone: 'neutral', to: hasPermission('caixa') ? '/painel/caixa' : null,
-              },
-            ].map(stat => (
-              <button
-                key={stat.label}
-                type="button"
-                onClick={() => stat.to && navigate(stat.to)}
-                disabled={!stat.to}
-                className={`${cardCls} flex flex-col items-start gap-2 p-4 text-left transition-colors enabled:hover:border-stone-300 sm:px-5 sm:py-[18px] dash-stat-card`}
-              >
-                <span className={labelCls}>{stat.label}</span>
-                {metricsReady ? (
-                  <span className="text-2xl font-extrabold leading-none tabular-nums sm:text-[30px] dash-stat-value" style={display}>{stat.value}</span>
-                ) : <Skeleton className="h-7 w-28" />}
-                <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${stat.tone === 'up' ? 'bg-green-100 text-green-800' : stat.tone === 'down' ? 'bg-red-100 text-red-700' : 'bg-[#f4f3ef] text-stone-700'}`}>{stat.note}</span>
-              </button>
-            ))}
-          </section>
+          {lowStockNotice}
 
-          {lowStockBanner}
-
-          <div className="grid gap-4 lg:grid-cols-2 dash-bottom-grid">
-            {/* Mais vendidos */}
-            <section aria-label="Mais vendidos" className={`${cardCls} flex flex-col gap-1 p-5`}>
-              <div className="flex items-baseline justify-between pb-1.5">
-                <h2 className="m-0 text-xl font-extrabold" style={display}>Mais vendidos {period === 'hoje' ? 'hoje' : period === 'ontem' ? 'ontem' : `· ${periodLabels[period]}`}</h2>
-                {hasPermission('relatorios') && <button type="button" onClick={() => navigate('/painel/relatorios')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver relatório</button>}
+          <div className="gs-row3">
+            <SectionCard className="gs-list" aria-label="Mais vendidos">
+              <div className="gs-list-head">
+                <h2>Mais vendidos {period === 'hoje' ? 'hoje' : period === 'ontem' ? 'ontem' : `· ${periodLabels[period]}`}</h2>
+                {hasPermission('relatorios') && <button type="button" onClick={() => navigate('/painel/relatorios')} className="gs-link text-sm">Ver relatório</button>}
               </div>
               {periodBestSellers.map((item, index) => (
-                <div key={`${item.name}-${index}`} className="flex items-center gap-3 border-b border-[#f0eee9] px-1 py-2 last:border-0">
-                  <span className={`w-6 shrink-0 text-lg font-extrabold tabular-nums ${index === 0 ? 'text-amber-600' : 'text-stone-400'}`} style={display}>{index + 1}</span>
+                <div key={`${item.name}-${index}`} className="gs-it gs-it-best">
+                  <span className={`gs-rank ${index === 0 ? 'gold' : ''}`}>{index + 1}</span>
                   {productThumb(item.name, item.imageUrl)}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-extrabold">{item.name}</p>
-                    <p className="text-xs font-semibold text-stone-500">{item.quantity} un</p>
+                  <div className="min-w-0">
+                    <b className="truncate">{item.name}</b>
+                    <small>{unitsLabel(item.quantity)}</small>
+                    <div className="gs-bar"><i style={{ width: `${(item.quantity / Math.max(1, periodBestSellers[0]?.quantity || 1)) * 100}%` }} /></div>
                   </div>
-                  <span className="shrink-0 text-[15px] font-extrabold tabular-nums">{formatCurrency(item.total)}</span>
+                  <span className="gs-num font-semibold">{formatCurrency(item.total)}</span>
                 </div>
               ))}
               {periodBestSellers.length === 0 && (
-                <div className="flex flex-1 flex-col items-center justify-center py-10 text-stone-400">
-                  <Trophy className="mb-2 h-10 w-10 opacity-40" />
-                  <p className="text-sm font-semibold">Sem vendas no período</p>
-                </div>
+                <div className="gs-empty"><Trophy className="h-9 w-9" /><p>Sem vendas no período</p></div>
               )}
-            </section>
-
+            </SectionCard>
             {criticalList}
           </div>
 
-          <div className={`grid gap-4 ${isManagerUser ? 'lg:grid-cols-2' : ''}`}>
-            {/* Caixa */}
-            <section aria-label="Caixa" className={`${cardCls} flex flex-col gap-4 p-5`}>
-              <div className="flex items-baseline justify-between">
-                <h2 className="m-0 text-xl font-extrabold" style={display}>Caixa</h2>
-                {hasPermission('caixa') && (
-                  <button type="button" onClick={() => navigate('/painel/caixa')} className="flex items-center gap-1 text-[13px] font-extrabold text-zinc-900 hover:underline">
-                    Abrir / fechar caixa <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
+          <div className={isManagerUser ? 'gs-row3' : ''}>
+            <SectionCard className="gs-list" aria-label="Caixa">
+              <div className="gs-list-head">
+                <h2>Caixa</h2>
+                {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/caixa')} className="gs-link text-sm">Abrir / fechar caixa</button>}
               </div>
               {hasOpenScope ? (
-                <>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 dash-cash-grid">
+                <div className="gs-tiles">
                   {[
-                    { label: 'SALDO INICIAL', value: cashOpeningBalance, cls: 'text-zinc-900' },
-                    { label: 'ENTRADAS', value: totalIn, cls: 'text-green-700' },
-                    { label: 'SAÍDAS', value: totalOut, cls: 'text-red-700' },
-                    { label: 'SALDO ATUAL', value: cashCurrentBalance, cls: 'text-zinc-900' },
-                  ].map(k => (
-                    <div key={k.label} className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
-                      <span className={labelCls}>{k.label}</span>
-                      <span className={`text-lg font-extrabold tabular-nums ${k.cls}`}>{formatCurrency(k.value)}</span>
+                    { label: 'Saldo inicial', value: cashOpeningBalance, tone: '' },
+                    { label: 'Entradas', value: totalIn, tone: 'up' },
+                    { label: 'Saídas', value: totalOut, tone: 'down' },
+                    { label: 'Saldo atual', value: cashCurrentBalance, tone: '' },
+                  ].map(t => (
+                    <div key={t.label} className="gs-tile">
+                      <span className="gs-label">{t.label}</span>
+                      <b className={`gs-num ${t.tone}`}>{formatCurrency(t.value)}</b>
                     </div>
                   ))}
                 </div>
-                </>
               ) : (
-                <div className="flex flex-col items-center justify-center py-6 text-stone-400">
-                  <Wallet className="mb-2 h-9 w-9 opacity-40" />
-                  <p className="text-sm font-semibold">{isManagerUser ? 'Nenhum caixa aberto no momento.' : 'Seu caixa está fechado.'}</p>
-                </div>
+                <div className="gs-empty"><Wallet className="h-9 w-9" /><p>{isManagerUser ? 'Nenhum caixa aberto no momento.' : 'Seu caixa está fechado.'}</p></div>
               )}
-            </section>
+            </SectionCard>
 
-            {/* Financeiro (só admin/gerente) */}
-            {isManagerUser && <section aria-label="Financeiro" className={`${cardCls} flex flex-col gap-4 p-5`}>
-              <div className="flex items-baseline justify-between">
-                <h2 className="m-0 text-xl font-extrabold" style={display}>Financeiro</h2>
-                {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/fluxo-caixa')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver fluxo de caixa</button>}
-              </div>
-              <div className="grid grid-cols-3 gap-3 dash-financial-grid">
-                <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
-                  <span className={labelCls}>A RECEBER</span>
-                  <span className="text-lg font-extrabold tabular-nums">{formatCurrency(totalPendingReceivables)}</span>
-                  <span className="text-xs font-semibold text-stone-500">{pendingReceivables.length} título{pendingReceivables.length === 1 ? '' : 's'}</span>
+            {isManagerUser && (
+              <SectionCard className="gs-list" aria-label="Financeiro">
+                <div className="gs-list-head">
+                  <h2>Financeiro</h2>
+                  {hasPermission('caixa') && <button type="button" onClick={() => navigate('/painel/fluxo-caixa')} className="gs-link text-sm">Ver fluxo de caixa</button>}
                 </div>
-                <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
-                  <span className={labelCls}>A PAGAR</span>
-                  <span className="text-lg font-extrabold tabular-nums text-red-700">{formatCurrency(totalPendingPayables)}</span>
-                  <span className="text-xs font-semibold text-stone-500">{pendingPayables.length} título{pendingPayables.length === 1 ? '' : 's'}</span>
+                <div className="gs-tiles cols-3">
+                  <div className="gs-tile"><span className="gs-label">A receber</span><b className="gs-num">{formatCurrency(totalPendingReceivables)}</b><small>{pendingReceivables.length} título{pendingReceivables.length === 1 ? '' : 's'}</small></div>
+                  <div className="gs-tile"><span className="gs-label">A pagar</span><b className="gs-num down">{formatCurrency(totalPendingPayables)}</b><small>{pendingPayables.length} título{pendingPayables.length === 1 ? '' : 's'}</small></div>
+                  <div className="gs-tile"><span className="gs-label">Fluxo projetado</span><b className={`gs-num ${projectedFlow >= 0 ? '' : 'down'}`}>{projectedFlow < 0 ? '− ' : ''}{formatCurrency(Math.abs(projectedFlow))}</b><small className={projectedFlow >= 0 ? 'up' : 'down'}>{projectedFlow >= 0 ? 'Positivo' : 'Negativo'}</small></div>
                 </div>
-                <div className="flex flex-col gap-1.5 rounded-2xl bg-[#f4f3ef] p-3">
-                  <span className={labelCls}>FLUXO PROJETADO</span>
-                  <span className={`text-lg font-extrabold tabular-nums ${projectedFlow >= 0 ? 'text-zinc-900' : 'text-red-700'}`}>{projectedFlow < 0 ? '− ' : ''}{formatCurrency(Math.abs(projectedFlow))}</span>
-                  <span className={`text-xs font-extrabold ${projectedFlow >= 0 ? 'text-green-700' : 'text-red-600'}`}>{projectedFlow >= 0 ? 'Positivo' : 'Negativo'}</span>
-                </div>
-              </div>
-            </section>}
+              </SectionCard>
+            )}
           </div>
         </>
       ) : (
         <>
-          {/* Perfis sem acesso a valores: caixa, atalhos e estoque */}
-          <section aria-label="Resumo" className="flex flex-col gap-4 rounded-[26px] bg-zinc-900 p-5 text-stone-50 sm:p-7">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="m-0 text-2xl font-extrabold sm:text-[26px]" style={display}>{greeting}, {firstName}</h1>
-              <span className="text-sm font-semibold text-zinc-400 first-letter:uppercase">{format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}</span>
-            </div>
-            {heroButtons}
-            <div className="flex flex-wrap gap-2">
-              {hasPermission('pedidos') && <button type="button" onClick={() => navigate('/painel/pedidos')} className="h-10 rounded-xl bg-zinc-800 px-4 text-[13px] font-bold hover:bg-zinc-700">Pedidos</button>}
-              {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="h-10 rounded-xl bg-zinc-800 px-4 text-[13px] font-bold hover:bg-zinc-700">Estoque</button>}
-              {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/produtos')} className="h-10 rounded-xl bg-zinc-800 px-4 text-[13px] font-bold hover:bg-zinc-700">Produtos</button>}
-            </div>
-          </section>
+          {/* Perfis sem acesso a valores: atalhos e estoque */}
+          <div className="gs-head-actions">
+            {hasPermission('pedidos') && <button type="button" onClick={() => navigate('/painel/pedidos')} className="gs-btn ghost">Pedidos</button>}
+            {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="gs-btn ghost">Estoque</button>}
+            {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/produtos')} className="gs-btn ghost">Produtos</button>}
+          </div>
 
-          <section aria-label="Estoque" className="grid grid-cols-3 gap-3 lg:gap-4">
+          <div className="gs-kpis cols-3">
             {[
-              { label: 'PRODUTOS', value: products.length, note: 'No catálogo', cls: 'text-zinc-900', chip: 'bg-[#f4f3ef] text-stone-700' },
-              { label: 'ESTOQUE BAIXO', value: lowStockProducts.length, note: 'Menos de 10 un', cls: 'text-orange-700', chip: 'bg-orange-100 text-orange-800' },
-              { label: 'ESGOTADOS', value: outOfStockProducts.length, note: 'Estoque zerado', cls: 'text-red-700', chip: 'bg-red-100 text-red-700' },
+              { label: 'Produtos', value: products.length, sub: 'No catálogo', color: 'var(--gs-ink)' },
+              { label: 'Estoque baixo', value: lowStockProducts.length, sub: 'Menos de 10 unidades', color: 'var(--gs-accent-ink)' },
+              { label: 'Esgotados', value: outOfStockProducts.length, sub: 'Estoque zerado', color: 'var(--gs-red)' },
             ].map(s => (
-              <div key={s.label} className={`${cardCls} flex flex-col items-start gap-2 p-4 sm:px-5`}>
-                <span className={labelCls}>{s.label}</span>
-                {productsReady ? <span className={`text-2xl font-extrabold leading-none tabular-nums sm:text-[30px] ${s.cls}`} style={display}>{s.value}</span> : <Skeleton className="h-7 w-14" />}
-                <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold ${s.chip}`}>{s.note}</span>
+              <div key={s.label} className="gs-card gs-kpi">
+                <span className="gs-label">{s.label}</span>
+                {productsReady ? <span className="gs-kpi-v gs-num" style={{ color: s.color }}>{s.value}</span> : <Skeleton className="h-8 w-16" />}
+                <span className="gs-kpi-sub">{s.sub}</span>
               </div>
             ))}
-          </section>
+          </div>
 
-          {lowStockBanner}
+          {lowStockNotice}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="gs-row3">
             {criticalList}
-            <section aria-label="Esgotados" className={`${cardCls} flex flex-col gap-1 p-5`}>
-              <div className="flex items-baseline justify-between pb-1.5">
-                <h2 className="m-0 text-xl font-extrabold" style={display}>Esgotados</h2>
-                {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="text-[13px] font-extrabold text-zinc-900 hover:underline">Ver todos</button>}
+            <SectionCard className="gs-list" aria-label="Esgotados">
+              <div className="gs-list-head">
+                <h2>Esgotados</h2>
+                {hasPermission('produtos') && <button type="button" onClick={() => navigate('/painel/estoque')} className="gs-link text-sm">Ver todos</button>}
               </div>
               <div className="max-h-[420px] overflow-y-auto">
                 {outOfStockProducts.map(product => (
-                  <div key={product.id} className="flex items-center gap-3 border-b border-[#f0eee9] px-1 py-2 last:border-0">
+                  <div key={product.id} className="gs-it gs-it-crit">
                     {productThumb(product.name, product.imageUrl)}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-extrabold">{product.name}</p>
-                      <p className="text-xs font-semibold text-stone-500">{product.category}</p>
-                    </div>
-                    {stockChip(0)}
+                    <div className="min-w-0"><b className="truncate">{product.name}</b><small>{product.category}</small></div>
+                    <span className="gs-cap gray">Esgotado</span>
                   </div>
                 ))}
               </div>
               {outOfStockProducts.length === 0 && (
-                <div className="flex flex-1 flex-col items-center justify-center py-10 text-stone-400">
-                  <Package className="mb-2 h-10 w-10 opacity-40" />
-                  <p className="text-sm font-semibold">Nenhum produto esgotado.</p>
-                </div>
+                <div className="gs-empty"><Package className="h-9 w-9" /><p>Nenhum produto esgotado.</p></div>
               )}
-            </section>
+            </SectionCard>
           </div>
         </>
       )}

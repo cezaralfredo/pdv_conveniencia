@@ -2,6 +2,9 @@ import React, { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { initTheme } from './lib/theme';
+
+initTheme();
 
 declare const __APP_BUILD_ID__: string;
 
