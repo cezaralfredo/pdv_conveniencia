@@ -91,10 +91,10 @@ export default function Stock() {
   };
 
   const tabs = [
-    { label: 'PRODUTOS',   path: '/painel/produtos' },
-    { label: 'CATEGORIAS', path: '/painel/produtos?tab=categorias' },
-    { label: 'UNIDADES',   path: '/painel/produtos?tab=unidades' },
-    { label: 'ESTOQUE',    path: '/painel/estoque' },
+    { label: 'Produtos',   path: '/painel/produtos' },
+    { label: 'Categorias', path: '/painel/produtos?tab=categorias' },
+    { label: 'Unidades',   path: '/painel/produtos?tab=unidades' },
+    { label: 'Estoque',    path: '/painel/estoque' },
   ];
 
   return (

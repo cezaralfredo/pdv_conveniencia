@@ -114,8 +114,9 @@ export default function StockLedger() {
         limit:      PAGE_SIZE,
         offset:     pg * PAGE_SIZE,
       });
-      setMovements(result.movements);
-      setTotal(result.total);
+      // Resposta incompleta (servidor antigo/erro) não pode derrubar a tela
+      setMovements(Array.isArray(result?.movements) ? result.movements : []);
+      setTotal(Number(result?.total) || 0);
     } catch {
       setMovements([]);
     } finally {

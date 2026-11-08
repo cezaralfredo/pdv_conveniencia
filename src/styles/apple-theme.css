@@ -228,3 +228,75 @@ body.gs-panel:not(.gs-pdv) #main-scroll-container tbody tr { border-color: var(-
   /* barra de rolagem */
   & ::-webkit-scrollbar-thumb { background: #48484a; }
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   Padronização das telas antigas no estilo do tema (nov/2026)
+   Vale nos dois temas, só no conteúdo do painel (não no PDV) e nunca nos
+   comprovantes (blocos id="printable…", que viram impressão/imagem).
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Rótulos em MAIÚSCULAS ESPAÇADAS → texto normal discreto */
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(.uppercase.tracking-wider, .uppercase.tracking-widest, .uppercase.tracking-wide):not([id^="printable"] *) {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Títulos de tabela: sem maiúsculas, cinza, fundo neutro */
+body.gs-panel:not(.gs-pdv) #main-scroll-container thead th:not([id^="printable"] *) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  font-size: 12.5px;
+  color: var(--gs-ink-3);
+}
+
+/* Filtros/abas: o item selecionado em preto vira o "selecionado" do tema
+   (branco sobre cinza, como Hoje/Ontem do Início). Só em grupos de 3+
+   botões sem ícone ou em pílulas — botões de ação principal continuam pretos. */
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, nav):has(> button ~ button ~ button) > button:is(.bg-zinc-900, .bg-black, .bg-mr-red):not(:has(svg)),
+body.gs-panel:not(.gs-pdv) #main-scroll-container button.rounded-full:is(.bg-zinc-900, .bg-black, .bg-mr-red) {
+  background: var(--gs-card) !important;
+  color: var(--gs-ink) !important;
+  border-color: var(--gs-accent) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12), inset 0 0 0 1px var(--gs-accent);
+}
+:root[data-theme="dark"] body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, nav):has(> button ~ button ~ button) > button:is(.bg-zinc-900, .bg-black, .bg-mr-red):not(:has(svg)),
+:root[data-theme="dark"] body.gs-panel:not(.gs-pdv) #main-scroll-container button.rounded-full:is(.bg-zinc-900, .bg-black, .bg-mr-red) {
+  background: var(--gs-fill-2) !important;
+}
+
+/* ── 1366x768 e notebooks: botões e cartões menos "gordos" ── */
+@media (max-width: 1440px), (max-height: 820px) {
+  body.gs-panel:not(.gs-pdv) #main-scroll-container :is(button, a).h-14:not([id^="printable"] *) { height: 44px; font-size: 15px; }
+  body.gs-panel:not(.gs-pdv) #main-scroll-container :is(button, a).h-12:not([id^="printable"] *) { height: 40px; font-size: 14px; }
+  body.gs-panel:not(.gs-pdv) #main-scroll-container :is(button, a).h-12 svg { width: 18px; height: 18px; }
+  body.gs-panel:not(.gs-pdv) #main-scroll-container :is(input, select).h-12 { height: 42px; }
+  body.gs-panel:not(.gs-pdv) #main-scroll-container thead th { padding-top: 8px; padding-bottom: 8px; }
+  body.gs-panel:not(.gs-pdv) #main-scroll-container tbody td { padding-top: 8px; padding-bottom: 8px; }
+}
+
+/* Cartões de destaque pretos com número amarelo (visual antigo "balcão")
+   → cartão do tema com número em destaque. Só blocos (div/section), nunca
+   botões, etiquetas ou comprovantes. */
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red):not([id^="printable"] *) {
+  background: var(--gs-card) !important;
+  color: var(--gs-ink) !important;
+  box-shadow: var(--gs-shadow), inset 0 0 0 1px var(--gs-hair);
+}
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-white, .text-stone-50, .text-stone-100, .text-zinc-50, .text-zinc-100):not(button *) { color: var(--gs-ink) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-zinc-300, .text-zinc-400, .text-zinc-500, .text-stone-300, .text-stone-400, .text-gray-400) { color: var(--gs-ink-2) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-amber-300, .text-amber-400) { color: var(--gs-ink) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.bg-zinc-800, .bg-zinc-800\/60, .bg-white\/10, .bg-white\/5) { background: var(--gs-fill) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.border-zinc-700, .border-zinc-800, .border-white\/10) { border-color: var(--gs-hair) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-gray-100, .text-gray-200):not(button *) { color: var(--gs-ink) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-gray-300, .text-gray-500) { color: var(--gs-ink-2) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-red-300, .text-red-400) { color: var(--gs-red) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-emerald-300, .text-emerald-400, .text-green-300, .text-green-400) { color: var(--gs-green) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-mr-yellow, .text-yellow-400) { color: var(--gs-accent) !important; }
+body.gs-panel:not(.gs-pdv) #main-scroll-container :is(div, section):is(.bg-zinc-900, .bg-zinc-950, .bg-stone-900, .bg-gray-900, .bg-mr-red) :is(.text-white\/40, .text-white\/50, .text-white\/60, .text-white\/70, .text-white\/80) { color: var(--gs-ink-2) !important; }
+
+/* Escuro: fundos claros translúcidos (bg-gray-50/50 etc., 52 usos) ficavam
+   como faixas cinza-claro no tema escuro */
+:root[data-theme="dark"] body.gs-panel :is(.bg-gray-50\/50, .bg-gray-50\/60, .bg-gray-50\/70, .bg-gray-50\/80, .bg-stone-50\/70, .bg-stone-50\/95, .bg-zinc-50\/70, .bg-zinc-50\/80, .bg-zinc-50\/90, .bg-zinc-50\/95) {
+  background-color: var(--gs-fill) !important;
+}
