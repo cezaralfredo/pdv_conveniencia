@@ -193,9 +193,26 @@ export default function Dashboard() {
         byMethod[b] += value;
       }
     }
+    // Dinheiro físico na gaveta — mesma regra do fechamento (expectedDinheiro
+    // em cashRegister.routes.js): inicial + vendas em dinheiro + pedidos pagos
+    // em dinheiro + reforços em dinheiro − saídas em dinheiro. Pix e cartão
+    // entram no total do caixa, mas não estão na gaveta.
+    const isCashPm = (pm?: string) => !pm || pm === 'Dinheiro' || pm === 'Outros';
+    const isSaleFlow = (d?: string) => !!d && (d.startsWith('Venda ') || d.startsWith('Troca -') || d.startsWith('Ajuste Venda'));
+    const orderCashIn = flow
+      .filter((f: any) => f.type === 'in' && f.orderId && !/^(Pix|D[ée]bito|Cr[ée]dito)/i.test(f.paymentMethod || ''))
+      .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
+    const manualCashIn = flow
+      .filter((f: any) => f.type === 'in' && !f.orderId && !isSaleFlow(f.description) && isCashPm(f.paymentMethod))
+      .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
+    const cashOut = flow
+      .filter((f: any) => f.type === 'out' && !f.description?.startsWith('Estorno Venda') && !f.description?.startsWith('Troca -') && isCashPm(f.paymentMethod))
+      .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
+    const cashDrawer = (Number(reg.openingBalance) || 0) + byMethod.Dinheiro + orderCashIn + manualCashIn - cashOut;
     return {
       id: reg.id,
       operator: reg.operatorName || 'Caixa',
+      cashDrawer,
       openedAt: reg.openedAt,
       sales: regSales.reduce((sum, s) => sum + getSaleCashNet(s as any), 0),
       count: regSales.length,
@@ -546,7 +563,13 @@ export default function Dashboard() {
 
   const firstName = currentUser?.name?.split(' ')[0] || 'Usuário';
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const greeting = hour < 5 ? 'Boa noite' : hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  // Taxa de cartão já descontada de "Vendas hoje" — a tela de Vendas mostra o
+  // total com a taxa, então avisa aqui pra os dois números não parecerem errados
+  const periodCardFees = useMemo(() =>
+    (period === 'hoje' ? registerSales : periodSales)
+      .reduce((sum, s: any) => sum + (s?.status === 'cancelled' ? 0 : Number(s?.cardFee) || 0), 0)
+  , [period, registerSales, periodSales]);
   const periodSalesLabel = period === 'hoje' ? 'Vendas hoje' : period === 'ontem' ? 'Vendas ontem' : `Vendas · ${periodLabels[period]}`;
   const salesDelta = isManagerUser && period === 'hoje' && yesterdayStats.total > 0
     ? Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)
@@ -634,7 +657,7 @@ export default function Dashboard() {
             <Donut
               parts={methods.map(m => ({ value: r.byMethod[m], color: METHOD_COLORS[m] }))}
               center={formatCurrency(r.sales).replace('R$', '').trim()}
-              caption="Faturado"
+              caption="Vendido"
             />
             <div className="gs-legend">
               {methods.map(m => (
@@ -651,9 +674,15 @@ export default function Dashboard() {
           <p className="gs-muted py-6 text-center text-sm font-medium">Sem vendas neste caixa ainda</p>
         )}
         <div className="gs-reg-foot">
-          <div>
-            <div className="gs-label">Na gaveta</div>
-            <div className="gs-num text-[22px] font-semibold">{formatCurrency(r.drawer)}</div>
+          <div className="gs-reg-totals">
+            <div>
+              <div className="gs-label">Total no caixa</div>
+              <div className="gs-num text-[22px] font-semibold">{formatCurrency(r.drawer)}</div>
+            </div>
+            <div>
+              <div className="gs-label">Dinheiro na gaveta</div>
+              <div className="gs-num text-[22px] font-semibold" style={{ color: 'var(--gs-green)' }}>{formatCurrency(r.cashDrawer)}</div>
+            </div>
           </div>
           {hasPermission('caixa') && (
             <button type="button" onClick={() => navigate('/painel/caixa')} className="gs-link inline-flex items-center gap-0.5 text-sm">
@@ -694,7 +723,7 @@ export default function Dashboard() {
       spark: dailySeries.items, color: '#ff9500', soft: 'var(--gs-accent-soft)', Icon: Package,
       to: hasPermission('relatorios') ? '/painel/relatorios' : null,
     } : {
-      label: 'Caixa atual', value: hasOpenScope ? formatCurrency(cashCurrentBalance) : '—',
+      label: 'Total no caixa', value: hasOpenScope ? formatCurrency(cashCurrentBalance) : '—',
       sub: hasOpenScope ? `Inicial ${formatCurrency(cashOpeningBalance)}` : 'Caixa fechado',
       spark: [], color: '#34c759', soft: 'var(--gs-green-soft)', Icon: Wallet,
       to: hasPermission('caixa') ? '/painel/caixa' : null,
@@ -807,6 +836,9 @@ export default function Dashboard() {
                 {salesDelta !== null && metricsReady && <>{delta(salesDelta)}<span className="gs-muted text-[13px] font-medium">vs ontem ({formatCurrency(yesterdayStats.total)})</span></>}
                 {salesDelta === null && <span className="gs-muted text-[13px] font-medium">{isManagerUser ? (period === 'hoje' ? 'Todos os caixas' : 'No período') : 'No seu caixa'}</span>}
               </div>
+              {metricsReady && periodCardFees > 0.004 && (
+                <span className="gs-muted text-[12.5px] font-medium">Já sem a taxa de cartão ({formatCurrency(periodCardFees)})</span>
+              )}
               <div className="gs-facts">
                 <div><b className="gs-num">{periodOrders}</b><span>{periodOrders === 1 ? 'venda' : 'vendas'}</span></div>
                 <div><b className="gs-num">{formatCurrency(periodTicket)}</b><span>ticket médio</span></div>
