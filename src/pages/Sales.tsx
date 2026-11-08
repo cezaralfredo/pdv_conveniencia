@@ -29,8 +29,8 @@ function PaymentChip({ method }: { method?: string }) {
   const label = method || '—';
   const dot = PAYMENT_DOTS.find(([re]) => re.test(label))?.[1] ?? '#71717a';
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#f4f3ef] px-2.5 py-1 text-xs font-extrabold text-zinc-800">
-      <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: dot }} />
+    <span className="pg-tag">
+      <i style={{ background: dot }} />
       {label}
     </span>
   );
@@ -427,19 +427,18 @@ export default function Sales() {
   const salesCountLabel = `${filteredSales.length} ${filteredSales.length === 1 ? 'venda' : 'vendas'}`;
   const cardFees = salesSummary.total - salesSummary.netReal;
   const margin = salesSummary.total > 0 ? (salesSummary.profit / salesSummary.total) * 100 : 0;
-  const periodBtn = (active: boolean) =>
-    `h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-[9px] text-xs sm:text-[13px] font-extrabold transition-colors ${active ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`;
-  const actionBtn = 'h-[30px] w-[30px] sm:h-[34px] sm:w-[34px] rounded-[8px] sm:rounded-[9px] flex items-center justify-center bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df] transition-colors';
+  const periodBtn = (active: boolean) => `pg-segb ${active ? 'is-on' : ''}`;
+  const actionBtn = 'pg-iconbtn';
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-500 pb-safe">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-2.5">
-        <div className="space-y-0.5">
-          <h1 className="text-[26px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Vendas</h1>
-          <p className="text-xs sm:text-sm font-semibold text-stone-600">Todas as vendas finalizadas no PDV e nos pedidos.</p>
+    <div className="pg-page animate-in fade-in duration-500 pb-safe">
+      <div className="pg-head">
+        <div>
+          <h1 className="pg-title">Vendas</h1>
+          <p className="pg-sub">Todas as vendas finalizadas no PDV e nos pedidos.</p>
         </div>
         {!dataLoading && salesWindowDays > 0 && salesWindowDays < 90 && (
-          <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-900">
+          <div className="pg-note">
             <span>Mostrando os últimos {salesWindowDays} dias</span>
             <button
               type="button"
@@ -450,7 +449,6 @@ export default function Sales() {
                 setSalesWindowDays(getSalesWindowDays());
                 setLoadingFull(false);
               }}
-              className="font-extrabold text-zinc-900 underline underline-offset-2 disabled:opacity-60"
             >
               {loadingFull ? 'Carregando...' : 'Ver 90 dias'}
             </button>
@@ -459,27 +457,21 @@ export default function Sales() {
       </div>
 
       {isManagerialUser && (
-        <section aria-label="Resumo" className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-3.5">
-          <div className="col-span-2 sm:col-span-1 rounded-[20px] bg-zinc-900 text-stone-50 px-5 py-4 flex flex-col gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-zinc-400">
-              Valor total · {periodLabel}{sellerFilter ? ` · ${sellerOptions.find(o => o.id === sellerFilter)?.name || ''}` : ''}
-            </span>
-            <span className="font-display text-[34px] leading-none font-extrabold tabular-nums text-amber-400">{formatCurrency(salesSummary.total)}</span>
-            <span className="text-xs font-bold text-zinc-400">{salesCountLabel}</span>
+        <section aria-label="Resumo" className="gs-card pg-stats">
+          <div className="pg-stat is-main">
+            <span>Valor total · {periodLabel}{sellerFilter ? ` · ${sellerOptions.find(o => o.id === sellerFilter)?.name || ''}` : ''}</span>
+            <b>{formatCurrency(salesSummary.total)}</b>
+            <small>{salesCountLabel}</small>
           </div>
-          <div className="rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-stone-600">Valor líquido real</span>
-            <span className="font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums text-zinc-900">{formatCurrency(salesSummary.netReal)}</span>
-            <span className="self-start rounded-[7px] bg-[#f4f3ef] px-2 py-0.5 text-xs font-extrabold text-zinc-700">
-              {cardFees > 0.004 ? `− ${formatCurrency(cardFees)} de taxa de cartão` : 'Sem taxa de cartão'}
-            </span>
+          <div className="pg-stat">
+            <span>Valor líquido real</span>
+            <b>{formatCurrency(salesSummary.netReal)}</b>
+            <small>{cardFees > 0.004 ? `− ${formatCurrency(cardFees)} de taxa de cartão` : 'Sem taxa de cartão'}</small>
           </div>
-          <div className="rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-stone-600">Lucro</span>
-            <span className={`font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums ${salesSummary.profit < 0 ? 'text-red-700' : 'text-green-700'}`}>{formatCurrency(salesSummary.profit)}</span>
-            <span className={`self-start rounded-[7px] px-2 py-0.5 text-xs font-extrabold ${salesSummary.profit < 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
-              Margem {margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
-            </span>
+          <div className="pg-stat">
+            <span>Lucro</span>
+            <b className={salesSummary.profit < 0 ? 'is-red' : 'is-green'}>{formatCurrency(salesSummary.profit)}</b>
+            <small>Margem {margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</small>
           </div>
         </section>
       )}
@@ -487,14 +479,14 @@ export default function Sales() {
       {/* Por vendedor (admin/gerente): total e lucro de cada um no período/caixa;
           clicar filtra a lista por ele */}
       {isManagerialUser && bySeller.length > 0 && (
-        <section aria-label="Vendas por vendedor" className="rounded-[20px] bg-white border border-[#e7e5df] px-4 py-3.5">
-          <div className="flex items-center justify-between gap-2 mb-2.5">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-stone-600">Por vendedor · {periodLabel}</span>
+        <section aria-label="Vendas por vendedor" className="gs-card pg-block">
+          <div className="pg-block-head">
+            <span>Por vendedor · {periodLabel}</span>
             {sellerFilter && (
-              <button type="button" onClick={() => setSellerFilter('')} className="text-xs font-extrabold text-zinc-700 underline">Ver todos</button>
+              <button type="button" onClick={() => setSellerFilter('')}>Ver todos</button>
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="pg-picks">
             {bySeller.map(row => {
               const active = sellerFilter === row.id;
               return (
@@ -503,15 +495,15 @@ export default function Sales() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSellerFilter(active ? '' : row.id)}
-                  className={`text-left rounded-2xl border-2 px-3.5 py-2.5 transition-colors ${active ? 'border-zinc-900 bg-amber-50' : 'border-[#e7e5df] hover:bg-[#faf9f6]'}`}
+                  className="pg-pick"
                 >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-extrabold text-zinc-900 truncate">{row.name}</span>
-                    <span className="text-xs font-bold text-stone-500 shrink-0">{row.count} {row.count === 1 ? 'venda' : 'vendas'}</span>
+                  <div className="pg-pick-row">
+                    <b>{row.name}</b>
+                    <small>{row.count} {row.count === 1 ? 'venda' : 'vendas'}</small>
                   </div>
-                  <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <span className="font-display text-lg font-extrabold tabular-nums text-zinc-900">{formatCurrency(row.total)}</span>
-                    <span className={`text-xs font-extrabold tabular-nums ${row.profit < 0 ? 'text-red-700' : 'text-green-700'}`}>lucro {formatCurrency(row.profit)}</span>
+                  <div className="pg-pick-row">
+                    <strong>{formatCurrency(row.total)}</strong>
+                    <em className={row.profit < 0 ? 'is-red' : ''}>lucro {formatCurrency(row.profit)}</em>
                   </div>
                 </button>
               );
@@ -520,68 +512,65 @@ export default function Sales() {
         </section>
       )}
 
-      <Card className="rounded-[22px] overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-[#f0eee9]">
-          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-            <div className="relative w-full sm:flex-1 sm:max-w-[440px]">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-stone-500" />
-              <Input
-                aria-label="Buscar vendas"
-                placeholder="Buscar por cliente, produto ou pagamento"
-                className="pl-11 h-11 border-transparent bg-[#f4f3ef] focus-visible:bg-white"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <div role="group" aria-label="Período" className="flex items-center gap-1 max-w-full overflow-x-auto no-scrollbar rounded-xl bg-[#f4f3ef] p-1 [&>*]:shrink-0">
-              <button type="button" onClick={() => pickDate(todayStr())} className={periodBtn(!registerFilter && selectedDate === todayStr())}>
-                Hoje
-              </button>
-              <button type="button" onClick={() => pickDate(yesterdayStr)} className={periodBtn(!registerFilter && selectedDate === yesterdayStr)}>
-                Ontem
-              </button>
-              <button type="button" onClick={() => pickDate('')} className={periodBtn(!registerFilter && !selectedDate)}>
-                Todos
-              </button>
-              <input
-                type="date"
-                aria-label="Escolher data"
-                value={selectedDate}
-                onChange={e => pickDate(e.target.value)}
-                className={`${periodBtn(!!selectedDate && selectedDate !== todayStr() && selectedDate !== yesterdayStr)} outline-none focus-visible:ring-2 focus-visible:ring-amber-500 [color-scheme:light]`}
-              />
-            </div>
-            {isManagerialUser && (
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <select
-                  aria-label="Vendedor"
-                  value={sellerFilter}
-                  onChange={e => setSellerFilter(e.target.value)}
-                  className={`h-11 rounded-xl border px-3 text-[13px] font-extrabold max-w-[200px] ${sellerFilter ? 'border-zinc-900 bg-amber-50 text-zinc-900' : 'border-transparent bg-[#f4f3ef] text-zinc-700'}`}
-                >
-                  <option value="">Todos os vendedores</option>
-                  {sellerOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-                <select
-                  aria-label="Caixa"
-                  value={registerFilter}
-                  // Caixa vale pelo caixa inteiro (pode passar de um dia): solta o filtro de data
-                  onChange={e => { setRegisterFilter(e.target.value); if (e.target.value) setSelectedDate(''); }}
-                  className={`h-11 rounded-xl border px-3 text-[13px] font-extrabold max-w-[300px] ${registerFilter ? 'border-zinc-900 bg-amber-50 text-zinc-900' : 'border-transparent bg-[#f4f3ef] text-zinc-700'}`}
-                >
-                  <option value="">Todos os caixas</option>
-                  {registerOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-                </select>
-              </div>
-            )}
-            <div className="text-[13px] font-bold text-zinc-500 sm:ml-auto">
-              {visibleSales.length < filteredSales.length ? `${visibleSales.length} de ${salesCountLabel}` : salesCountLabel}
-            </div>
+      <section className="gs-card overflow-hidden">
+        <div className="pg-toolbar">
+          <div className="pg-search">
+            <Search />
+            <input
+              aria-label="Buscar vendas"
+              placeholder="Buscar por cliente, produto ou pagamento"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div role="group" aria-label="Período" className="pg-seg">
+            <button type="button" onClick={() => pickDate(todayStr())} className={periodBtn(!registerFilter && selectedDate === todayStr())}>
+              Hoje
+            </button>
+            <button type="button" onClick={() => pickDate(yesterdayStr)} className={periodBtn(!registerFilter && selectedDate === yesterdayStr)}>
+              Ontem
+            </button>
+            <button type="button" onClick={() => pickDate('')} className={periodBtn(!registerFilter && !selectedDate)}>
+              Todos
+            </button>
+            <input
+              type="date"
+              aria-label="Escolher data"
+              value={selectedDate}
+              onChange={e => pickDate(e.target.value)}
+              className={periodBtn(!!selectedDate && selectedDate !== todayStr() && selectedDate !== yesterdayStr)}
+            />
+          </div>
+          {isManagerialUser && (
+            <>
+              <select
+                aria-label="Vendedor"
+                value={sellerFilter}
+                onChange={e => setSellerFilter(e.target.value)}
+                className={`pg-select ${sellerFilter ? 'is-on' : ''}`}
+              >
+                <option value="">Todos os vendedores</option>
+                {sellerOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+              <select
+                aria-label="Caixa"
+                value={registerFilter}
+                // Caixa vale pelo caixa inteiro (pode passar de um dia): solta o filtro de data
+                onChange={e => { setRegisterFilter(e.target.value); if (e.target.value) setSelectedDate(''); }}
+                className={`pg-select ${registerFilter ? 'is-on' : ''}`}
+              >
+                <option value="">Todos os caixas</option>
+                {registerOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </>
+          )}
+          <div className="pg-count">
+            {visibleSales.length < filteredSales.length ? `${visibleSales.length} de ${salesCountLabel}` : salesCountLabel}
           </div>
         </div>
-        
+
         {/* Mobile cards */}
-        <div className="sm:hidden divide-y divide-[#f0eee9]">
+        <div className="sm:hidden divide-y divide-[var(--gs-hair)]">
           {visibleSales.map((sale, index) => (
             <motion.div key={sale.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 12) * 0.03 }} className={`p-4 space-y-2 ${sale.status === 'cancelled' ? 'bg-red-50/50' : ''}`}>
               <div className="flex items-start justify-between gap-3">
@@ -592,11 +581,11 @@ export default function Sales() {
                 <span className={`font-extrabold tabular-nums text-base ${sale.status === 'cancelled' ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
               </div>
               <div className="flex flex-wrap gap-1">
-                {sale.items.map((rawItem, idx) => { const item = resolveItemData(rawItem); return <span key={idx} className="text-xs font-semibold bg-[#f4f3ef] text-zinc-700 px-2 py-0.5 rounded-md">{item.quantity}× {item.name}</span>; })}
+                {sale.items.map((rawItem, idx) => { const item = resolveItemData(rawItem); return <span key={idx} className="pg-tag">{item.quantity}× {item.name}</span>; })}
               </div>
               <div className="flex items-center justify-between pt-1">
                 {sale.status === 'cancelled'
-                  ? <span className="inline-flex items-center rounded-lg bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-800">Cancelada</span>
+                  ? <span className="pg-tag is-red">Cancelada</span>
                   : <PaymentChip method={sale.paymentMethod} />}
                 <div className="flex gap-1">
                   <button type="button" className={actionBtn} onClick={() => setSelectedSale(sale)} aria-label="Ver venda"><Eye className="h-4 w-4" /></button>
@@ -604,7 +593,7 @@ export default function Sales() {
                   {sale.status !== 'cancelled' && (<>
                   <button type="button" className={actionBtn} onClick={() => { const d = JSON.parse(JSON.stringify(sale)); setPendingAuthAction({ type: 'edit', sale: d }); }} aria-label="Editar itens"><Edit2 className="h-4 w-4" /></button>
                   <button type="button" className={actionBtn} onClick={() => setPendingAuthAction({ type: 'pdv-trade', sale })} aria-label="Abrir no PDV para troca"><ArrowLeftRight className="h-4 w-4" /></button>
-                  <button type="button" className="h-[34px] w-[34px] rounded-[9px] flex items-center justify-center bg-red-50 text-red-700 hover:bg-red-100" onClick={() => setPendingAuthAction({ type: 'delete', sale })} aria-label="Cancelar venda"><Trash2 className="h-4 w-4" /></button>
+                  <button type="button" className="pg-iconbtn is-danger" onClick={() => setPendingAuthAction({ type: 'delete', sale })} aria-label="Cancelar venda"><Trash2 className="h-4 w-4" /></button>
                   </>)}
                 </div>
               </div>
@@ -627,7 +616,7 @@ export default function Sales() {
 
         {/* Desktop table */}
         <div className="hidden sm:block overflow-x-auto">
-          <table className="w-full text-xs sm:text-sm text-left">
+          <table className="pg-table">
             <thead>
               <tr>
                 <th className="px-3 sm:px-4 py-2">Horário</th>
@@ -649,34 +638,34 @@ export default function Sales() {
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(index, 12) * 0.03 }}
-                  className={`border-b border-[#f0eee9] align-top transition-colors ${cancelled ? 'bg-red-50/50' : 'hover:bg-[#faf9f6]'}`}
+                  className={cancelled ? 'is-cancelled' : ''}
                 >
                   <td className="px-3 sm:px-4 py-2 sm:py-2.5 whitespace-nowrap">
                     <div className="flex flex-col">
-                      <span className={`text-[14px] sm:text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-zinc-400' : 'text-zinc-900'}`}>
+                      <span className={`pg-time ${cancelled ? 'is-off' : ''}`}>
                         {d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                       </span>
-                      <span className="text-[11px] sm:text-xs font-semibold text-zinc-500">{d.toLocaleDateString('pt-BR')}</span>
+                      <span className="pg-date">{d.toLocaleDateString('pt-BR')}</span>
                     </div>
                   </td>
                   <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
-                    <span className="text-xs sm:text-sm font-bold text-zinc-700">{getCustomerName(sale)}</span>
+                    <span className="pg-strong">{getCustomerName(sale)}</span>
                   </td>
                   <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
-                    <span className="text-xs sm:text-sm font-semibold text-zinc-600 whitespace-nowrap">{sellerNameOf(sale)}</span>
+                    <span className="pg-muted whitespace-nowrap">{sellerNameOf(sale)}</span>
                   </td>
                   <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
-                    <div className="flex flex-col gap-0.5">
+                    <div className="pg-items">
                       {sale.items.map((rawItem, idx) => {
                         const item = resolveItemData(rawItem);
                         return (
-                          <div key={idx} className="text-xs sm:text-[13px] font-semibold text-zinc-700">
+                          <div key={idx}>
                             {item.quantity}× {formatProductDisplay(item.name, item.unit, item.boxQuantity)}
                           </div>
                         );
                       })}
                       {sale.deliveryFee ? (
-                        <div className="text-[11px] sm:text-xs font-semibold text-zinc-500 mt-1 pt-1 border-t border-[#f0eee9]">
+                        <div className="pg-fee">
                           Taxa de entrega: {formatCurrency(sale.deliveryFee)}
                         </div>
                       ) : null}
@@ -684,15 +673,13 @@ export default function Sales() {
                   </td>
                   <td className="px-2.5 sm:px-3 py-2 sm:py-2.5">
                     {cancelled ? (
-                      <span className="inline-flex items-center rounded-lg bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-800">
-                        Cancelada
-                      </span>
+                      <span className="pg-tag is-red">Cancelada</span>
                     ) : (
                       <PaymentChip method={sale.paymentMethod} />
                     )}
                   </td>
                   <td className="px-2.5 sm:px-3 py-2 sm:py-2.5 text-right whitespace-nowrap">
-                    <span className={`text-[14px] sm:text-[15px] font-extrabold tabular-nums ${cancelled ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
+                    <span className={`pg-money ${cancelled ? 'is-off' : ''}`}>{formatCurrency(sale.total)}</span>
                   </td>
                   <td className="px-3 sm:px-4 py-2 sm:py-2.5">
                     <div className="flex items-center justify-end gap-1">
@@ -735,7 +722,7 @@ export default function Sales() {
                       </button>
                       <button
                         type="button"
-                        className="h-[34px] w-[34px] rounded-[9px] flex items-center justify-center bg-red-50 text-red-700 hover:bg-red-100 transition-colors"
+                        className="pg-iconbtn is-danger"
                         onClick={() => {
                           setPendingAuthAction({ type: 'delete', sale });
                         }}
@@ -781,7 +768,7 @@ export default function Sales() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
 
       {/* View Sale Modal */}
       <AnimatePresence>

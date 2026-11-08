@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/apple-theme.css";
+@import "./styles/apple-pages.css";
 
 @theme {
   --color-mr-red: #18181b; /* Zinc 900 - Dark/Black */

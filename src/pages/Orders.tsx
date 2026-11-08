@@ -887,11 +887,11 @@ export default function Orders() {
   const orderMainBtn = 'flex-1 lg:flex-none h-8 sm:h-9 px-3.5 sm:px-4 rounded-xl bg-zinc-900 text-stone-50 text-xs lg:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition-colors disabled:opacity-50 whitespace-nowrap';
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-end gap-3">
-        <div className="space-y-0.5">
-          <h1 className="text-[26px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Pedidos</h1>
-          <p className="text-xs sm:text-sm font-semibold text-stone-600">
+    <div className="pg-page">
+      <div className="pg-head">
+        <div>
+          <h1 className="pg-title">Pedidos</h1>
+          <p className="pg-sub">
             {!dataLoading && filteredOrders.length > 0
               ? `${filteredOrders.length} ${filteredOrders.length === 1 ? 'pedido em aberto' : 'pedidos em aberto'} · finalize, receba ou despache`
               : 'Pedidos salvos no PDV e recebidos do iFood, Zé e catálogo.'}
@@ -899,221 +899,176 @@ export default function Orders() {
         </div>
       </div>
 
-      <Card className="rounded-[20px] overflow-hidden">
-        <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-[#f0eee9]">
-          <div className="flex flex-col md:flex-row gap-2.5 justify-between items-start md:items-center">
-            <div role="tablist" aria-label="Pedidos" className="flex items-center gap-1 rounded-xl bg-[#f4f3ef] p-1">
+      <section className="gs-card overflow-hidden">
+        <div className="pg-toolbar">
+          <div role="tablist" aria-label="Pedidos" className="pg-seg">
+            <button
+              type="button" role="tab" aria-selected={tab === 'open'} onClick={() => setTab('open')}
+              className={`pg-segb ${tab === 'open' ? 'is-on' : ''}`}
+            >
+              Em aberto
+              {filteredOrders.length > 0 && <span className="pg-badge">{filteredOrders.length}</span>}
+            </button>
+            {canSeeCancelled && (
               <button
-                type="button" role="tab" aria-selected={tab === 'open'} onClick={() => setTab('open')}
-                className={`h-8 sm:h-9 px-3 sm:px-4 rounded-[9px] text-xs sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 sm:gap-2 transition-colors ${tab === 'open' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
+                type="button" role="tab" aria-selected={tab === 'cancelled'} onClick={() => setTab('cancelled')}
+                className={`pg-segb ${tab === 'cancelled' ? 'is-on' : ''}`}
               >
-                <Clock className="w-3.5 h-3.5 text-amber-500" /> Em aberto
-                {filteredOrders.length > 0 && <span className="rounded-md bg-amber-500 px-1.5 text-[10px] sm:text-[11px] text-zinc-900">{filteredOrders.length}</span>}
+                Cancelados
               </button>
-              {canSeeCancelled && (
-                <button
-                  type="button" role="tab" aria-selected={tab === 'cancelled'} onClick={() => setTab('cancelled')}
-                  className={`h-8 sm:h-9 px-3 sm:px-4 rounded-[9px] text-xs sm:text-[13px] font-extrabold inline-flex items-center gap-1.5 sm:gap-2 transition-colors ${tab === 'cancelled' ? 'bg-zinc-900 text-stone-50' : 'text-zinc-700 hover:bg-white'}`}
-                >
-                  <X className="w-3.5 h-3.5 text-red-500" /> Cancelados
-                </button>
-              )}
-            </div>
-            <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-500" />
-              <Input
-                aria-label="Buscar pedidos"
-                placeholder="Buscar por cliente ou número"
-                className="pl-10 h-9 sm:h-10 text-xs sm:text-sm border-transparent bg-[#f4f3ef] focus-visible:bg-white"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+            )}
+          </div>
+          <div className="pg-search od-search">
+            <Search />
+            <input
+              aria-label="Buscar pedidos"
+              placeholder="Buscar por cliente ou número"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
         </div>
-        <div className="p-3 sm:p-4">
+        <div className="od-body">
           {tab === 'cancelled' && canSeeCancelled ? (
             <CancelledOrdersList search={search} />
           ) : dataLoading ? (
-            <div className="text-center py-12 text-zinc-500">
-              <p className="text-base font-bold">Carregando pedidos...</p>
-            </div>
+            <div className="pg-empty">Carregando pedidos...</div>
           ) : filteredOrders.length === 0 ? (
-            <div className="text-center py-12">
-              <ShoppingBag className="w-12 h-12 mx-auto mb-3 text-zinc-300" />
-              <p className="text-base font-extrabold text-zinc-700">Nenhum pedido em aberto</p>
-              <p className="text-sm font-semibold text-zinc-500">Os pedidos salvos no PDV aparecerão aqui.</p>
+            <div className="pg-empty">
+              <ShoppingBag className="w-10 h-10 mx-auto mb-3 opacity-40" />
+              <p>Nenhum pedido em aberto</p>
+              <p className="text-sm mt-1">Os pedidos salvos no PDV aparecerão aqui.</p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="od-grid">
               {filteredOrders.map(order => {
                 const customer = customerMap.get(order.customerId || '');
                 const displayName = order.customerName || (customer ? customer.name : 'Cliente Padrão');
+                const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
+                const remaining = order.total - paidSoFar;
+                const source = order.source === 'ifood' ? { label: 'iFood', cls: 'is-red' }
+                  : order.source === 'catalog' ? { label: 'Pedido online', cls: 'is-blue' }
+                  : order.source === 'ze' ? { label: 'Zé Delivery', cls: 'is-orange' }
+                  : order.source === 'atacado' ? { label: 'Catálogo atacado', cls: '' }
+                  : null;
+                const status = order.status === 'awaiting_confirmation' ? { label: 'Aguardando confirmação', cls: 'is-orange', Icon: Clock }
+                  : order.status === 'confirming' ? { label: 'Confirmando', cls: 'is-blue', Icon: Clock }
+                  : order.status === 'preparing' ? { label: 'Preparando', cls: 'is-orange', Icon: ChefHat }
+                  : order.status === 'dispatched' ? { label: 'Despachado', cls: 'is-purple', Icon: Truck }
+                  : null;
                 return (
-                  <div key={order.id} className="bg-white border border-[#e7e5df] rounded-[18px] p-4 flex flex-col gap-3 hover:border-[#d6d3cc] transition-colors">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-extrabold tabular-nums text-zinc-600 bg-[#f4f3ef] px-1.5 py-0.5 rounded-md">#{getOrderNumber(order)}</span>
-                        <span className="text-xs font-semibold text-zinc-500 tabular-nums">
-                          {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
+                  <article key={order.id} className="od-card">
+                    <div className="od-top">
+                      <span className="od-num">#{getOrderNumber(order)}</span>
+                      <span className="od-date">
+                        {new Date(order.date).toLocaleDateString('pt-BR')} · {new Date(order.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      {/* Selo de origem: só para as origens conhecidas */}
+                      {source && <span className={`pg-tag ${source.cls}`}>{source.label}</span>}
+                      {status && <span className={`pg-tag ${status.cls}`}><status.Icon className="w-3.5 h-3.5" />{status.label}</span>}
+                    </div>
+
+                    <div className="od-mid">
+                      <div className="min-w-0">
+                        <h3 className="od-name">{displayName}</h3>
+                        <div className="od-meta">
+                          {order.customerPhone && <span><Phone className="w-3.5 h-3.5" /> {order.customerPhone}</span>}
+                          <span><Package className="w-3.5 h-3.5" /> {order.items.length} {order.items.length === 1 ? 'item' : 'itens'}</span>
+                          {order.customerAddress && <span className="od-addr"><Truck className="w-3.5 h-3.5" /> {order.customerAddress}</span>}
+                        </div>
                       </div>
-                      <h3 className="font-extrabold text-zinc-900 text-lg truncate">{displayName}</h3>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 items-center">
-                        {/* Selo de origem: só para as origens conhecidas — antes
-                            qualquer outra (ex.: 'atacado') caía em "Zé Delivery" */}
-                        {(order.source === 'ifood' || order.source === 'catalog' || order.source === 'ze' || order.source === 'atacado') && (
-                          <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter shadow-sm border ${
-                            order.source === 'ifood' ? 'bg-red-50 text-red-600 border-red-100' :
-                            order.source === 'catalog' ? 'bg-blue-50 text-blue-600 border-blue-100' :
-                            order.source === 'atacado' ? 'bg-stone-100 text-zinc-700 border-stone-200' :
-                            'bg-yellow-50 text-yellow-700 border-yellow-200'
-                          }`}>
-                            {order.source === 'ifood' ? (
-                              <><div className="w-3 h-3 rounded-sm bg-red-600 flex items-center justify-center text-white text-[6px]">iF</div> iFood</>
-                            ) : order.source === 'catalog' ? (
-                              <><div className="w-3 h-3 rounded-full bg-blue-500 flex items-center justify-center text-white text-[6px]">🌐</div> Pedido Online</>
-                            ) : order.source === 'atacado' ? (
-                              <>Catálogo atacado</>
-                            ) : (
-                              <><div className="w-3 h-3 rounded-sm bg-yellow-400 flex items-center justify-center text-black text-[6px]">Zé</div> Zé Delivery</>
-                            )}
-                          </div>
+                      <div className="od-total">
+                        <b>{formatCurrency(order.total)}</b>
+                        {paidSoFar > 0 ? (
+                          <span>
+                            <em className="is-green">Pago {formatCurrency(paidSoFar)}</em>
+                            {remaining > 0.009 ? <em className="is-orange"> · falta {formatCurrency(remaining)}</em> : <em className="is-green"> · quitado</em>}
+                          </span>
+                        ) : (
+                          <span>Total do pedido</span>
                         )}
-                        {order.status !== 'pending' && (
-                          <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 ${
-                            order.status === 'awaiting_confirmation' ? 'bg-amber-50 text-amber-700' :
-                            order.status === 'confirming' ? 'bg-blue-50 text-blue-600' :
-                            order.status === 'preparing' ? 'bg-orange-50 text-orange-600' :
-                            'bg-indigo-50 text-indigo-600'
-                          }`}>
-                            {order.status === 'awaiting_confirmation' || order.status === 'confirming' ? <Clock className="w-3 h-3" /> :
-                             order.status === 'preparing' ? <ChefHat className="w-3 h-3" /> :
-                             <Truck className="w-3 h-3" />}
-                            {order.status === 'awaiting_confirmation' ? 'Aguardando Confirmação' :
-                             order.status === 'confirming' ? 'Confirmando' :
-                             order.status === 'preparing' ? 'Preparando' :
-                             'Despachado'}
-                          </div>
-                        )}
-                        {order.customerPhone && (
-                          <p className="text-xs font-semibold text-zinc-500 flex items-center gap-1">
-                            <Phone className="w-3.5 h-3.5" /> {order.customerPhone}
-                          </p>
-                        )}
-                        <p className="text-xs font-semibold text-zinc-500 flex items-center gap-1">
-                          <Package className="w-3.5 h-3.5" /> {order.items.length} {order.items.length === 1 ? 'item' : 'itens'}
-                        </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-start lg:items-end justify-center px-0 lg:px-4 border-l-0 lg:border-l border-[#f0eee9]">
-                      <span className="font-display text-[26px] leading-none font-extrabold tabular-nums text-zinc-900">{formatCurrency(order.total)}</span>
-                      {(() => {
-                        const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
-                        const remaining = order.total - paidSoFar;
-                        if (paidSoFar > 0) return (
-                          <div className="flex flex-col items-start lg:items-end gap-0.5 mt-1.5">
-                            <span className="text-[11px] text-green-700 font-extrabold">Pago: {formatCurrency(paidSoFar)}</span>
-                            {remaining > 0.009 && <span className="text-[11px] text-orange-700 font-extrabold">Restante: {formatCurrency(remaining)}</span>}
-                            {remaining <= 0.009 && <span className="text-[11px] text-green-800 font-extrabold uppercase">Quitado</span>}
-                          </div>
-                        );
-                        return <span className="text-[11px] uppercase tracking-wider font-extrabold text-stone-500 mt-1.5">Total do pedido</span>;
-                      })()}
-                    </div>
-                  </div>
-
-                    <div className="flex flex-wrap gap-1.5 lg:justify-end pt-3 lg:pt-0 border-t lg:border-t-0 border-[#f0eee9]">
-                      <button type="button" className={orderBtn} onClick={() => openPaymentModal(order)}>
-                        <DollarSign className="w-4 h-4 text-green-700" />
-                        Receber
+                    <div className="od-actions">
+                      <button type="button" className="pg-btn is-green" onClick={() => openPaymentModal(order)}>
+                        <DollarSign /> Receber
                       </button>
-                      <button type="button" className={orderBtn} onClick={() => setViewingOrder(order)}>
-                        <Eye className="w-4 h-4" />
-                        Ver
-                      </button>
-                      <button type="button" className={orderBtn} onClick={() => handlePrint(order)}>
-                        <Printer className="w-4 h-4" />
-                        Imprimir
-                      </button>
-                      <button
-                        type="button"
-                        className={orderBtn}
-                        disabled={sharingOrderId === order.id}
-                        onClick={() => handleShare(order)}
-                      >
-                        <ImageIcon className="w-4 h-4" />
-                        {sharingOrderId === order.id ? 'Gerando...' : shareButtonLabel}
-                      </button>
-                      <button type="button" className={orderBtn} onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
-                        <Edit className="w-4 h-4" />
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="flex-1 lg:flex-none h-10 px-3.5 rounded-xl bg-red-50 text-red-700 text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-red-100 transition-colors"
-                        onClick={() => handleCancelOrder(order.id)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Cancelar
-                      </button>
+                      <div className="od-icons">
+                        <button type="button" className="pg-iconbtn" title="Ver pedido" aria-label="Ver pedido" onClick={() => setViewingOrder(order)}>
+                          <Eye />
+                        </button>
+                        <button type="button" className="pg-iconbtn" title="Imprimir" aria-label="Imprimir" onClick={() => handlePrint(order)}>
+                          <Printer />
+                        </button>
+                        <button
+                          type="button"
+                          className="pg-iconbtn"
+                          title={sharingOrderId === order.id ? 'Gerando...' : shareButtonLabel}
+                          aria-label={shareButtonLabel}
+                          disabled={sharingOrderId === order.id}
+                          onClick={() => handleShare(order)}
+                        >
+                          <ImageIcon />
+                        </button>
+                        <button type="button" className="pg-iconbtn" title="Editar no PDV" aria-label="Editar no PDV" onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
+                          <Edit />
+                        </button>
+                        <button type="button" className="pg-iconbtn is-danger" title="Cancelar pedido" aria-label="Cancelar pedido" onClick={() => handleCancelOrder(order.id)}>
+                          <Trash2 />
+                        </button>
+                      </div>
                       {order.status === 'confirming' && (
                         <button
                           type="button"
-                          className={orderMainBtn}
+                          className="pg-btn is-primary od-main"
                           onClick={() => {
                             saveOrderFast({ ...order, status: 'preparing' });
                             if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'CONFIRM');
                           }}
                         >
-                          <CheckCircle2 className="w-4 h-4 text-amber-400" />
-                          Confirmar
+                          <CheckCircle2 /> Confirmar
                         </button>
                       )}
                       {order.status === 'preparing' && (
                         <button
                           type="button"
-                          className={orderMainBtn}
+                          className="pg-btn is-primary od-main"
                           onClick={() => {
                             saveOrderFast({ ...order, status: 'dispatched' });
                             if (order.source === 'ifood') acknowledgeIFoodOrder(order.id, 'DISPATCH');
                           }}
                         >
-                          <Truck className="w-4 h-4 text-amber-400" />
-                          Despachar
+                          <Truck /> Despachar
                         </button>
                       )}
                       {(order.status === 'pending' || order.status === 'dispatched') && (
                         <button
                           type="button"
-                          className={orderMainBtn}
+                          className="pg-btn is-primary od-main"
                           onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}
                         >
-                          <CheckCircle2 className="w-4 h-4 text-amber-400" />
-                          {order.status === 'dispatched' ? 'Entregue' : 'Finalizar'}
+                          <CheckCircle2 /> {order.status === 'dispatched' ? 'Entregue' : 'Finalizar'}
                         </button>
                       )}
                       {order.status === 'awaiting_confirmation' && (
                         <button
                           type="button"
-                          className={orderMainBtn}
+                          className="pg-btn is-primary od-main"
                           disabled={confirmingOrderId === order.id}
                           onClick={() => confirmPreFinalizedOrder(order)}
                         >
-                          <CheckCircle2 className="w-4 h-4 text-amber-400" />
-                          {confirmingOrderId === order.id ? 'Confirmando...' : 'Confirmar'}
+                          <CheckCircle2 /> {confirmingOrderId === order.id ? 'Confirmando...' : 'Confirmar'}
                         </button>
                       )}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
           )}
         </div>
-      </Card>
+      </section>
 
       {/* Partial Payment Modal */}
       <AnimatePresence>
