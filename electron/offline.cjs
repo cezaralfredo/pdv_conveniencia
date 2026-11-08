@@ -30,7 +30,9 @@ const MIME = {
 function setupOffline({ startUrl, getMainWindow }) {
   const origin = new URL(startUrl).origin;
   // Mesmo protocolo do sistema (https em produção; http só em teste local)
-  const scheme = new URL(startUrl).protocol.replace(':', '');
+  // Sem internet intercepta http E https: o sistema é https, mas há fotos de
+  // produto com link http:// externo que também precisam vir do disco.
+  const schemes = ['https', 'http'];
   const cacheDir = path.join(app.getPath('userData'), 'offline-cache');
   const dataDir = path.join(app.getPath('userData'), 'offline-data');
   const shellPath = path.join(cacheDir, 'shell.html');
@@ -132,34 +134,53 @@ function setupOffline({ startUrl, getMainWindow }) {
   let cachingImages = false;
   let pendingImageList = null;
 
-  async function cacheImages(urls) {
-    if (cachingImages) { pendingImageList = urls; return; }
+  // Baixa uma imagem; devolve { buf, type } ou null
+  async function downloadImage(url) {
+    try {
+      const r = await fetchOnline(url, 20000);
+      const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+      if (!r.ok || !type.startsWith('image/')) return null;
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length === 0 || buf.length > 5 * 1024 * 1024) return null; // vazia/gigante: não guarda
+      return { buf, type };
+    } catch { return null; }
+  }
+
+  // items: [{ id, url }] (id do produto + URL que o PDV exibe)
+  async function cacheImages(items) {
+    if (cachingImages) { pendingImageList = items; return; }
     cachingImages = true;
     try {
-      const abs = [...new Set((Array.isArray(urls) ? urls : [])
-        .filter(u => typeof u === 'string' && u && !u.startsWith('data:'))
-        .map(u => { try { return new URL(u, origin).href; } catch { return null; } })
-        .filter(u => u && /^https?:/.test(u)))].slice(0, 5000);
-      const wantedKeys = new Set(abs.map(imageKey));
-      const missing = abs.filter(u => !imageIndex[imageKey(u)]);
+      const seen = new Set();
+      const list = [];
+      for (const it of (Array.isArray(items) ? items : [])) {
+        const raw = typeof it === 'string' ? it : it?.url;
+        if (typeof raw !== 'string' || !raw || raw.startsWith('data:')) continue; // data: já vem nos dados
+        let abs;
+        try { abs = new URL(raw, origin).href; } catch { continue; }
+        if (!/^https?:/.test(abs) || seen.has(abs)) continue;
+        seen.add(abs);
+        list.push({ id: typeof it === 'object' && it?.id ? String(it.id) : null, abs });
+        if (list.length >= 5000) break;
+      }
+      const wantedKeys = new Set(list.map(x => imageKey(x.abs)));
+      const missing = list.filter(x => !imageIndex[imageKey(x.abs)]);
       let changed = false;
       for (let i = 0; i < missing.length && online; i += 4) {
-        await Promise.all(missing.slice(i, i + 4).map(async (u) => {
-          try {
-            const r = await fetchOnline(u, 20000);
-            const type = (r.headers.get('content-type') || '').split(';')[0].trim();
-            if (!r.ok || !type.startsWith('image/')) return;
-            const buf = Buffer.from(await r.arrayBuffer());
-            if (buf.length > 5 * 1024 * 1024) return; // foto gigante: não guarda
-            const key = imageKey(u);
-            writeAtomic(path.join(imagesDir, key), buf);
-            imageIndex[key] = type;
-            changed = true;
-          } catch {}
+        await Promise.all(missing.slice(i, i + 4).map(async ({ id, abs }) => {
+          // 1º: versão otimizada do próprio servidor (WebP 320px, sempre
+          // acessível — a mesma do catálogo); 2º: o link original da foto.
+          const img = (id && await downloadImage(`${origin}/api/public/product-image/${encodeURIComponent(id)}?w=320`))
+            || await downloadImage(abs);
+          if (!img) return;
+          const key = imageKey(abs);
+          writeAtomic(path.join(imagesDir, key), img.buf);
+          imageIndex[key] = img.type;
+          changed = true;
         }));
       }
       // Remove fotos de produtos que não existem mais / trocaram de foto
-      if (abs.length > 0) {
+      if (list.length > 0) {
         for (const key of Object.keys(imageIndex)) {
           if (!wantedKeys.has(key)) {
             try { fs.unlinkSync(path.join(imagesDir, key)); } catch {}
@@ -170,6 +191,8 @@ function setupOffline({ startUrl, getMainWindow }) {
       }
       if (changed) writeAtomic(imagesIndexPath, JSON.stringify(imageIndex));
       if (!app.isPackaged && missing.length) console.log(`[offline] fotos: ${Object.keys(imageIndex).length} guardadas (${missing.length} novas tentadas)`);
+    } catch (err) {
+      console.warn('[offline] falha ao guardar fotos:', err?.message || err);
     } finally {
       cachingImages = false;
       if (pendingImageList) { const next = pendingImageList; pendingImageList = null; void cacheImages(next); }
@@ -216,7 +239,7 @@ function setupOffline({ startUrl, getMainWindow }) {
   function startIntercepting() {
     if (intercepting || !hasShell()) return intercepting;
     try {
-      protocol.handle(scheme, serveFromDisk);
+      for (const sc of schemes) protocol.handle(sc, serveFromDisk);
       intercepting = true;
     } catch (err) {
       console.warn('[offline] não foi possível ativar o modo offline:', err?.message || err);
@@ -225,7 +248,7 @@ function setupOffline({ startUrl, getMainWindow }) {
   }
   function stopIntercepting() {
     if (!intercepting) return;
-    try { protocol.unhandle(scheme); } catch {}
+    for (const sc of schemes) { try { protocol.unhandle(sc); } catch {} }
     intercepting = false;
   }
 

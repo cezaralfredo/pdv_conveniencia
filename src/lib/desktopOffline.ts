@@ -8,7 +8,7 @@ type DesktopOfflineAPI = {
   offlineStoreSet?: (key: string, value: string | null) => Promise<boolean>;
   getConnectivity?: () => Promise<{ online: boolean; hasCopy: boolean }>;
   requestProbe?: () => void;
-  cacheImages?: (urls: string[]) => void;
+  cacheImages?: (items: { id: string; url: string }[]) => void;
   onConnectivity?: (cb: (status: { online: boolean }) => void) => () => void;
 };
 
@@ -71,9 +71,9 @@ export const requestConnectivityProbe = () => {
 };
 
 /** Pede ao app pra guardar no disco as fotos dos produtos (só baixa as novas). */
-export const cacheProductImages = (urls: string[]) => {
+export const cacheProductImages = (items: { id: string; url: string }[]) => {
   if (!isDesktopOffline()) return;
-  try { api()?.cacheImages?.(urls.filter(Boolean)); } catch {}
+  try { api()?.cacheImages?.(items.filter(i => i.id && i.url)); } catch {}
 };
 
 let initialized = false;

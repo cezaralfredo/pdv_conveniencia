@@ -803,7 +803,7 @@ const writeOfflineSnapshot = () => {
     roles: state.roles,
   });
   // Fotos dos produtos: o app baixa só as que ainda não tem
-  if (isOnline()) cacheProductImages(state.products.map(p => p.imageUrl || '').filter(Boolean));
+  if (isOnline()) cacheProductImages(state.products.filter(p => p.imageUrl).map(p => ({ id: p.id, url: p.imageUrl! })));
 };
 const scheduleOfflineSnapshot = () => {
   if (!isDesktopOffline() || snapshotTimer) return;
