@@ -639,6 +639,48 @@ export default function Dashboard() {
     Dinheiro: '#34c759', Pix: '#30b0c7', 'Cartão': '#af52de', Fiado: '#ff9500',
   };
 
+  // Uma linha por caixa aberto (nov/2026): barra horizontal das formas de
+  // pagamento + totais. Antes cada caixa era um cartão alto com rosca — com
+  // vários caixas a tela ficava comprida e os valores longe dos nomes.
+  const registerRow = (r: (typeof perRegister)[number]) => {
+    const methods = (['Dinheiro', 'Pix', 'Cartão', 'Fiado'] as const).filter(m => r.byMethod[m] >= 0.005);
+    const methodsTotal = methods.reduce((sum, m) => sum + r.byMethod[m], 0);
+    return (
+      <div key={r.id} className="gs-regrow">
+        <div className="gs-regrow-who">
+          <span className="gs-reg-av">{(r.operator || '?').trim().charAt(0).toUpperCase()}</span>
+          <div className="min-w-0">
+            <b className="block truncate">{r.operator}</b>
+            <span>Aberto {openedLabel(r.openedAt)} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}</span>
+          </div>
+        </div>
+        <div className="gs-regrow-mix">
+          {methodsTotal > 0 ? (
+            <>
+              <div className="gs-stack" aria-hidden>
+                {methods.map(m => <i key={m} style={{ width: `${(r.byMethod[m] / methodsTotal) * 100}%`, background: METHOD_COLORS[m] }} />)}
+              </div>
+              <div className="gs-stack-legend">
+                {methods.map(m => (
+                  <span key={m}><i style={{ background: METHOD_COLORS[m] }} />{m === 'Fiado' ? 'Pagar depois' : m} <b className="gs-num">{formatCurrency(r.byMethod[m])}</b></span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <span className="gs-regrow-none">Sem vendas neste caixa ainda</span>
+          )}
+        </div>
+        <div className="gs-regrow-val"><small>Total no caixa</small><b className="gs-num">{formatCurrency(r.drawer)}</b></div>
+        <div className="gs-regrow-val is-cash"><small>Dinheiro na gaveta</small><b className="gs-num">{formatCurrency(r.cashDrawer)}</b></div>
+        {hasPermission('caixa') ? (
+          <button type="button" onClick={() => navigate('/painel/caixa')} className="gs-link gs-regrow-go">
+            Ver caixa <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : <span />}
+      </div>
+    );
+  };
+
   const registerCard = (r: (typeof perRegister)[number]) => {
     const methods = (['Dinheiro', 'Pix', 'Cartão', 'Fiado'] as const).filter(m => r.byMethod[m] >= 0.005);
     const methodsTotal = methods.reduce((sum, m) => sum + r.byMethod[m], 0);
@@ -671,7 +713,7 @@ export default function Dashboard() {
             </div>
           </div>
         ) : (
-          <p className="gs-muted py-6 text-center text-sm font-medium">Sem vendas neste caixa ainda</p>
+          <p className="gs-reg-none">Sem vendas neste caixa ainda</p>
         )}
         <div className="gs-reg-foot">
           <div className="gs-reg-totals">
@@ -839,14 +881,47 @@ export default function Dashboard() {
               {metricsReady && periodCardFees > 0.004 && (
                 <span className="gs-muted text-[12.5px] font-medium">Já sem a taxa de cartão ({formatCurrency(periodCardFees)})</span>
               )}
-              <div className="gs-facts">
-                <div><b className="gs-num">{periodOrders}</b><span>{periodOrders === 1 ? 'venda' : 'vendas'}</span></div>
-                <div><b className="gs-num">{formatCurrency(periodTicket)}</b><span>ticket médio</span></div>
-                <div><b>{periodPeakEntry ? chartTick(periodPeakEntry.name) : '—'}</b><span>{period === 'hoje' || period === 'ontem' ? 'melhor horário' : 'melhor dia'}</span></div>
-              </div>
+              {/* Gerente: os números do dia ficam todos aqui (antes vendas e
+                  ticket se repetiam nos cartões de baixo, e lucro/itens ficavam
+                  abaixo da dobra). Operador continua com os cartões. */}
+              {isManagerUser ? (
+                <div className="gs-facts is-4">
+                  <button type="button" disabled={!hasPermission('vendas')} onClick={() => navigate('/painel/vendas')}>
+                    <span>Vendas</span>
+                    <b className="gs-num">{periodOrders}</b>
+                    {ordersDelta !== null ? <em>{delta(ordersDelta)} <small>vs ontem</small></em> : <em>{period === 'hoje' ? 'hoje' : 'no período'}</em>}
+                  </button>
+                  <button type="button" disabled={!hasPermission('vendas')} onClick={() => navigate('/painel/vendas')}>
+                    <span>Ticket médio</span>
+                    <b className="gs-num">{formatCurrency(periodTicket)}</b>
+                    {ticketDelta !== null ? <em>{delta(ticketDelta)} <small>vs ontem</small></em> : <em>por venda</em>}
+                  </button>
+                  <button type="button" disabled={!hasPermission('relatorios')} onClick={() => navigate('/painel/relatorios')}>
+                    <span>Lucro bruto</span>
+                    <b className="gs-num" style={{ color: 'var(--gs-green)' }}>{formatCurrency(periodProfit)}</b>
+                    <em>margem {periodTotal > 0 ? ((periodProfit / periodTotal) * 100).toFixed(1).replace('.', ',') : '0,0'}%</em>
+                  </button>
+                  <button type="button" disabled={!hasPermission('relatorios')} onClick={() => navigate('/painel/relatorios')}>
+                    <span>Itens vendidos</span>
+                    <b className="gs-num">{periodItems.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</b>
+                    <em>{periodOrders > 0 ? `${(periodItems / periodOrders).toFixed(1).replace('.', ',')} por venda` : 'por venda'}</em>
+                  </button>
+                </div>
+              ) : (
+                <div className="gs-facts">
+                  <div><b className="gs-num">{periodOrders}</b><span>{periodOrders === 1 ? 'venda' : 'vendas'}</span></div>
+                  <div><b className="gs-num">{formatCurrency(periodTicket)}</b><span>ticket médio</span></div>
+                  <div><b>{periodPeakEntry ? chartTick(periodPeakEntry.name) : '—'}</b><span>{period === 'hoje' || period === 'ontem' ? 'melhor horário' : 'melhor dia'}</span></div>
+                </div>
+              )}
             </div>
             <div className="gs-hero-chart">
-              <div className="gs-chart-title"><b>Vendas por {period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}</b><span className="gs-muted text-[13px]">{periodLabels[period]}</span></div>
+              <div className="gs-chart-title">
+                <b>Vendas por {period === 'hoje' || period === 'ontem' ? 'hora' : 'dia'}</b>
+                <span className="gs-muted text-[13px]">
+                  {periodPeakEntry && !chartEmpty ? `${period === 'hoje' || period === 'ontem' ? 'Pico às' : 'Melhor dia:'} ${chartTick(periodPeakEntry.name)} · ` : ''}{periodLabels[period]}
+                </span>
+              </div>
               {chartEmpty ? (
                 <div className="gs-empty gs-chart-empty"><TrendingUp className="h-8 w-8" /><p>Nenhuma venda no período</p></div>
               ) : (
@@ -855,19 +930,21 @@ export default function Dashboard() {
             </div>
           </SectionCard>
 
-          {/* Caixa(s) + números. Um caixa só (o normal): lado a lado. */}
-          {singleRegisterLayout ? (
-            <div className="gs-row2">
-              {registerCard(perRegister[0])}
-              {kpiGrid('cols-2')}
-            </div>
+          {/* Caixas abertos ocupando a largura toda (antes a grade reservava
+              3 colunas e sobrava um buraco com 2 caixas). Os números do
+              gerente já estão no destaque; operador mantém os cartões. */}
+          {isManagerUser ? (
+            perRegister.length > 0 && (
+              <SectionCard className="gs-reglist" aria-label="Caixas abertos">
+                <div className="gs-reglist-head">
+                  <h2>{perRegister.length === 1 ? 'Caixa aberto' : 'Caixas abertos'}</h2>
+                  <span className="gs-reglist-cols"><span>Total no caixa</span><span>Dinheiro na gaveta</span><span /></span>
+                </div>
+                {perRegister.map(r => registerRow(r))}
+              </SectionCard>
+            )
           ) : (
-            <>
-              {isManagerUser && perRegister.length > 0 && (
-                <div className="gs-regs">{perRegister.map(r => registerCard(r))}</div>
-              )}
-              {kpiGrid('cols-4')}
-            </>
+            kpiGrid('cols-4')
           )}
           {isManagerUser && unlinkedToday.count > 0 && (
             <p className="gs-muted -mt-2 text-[13px] font-medium">

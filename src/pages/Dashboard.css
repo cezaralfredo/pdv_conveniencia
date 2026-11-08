@@ -17,7 +17,7 @@
 .gs-cents { font-size: 0.5em; font-weight: 500; letter-spacing: -0.02em; color: var(--gs-ink-2); }
 
 /* Destaque */
-.gs-hero { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.6fr); gap: 28px; padding: 26px 30px 20px; }
+.gs-hero { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1.45fr); gap: 28px; padding: 26px 30px 20px; }
 .gs-hero-left { display: flex; flex-direction: column; min-width: 0; }
 .gs-big { font-size: 60px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; margin: 10px 0 14px; color: var(--gs-ink); }
 .gs-hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 26px; }
@@ -34,9 +34,24 @@
 .gs-area-tip i { width: 11px; height: 11px; border-radius: 50%; background: var(--gs-card); border: 3px solid var(--gs-accent); box-shadow: 0 2px 6px rgba(255, 149, 0, 0.45); }
 .gs-chart-empty { height: 210px; }
 
+/* Números do gerente dentro do destaque (vendas, ticket, lucro, itens) */
+.gs-facts.is-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-top: 14px; }
+.gs-facts.is-4 > button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 10px 12px; border: 0; border-radius: 12px; background: var(--gs-fill);
+  font: inherit; color: inherit; text-align: left; transition: background-color .15s;
+}
+.gs-facts.is-4 > button:enabled { cursor: pointer; }
+.gs-facts.is-4 > button:enabled:hover { background: var(--gs-fill-2); }
+.gs-facts.is-4 span { font-size: 12px; font-weight: 500; color: var(--gs-ink-2); }
+.gs-facts.is-4 b { font-size: 20px; font-weight: 600; letter-spacing: -0.03em; white-space: nowrap; }
+.gs-facts.is-4 em { display: flex; align-items: center; gap: 5px; font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--gs-ink-3); white-space: nowrap; }
+.gs-facts.is-4 em .gs-delta { padding: 1px 6px; font-size: 11px; }
+.gs-facts.is-4 em small { font-size: inherit; }
+
 /* Caixa + números */
 .gs-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px; }
-.gs-regs { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+.gs-regs { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
 .gs-reg { padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
 .gs-reg-head { display: flex; align-items: center; gap: 12px; }
 .gs-reg-head b { font-size: 15px; font-weight: 600; }
@@ -53,6 +68,13 @@
 .gs-reg-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-top: 14px; border-top: 1px solid var(--gs-hair); }
 .gs-reg-totals { display: flex; gap: 28px; flex-wrap: wrap; min-width: 0; }
 .gs-hero-meta + .gs-muted { margin-top: 6px; }
+/* Caixa sem venda: cartão baixo, sem o buraco do gráfico */
+.gs-reg-none { padding: 6px 0; font-size: 14px; font-weight: 500; color: var(--gs-ink-3); }
+/* Um caixa só: cartão deitado ocupando a largura (cabeçalho | rosca | totais) */
+.gs-regs.is-single .gs-reg { display: grid; grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; gap: 28px; }
+.gs-regs.is-single .gs-reg-head .gs-open { margin-left: 0; }
+.gs-regs.is-single .gs-reg-head { flex-wrap: wrap; }
+.gs-regs.is-single .gs-reg-foot { border-top: 0; padding-top: 0; padding-left: 28px; border-left: 1px solid var(--gs-hair); flex-direction: column; align-items: flex-start; height: 100%; justify-content: center; }
 
 .gs-kpis { display: grid; gap: 20px; }
 .gs-kpis.cols-2 { grid-template-columns: 1fr 1fr; }
@@ -114,6 +136,11 @@
   #main-scroll-container .gs-dash .gs-head h1 { font-size: 28px !important; }
   .gs-hero { padding: 20px 24px 14px; gap: 22px; }
   .gs-big { font-size: 46px; margin: 8px 0 10px; }
+  .gs-hero { grid-template-columns: minmax(330px, 1fr) minmax(0, 1.25fr); }
+  .gs-facts.is-4 { gap: 6px; padding-top: 10px; }
+  .gs-facts.is-4 > button { padding: 8px 10px; }
+  .gs-facts.is-4 b { font-size: 17px; }
+  .gs-facts.is-4 em small { display: none; }
   .gs-facts { padding-top: 12px; gap: 20px; }
   .gs-row2, .gs-row3, .gs-kpis, .gs-regs { gap: 16px; }
   .gs-reg { padding: 18px 20px; gap: 14px; }
@@ -127,6 +154,8 @@
 /* ── Telas estreitas ── */
 @media (max-width: 1180px) {
   .gs-hero, .gs-row2 { grid-template-columns: 1fr; }
+  .gs-regs.is-single .gs-reg { grid-template-columns: 1fr; }
+  .gs-regs.is-single .gs-reg-foot { border-left: 0; padding-left: 0; border-top: 1px solid var(--gs-hair); padding-top: 14px; }
   .gs-kpis.cols-4 { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 760px) {
@@ -141,4 +170,73 @@
   .gs-tiles { grid-template-columns: 1fr 1fr; }
   .gs-tiles.cols-3 { grid-template-columns: 1fr; }
   .gs-regs { grid-template-columns: 1fr; }
+  .gs-facts.is-4 { grid-template-columns: 1fr 1fr; }
+}
+
+/* ── Telas menores (nov/2026) ──
+   Os 4 números do destaque se ajustam à largura REAL da coluna (container
+   query): em 1280 com menu aberto a coluna fica estreita e "Itens vendidos"
+   quebrava; vira 2x2. Listas de baixo empilham antes, e os quadradinhos de
+   Caixa/Financeiro quebram linha em vez de vazar pra fora da tela. */
+.gs-hero-left { container-type: inline-size; }
+.gs-facts.is-4 span, .gs-facts.is-4 em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+@container (max-width: 430px) {
+  .gs-facts.is-4 { grid-template-columns: 1fr 1fr; }
+}
+.gs-row3 > * { min-width: 0; }
+.gs-tiles, .gs-tiles.cols-3 { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.gs-it b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .gs-row3 { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .gs-head-actions { width: 100%; }
+  .gs-head-actions .gs-seg { width: 100%; }
+  .gs-head-actions .gs-seg > button { flex: 1; }
+}
+
+/* ── Caixas abertos em lista (uma linha por caixa) ── */
+.gs-reglist { padding: 8px 24px 6px; }
+.gs-reglist-head, .gs-regrow { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(0, 2fr) 150px 160px 96px; gap: 20px; align-items: center; }
+.gs-reglist-head { padding: 12px 0 8px; border-bottom: 1px solid var(--gs-hair); }
+#main-scroll-container .gs-dash .gs-reglist-head h2, .gs-reglist-head h2 { grid-column: 1 / 3; margin: 0; font-size: 17px !important; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3 !important; color: var(--gs-ink); }
+.gs-reglist-cols { grid-column: 3 / 6; display: grid; grid-template-columns: 150px 160px 96px; gap: 20px; font-size: 12px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-regrow { padding: 14px 0; border-bottom: 1px solid var(--gs-hair); }
+.gs-regrow:last-child { border-bottom: 0; }
+.gs-regrow-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gs-regrow-who b { font-size: 15px; font-weight: 600; }
+.gs-regrow-who > div > span { font-size: 12.5px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-regrow-who .gs-reg-av { width: 36px; height: 36px; border-radius: 10px; font-size: 14px; }
+.gs-regrow-mix { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.gs-stack { display: flex; gap: 3px; height: 10px; border-radius: 6px; overflow: hidden; background: var(--gs-fill); }
+.gs-stack i { display: block; height: 100%; min-width: 4px; }
+.gs-stack-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; font-weight: 500; color: var(--gs-ink-2); }
+.gs-stack-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gs-stack-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.gs-stack-legend b { font-weight: 600; color: var(--gs-ink); }
+.gs-regrow-none { font-size: 13px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-regrow-val small { display: none; font-size: 12px; font-weight: 500; color: var(--gs-ink-3); }
+.gs-regrow-val b { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+.gs-regrow-val.is-cash b { color: var(--gs-green); }
+.gs-regrow-go { justify-self: end; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; white-space: nowrap; }
+
+@media (max-width: 1440px), (max-height: 820px) {
+  .gs-reglist { padding: 4px 20px 4px; }
+  .gs-reglist-head, .gs-regrow { grid-template-columns: minmax(180px, 1fr) minmax(0, 1.6fr) 130px 140px 90px; gap: 16px; }
+  .gs-reglist-cols { grid-template-columns: 130px 140px 90px; gap: 16px; }
+  .gs-regrow { padding: 12px 0; }
+  .gs-regrow-val b { font-size: 17px; }
+}
+/* Tela média/pequena: cada caixa vira um bloco (nome e barra em cima, valores embaixo) */
+@media (max-width: 1180px) {
+  .gs-reglist-cols { display: none; }
+  .gs-reglist-head { display: block; }
+  .gs-regrow { grid-template-columns: 1fr 1fr auto; gap: 12px 16px; }
+  .gs-regrow-who, .gs-regrow-mix { grid-column: 1 / -1; }
+  .gs-regrow-val small { display: block; }
+}
+@media (max-width: 760px) {
+  .gs-reglist { padding: 4px 16px; }
+  .gs-regrow { grid-template-columns: 1fr 1fr; }
+  .gs-regrow-go { grid-column: 1 / -1; justify-self: start; }
 }
