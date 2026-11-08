@@ -173,7 +173,8 @@ body.gs-panel:not(.gs-pdv) #main-scroll-container thead th { background: var(--g
 body.gs-panel:not(.gs-pdv) #main-scroll-container tbody tr { border-color: var(--gs-hair); }
 
 /* ── Só no tema escuro ── */
-:root[data-theme="dark"] body.gs-panel:not(.gs-pdv) {
+/* Vale também no PDV (nov/2026: PDV passou a usar o mesmo tema) */
+:root[data-theme="dark"] body.gs-panel {
   /* superfícies */
   & :is(.bg-white, .bg-card) { background-color: var(--gs-card); }
   & :is(.bg-gray-50, .bg-gray-100, .bg-stone-50, .bg-stone-100, .bg-zinc-50, .bg-zinc-100, .bg-slate-50, .bg-slate-100, .bg-neutral-50, .bg-neutral-100, .bg-white\/80, .bg-white\/90, .bg-white\/60) { background-color: var(--gs-fill); }

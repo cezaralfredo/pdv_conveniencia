@@ -3337,31 +3337,8 @@ export default function POS() {
           )}
         </div>
 
-        {/* Filtros Rápidos de Cerveja Desktop */}
-        <div className="hidden xl:flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
-          <span className="text-[11px] font-bold text-stone-300 shrink-0 flex items-center gap-1">
-            🍺 Cervejas:
-          </span>
-          {BEER_TYPE_OPTIONS.map(opt => {
-            const isSelected = posBeerFilter === opt.key;
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setPosBeerFilter(opt.key)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1 ${
-                  isSelected
-                    ? 'bg-amber-400 text-stone-950 font-black shadow-xs ring-1 ring-amber-500'
-                    : 'bg-blue-950/80 border border-blue-700/80 text-stone-200 hover:bg-blue-800/80 hover:text-white shadow-2xs'
-                }`}
-              >
-                <span>{opt.emoji}</span>
-                <span>{opt.badge}</span>
-              </button>
-            );
-          })}
-        </div>
-
+        {/* Filtro de cervejas do topo removido (nov/2026, pedido do Rafael) —
+            a busca fica com a largura toda. No celular os chips continuam. */}
         <span className="pos-register-state"><i className={currentRegister ? 'open' : ''}/>{currentRegister ? 'Caixa aberto' : 'Caixa fechado'}</span>
         {!currentRegister && (
           <Button variant="outline" size="sm" onClick={() => navigate('/painel/caixa')}
