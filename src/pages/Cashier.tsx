@@ -12,6 +12,8 @@ import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, filterS
 import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
+import { Donut } from './dashboardCharts';
+import './Cashier.css';
 
 // #region debug-point cashier-refresh-slow
 const reportCashierRefreshDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
@@ -100,6 +102,8 @@ export default function Cashier() {
   const [isSubmittingClose, setIsSubmittingClose] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [showSalesList, setShowSalesList] = useState(false);
+  // Filtro da lista de movimentações (visual nov/2026)
+  const [flowFilter, setFlowFilter] = useState<'all' | 'sales' | 'manual'>('all');
   const [printingSale, setPrintingSale] = useState<Sale | null>(null);
   const [showClosedReceipt, setShowClosedReceipt] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -905,93 +909,64 @@ export default function Cashier() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-500 max-w-5xl mx-auto">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-[28px] sm:text-[34px] leading-none font-extrabold text-zinc-900">Caixa</h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-xs font-extrabold text-green-800">
-              <span className="h-[7px] w-[7px] rounded-full bg-green-600" /> Aberto
-            </span>
+    <div className="cx-page animate-in fade-in duration-500">
+      <div className="cx-head">
+        <div>
+          <div className="cx-title">
+            <h1>Caixa</h1>
+            <span className="cx-open"><i /> Aberto</span>
           </div>
-          <p className="text-sm font-semibold text-stone-600">
+          <p className="cx-sub">
             Desde {format(new Date(currentRegister.openedAt), "dd/MM 'às' HH:mm", { locale: ptBR })}
             {currentRegister.operatorName && (
-              <> · <span className="font-extrabold text-zinc-800">{currentRegister.operatorName}</span></>
+              <> · <b>{currentRegister.operatorName}</b></>
             )}
           </p>
         </div>
-        <div className="flex gap-1.5 w-full lg:w-auto flex-wrap lg:flex-nowrap">
-          <Button
-            onClick={() => setShowHistory(true)}
-            variant="outline"
-            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
-          >
-            <Clock className="h-4 w-4" /> Histórico
-          </Button>
-          <Button
-            onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}
-            variant="outline"
-            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
-          >
-            <FileText className="h-4 w-4" /> Resumo
-          </Button>
-          <Button
-            onClick={() => handlePrintClosedRegister(currentRegister, 'sales')}
-            variant="outline"
-            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
-          >
-            <FileText className="h-4 w-4" /> Lista de vendas
-          </Button>
-          <Button
-            onClick={() => handlePrintClosedRegister(currentRegister, 'both')}
-            variant="outline"
-            className="h-8 sm:h-9 px-2.5 sm:px-3 flex-1 sm:flex-none text-xs sm:text-[13px]"
-          >
-            <Printer className="h-4 w-4" /> Resumo + vendas
-          </Button>
-          <Button
-            onClick={() => { setCountedCash(''); setIsClosing(true); }}
-            className="h-8 sm:h-9 px-3 sm:px-4 flex-1 sm:flex-none text-xs sm:text-[13px] font-extrabold bg-red-600 text-white hover:bg-red-700"
-          >
-            <Lock className="h-4 w-4" /> Fechar caixa
-          </Button>
+        <div className="cx-actions">
+          <button type="button" className="cx-btn" onClick={() => setShowHistory(true)}>
+            <Clock /> Histórico
+          </button>
+          <button type="button" className="cx-btn" onClick={() => handlePrintClosedRegister(currentRegister, 'summary')}>
+            <FileText /> Resumo
+          </button>
+          <button type="button" className="cx-btn" onClick={() => handlePrintClosedRegister(currentRegister, 'sales')}>
+            <FileText /> Lista de vendas
+          </button>
+          <button type="button" className="cx-btn" onClick={() => handlePrintClosedRegister(currentRegister, 'both')}>
+            <Printer /> Resumo + vendas
+          </button>
+          <button type="button" className="cx-btn is-danger" onClick={() => { setCountedCash(''); setIsClosing(true); }}>
+            <Lock /> Fechar caixa
+          </button>
         </div>
       </div>
 
       {otherOpenRegisters.length > 0 && (
-        <div className="rounded-[20px] border border-amber-200 bg-amber-50/60 p-3 sm:p-4">
-          <p className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-            <Unlock className="w-3.5 h-3.5" /> Outros caixas abertos
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <section className="gs-card cx-others">
+          <p className="cx-others-title"><Unlock className="w-4 h-4" /> Outros caixas abertos</p>
+          <div className="cx-others-grid">
             {otherOpenRegisters.map(reg => {
               // Usa cashflow (sempre carregado) — não depende de sales para evitar mostrar R$ 0,00
               const regFlow = cashFlow.filter(i => i.registerId === reg.id);
               const regFlowIn = regFlow.filter(i => i.type === 'in' && !i.voided).reduce((acc, i) => acc + i.amount, 0);
               const regOut = regFlow.filter(i => i.type === 'out' && !i.description.startsWith('Estorno Venda')).reduce((acc, i) => acc + i.amount, 0);
               return (
-                <button
-                  key={reg.id}
-                  onClick={() => setViewingRegister(reg)}
-                  className="bg-white rounded-xl border border-amber-100 p-3 flex items-center gap-3 shadow-sm hover:border-amber-300 hover:shadow-md transition-all w-full text-left"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center shrink-0">
-                    <span className="text-base font-black text-amber-700">{(reg.operatorName || '?')[0].toUpperCase()}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-gray-800 truncate">{reg.operatorName || 'Operador'}</p>
-                    <p className="text-[10px] text-gray-400">Aberto às {format(new Date(reg.openedAt), 'HH:mm')} · toque para detalhes</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-black text-green-700">{formatCurrency(regFlowIn)}</p>
-                    {regOut > 0 && <p className="text-[10px] text-red-500">-{formatCurrency(regOut)}</p>}
-                  </div>
+                <button key={reg.id} type="button" onClick={() => setViewingRegister(reg)} className="cx-other">
+                  <span className="cx-av">{(reg.operatorName || '?')[0].toUpperCase()}</span>
+                  <span className="min-w-0">
+                    <b className="truncate">{reg.operatorName || 'Operador'}</b>
+                    <small>Aberto às {format(new Date(reg.openedAt), 'HH:mm')} · ver detalhes</small>
+                  </span>
+                  <span className="cx-other-val">
+                    {formatCurrency(regFlowIn)}
+                    {regOut > 0 && <small>−{formatCurrency(regOut)}</small>}
+                  </span>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
       <AnimatePresence>
@@ -1130,271 +1105,222 @@ export default function Cashier() {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-3.5">
-        <motion.div className="col-span-2 sm:col-span-1"initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
-          <div className="h-full rounded-[20px] bg-zinc-900 text-stone-50 px-5 py-4 flex flex-col gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-zinc-400">Total no caixa</span>
-            <span className={`font-display text-[32px] sm:text-[34px] leading-none font-extrabold tabular-nums ${expectedTotal >= 0 ? 'text-amber-400' : 'text-red-400'}`}>{formatCurrency(expectedTotal)}</span>
-            <span className="text-xs font-bold text-zinc-400">Troco inicial {formatCurrency(currentRegister.openingBalance)}</span>
-          </div>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-          <div className="h-full rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
-            <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider uppercase text-stone-600">
-              <TrendingUp className="w-3.5 h-3.5 text-green-600" /> Entradas
-            </span>
-            <span className="font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums text-green-700">{formatCurrency(totalIn)}</span>
-          </div>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-          <div className="h-full rounded-[20px] bg-white border border-[#e7e5df] px-4 sm:px-5 py-4 flex flex-col gap-2">
-            <span className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider uppercase text-stone-600">
-              <TrendingDown className="w-3.5 h-3.5 text-red-600" /> Saídas
-            </span>
-            <span className="font-display text-[22px] sm:text-[30px] leading-none font-extrabold tabular-nums text-red-700">{formatCurrency(totalOut)}</span>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Aviso saldo negativo */}
-      {expectedDinheiro < 0 && (
-        <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-2xl px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-500" />
-          <div>
-            <p className="font-bold">Saldo em dinheiro negativo: {formatCurrency(expectedDinheiro)}</p>
-            <p className="text-xs text-red-600 mt-0.5">As saídas registradas superam as entradas em dinheiro. Verifique as movimentações manuais.</p>
-          </div>
-        </div>
-      )}
-
-      {/* Formas de Pagamento */}
-      {(totalPix > 0 || totalCartao > 0 || totalDinheiroIn > 0 || totalPagarDepois > 0) && (
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
-          <Card className="rounded-[20px]">
-            <CardContent className="p-4 sm:p-5">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-600 mb-3">
-                Formas de pagamento
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-                {/* Dinheiro */}
-                <div className="bg-[#f4f3ef] rounded-[14px] p-3">
-                  <p className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-700"><span className="h-[7px] w-[7px] rounded-full bg-green-600" />Dinheiro / outros</p>
-                  <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalDinheiroIn)}</p>
+      {/* Resumo: total, gaveta, entradas/saídas e formas de pagamento */}
+      {(() => {
+        const [int, cents] = formatCurrency(expectedTotal).split(',');
+        const methods = ([
+          { key: 'Dinheiro', label: 'Dinheiro / outros', value: totalDinheiroIn, color: '#34c759' },
+          { key: 'Pix', label: 'Pix', value: totalPix, color: '#30b0c7' },
+          { key: 'Cartão', label: 'Cartão', value: totalCartao, color: '#af52de' },
+          { key: 'Fiado', label: 'Pagar depois', value: totalPagarDepois, color: '#ff9500' },
+        ]).filter(m => m.value >= 0.005);
+        const methodsTotal = methods.reduce((s, m) => s + m.value, 0);
+        return (
+          <section className="gs-card cx-hero" aria-label="Resumo do caixa">
+            <div className="cx-hero-left">
+              <span className="cx-label">Total no caixa</span>
+              <span className={`cx-big ${expectedTotal < 0 ? 'is-neg' : ''}`}>{int}<span className="cx-cents">,{cents}</span></span>
+              <span className="cx-hero-note">Tudo que entrou (dinheiro, Pix e cartão) menos as saídas, com o troco inicial</span>
+              <div className="cx-facts">
+                <div className="cx-fact is-cash">
+                  <span>Dinheiro na gaveta</span>
+                  <b>{formatCurrency(expectedDinheiro)}</b>
                 </div>
-                {/* Pix */}
-                {totalPix > 0 && (
-                  <div className="bg-[#f4f3ef] rounded-[14px] p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-700"><span className="h-[7px] w-[7px] rounded-full bg-teal-600" />Pix</p>
-                    <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalPix)}</p>
-                  </div>
-                )}
-                {/* Cartão */}
-                {totalCartao > 0 && (
-                  <div className="bg-[#f4f3ef] rounded-[14px] p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-zinc-700"><span className="h-[7px] w-[7px] rounded-full bg-violet-600" />Cartão</p>
-                    <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalCartao)}</p>
-                    {(totalDebito > 0 || totalCredito > 0 || totalParcelado > 0) && (
-                      <div className="mt-2 pt-2 border-t border-[#e7e5df] space-y-1">
-                        {totalDebito > 0 && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[11px] font-semibold text-zinc-500">Débito</span>
-                            <span className="text-[11px] font-extrabold tabular-nums text-zinc-800">{formatCurrency(totalDebito)}</span>
-                          </div>
-                        )}
-                        {totalCredito > 0 && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[11px] font-semibold text-zinc-500">Crédito</span>
-                            <span className="text-[11px] font-extrabold tabular-nums text-zinc-800">{formatCurrency(totalCredito)}</span>
-                          </div>
-                        )}
-                        {totalParcelado > 0 && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-[11px] font-semibold text-zinc-500">Parcelado</span>
-                            <span className="text-[11px] font-extrabold tabular-nums text-zinc-800">{formatCurrency(totalParcelado)}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {/* Pagar Depois */}
-                {totalPagarDepois > 0 && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-[14px] p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900"><span className="h-[7px] w-[7px] rounded-full bg-amber-600" />Pagar depois</p>
-                    <p className="text-lg font-extrabold tabular-nums text-amber-900 mt-1">{formatCurrency(totalPagarDepois)}</p>
-                    <p className="text-[11px] font-semibold text-amber-800 mt-0.5">a receber</p>
-                  </div>
-                )}
-                {/* Taxa Cartão */}
-                {totalCardFees > 0 && (
-                  <div className="bg-[#f4f3ef] rounded-[14px] p-3">
-                    <p className="text-xs font-extrabold text-zinc-700 flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-stone-500" /> Taxa de cartão
-                    </p>
-                    <p className="text-lg font-extrabold tabular-nums text-zinc-900 mt-1">{formatCurrency(totalCardFees)}</p>
-                    <p className="text-[11px] font-semibold text-zinc-500 mt-0.5">cobrada do cliente</p>
-                  </div>
-                )}
+                <div className="cx-fact is-in">
+                  <span>Entradas</span>
+                  <b>{formatCurrency(totalIn)}</b>
+                </div>
+                <div className="cx-fact is-out">
+                  <span>Saídas</span>
+                  <b>{formatCurrency(totalOut)}</b>
+                </div>
               </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <div className="lg:col-span-1">
-          <Card className="rounded-[20px] lg:sticky lg:top-24">
-            <div className="border-b border-[#f0eee9] px-4 sm:px-5 py-3.5">
-              <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Novo lançamento</h2>
             </div>
-            <CardContent className="p-4 sm:p-5">
-              <form onSubmit={handleAddEntry} className="space-y-4">
-                <div role="group" aria-label="Tipo de lançamento" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f4f3ef] p-1">
-                  <button
-                    type="button"
-                    aria-pressed={type === 'in'}
-                    className={`h-11 rounded-[10px] text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${type === 'in' ? 'bg-green-600 text-white' : 'text-zinc-700 hover:bg-white'}`}
-                    onClick={() => setType('in')}
-                  >
-                    <Plus className="w-4 h-4" /> Entrada
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={type === 'out'}
-                    className={`h-11 rounded-[10px] text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${type === 'out' ? 'bg-red-600 text-white' : 'text-zinc-700 hover:bg-white'}`}
-                    onClick={() => setType('out')}
-                  >
-                    <Minus className="w-4 h-4" /> Saída
-                  </button>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold text-zinc-700">Forma de pagamento</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {([
-                      { key: 'cash',   label: 'Dinheiro' },
-                      { key: 'pix',    label: 'Pix' },
-                      { key: 'debit',  label: 'Débito' },
-                      { key: 'credit', label: 'Crédito' },
-                      { key: 'other',  label: 'Outros' },
-                    ] as const).map(opt => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        aria-pressed={entryCashType === opt.key}
-                        className={`h-9 px-3.5 rounded-full border text-[13px] font-extrabold transition-colors ${entryCashType === opt.key ? 'bg-zinc-900 text-stone-50 border-zinc-900' : 'bg-white text-zinc-800 border-[#e7e5df] hover:bg-[#f4f3ef]'}`}
-                        onClick={() => setEntryCashType(opt.key)}
-                      >
-                        {opt.label}
-                      </button>
+            <div className="cx-hero-right">
+              <span className="cx-label">Formas de pagamento</span>
+              {methods.length > 0 && methodsTotal > 0 ? (
+                <div className="cx-methods">
+                  <Donut
+                    parts={methods.map(m => ({ value: m.value, color: m.color }))}
+                    center={formatCurrency(methodsTotal).replace('R$', '').trim()}
+                    caption="Recebido"
+                  />
+                  <div className="cx-legend">
+                    {methods.map(m => (
+                      <React.Fragment key={m.key}>
+                        <div className="cx-lg">
+                          <i style={{ background: m.color }} />
+                          <span>{m.label}</span>
+                          <em>{Math.round((m.value / methodsTotal) * 100)}%</em>
+                          <b>{formatCurrency(m.value)}</b>
+                        </div>
+                        {m.key === 'Cartão' && (totalDebito > 0 || totalCredito > 0 || totalParcelado > 0) && (
+                          <div className="cx-lg-sub">
+                            {totalDebito > 0 && <span>Débito <b>{formatCurrency(totalDebito)}</b></span>}
+                            {totalCredito > 0 && <span>Crédito <b>{formatCurrency(totalCredito)}</b></span>}
+                            {totalParcelado > 0 && <span>Parcelado <b>{formatCurrency(totalParcelado)}</b></span>}
+                          </div>
+                        )}
+                      </React.Fragment>
                     ))}
                   </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold text-zinc-700">Descrição</label>
-                  <Input
-                    required
-                    placeholder="Ex: Pagamento fornecedor"
-                    value={description}
-                    onChange={e => setDescription(e.target.value)}
-                    className="h-11"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold text-zinc-700">Valor (R$)</label>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    placeholder="0,00"
-                    value={amount}
-                    onChange={e => setAmount(formatCurrencyInput(e.target.value))}
-                    className="h-12 text-lg font-extrabold tabular-nums"
-                  />
-                </div>
-                <Button type="submit" className="w-full h-12 text-[15px] font-extrabold">
-                  Registrar lançamento
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="lg:col-span-2">
-          <Card className="rounded-[20px] h-full overflow-hidden">
-            <div className="border-b border-[#f0eee9] px-4 sm:px-5 py-3.5 flex items-center justify-between">
-              <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Movimentações</h2>
-              {currentFlow.length > 0 && <span className="text-[13px] font-bold text-zinc-500">{currentFlow.length}</span>}
+              ) : (
+                <p className="cx-empty-methods">Nenhum recebimento neste caixa ainda</p>
+              )}
+              <div className="cx-chips">
+                <span className="cx-chip">Troco inicial <b>{formatCurrency(currentRegister.openingBalance)}</b></span>
+                {totalCardFees > 0 && <span className="cx-chip">Taxa de cartão cobrada <b>{formatCurrency(totalCardFees)}</b></span>}
+                {totalPagarDepois > 0 && <span className="cx-chip is-warn">A receber (pagar depois) <b>{formatCurrency(totalPagarDepois)}</b></span>}
+              </div>
             </div>
-            <CardContent className="p-0">
-              {currentFlow.length > 0 ? (
-                <div className="divide-y divide-[#f0eee9]">
-                  {currentFlow.map((item, index) => {
+          </section>
+        );
+      })()}
+
+      {/* Aviso saldo negativo */}
+      {expectedDinheiro < 0 && (
+        <div className="cx-alert">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <b>Saldo em dinheiro negativo: {formatCurrency(expectedDinheiro)}</b>
+            <p>As saídas registradas superam as entradas em dinheiro. Verifique as movimentações manuais.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="cx-body">
+        <section className="gs-card cx-new">
+          <div className="cx-card-head"><h2>Novo lançamento</h2></div>
+          <form onSubmit={handleAddEntry} className="cx-form">
+            <div role="group" aria-label="Tipo de lançamento" className="cx-seg is-type">
+              <button type="button" className="is-in" aria-pressed={type === 'in'} onClick={() => setType('in')}>
+                <Plus className="w-4 h-4" /> Entrada
+              </button>
+              <button type="button" className="is-out" aria-pressed={type === 'out'} onClick={() => setType('out')}>
+                <Minus className="w-4 h-4" /> Saída
+              </button>
+            </div>
+            <div>
+              <label className="cx-form-label">Forma de pagamento</label>
+              <div className="cx-seg is-wrap" role="group" aria-label="Forma de pagamento">
+                {([
+                  { key: 'cash',   label: 'Dinheiro' },
+                  { key: 'pix',    label: 'Pix' },
+                  { key: 'debit',  label: 'Débito' },
+                  { key: 'credit', label: 'Crédito' },
+                  { key: 'other',  label: 'Outros' },
+                ] as const).map(opt => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={entryCashType === opt.key}
+                    onClick={() => setEntryCashType(opt.key)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="cx-form-label">Descrição</label>
+              <Input
+                required
+                placeholder="Ex: Pagamento fornecedor"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                className="h-11"
+              />
+            </div>
+            <div>
+              <label className="cx-form-label">Valor (R$)</label>
+              <Input
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="0,00"
+                value={amount}
+                onChange={e => setAmount(formatCurrencyInput(e.target.value))}
+                className="h-12 text-lg font-semibold tabular-nums"
+              />
+            </div>
+            <button type="submit" className={`cx-submit ${type === 'in' ? 'is-in' : 'is-out'}`}>
+              {type === 'in' ? 'Registrar entrada' : 'Registrar saída'}
+            </button>
+          </form>
+        </section>
+
+        {(() => {
+          const isSaleFlow = (item: CashFlow) => item.description.startsWith('Venda ') || !!(item as any).orderId
+            || item.description.startsWith('Troca -') || item.description.startsWith('Ajuste Venda') || item.description.startsWith('Estorno Venda');
+          const shown = currentFlow.filter(item =>
+            flowFilter === 'all' ? true : flowFilter === 'sales' ? isSaleFlow(item) : !isSaleFlow(item));
+          return (
+            <section className="gs-card overflow-hidden">
+              <div className="cx-card-head">
+                <h2>Movimentações <span className="cx-count">{currentFlow.length > 0 ? `· ${currentFlow.length}` : ''}</span></h2>
+                {currentFlow.length > 0 && (
+                  <div className="cx-seg is-filter" role="group" aria-label="Filtrar movimentações">
+                    <button type="button" aria-pressed={flowFilter === 'all'} onClick={() => setFlowFilter('all')}>Todas</button>
+                    <button type="button" aria-pressed={flowFilter === 'sales'} onClick={() => setFlowFilter('sales')}>Vendas</button>
+                    <button type="button" aria-pressed={flowFilter === 'manual'} onClick={() => setFlowFilter('manual')}>Manuais</button>
+                  </div>
+                )}
+              </div>
+              {shown.length > 0 ? (
+                <div className="cx-flow">
+                  {shown.map(item => {
                     const isCancelledSale = cancelledFlowIds.has(item.id);
                     const isVoided = !!(item as any).voided;
                     const isReversal = !!(item as any).reversalOf;
                     const isManual = !item.description.startsWith('Venda ') && !(item as any).orderId && !item.description.startsWith('Troca -') && !item.description.startsWith('Ajuste Venda') && !item.description.startsWith('Estorno Venda') && !isReversal;
+                    const off = isCancelledSale || isVoided;
                     return (
-                    <motion.div
-                      key={item.id}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: Math.min(index, 12) * 0.03 }}
-                      className={`flex items-center justify-between px-4 sm:px-5 py-3 hover:bg-[#faf9f6] transition-colors ${isCancelledSale || isVoided ? 'bg-red-50/40' : ''}`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isCancelledSale || isVoided ? 'bg-[#f4f3ef] text-zinc-400' : item.type === 'in' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                          {item.type === 'in' ? <Plus className="w-4 h-4" /> : <Minus className="w-4 h-4" />}
+                      <div key={item.id} className="cx-row">
+                        <time>{format(new Date(item.date), 'HH:mm')}</time>
+                        <span className={`cx-dot ${off ? 'is-off' : item.type === 'out' ? 'is-out' : ''}`} />
+                        <div className="cx-desc">
+                          <p className={off ? 'is-off' : ''}>{item.description}</p>
+                          {isCancelledSale && <span className="cx-tag is-red">Cancelada</span>}
+                          {isVoided && <span className="cx-tag is-orange">Estornado</span>}
+                          {isReversal && <span className="cx-tag is-blue">Estorno</span>}
+                          {(item as any).paymentMethod && !off && (
+                            <span className="cx-tag">{(item as any).paymentMethod}</span>
+                          )}
+                          {isManual && !isVoided && (
+                            <button
+                              type="button"
+                              className="cx-undo"
+                              onClick={async () => {
+                                if (!confirm(`Estornar "${item.description}" de ${formatCurrency(item.amount)}?`)) return;
+                                const result = await voidCashFlowEntry(item.id, 'Estorno manual pelo operador');
+                                if (!result.ok) alert(result.error || 'Erro ao estornar');
+                              }}
+                            >
+                              Estornar
+                            </button>
+                          )}
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className={`text-sm font-bold ${isCancelledSale || isVoided ? 'text-zinc-400 line-through' : 'text-zinc-900'}`}>{item.description}</p>
-                            {isCancelledSale && <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-red-100 text-red-800 rounded-md uppercase">Cancelada</span>}
-                            {isVoided && <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-orange-100 text-orange-800 rounded-md uppercase">Estornado</span>}
-                            {isReversal && <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-blue-100 text-blue-800 rounded-md uppercase">Estorno</span>}
-                            {(item as any).paymentMethod && !isVoided && !isCancelledSale && (
-                              <span className="text-[11px] font-extrabold px-1.5 py-0.5 bg-[#f4f3ef] text-zinc-700 rounded-md">{(item as any).paymentMethod}</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-3 mt-0.5">
-                            <p className="text-xs font-semibold tabular-nums text-zinc-500">{format(new Date(item.date), 'HH:mm')}</p>
-                            {isManual && !isVoided && (
-                              <button
-                                onClick={async () => {
-                                  if (!confirm(`Estornar "${item.description}" de ${formatCurrency(item.amount)}?`)) return;
-                                  const result = await voidCashFlowEntry(item.id, 'Estorno manual pelo operador');
-                                  if (!result.ok) alert(result.error || 'Erro ao estornar');
-                                }}
-                                className="text-[11px] text-orange-600 hover:text-orange-800 underline transition-colors"
-                              >
-                                Estornar
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                        <span className={`cx-amt ${off ? 'is-off' : item.type === 'out' ? 'is-out' : ''}`}>
+                          {item.type === 'in' ? '+' : '−'} {formatCurrency(item.amount)}
+                        </span>
                       </div>
-                      <span className={`text-[15px] font-extrabold tabular-nums shrink-0 ml-2 ${isCancelledSale || isVoided ? 'text-zinc-400 line-through' : item.type === 'in' ? 'text-green-700' : 'text-red-700'}`}>
-                        {item.type === 'in' ? '+' : '-'} {formatCurrency(item.amount)}
-                      </span>
-                    </motion.div>
                     );
                   })}
                 </div>
               ) : (
-                <div className="p-12 text-center text-gray-400 flex flex-col items-center justify-center h-full">
-                  <Clock className="w-12 h-12 mb-3 opacity-20" />
-                  <p className="text-lg">Nenhum movimento registrado neste caixa.</p>
+                <div className="cx-empty">
+                  {currentFlow.length === 0 ? 'Nenhum movimento registrado neste caixa.' : 'Nada nesse filtro.'}
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </div>
+            </section>
+          );
+        })()}
       </div>
       {/* Vendas Canceladas */}
       {cancelledRegisterSales.length > 0 && (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <Card className="cx-panel">
             <CardHeader className="border-b border-red-100 pb-4 flex flex-row items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6">
               <CardTitle className="text-base sm:text-lg flex items-center gap-2 text-red-700">
                 <Ban className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1437,7 +1363,7 @@ export default function Cashier() {
       {/* Recebimentos de Pedidos */}
       {orderPaymentFlow.length > 0 && (
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-          <Card className="border-0 shadow-sm rounded-2xl bg-white">
+          <Card className="cx-panel">
             <CardHeader className="border-b border-green-100 pb-4 flex flex-row items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6">
               <CardTitle className="text-base sm:text-lg flex items-center gap-2 text-green-700">
                 <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1476,7 +1402,7 @@ export default function Cashier() {
 
       {/* Vendas do caixa com impressão individual */}
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-        <Card className="border-0 shadow-sm rounded-2xl bg-white">
+        <Card className="cx-panel">
           <CardHeader className="border-b border-gray-100 pb-4 px-4 sm:px-6 pt-4 sm:pt-6">
             <button
               onClick={() => setShowSalesList(v => !v)}
