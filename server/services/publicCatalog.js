@@ -38,7 +38,7 @@ export async function buildPublicCatalogPayload(prisma) {
         businessHours: true, acceptedPayments: true, businessDescription: true,
         deliveryEnabled: true, deliveryTiers: true, deliveryUntil: true,
         storeLatitude: true, storeLongitude: true,
-        catalogOnline: true,
+        catalogOnline: true, freeDeliveryMinOrder: true,
         debitoFeeType: true, debitoFeeValue: true,
         creditoFeeType: true, creditoFeeValue: true,
       },

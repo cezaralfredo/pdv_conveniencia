@@ -237,7 +237,7 @@ test('pedido do catálogo de varejo grava sem login, com preço do cadastro (pro
   const before = await prisma.companySettings.findUnique({ where: { id: 'company' } });
   await prisma.companySettings.update({
     where: { id: 'company' },
-    data: { catalogOnline: true, deliveryTiers: JSON.stringify([{ maxKm: 1, fee: 0 }, { maxKm: 3, fee: 5 }]), deliveryUntil: null },
+    data: { catalogOnline: true, deliveryTiers: JSON.stringify([{ maxKm: 1, fee: 0 }, { maxKm: 3, fee: 5 }]), deliveryUntil: null, freeDeliveryMinOrder: 0 },
   });
   const presaleIds = [];
   try {
@@ -276,7 +276,45 @@ test('pedido do catálogo de varejo grava sem login, com preço do cadastro (pro
     }
     await prisma.companySettings.update({
       where: { id: 'company' },
-      data: { catalogOnline: before.catalogOnline, deliveryTiers: before.deliveryTiers, deliveryUntil: before.deliveryUntil },
+      data: { catalogOnline: before.catalogOnline, deliveryTiers: before.deliveryTiers, deliveryUntil: before.deliveryUntil, freeDeliveryMinOrder: before.freeDeliveryMinOrder },
+    });
+    await cleanupProduct(product.id);
+  }
+}));
+
+test('entrega grátis só a partir do mínimo em produtos; abaixo paga a próxima faixa', () => withSettingsLock(async () => {
+  const product = await createTestProduct({ stock: 50, sellPrice: 10 });
+  const before = await prisma.companySettings.findUnique({ where: { id: 'company' } });
+  await prisma.companySettings.update({
+    where: { id: 'company' },
+    data: { catalogOnline: true, deliveryTiers: JSON.stringify([{ maxKm: 1, fee: 0 }, { maxKm: 3, fee: 5 }, { maxKm: 6, fee: 8 }]), deliveryUntil: null, freeDeliveryMinOrder: 30 },
+  });
+  const presaleIds = [];
+  const order = async (quantity, fee) => {
+    const r = await publicCall('POST', '/api/public/catalog-order', {
+      customerName: 'Cliente Frete', customerPhone: '85999990002', deliveryMethod: 'delivery', deliveryFee: fee,
+      items: [{ productId: product.id, quantity }],
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    presaleIds.push(r.json.orderId);
+    return prisma.presale.findUnique({ where: { id: r.json.orderId } });
+  };
+  try {
+    const low = await order(2, 0);   // R$ 20 até 1 km
+    assert.equal(low.deliveryFee, 5, 'abaixo do mínimo a faixa grátis paga a próxima (R$ 5)');
+    assert.equal(low.total, 25);
+    const okFree = await order(3, 0); // R$ 30 até 1 km
+    assert.equal(okFree.deliveryFee, 0, 'a partir do mínimo continua grátis');
+    const far = await order(1, 8);   // R$ 10 a 5 km: taxa normal, sem mínimo
+    assert.equal(far.deliveryFee, 8);
+  } finally {
+    for (const id of presaleIds.filter(Boolean)) {
+      await prisma.presaleItem.deleteMany({ where: { presaleId: id } });
+      await prisma.presale.delete({ where: { id } });
+    }
+    await prisma.companySettings.update({
+      where: { id: 'company' },
+      data: { catalogOnline: before.catalogOnline, deliveryTiers: before.deliveryTiers, deliveryUntil: before.deliveryUntil, freeDeliveryMinOrder: before.freeDeliveryMinOrder },
     });
     await cleanupProduct(product.id);
   }

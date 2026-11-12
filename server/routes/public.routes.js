@@ -185,7 +185,7 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
 
       const settings = await prisma.companySettings.findUnique({
         where: { id: 'company' },
-        select: { catalogOnline: true, deliveryTiers: true, deliveryUntil: true },
+        select: { catalogOnline: true, deliveryTiers: true, deliveryUntil: true, freeDeliveryMinOrder: true },
       });
       if (settings?.catalogOnline === false) {
         return res.status(403).json({ error: 'A loja não está recebendo pedidos no momento.' });
@@ -229,12 +229,22 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       }
       const subtotal = Math.round(orderItems.reduce((s, i) => s + i.total, 0) * 100) / 100;
 
+
       let fee = 0;
       if (deliveryMethod === 'delivery' && !isAfterDeliveryCutoff(settings?.deliveryUntil)) {
-        let tierFees = [];
-        try { tierFees = (JSON.parse(settings?.deliveryTiers || '[]') || []).map(t => Number(t?.fee) || 0); } catch {}
+        let tiers = [];
+        try { tiers = (JSON.parse(settings?.deliveryTiers || '[]') || []).map(t => ({ maxKm: Number(t?.maxKm) || 0, fee: Math.round((Number(t?.fee) || 0) * 100) / 100 })); } catch {}
         const asked = Math.round((Number(deliveryFee) || 0) * 100) / 100;
-        fee = tierFees.some(f => Math.round(f * 100) / 100 === asked) ? asked : 0;
+        fee = tiers.some(t => t.fee === asked) ? asked : 0;
+        // Entrega grátis só a partir do mínimo em produtos: abaixo dele a faixa
+        // grátis paga a taxa da próxima faixa (mesma regra da tela — aqui
+        // garante que não dá pra pedir grátis mandando 0 direto)
+        const minFree = Number(settings?.freeDeliveryMinOrder) || 0;
+        if (fee === 0 && minFree > 0 && subtotal + 0.004 < minFree) {
+          const freeTier = tiers.filter(t => t.fee === 0).sort((a, b) => a.maxKm - b.maxKm)[0];
+          const next = tiers.filter(t => t.fee > 0 && (!freeTier || t.maxKm > freeTier.maxKm)).sort((a, b) => a.maxKm - b.maxKm)[0];
+          if (next) fee = next.fee;
+        }
       }
 
       const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });

@@ -15,6 +15,8 @@ export async function applyMigrations(prisma) {
     `ALTER TABLE "CashFlow" ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
     // Sinal de pedido já recebido antes da venda (nov/2026) — aditiva
     `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "prepaidAmount" DOUBLE PRECISION DEFAULT 0`,
+    // Mínimo pra entrega grátis no catálogo (nov/2026) — aditiva, começa em R$ 30
+    `ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "freeDeliveryMinOrder" DOUBLE PRECISION DEFAULT 30`,
   ];
   for (const sql of sprint3bColumns) {
     try {

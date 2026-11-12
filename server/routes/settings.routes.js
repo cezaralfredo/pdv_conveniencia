@@ -143,6 +143,7 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         priceFieldsConfig:     keep('priceFieldsConfig'),
         packagesGlobalConfig:  keep('packagesGlobalConfig'),
         catalogOnline:         body.catalogOnline ?? existing.catalogOnline ?? true,
+        freeDeliveryMinOrder:       body.freeDeliveryMinOrder != null ? Math.max(0, Number(body.freeDeliveryMinOrder) || 0) : (existing.freeDeliveryMinOrder ?? 30),
         ifoodFeePct:           body.ifoodFeePct         != null ? body.ifoodFeePct         : (existing.ifoodFeePct         ?? 12),
         ifoodDeliveryFeePct:   body.ifoodDeliveryFeePct != null ? body.ifoodDeliveryFeePct : (existing.ifoodDeliveryFeePct ?? 23),
         ifoodPaymentFeePct:    body.ifoodPaymentFeePct  != null ? body.ifoodPaymentFeePct  : (existing.ifoodPaymentFeePct  ?? 3.2),

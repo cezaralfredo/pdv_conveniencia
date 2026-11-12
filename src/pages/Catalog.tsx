@@ -241,7 +241,9 @@ export default function Catalog() {
   const [cepLoading, setCepLoading] = useState(false);
   const [cepData, setCepData] = useState<{ street: string; neighborhood: string; city: string; state: string } | null>(null);
   const [houseNumber, setHouseNumber] = useState('');
-  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  // Taxa da faixa de distância do cliente (bruta). A taxa cobrada é
+  // `deliveryFee` lá embaixo: a faixa grátis só vale a partir do mínimo.
+  const [tierDeliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [deliveryOutOfRange, setDeliveryOutOfRange] = useState(false);
 
   const [clockTick, setClockTick] = useState(0);
@@ -653,6 +655,32 @@ export default function Catalog() {
   };
 
   const cartSubtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  // Entrega grátis (faixa de taxa 0) só a partir do mínimo em produtos —
+  // abaixo dele cobra a taxa da próxima faixa (o servidor aplica a mesma regra)
+  const freeDeliveryMin = Math.max(0, Number(settings?.freeDeliveryMinOrder) || 0);
+  const sortedTiers = useMemo((): Array<{ maxKm: number; fee: number }> => {
+    try { return (JSON.parse(settings?.deliveryTiers || '[]') || []).map((t: { maxKm: unknown; fee: unknown }) => ({ maxKm: Number(t.maxKm) || 0, fee: Number(t.fee) || 0 })).sort((a: { maxKm: number }, b: { maxKm: number }) => a.maxKm - b.maxKm); } catch { return []; }
+  }, [settings?.deliveryTiers]);
+  const freeTier = sortedTiers.find(t => t.fee === 0);
+  const feeBelowFreeMin = freeTier ? (sortedTiers.find(t => t.fee > 0 && t.maxKm > freeTier.maxKm)?.fee ?? 0) : 0;
+  const missingForFreeDelivery = freeTier && freeDeliveryMin > 0 ? Math.max(0, Math.round((freeDeliveryMin - cartSubtotal) * 100) / 100) : 0;
+  const deliveryFee = tierDeliveryFee === 0 && missingForFreeDelivery > 0.004 && feeBelowFreeMin > 0 ? feeBelowFreeMin : tierDeliveryFee;
+  // Aviso "faltam R$ X para entrega grátis": só quando o cliente está (ou pode estar) na faixa grátis
+  const freeDeliveryHint = freeTier && freeDeliveryMin > 0 && cart.length > 0 && missingForFreeDelivery > 0.004
+    && (tierDeliveryFee === null || tierDeliveryFee === 0) && !(deliveryMethod === 'pickup') ? (
+    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-extrabold text-emerald-900">Entrega grátis a partir de {formatCurrency(freeDeliveryMin)}</p>
+        <p className="whitespace-nowrap text-sm font-extrabold text-emerald-900">Faltam {formatCurrency(missingForFreeDelivery)}</p>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-100">
+        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, (cartSubtotal / freeDeliveryMin) * 100)}%` }} />
+      </div>
+      <p className="mt-1.5 text-xs font-semibold text-emerald-800">
+        Até {freeTier.maxKm} km{feeBelowFreeMin > 0 ? `. Abaixo disso a entrega sai ${formatCurrency(feeBelowFreeMin)}` : ''}.
+      </p>
+    </div>
+  ) : null;
   // Depois do horário de entrega a taxa é combinada com o atendente → não entra no total
   const deliveryToCombine = deliveryMethod === 'delivery' && isAfterDeliveryHours;
   const chargedDeliveryFee = deliveryMethod === 'delivery' && deliveryFee != null && !deliveryToCombine ? deliveryFee : 0;
@@ -1017,7 +1045,7 @@ export default function Catalog() {
           <Bike className="h-3.5 w-3.5 text-amber-400" />
           {isAfterDeliveryHours
             ? `Entrega após ${deliveryUntil}: combinar no WhatsApp`
-            : `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km${deliveryUntil ? ` · até as ${deliveryUntil}` : ''}`}
+            : `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km${firstDeliveryTier.fee === 0 && freeDeliveryMin > 0 ? ` acima de ${formatCurrency(freeDeliveryMin)}` : ''}${deliveryUntil ? ` · até as ${deliveryUntil}` : ''}`}
         </span>
       )}
       <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-200 border border-white/10 backdrop-blur-sm">
@@ -1411,7 +1439,7 @@ export default function Catalog() {
                 <div className="flex items-center gap-1 text-[11px] font-semibold text-stone-500 mt-0.5">
                   <span>
                     {firstDeliveryTier 
-                      ? `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km`
+                      ? `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km${firstDeliveryTier.fee === 0 && freeDeliveryMin > 0 ? ` acima de ${formatCurrency(freeDeliveryMin)}` : ''}`
                       : 'Entrega grátis até 1 km'}
                   </span>
                   <button
@@ -1689,6 +1717,8 @@ export default function Catalog() {
                     {cartItemsCount} {cartItemsCount === 1 ? 'item' : 'itens'} · taxa de entrega calculada no próximo passo
                   </p>
 
+                  {!isOrderingBlocked && freeDeliveryHint}
+
                   {isOrderingBlocked ? (
                     <button
                       type="button"
@@ -1952,6 +1982,7 @@ export default function Catalog() {
                 <span className="text-[15px] font-extrabold">Total</span>
                 <span className="cat-display whitespace-nowrap text-[26px] font-extrabold">{formatCurrency(isCheckout ? cartTotalWithFee : cartTotal)}</span>
               </div>
+              {!isOrderingBlocked && freeDeliveryHint}
               {isOrderingBlocked ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-center">
                   <p className="text-sm font-extrabold text-amber-900">{isOffline ? 'Pedidos temporariamente pausados' : 'Loja fechada no momento'}</p>

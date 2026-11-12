@@ -1244,6 +1244,25 @@ export default function Settings() {
                   </button>
                 </div>
 
+                {/* Entrega grátis só a partir de um valor em produtos */}
+                <div className="space-y-2 mb-5">
+                  <label htmlFor="catalog-min-order" className="text-xs font-extrabold text-zinc-700">Entrega grátis a partir de (R$)</label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="catalog-min-order"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      value={settings.freeDeliveryMinOrder ?? 30}
+                      onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, freeDeliveryMinOrder: e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0) })); }}
+                      className="h-10 w-32 rounded-xl"
+                    />
+                    <span className="text-xs text-gray-500">0 = faixa grátis sempre grátis</span>
+                  </div>
+                  <p className="text-xs text-gray-400">Vale para a faixa de entrega com taxa R$ 0 (ex.: até 1 km). Abaixo desse valor em produtos, o cliente paga a taxa da próxima faixa; o catálogo mostra quanto falta para a entrega grátis. Retirada e outras faixas não têm mínimo.</p>
+                </div>
+
                 <div className="space-y-5">
                   {/* Descrição */}
                   <div className="space-y-2">

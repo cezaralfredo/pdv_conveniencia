@@ -413,6 +413,8 @@ export type CompanySettings = {
   priceFieldsConfig?: string; // JSON: PriceFieldConfig[]
   packagesGlobalConfig?: string;
   catalogOnline?: boolean;
+  /** Entrega grátis (faixa de taxa 0) só a partir deste valor em produtos; abaixo, taxa da próxima faixa. 0 = sempre grátis */
+  freeDeliveryMinOrder?: number | null;
   ifoodFeePct?: number;         // comissão iFood (%) — entrega própria (plano básico)
   ifoodDeliveryFeePct?: number; // comissão iFood (%) — com entregador do iFood (plano entrega)
   ifoodPaymentFeePct?: number;  // taxa de pagamento online do iFood (%)

@@ -426,6 +426,9 @@ model CompanySettings {
   priceFieldsConfig          String?
   packagesGlobalConfig       String?
   catalogOnline              Boolean  @default(true)
+  // Entrega grátis (faixa com taxa 0) só a partir deste valor em produtos;
+  // abaixo dele cobra a taxa da próxima faixa. 0 = sempre grátis
+  freeDeliveryMinOrder       Float?   @default(30)
   ifoodFeePct                Float?   @default(12)
   ifoodDeliveryFeePct        Float?   @default(23)
   ifoodPaymentFeePct         Float?   @default(3.2)
