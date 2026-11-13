@@ -15,6 +15,12 @@ const fs   = require('fs');
 const { setupOffline } = require('./offline.cjs');
 let offline = null; // ver electron/offline.cjs (criado no app.whenReady)
 
+// O user agent padrão leva o nome do app ("Geladão Sul/1.2.x"). O "ã" não é
+// válido em cabeçalho HTTP: sem internet, o protocol.handle do modo offline
+// monta os cabeçalhos da requisição e quebra em TODA requisição ("Cannot
+// convert argument to a ByteString") — a tela ficava escura. Só ASCII aqui.
+app.userAgentFallback = app.userAgentFallback.replace(/[^\x20-\x7e]/g, 'a');
+
 const DEFAULT_URL = 'https://geladaosul.com.br/painel';
 // `npm run electron:dev` passa --dev: abre o Vite local em vez do site
 const IS_DEV = process.argv.includes('--dev');
