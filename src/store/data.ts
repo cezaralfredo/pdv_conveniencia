@@ -2,7 +2,7 @@ import { companyLogoUrl, generateId } from '@/lib/utils';
 import {
   isDesktopOffline, offlineGet, offlineSet, isNetworkError, isOnline, setOnlineState,
   canApproveOffline, desktopManagerApprove,
-  onConnectivityChange, requestConnectivityProbe, initDesktopConnectivity, cacheProductImages,
+  onConnectivityChange, requestConnectivityProbe, initDesktopConnectivity, cacheProductImages, desktopHasCopy,
 } from '@/lib/desktopOffline';
 
 const genId = (): string =>
@@ -810,7 +810,20 @@ export interface OfflineSyncStatus {
   failed: OfflineOp[];
   syncing: boolean;
   needsLogin: boolean;
+  /** Tudo guardado neste computador para funcionar sem internet */
+  ready: boolean;
 }
+
+// O que já está no disco para funcionar sem internet: a cópia do sistema
+// (telas), os dados (produtos, clientes, caixa) e as senhas de gerente.
+const offlineReady = { copy: false, data: false, approvals: false };
+const markOfflineReady = (k: keyof typeof offlineReady) => {
+  if (offlineReady[k]) return;
+  offlineReady[k] = true;
+  emitOfflineStatus();
+};
+const isOfflineReady = () =>
+  offlineReady.copy && offlineReady.data && (offlineReady.approvals || !canApproveOffline());
 
 export const getOfflineSyncStatus = (): OfflineSyncStatus => {
   const sales = offlineQueue.filter(isOfflineSaleOp);
@@ -823,6 +836,7 @@ export const getOfflineSyncStatus = (): OfflineSyncStatus => {
     failed: offlineFailed,
     syncing: offlineSyncing,
     needsLogin: offlineNeedsLogin,
+    ready: isOfflineReady(),
   };
 };
 
@@ -852,7 +866,7 @@ export const refreshOfflineApprovalBundle = async (force = false) => {
     if (!res.ok) return;
     const bundle = await res.json();
     if (bundle && Array.isArray(bundle.credentials)) {
-      await offlineSet(OFFLINE_BUNDLE_KEY, bundle);
+      if (await offlineSet(OFFLINE_BUNDLE_KEY, bundle)) markOfflineReady('approvals');
       bundleFetchedAt = Date.now();
     }
   } catch {
@@ -900,13 +914,14 @@ const writeOfflineSnapshot = () => {
     settings: settingsWithoutLogo,
     users: state.users,
     roles: state.roles,
-  });
+  }).then(ok => { if (ok) markOfflineReady('data'); });
   // Fotos dos produtos: o app baixa só as que ainda não tem
   if (isOnline()) cacheProductImages(state.products.filter(p => p.imageUrl).map(p => ({ id: p.id, url: p.imageUrl! })));
 };
 const scheduleOfflineSnapshot = () => {
   if (!isDesktopOffline() || snapshotTimer) return;
-  snapshotTimer = setTimeout(writeOfflineSnapshot, 5_000);
+  // 1ª gravação logo que os dados chegam; depois agrupa mudanças a cada 5 s
+  snapshotTimer = setTimeout(writeOfflineSnapshot, offlineReady.data ? 5_000 : 300);
 };
 
 const hydrateFromOfflineSnapshot = async () => {
@@ -1155,6 +1170,13 @@ const initOfflineMode = async () => {
   offlineQueue = (await offlineGet<OfflineOp[]>(OFFLINE_QUEUE_KEY)) || [];
   offlineFailed = (await offlineGet<OfflineOp[]>(OFFLINE_FAILED_KEY)) || [];
   emitOfflineStatus();
+  // A cópia do sistema é baixada pelo app assim que a tela abre; confere de
+  // tempos em tempos até ela estar no disco (para o aviso "pronto").
+  const checkCopy = async (tries: number) => {
+    if (await desktopHasCopy()) { markOfflineReady('copy'); return; }
+    if (tries > 0) setTimeout(() => void checkCopy(tries - 1), 3_000);
+  };
+  void checkCopy(200);
   // Qualquer mudança vinda do servidor (estoque, cliente, caixa, preço)
   // atualiza o snapshot — sem internet, o PDV vende pelo último estado.
   for (const ev of ['productsUpdated', 'customersUpdated', 'registersUpdated', 'settingsUpdated', 'categoriesUpdated']) {

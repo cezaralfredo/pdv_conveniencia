@@ -72,6 +72,12 @@ export const requestConnectivityProbe = () => {
   try { api()?.requestProbe?.(); } catch {}
 };
 
+/** O app já tem a cópia do sistema no disco (para abrir sem internet)? */
+export const desktopHasCopy = async (): Promise<boolean> => {
+  if (!isDesktopOffline()) return false;
+  try { return !!(await api()!.getConnectivity?.())?.hasCopy; } catch { return false; }
+};
+
 /** Pede ao app pra guardar no disco as fotos dos produtos (só baixa as novas). */
 export const cacheProductImages = (items: { id: string; url: string }[]) => {
   if (!isDesktopOffline()) return;

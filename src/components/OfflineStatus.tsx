@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CloudOff, RefreshCw, AlertTriangle, LogIn, X } from 'lucide-react';
+import { CloudOff, RefreshCw, AlertTriangle, LogIn, X, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getOfflineSyncStatus, retryFailedOfflineSales, flushOfflineQueue, OfflineSyncStatus, OfflineOp, isOfflineSaleOp } from '@/store/data';
 import { formatCurrency } from '@/lib/utils';
@@ -58,9 +58,33 @@ export default function OfflineStatus() {
     };
   }, []);
 
+  // Quando termina de guardar tudo no computador, avisa por alguns segundos
+  const [justReady, setJustReady] = useState(false);
+  const wasReady = React.useRef(status.ready);
+  useEffect(() => {
+    if (status.ready && !wasReady.current) {
+      setJustReady(true);
+      const t = setTimeout(() => setJustReady(false), 8000);
+      wasReady.current = true;
+      return () => clearTimeout(t);
+    }
+    wasReady.current = status.ready;
+  }, [status.ready]);
+
   if (!status.enabled) return null;
   const failedCount = status.failed.length;
-  if (status.online && status.pending === 0 && failedCount === 0) return null;
+  if (status.online && status.pending === 0 && failedCount === 0) {
+    if (status.ready && !justReady) return null;
+    return (
+      <div className="fixed left-3 bottom-[76px] z-[60] pointer-events-none print:hidden" role="status" aria-live="polite">
+        <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[13px] font-semibold shadow-lg ${status.ready ? 'bg-emerald-100 text-emerald-950 border-emerald-300' : 'bg-zinc-100 text-zinc-800 border-zinc-300'}`}>
+          {status.ready
+            ? <><CheckCircle2 className="w-4 h-4 shrink-0" /> Pronto: este computador já funciona sem internet</>
+            : <><RefreshCw className="w-4 h-4 shrink-0 animate-spin" /> Preparando para funcionar sem internet…</>}
+        </div>
+      </div>
+    );
+  }
 
   const plural = (n: number, s: string, p: string) => (n === 1 ? s : p);
 
