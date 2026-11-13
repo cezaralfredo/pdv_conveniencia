@@ -966,6 +966,58 @@ export const getOfflineBlockReason = (sale: Partial<Sale> & Record<string, any>)
 const upsertById = <T extends { id: string }>(list: T[], item: T): T[] =>
   list.some(x => x.id === item.id) ? list.map(x => (x.id === item.id ? item : x)) : [...list, item];
 
+// ─── Histórico das telas (vendas, pedidos, caixa, financeiro…) ───────────────
+// Essas listas não vêm no snapshot: são carregadas quando a tela abre. Cada vez
+// que chegam do servidor, vão também para o disco; sem internet, a tela abre
+// com a última cópia (e o que foi feito offline aparece por cima).
+type LazyKey = 'sales' | 'returns' | 'orders' | 'purchaseOrders' | 'cashflow' | 'registers'
+  | 'consumptions' | 'payables' | 'receivables' | 'managerAuthLogs';
+const LAZY_KEYS: LazyKey[] = ['sales', 'returns', 'orders', 'purchaseOrders', 'cashflow', 'registers',
+  'consumptions', 'payables', 'receivables', 'managerAuthLogs'];
+const lazyDiskKey = (k: LazyKey) => `lazy-${k.toLowerCase()}`;
+const lazyLoadedFromServer = (k: LazyKey): boolean => {
+  switch (k) {
+    case 'sales': return _salesLoaded;
+    case 'returns': return _returnsLoaded;
+    case 'orders': return _ordersLoaded;
+    case 'purchaseOrders': return _purchaseOrdersLoaded;
+    case 'cashflow': case 'registers': case 'consumptions': return _cashflowLoaded;
+    case 'payables': return _payablesLoaded;
+    case 'receivables': return _receivablesLoaded;
+    case 'managerAuthLogs': return _logsLoaded;
+  }
+};
+const lazySaveTimers = new Map<LazyKey, ReturnType<typeof setTimeout>>();
+const scheduleLazySave = (k: LazyKey) => {
+  if (!isDesktopOffline() || lazySaveTimers.has(k)) return;
+  lazySaveTimers.set(k, setTimeout(() => {
+    lazySaveTimers.delete(k);
+    // Só o que veio do servidor: com operações na fila a memória já tem coisas
+    // feitas offline, que não podem virar "cópia do servidor"
+    if (!isOnline() || offlineQueue.length > 0 || !lazyLoadedFromServer(k)) return;
+    void offlineSet(lazyDiskKey(k), (state as any)[k]);
+  }, 3_000));
+};
+
+// Telas que abriram com a cópia do disco: recarregam do servidor quando a internet voltar
+const lazyReloadOnReconnect = new Set<() => Promise<void>>();
+
+/** Sem internet: preenche as listas com a última cópia do disco. */
+const hydrateLazyFromDisk = async (keys: LazyKey[], reload: () => Promise<void>) => {
+  if (!isDesktopOffline()) return;
+  lazyReloadOnReconnect.add(reload);
+  for (const k of keys) {
+    const saved = await offlineGet<any[]>(lazyDiskKey(k));
+    if (!Array.isArray(saved)) continue;
+    // O que já está na memória (ex.: vendas feitas offline) fica por cima
+    const current: any[] = (state as any)[k] || [];
+    const byId = new Map<string, any>(saved.map(x => [x.id, x]));
+    for (const x of current) if (x?.id) byId.set(x.id, x);
+    (state as any)[k] = [...byId.values()];
+    window.dispatchEvent(new Event(`${k}Updated`));
+  }
+};
+
 const applyOfflineOpLocally = (op: OfflineOp) => {
   switch (op.kind) {
     case 'registerOpen':
@@ -1182,6 +1234,16 @@ const initOfflineMode = async () => {
   for (const ev of ['productsUpdated', 'customersUpdated', 'registersUpdated', 'settingsUpdated', 'categoriesUpdated']) {
     window.addEventListener(ev, () => { if (isOnline() && offlineQueue.length === 0) scheduleOfflineSnapshot(); });
   }
+  for (const k of LAZY_KEYS) window.addEventListener(`${k}Updated`, () => scheduleLazySave(k));
+  // Com internet, já baixa o histórico das telas (vendas, pedidos, caixa,
+  // financeiro) para elas abrirem sem internet mesmo sem terem sido visitadas.
+  const prefetchForOffline = () => {
+    if (!isOnline() || !currentSessionId) return;
+    void loadHistoricalData(['sales', 'orders', 'cashflow', 'returns', 'finance']);
+    void ensurePurchaseOrdersLoaded();
+  };
+  if (_initialSyncComplete) setTimeout(prefetchForOffline, 1_000);
+  else window.addEventListener('initialSyncComplete', () => setTimeout(prefetchForOffline, 1_000), { once: true });
   onConnectivityChange((online) => {
     emitOfflineStatus();
     // Caiu a conexão: grava agora o último estado (se houver mudança pendente)
@@ -1190,6 +1252,9 @@ const initOfflineMode = async () => {
       void flushOfflineQueue().then(() => {
         void refreshAllData();
         refreshLoadedLazyModels();
+        const reloads = [...lazyReloadOnReconnect];
+        lazyReloadOnReconnect.clear();
+        reloads.forEach(r => void r());
         void refreshOfflineApprovalBundle(true);
       });
     }
@@ -1897,6 +1962,7 @@ export const ensureSalesLoaded = async (force = false) => {
   } catch {
     _salesLoaded = false;
     _salesWindowDays = 0;
+    await hydrateLazyFromDisk(['sales'], () => ensureSalesLoaded(true));
   }
 };
 
@@ -1927,6 +1993,7 @@ export const ensureReturnsLoaded = async (force = false) => {
     }
   } catch {
     _returnsLoaded = false;
+    await hydrateLazyFromDisk(['returns'], () => ensureReturnsLoaded(true));
   }
 };
 
@@ -1941,6 +2008,7 @@ export const ensureOrdersLoaded = async (force = false) => {
     }
   } catch {
     _ordersLoaded = false;
+    await hydrateLazyFromDisk(['orders'], () => ensureOrdersLoaded(true));
   }
 };
 
@@ -1955,6 +2023,7 @@ export const ensurePurchaseOrdersLoaded = async (force = false) => {
     }
   } catch {
     _purchaseOrdersLoaded = false;
+    await hydrateLazyFromDisk(['purchaseOrders'], () => ensurePurchaseOrdersLoaded(true));
   }
 };
 
@@ -1981,6 +2050,7 @@ export const ensureCashFlowLoaded = async (force = false) => {
     }
   } catch {
     _cashflowLoaded = false;
+    await hydrateLazyFromDisk(['cashflow', 'registers', 'consumptions'], () => ensureCashFlowLoaded(true));
   }
 };
 
@@ -1995,6 +2065,7 @@ export const ensurePayablesLoaded = async (force = false) => {
     }
   } catch {
     _payablesLoaded = false;
+    await hydrateLazyFromDisk(['payables'], () => ensurePayablesLoaded(true));
   }
 };
 
@@ -2009,6 +2080,7 @@ export const ensureReceivablesLoaded = async (force = false) => {
     }
   } catch {
     _receivablesLoaded = false;
+    await hydrateLazyFromDisk(['receivables'], () => ensureReceivablesLoaded(true));
   }
 };
 
@@ -2051,6 +2123,7 @@ export const ensureLogsLoaded = async (force = false) => {
     }
   } catch {
     _logsLoaded = false;
+    await hydrateLazyFromDisk(['managerAuthLogs'], () => ensureLogsLoaded(true));
   }
 };
 
