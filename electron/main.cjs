@@ -276,6 +276,23 @@ function showOffline(failedUrl) {
   mainWindow.loadFile(path.join(__dirname, 'offline.html'), { query: { retry } });
 }
 
+// Tela presa carregando o site sem internet (rede conectada mas sem saída:
+// não dá erro, fica esperando): para e abre a cópia do disco, ou a tela
+// "sem conexão" se este computador ainda não tem a cópia.
+function recoverStuckLoad() {
+  if (!mainWindow || mainWindow.isDestroyed() || !offline) return;
+  const wc = mainWindow.webContents;
+  if (!wc.isLoadingMainFrame()) return;
+  const url = wc.getURL() || '';
+  if (url.startsWith('file:')) return;
+  wc.stop();
+  if (offline.isIntercepting() || offline.goOfflineForLoad()) {
+    mainWindow.loadURL(url && isPanel(url) ? url : START_URL);
+  } else {
+    showOffline(url);
+  }
+}
+
 // ─── janela principal ─────────────────────────────────────────────────────────
 function isInternal(url) {
   try { return new URL(url).origin === START_ORIGIN; } catch { return false; }
@@ -422,6 +439,13 @@ function createMainWindow() {
   });
 
   mainWindow.loadURL(START_URL);
+  // Ainda carregando depois de 12 s: testa a conexão agora (se estiver sem
+  // internet, o teste chama recoverStuckLoad e abre a cópia do disco)
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isLoadingMainFrame() && offline) {
+      void offline.probe();
+    }
+  }, 12000);
 }
 
 // ─── IPC: "tentar de novo" na tela sem conexão ───────────────────────────────
@@ -446,7 +470,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     loadPrinterConfig();
     Menu.setApplicationMenu(null);
-    offline = setupOffline({ startUrl: START_URL, getMainWindow: () => mainWindow });
+    offline = setupOffline({ startUrl: START_URL, getMainWindow: () => mainWindow, onWentOffline: recoverStuckLoad });
     // Atualiza a cópia offline também com o app aberto o dia todo (deploys novos)
     setInterval(() => { if (offline.isOnline()) void offline.refreshCache(); }, 10 * 60 * 1000);
     createSplash();

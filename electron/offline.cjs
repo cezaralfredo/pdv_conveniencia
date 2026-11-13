@@ -28,7 +28,7 @@ const MIME = {
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.json': 'application/json', '.avif': 'image/avif',
 };
 
-function setupOffline({ startUrl, getMainWindow }) {
+function setupOffline({ startUrl, getMainWindow, onWentOffline }) {
   const origin = new URL(startUrl).origin;
   // Mesmo protocolo do sistema (https em produção; http só em teste local)
   // Sem internet intercepta http E https: o sistema é https, mas há fotos de
@@ -265,6 +265,11 @@ function setupOffline({ startUrl, getMainWindow }) {
     }
     const win = getMainWindow();
     if (win && !win.isDestroyed()) win.webContents.send('connectivity', { online });
+    // A tela pode estar presa esperando a rede (Wi-Fi sem internet não dá
+    // erro na hora): quem abriu a janela decide se recarrega do disco.
+    if (!online && typeof onWentOffline === 'function') {
+      try { onWentOffline(); } catch {}
+    }
   }
 
   async function probe() {
@@ -276,6 +281,9 @@ function setupOffline({ startUrl, getMainWindow }) {
     }
   }
   setInterval(probe, PROBE_INTERVAL_MS);
+  // Testa já ao abrir: sem isso o app só descobria que estava sem internet
+  // 15 s depois (e a tela ficava escura esperando o site)
+  void probe();
 
   // ─── 3. armazenamento local para o frontend ───────────────────────────────
   const dataFile = (key) => {
@@ -329,6 +337,7 @@ function setupOffline({ startUrl, getMainWindow }) {
     origin,
     hasShell,
     isOnline: () => online,
+    isIntercepting: () => intercepting,
     refreshCache,
     // Falha ao abrir o sistema: se há cópia, entra no modo offline e devolve true
     goOfflineForLoad() {
