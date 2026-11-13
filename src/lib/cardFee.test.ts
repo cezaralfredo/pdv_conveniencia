@@ -3,18 +3,16 @@ import assert from 'node:assert/strict';
 import { computeCardFee, extractCardFeeFromGross, CompanySettings } from '../store/data.js';
 
 const mockSettings: CompanySettings = {
-  id: 'company',
   name: 'Geladão Sul',
+  cnpj: '',
+  phone: '',
+  address: '',
   creditoFeeType: 'percent',
   creditoFeeValue: 3.09,
   debitoFeeType: 'percent',
   debitoFeeValue: 0.89,
   parceladoFeeType: 'percent',
   parceladoFeeValue: 4.5,
-  cashbackEnabled: false,
-  cashbackPercent: 0,
-  cashbackMinRedeem: 0,
-  cashbackExpiryDays: 0,
 };
 
 test('cardFee — Caso do Pedido Everton Macedo (Base R$ 118,27 com 3,09% crédito)', () => {

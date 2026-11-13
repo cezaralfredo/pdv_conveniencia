@@ -724,6 +724,9 @@ export default function Cashier() {
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
+      const manualIn = cashFlow
+        .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.voided && !(cf as any).reversalOf && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
+        .reduce((acc, cf) => acc + cf.amount, 0);
       const manualCashIn = cashFlow
         .filter(cf => cf.registerId === register.id && cf.type === 'in' && affectsCashDrawer(cf) && !cf.voided && !(cf as any).reversalOf && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
         .reduce((acc, cf) => acc + cf.amount, 0);
