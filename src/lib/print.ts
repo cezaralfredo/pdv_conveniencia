@@ -249,13 +249,23 @@ const escapeHtml = (value: string) =>
 // POR TRÁS, o sistema parecia travado ("registrei um vale e não consigo
 // mexer mais"). Com iframe a caixa de impressão aparece por cima da tela
 // e, fechando ou imprimindo, tudo volta ao normal; o iframe é removido.
+// App de computador: a impressão é silenciosa, então uma falha (impressora
+// desligada, sem papel, nome inexistente) não aparecia em lugar nenhum.
+const PRINT_FAILED_MSG = 'Não foi possível imprimir. Confira se a impressora está ligada e escolhida em Configurações → Impressão.';
+const notifyIfPrintFailed = (result: Promise<boolean>) => {
+  result.then(ok => { if (ok === false) toast.error(PRINT_FAILED_MSG); }).catch(() => {});
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener('electronPrintFailed', () => toast.error(PRINT_FAILED_MSG));
+}
+
 const runPrintInWindow = (html: string) => {
   // App de computador: impressão silenciosa direto na impressora escolhida
   const api = getElectronAPI();
   if (api?.printHtml) {
     const styles = Array.from(html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)).map(m => m[1]).join('\n');
     const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
-    api.printHtml(body, styles);
+    notifyIfPrintFailed(api.printHtml(body, styles));
     return;
   }
 
@@ -850,7 +860,7 @@ export const printReceipt = (elementId: string) => {
         styleTexts.push(rules);
       } catch { /* cross-origin sheet, skip */ }
     }
-    api.printHtml(element.outerHTML, styleTexts.join('\n'));
+    notifyIfPrintFailed(api.printHtml(element.outerHTML, styleTexts.join('\n')));
     return;
   }
 

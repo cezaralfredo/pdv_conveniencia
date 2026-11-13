@@ -58,7 +58,21 @@ function loadPrinterConfig() {
   try {
     const data = JSON.parse(fs.readFileSync(printerConfigPath(), 'utf-8'));
     selectedPrinter = data.printer || null;
+    return;
   } catch {}
+  // A v1.1 mudou o nome do app e com ele a pasta de dados: a impressora
+  // escolhida no app antigo ficou para trás e tudo ia para a impressora
+  // padrão do Windows (em silêncio). Traz a escolha antiga uma vez.
+  for (const oldDir of ['gelado-sul-remix', 'GeladaoSul', 'geladaosul-desktop']) {
+    try {
+      const old = JSON.parse(fs.readFileSync(path.join(app.getPath('appData'), oldDir, 'printer-config.json'), 'utf-8'));
+      if (old?.printer) {
+        selectedPrinter = old.printer;
+        savePrinterConfig();
+        return;
+      }
+    } catch {}
+  }
 }
 function savePrinterConfig() {
   try { fs.writeFileSync(printerConfigPath(), JSON.stringify({ printer: selectedPrinter })); } catch {}
@@ -245,7 +259,14 @@ ipcMain.on('silent-print', () => {
   const opts = { silent: true, printBackground: false };
   if (selectedPrinter) opts.deviceName = selectedPrinter;
   mainWindow.webContents.print(opts, (success, err) => {
-    if (!success) console.error('[Electron] Falha na impressão:', err);
+    if (success) return;
+    console.error('[Electron] Falha na impressão:', err);
+    // Avisa a tela (antes falhava em silêncio)
+    try {
+      mainWindow.webContents.executeJavaScript(
+        `window.dispatchEvent(new CustomEvent('electronPrintFailed', { detail: ${JSON.stringify(String(err || ''))} }))`,
+      ).catch(() => {});
+    } catch {}
   });
 });
 

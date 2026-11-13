@@ -1,7 +1,7 @@
 {
   "name": "geladaosul-desktop",
   "productName": "Geladão Sul",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Geladão Sul — app desktop (PDV e painel)",
   "author": "Geladão Sul",
   "main": "main.cjs",
