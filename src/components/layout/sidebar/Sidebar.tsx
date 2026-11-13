@@ -4,9 +4,13 @@ import { cn } from '@/lib/utils';
 import type { CompanySettings } from '@/store/data';
 import { SidebarGroup } from './SidebarGroup';
 import { SIDEBAR_GROUPS } from './sidebar.config';
+import { getDesktopAppVersion } from '@/lib/desktopOffline';
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD_ID__: string;
+
+// Versão do app instalado no computador (null no navegador)
+const DESKTOP_APP_VERSION = getDesktopAppVersion();
 
 type Props = {
   companySettings: CompanySettings;
@@ -111,10 +115,10 @@ export const Sidebar = memo(function Sidebar({
         {!isSidebarCollapsed && (
           <div className="gs-side-version px-3 pb-2.5 leading-5">
             <div className="text-[10px]">
-              <span className="font-medium">v{__APP_VERSION__}</span>
-              {' · '}
-              <span>Build {__APP_BUILD_ID__}</span>
+              <span className="font-medium">Site v{__APP_VERSION__}</span>
+              {DESKTOP_APP_VERSION && <>{' · '}<span className="font-medium">App v{DESKTOP_APP_VERSION}</span></>}
             </div>
+            <div className="text-[10px] truncate">Build {__APP_BUILD_ID__}</div>
             <div className="text-[10px] truncate">{buildGeneratedAt}</div>
           </div>
         )}

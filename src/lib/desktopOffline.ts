@@ -78,6 +78,23 @@ export const cacheProductImages = (items: { id: string; url: string }[]) => {
   try { api()?.cacheImages?.(items.filter(i => i.id && i.url)); } catch {}
 };
 
+/**
+ * Versão do app desktop (Electron) ou null no navegador. Vem do preload
+ * (`appVersion`) ou, nos apps já instalados, do user agent do Electron, que
+ * leva "<nome do app>/<versão> Chrome/…".
+ */
+export const getDesktopAppVersion = (): string | null => {
+  const a = api() as (DesktopOfflineAPI & { appVersion?: string }) | undefined;
+  if (!a?.isDesktopApp) return null;
+  if (typeof a.appVersion === 'string' && a.appVersion) return a.appVersion;
+  try {
+    const m = navigator.userAgent.match(/\s\S+\/(\d+\.\d+\.\d+)\s+Chrome\//);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+};
+
 /** App desktop sabe conferir a senha do gerente sem internet (v1.2+). */
 export const canApproveOffline = (): boolean =>
   isDesktopOffline() && typeof api()?.offlineManagerApprove === 'function';

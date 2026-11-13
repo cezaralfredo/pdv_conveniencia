@@ -7,6 +7,7 @@ const { ipcRenderer, contextBridge } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   apiBase: '',
   isDesktopApp: true,
+  appVersion: (() => { try { return require('./package.json').version; } catch { return null; } })(),
   retryLoad:           (url)          => ipcRenderer.send('retry-load', url),
   // Modo offline (electron/offline.cjs): dados locais em disco + estado da conexão
   offlineStoreGet:     (key)          => ipcRenderer.invoke('offline-store:get', key),
