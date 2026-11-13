@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry } from '@/store/data';
+import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry, isWorkingOffline, queueOfflineRegisterOpen, queueOfflineRegisterClose, offlineApprovalPayload, OfflineApproval } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -234,7 +234,7 @@ export default function Cashier() {
     };
   };
 
-  const handleOpenRegister = (e: React.FormEvent) => {
+  const handleOpenRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     // Guard: impede dupla abertura (clique duplo ou abas simultâneas)
     if (currentRegister) return;
@@ -251,6 +251,18 @@ export default function Cashier() {
       operatorId: currentUser?.id,
       operatorName: currentUser?.name || currentUser?.username,
     };
+
+    // Sem internet (app desktop): o caixa abre neste computador e sobe na fila,
+    // antes das vendas feitas nele
+    if (isWorkingOffline()) {
+      const r = await queueOfflineRegisterOpen(newRegister);
+      if (!r.ok) { toast.error(r.error || 'Não foi possível abrir o caixa.'); return; }
+      setRegisters(getRegisters());
+      setCurrentRegister(newRegister);
+      setOpeningBalance('');
+      toast.warning('Sem internet: caixa aberto neste computador. Ele será enviado ao sistema quando a conexão voltar.', { duration: 6000 });
+      return;
+    }
 
     const newRegisters = [...registers, newRegister];
     setRegisters(newRegisters);
@@ -307,10 +319,28 @@ export default function Cashier() {
     return pm === '' || pm === 'Dinheiro' || pm === 'Outros';
   };
 
-  const handleCloseRegister = async (targetRegister: CashRegister | null = registerPendingClosure || currentRegister) => {
+  const handleCloseRegister = async (
+    targetRegister: CashRegister | null = registerPendingClosure || currentRegister,
+    offlineApproval?: OfflineApproval,
+  ) => {
     if (!targetRegister || isClosingRef.current) return;
     isClosingRef.current = true; // bloquear antes de qualquer await para evitar dupla chamada
     setIsSubmittingClose(true);
+
+    // Sem internet (app desktop): fecha neste computador. O comprovante sai com
+    // os dados que este computador tem; o fechamento oficial é recalculado pelo
+    // servidor quando a fila (vendas + fechamento) subir.
+    if (offlineApproval) {
+      try {
+        await closeRegisterOffline(targetRegister, offlineApproval);
+      } finally {
+        setRegisterPendingClosure(null);
+        isClosingRef.current = false;
+        setIsSubmittingClose(false);
+      }
+      return;
+    }
+
     await ensureCashierSalesLoaded();
 
     const targetAllSales = getSalesForRegister(targetRegister);
@@ -450,9 +480,59 @@ export default function Cashier() {
     }
   };
 
+  const closeRegisterOffline = async (target: CashRegister, approval: OfflineApproval) => {
+    const regSales = getSalesForRegister(target).filter(s => (s as any).status !== 'cancelled');
+    const regFlow = cashFlow.filter(i => i.registerId === target.id);
+    const notSaleIn = (i: CashFlow) => !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ')
+      && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda');
+    const manualCashIn = regFlow.filter(i => i.type === 'in' && affectsCashDrawer(i) && notSaleIn(i)).reduce((a, c) => a + c.amount, 0);
+    const cashOut = regFlow
+      .filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf
+        && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -'))
+      .reduce((a, c) => a + c.amount, 0);
+    const fin = calculateFinancials(regSales, regFlow);
+    const expected = Math.round(((target.openingBalance || 0) + fin.dinheiro + manualCashIn - cashOut) * 100) / 100;
+    const counted = target.id === currentRegister?.id && countedCash.trim() !== ''
+      ? Math.round(parseCurrency(countedCash) * 100) / 100
+      : null;
+
+    const r = await queueOfflineRegisterClose({
+      registerId: target.id,
+      countedCash: counted,
+      closedBy: currentUser?.username || currentUser?.name || 'desconhecido',
+      approval,
+    });
+    if (!r.ok) {
+      toast.error(r.error || 'Não foi possível fechar o caixa.');
+      return;
+    }
+
+    const closedLocal = {
+      ...target,
+      status: 'closed',
+      closedAt: r.closedAt,
+      countedCash: counted ?? expected,
+      cashDifference: Math.round(((counted ?? expected) - expected) * 100) / 100,
+    } as CashRegister;
+    setRegisters(getRegisters());
+    if (currentRegister?.id === target.id) setCurrentRegister(null);
+    setIsClosing(false);
+    setViewingRegister(prev => (prev?.id === target.id ? null : prev));
+    setCountedCash('');
+    // Comprovante calculado com os dados deste computador (sem closingSnapshot)
+    handlePrintClosedRegister(closedLocal, 'both');
+    setShowClosedReceipt(true);
+    toast.warning('Sem internet: caixa fechado neste computador (comprovante provisório). O fechamento oficial sai quando a conexão voltar e tudo for enviado.', { duration: 9000 });
+  };
+
+  // Id do lançamento manual gerado ANTES da senha do gerente: a autorização
+  // sem internet fica presa a este id e valor (ver offlineApprovalPayload)
+  const pendingEntryIdRef = useRef<string | null>(null);
+
   const handleAddEntry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!description || !amount || !currentRegister) return;
+    pendingEntryIdRef.current = generateId();
     // Entrada/saída manual de caixa (reforço, retirada, sangria) é uma
     // operação sensível — exige senha gerencial/admin, assim como fechar
     // caixa e zerar histórico. Antes disso, qualquer operador registrava
@@ -460,12 +540,12 @@ export default function Cashier() {
     setPendingCashEntryAuth(true);
   };
 
-  const executeAddEntry = async (managerApprovalToken?: string) => {
+  const executeAddEntry = async (managerApprovalToken?: string, offlineApproval?: OfflineApproval) => {
     if (!description || !amount || !currentRegister) return;
 
     const _pmMap: Record<string, string> = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outros' };
     const newEntry: CashFlow = {
-      id: generateId(),
+      id: pendingEntryIdRef.current || generateId(),
       type,
       amount: parseCurrency(amount),
       description,
@@ -476,10 +556,14 @@ export default function Cashier() {
 
     // Servidor confere a aprovação do gerente e grava (/api/cashFlow/manual) —
     // só entra na tela depois de confirmado.
-    const result = await createManualCashEntry(newEntry, managerApprovalToken);
+    const result = await createManualCashEntry(newEntry, managerApprovalToken, offlineApproval);
     if (!result.ok) {
       toast.error(result.error || 'Não foi possível registrar o lançamento.');
       return;
+    }
+    pendingEntryIdRef.current = null;
+    if (result.offline) {
+      toast.warning('Sem internet: lançamento guardado neste computador. Ele será enviado quando a conexão voltar.', { duration: 6000 });
     }
     setCashFlow(getCashFlow());
     setDescription('');
@@ -1861,10 +1945,11 @@ export default function Cashier() {
         <AdminAuthModal
         isOpen={pendingManagerAuth}
         onClose={() => setPendingManagerAuth(false)}
-        onSuccess={() => {
+        onSuccess={(auth) => {
           setPendingManagerAuth(false);
-          handleCloseRegister(registerPendingClosure || currentRegister);
+          handleCloseRegister(registerPendingClosure || currentRegister, auth.offlineApproval);
         }}
+        offlinePayload={() => offlineApprovalPayload.registerClose({ registerId: (registerPendingClosure || currentRegister)?.id || '' })}
         title="Fechar Caixa"
         message="Para fechar o caixa, informe a senha gerencial ou a senha de um administrador/gerente."
         actionLabel="Fechar Caixa"
@@ -2103,8 +2188,14 @@ export default function Cashier() {
         onClose={() => setPendingCashEntryAuth(false)}
         onSuccess={async (auth) => {
           setPendingCashEntryAuth(false);
-          await executeAddEntry(auth.approvalToken);
+          await executeAddEntry(auth.approvalToken, auth.offlineApproval);
         }}
+        offlinePayload={() => offlineApprovalPayload.cashEntry({
+          id: pendingEntryIdRef.current || '',
+          type,
+          amount: parseCurrency(amount || '0'),
+          registerId: currentRegister?.id || '',
+        })}
         title={type === 'in' ? 'Entrada de Caixa' : 'Saída de Caixa (Retirada/Sangria)'}
         message="Para registrar um lançamento manual no caixa, informe a senha gerencial ou a senha de um administrador/gerente."
         actionLabel={type === 'in' ? 'Entrada de Caixa' : 'Saída de Caixa'}

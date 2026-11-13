@@ -10,6 +10,8 @@ type DesktopOfflineAPI = {
   requestProbe?: () => void;
   cacheImages?: (items: { id: string; url: string }[]) => void;
   onConnectivity?: (cb: (status: { online: boolean }) => void) => () => void;
+  offlineManagerApprove?: (req: { password: string; bundle: unknown; payload: string }) =>
+    Promise<{ ok: boolean; credId?: string; name?: string; proof?: string; error?: string }>;
 };
 
 const api = (): DesktopOfflineAPI | undefined => {
@@ -74,6 +76,20 @@ export const requestConnectivityProbe = () => {
 export const cacheProductImages = (items: { id: string; url: string }[]) => {
   if (!isDesktopOffline()) return;
   try { api()?.cacheImages?.(items.filter(i => i.id && i.url)); } catch {}
+};
+
+/** App desktop sabe conferir a senha do gerente sem internet (v1.2+). */
+export const canApproveOffline = (): boolean =>
+  isDesktopOffline() && typeof api()?.offlineManagerApprove === 'function';
+
+/** Confere a senha do gerente no computador e devolve a prova presa a `payload`. */
+export const desktopManagerApprove = async (password: string, bundle: unknown, payload: string) => {
+  if (!canApproveOffline()) return { ok: false, error: 'Atualize o app do computador para autorizar sem internet.' };
+  try {
+    return await api()!.offlineManagerApprove!({ password, bundle, payload });
+  } catch {
+    return { ok: false, error: 'Falha ao conferir a senha neste computador.' };
+  }
 };
 
 let initialized = false;

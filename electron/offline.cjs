@@ -17,6 +17,7 @@ const { app, net, protocol, session, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { approveWithBundle } = require('./offlineApprove.cjs');
 
 const PROBE_INTERVAL_MS = 15000;
 const PROBE_TIMEOUT_MS = 6000;
@@ -292,6 +293,26 @@ function setupOffline({ startUrl, getMainWindow }) {
     return true;
   });
   ipcMain.handle('offline:status', () => ({ online, hasCopy: hasShell() }));
+
+  // Senha do gerente SEM INTERNET (sangria, fechamento de caixa): confere a
+  // senha contra o pacote baixado do servidor e devolve a prova da operação.
+  // A conta é a mesma do servidor — ver server/services/offlineApproval.js.
+  let approveFailures = 0;
+  let approveLockedUntil = 0;
+  ipcMain.handle('offline:manager-approve', async (_e, req) => {
+    const now = Date.now();
+    if (now < approveLockedUntil) {
+      return { ok: false, error: `Muitas tentativas. Aguarde ${Math.ceil((approveLockedUntil - now) / 1000)}s.` };
+    }
+    const result = await approveWithBundle(req || {});
+    if (result.ok) {
+      approveFailures = 0;
+    } else {
+      approveFailures++;
+      if (approveFailures >= 5) { approveLockedUntil = Date.now() + 60_000; approveFailures = 0; }
+    }
+    return result;
+  });
   ipcMain.on('offline:cache-images', (_e, urls) => { if (online) void cacheImages(urls); });
   // O frontend percebeu falha de rede (ex.: venda não chegou): testa já
   ipcMain.on('offline:probe', () => { void probe(); });

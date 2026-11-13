@@ -1,5 +1,6 @@
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { auditLog } from '../services/audit.js';
+import { verifyOfflineApproval, logOfflineApproval, offlinePayload } from '../services/offlineApproval.js';
 
 export function registerCashRegisterRoutes(app, { prisma, io }) {
 
@@ -22,6 +23,22 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
       if (!scope.canViewAll && register.operatorId && register.operatorId !== scope.userId) {
         console.log('[CashRegister.close] 403 — operatorId:', register.operatorId, '!== userId:', scope.userId);
         return res.status(403).json({ error: 'Você não tem permissão para fechar este caixa.' });
+      }
+
+      // Fechamento feito no app desktop SEM INTERNET (fila offline): confere a
+      // senha do gerente que foi verificada no computador — ver offlineApproval.js.
+      const { offline: isOfflineClose, offlineApproval, offlineClosedAt } = req.body || {};
+      if (isOfflineClose === true) {
+        const offlineAuth = await verifyOfflineApproval(prisma, offlineApproval, offlinePayload.registerClose({ registerId }));
+        await logOfflineApproval(prisma, {
+          session: req.sessionData, approval: offlineApproval, result: offlineAuth,
+          action: 'Fechar Caixa',
+          details: `Fechamento do caixa aberto em ${new Date(register.openedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}${register.operatorName ? ` · ${register.operatorName}` : ''}`,
+          location: 'Caixa',
+        });
+        if (!offlineAuth) {
+          return res.status(403).json({ error: 'Senha do gerente usada sem internet não confere (pode ter sido trocada). Feche o caixa de novo.' });
+        }
       }
 
       // 2. Recalcular totais do banco (fonte de verdade)
@@ -164,7 +181,16 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
       const expectedDinheiro = Math.round((openingBalance + byPM.dinheiro + manualCashIn - totalCashOut) * 100) / 100;
 
       const { countedCash: countedCashRaw, closedBy: closedByBody } = req.body || {};
-      const closedAt = new Date().toISOString();
+      // Offline: vale a hora em que o caixa foi fechado no computador (se fizer sentido)
+      const closedAt = (() => {
+        if (isOfflineClose === true && typeof offlineClosedAt === 'string') {
+          const t = new Date(offlineClosedAt).getTime();
+          if (Number.isFinite(t) && t <= Date.now() + 5 * 60_000 && t >= new Date(register.openedAt).getTime()) {
+            return new Date(t).toISOString();
+          }
+        }
+        return new Date().toISOString();
+      })();
       const countedCashValue = typeof countedCashRaw === 'number' ? Math.round(countedCashRaw * 100) / 100 : expectedDinheiro;
       const cashDifference = Math.round((countedCashValue - expectedDinheiro) * 100) / 100;
       const netTotal = Math.round((totalIn - totalOut) * 100) / 100;
@@ -189,6 +215,7 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
         closedBy: closedByBody || scope.username || 'desconhecido',
         salesCount: dbSales.length,
         recalculatedFromDB: true,
+        ...(isOfflineClose === true ? { closedOffline: true } : {}),
       };
 
       // 3. Fechamento atômico — verifica novamente dentro da transação

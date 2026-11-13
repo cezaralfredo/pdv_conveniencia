@@ -5,6 +5,7 @@ import { zodError } from '../utils/formatting.js';
 import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '../middleware/rateLimit.js';
 import { issueOverrideToken } from '../services/overrideAuth.js';
 import { createSession } from '../middleware/session.js';
+import { buildOfflineApprovalBundle } from '../services/offlineApproval.js';
 
 // Sprint 1 da auditoria do PDV — Correção 3 (controle de desconto/preço manual).
 //
@@ -222,5 +223,18 @@ export function registerManagerAuthRoutes(app, { prisma }) {
     });
 
     res.json({ ok: true, authorizerId, authorizerName, method, sessionId: elevatedSessionId, approvalToken });
+  });
+
+  // Pacote para o app desktop conferir a senha do gerente SEM INTERNET
+  // (sangria/suprimento e fechamento de caixa offline). Não contém hash de
+  // senha — ver server/services/offlineApproval.js.
+  app.get('/api/manager-auth/offline-bundle', requireAuth, async (_req, res) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      res.json(await buildOfflineApprovalBundle(prisma));
+    } catch (error) {
+      console.error('[offline-bundle]', error);
+      res.status(500).json({ error: 'Falha ao gerar pacote de autorização offline.' });
+    }
   });
 }

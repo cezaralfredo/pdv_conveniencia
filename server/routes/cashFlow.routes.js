@@ -5,6 +5,7 @@ import { auditLog } from '../services/audit.js';
 import { zodError, paymentToCashType } from '../utils/formatting.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 import { requireManagerApproval } from '../services/managerApproval.js';
+import { verifyOfflineApproval, logOfflineApproval, offlinePayload } from '../services/offlineApproval.js';
 
 const ManualEntrySchema = z.object({
   id: z.string().min(1).max(100),
@@ -14,7 +15,28 @@ const ManualEntrySchema = z.object({
   registerId: z.string().min(1),
   paymentMethod: z.string().max(50).nullish(),
   managerApprovalToken: z.string().max(200).optional(),
+  // Lançamento feito no app desktop SEM INTERNET (fila offline): a senha do
+  // gerente foi conferida no computador e vem a prova — ver offlineApproval.js.
+  offline: z.boolean().optional(),
+  date: z.string().max(40).optional(),
+  offlineApproval: z.object({
+    credId: z.string().min(1).max(100),
+    proof: z.string().regex(/^[0-9a-f]{64}$/),
+    approvedAt: z.string().max(40).optional(),
+  }).optional(),
 });
+
+// Data informada pelo app para lançamento offline: válida, não no futuro e
+// no máximo 30 dias atrás. Fora disso, vale a hora do servidor.
+const offlineDate = (value) => {
+  if (!value) return undefined;
+  const d = new Date(value);
+  const t = d.getTime();
+  if (!Number.isFinite(t)) return undefined;
+  const now = Date.now();
+  if (t > now + 5 * 60_000 || t < now - 30 * 24 * 3600_000) return undefined;
+  return d;
+};
 
 export function registerCashFlowRoutes(app, { prisma, io }) {
 
@@ -26,11 +48,32 @@ export function registerCashFlowRoutes(app, { prisma, io }) {
   app.post('/api/cashFlow/manual', requireAuth, async (req, res) => {
     const parsed = ManualEntrySchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: zodError(parsed.error) });
-    const { id, type, description, registerId, paymentMethod, managerApprovalToken } = parsed.data;
+    const { id, type, description, registerId, paymentMethod, managerApprovalToken, offlineApproval } = parsed.data;
     const amount = Math.round(parsed.data.amount * 100) / 100;
     const session = req.sessionData;
+    const isOffline = parsed.data.offline === true;
 
     try {
+      // Autorização feita sem internet: confere a prova contra a senha do banco
+      // ANTES da transação (scrypt é lento). Já processado → idempotente abaixo.
+      let offlineAuth = null;
+      if (isOffline && offlineApproval && !managerApprovalToken) {
+        const already = await prisma.cashFlow.findUnique({ where: { id }, select: { id: true } });
+        if (!already) {
+          offlineAuth = await verifyOfflineApproval(prisma, offlineApproval,
+            offlinePayload.cashEntry({ id, type, amount: parsed.data.amount, registerId }));
+          await logOfflineApproval(prisma, {
+            session, approval: offlineApproval, result: offlineAuth,
+            action: type === 'in' ? 'Entrada de Caixa' : 'Saída de Caixa',
+            details: `${description} — R$ ${amount.toFixed(2).replace('.', ',')}`,
+            location: 'Caixa',
+          });
+          if (!offlineAuth) {
+            return res.status(403).json({ error: 'Senha do gerente usada sem internet não confere (pode ter sido trocada). Peça a aprovação de novo.' });
+          }
+        }
+      }
+
       const result = await withSerializableRetry(() => prisma.$transaction(async (tx) => {
         const existing = await tx.cashFlow.findUnique({ where: { id } });
         if (existing) return { alreadyProcessed: true, entry: existing };
@@ -41,11 +84,15 @@ export function registerCashFlowRoutes(app, { prisma, io }) {
         if (!scope.canViewAll && register.operatorId && register.operatorId !== session.userId) {
           throw Object.assign(new Error('Você só pode lançar no seu próprio caixa.'), { status: 403 });
         }
-        await requireManagerApproval(tx, { userId: session.userId, token: managerApprovalToken, entityId: id });
+        if (!offlineAuth) {
+          await requireManagerApproval(tx, { userId: session.userId, token: managerApprovalToken, entityId: id });
+        }
 
+        const date = isOffline ? offlineDate(parsed.data.date) : undefined;
         const entry = await tx.cashFlow.create({
           data: {
             id, type, amount, description, registerId,
+            ...(date ? { date } : {}),
             operatorId: session.userId,
             paymentMethod: paymentMethod || null,
             cashType: paymentToCashType(paymentMethod),
@@ -58,7 +105,10 @@ export function registerCashFlowRoutes(app, { prisma, io }) {
         auditLog({
           userId: session.userId, username: session.username,
           action: 'CASHFLOW_CREATED', entityType: 'cashFlow', entityId: id,
-          newValue: { type, amount, description, registerId, manual: true }, ip: req.ip,
+          newValue: {
+            type, amount, description, registerId, manual: true,
+            ...(isOffline ? { offline: true, authorizedBy: offlineAuth?.authorizerName || null } : {}),
+          }, ip: req.ip,
         });
         io.emit('data:changed', { model: 'cashFlow' });
       }

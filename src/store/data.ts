@@ -1,6 +1,7 @@
 import { companyLogoUrl, generateId } from '@/lib/utils';
 import {
   isDesktopOffline, offlineGet, offlineSet, isNetworkError, isOnline, setOnlineState,
+  canApproveOffline, desktopManagerApprove,
   onConnectivityChange, requestConnectivityProbe, initDesktopConnectivity, cacheProductImages,
 } from '@/lib/desktopOffline';
 
@@ -438,12 +439,16 @@ export type ManagerAuthValidationResult = {
   ok: boolean;
   authorizerId?: string;
   authorizerName: string;
-  method: 'manager_password' | 'user_password' | 'unknown';
+  method: 'manager_password' | 'user_password' | 'offline' | 'unknown';
   error?: string;
   sessionId?: string;
   // Aprovação de uso único que o servidor exige pra cancelar/editar/devolver/
   // trocar venda quando quem pede não é admin/gerente.
   approvalToken?: string;
+  // Sem internet (app desktop): senha conferida no computador — vai na fila
+  offlineApproval?: OfflineApproval;
+  // Falhou por falta de conexão (não por senha errada)
+  networkError?: boolean;
 };
 
 export type UserSettings = {
@@ -738,20 +743,58 @@ export const clearSession = () => {
 // ──────────────────────────────────────────────────────────────
 const OFFLINE_SESSION_KEY = 'session';
 const OFFLINE_SNAPSHOT_KEY = 'snapshot';
+// Nome antigo mantido: filas gravadas pela v1.1 (só vendas) continuam válidas
 const OFFLINE_QUEUE_KEY = 'sale-queue';
 const OFFLINE_FAILED_KEY = 'sale-failed';
+const OFFLINE_BUNDLE_KEY = 'manager-bundle';
 
-export interface OfflineQueuedSale {
+/** Prova de que um gerente autorizou sem internet (ver server/services/offlineApproval.js). */
+export interface OfflineApproval {
+  credId: string;
+  proof: string;
+  approvedAt: string;
+  authorizerName?: string;
+}
+
+/** Texto de cada operação autorizável sem internet — IGUAL ao do servidor. */
+export const offlineApprovalPayload = {
+  cashEntry: (e: { id: string; type: string; amount: number; registerId: string }) =>
+    `cashEntry|${e.id}|${e.type}|${Number(e.amount).toFixed(2)}|${e.registerId}`,
+  registerClose: (e: { registerId: string }) => `registerClose|${e.registerId}`,
+};
+
+type OfflineOpBase = { queuedAt: string; operatorName?: string; error?: string };
+export type OfflineSaleOp = OfflineOpBase & {
+  kind?: 'sale'; // filas da v1.1 não têm `kind`: são vendas
   sale: Sale;
   stockChanges: CheckoutStockChange[];
   cashFlowEntries: CashFlow[];
-  queuedAt: string;
-  operatorName?: string;
-  error?: string;
-}
+};
+export type OfflineOp =
+  | OfflineSaleOp
+  | (OfflineOpBase & { kind: 'registerOpen'; register: CashRegister })
+  | (OfflineOpBase & { kind: 'cashEntry'; entry: CashFlow; approval?: OfflineApproval })
+  | (OfflineOpBase & {
+      kind: 'registerClose'; registerId: string; countedCash: number | null;
+      closedBy: string; closedAt: string; approval: OfflineApproval;
+    })
+  | (OfflineOpBase & { kind: 'customer'; customer: Customer });
+/** @deprecated nome da v1.1 — use OfflineOp */
+export type OfflineQueuedSale = OfflineSaleOp;
 
-let offlineQueue: OfflineQueuedSale[] = [];
-let offlineFailed: OfflineQueuedSale[] = [];
+export const isOfflineSaleOp = (op: OfflineOp): op is OfflineSaleOp => !op.kind || op.kind === 'sale';
+const offlineOpKey = (op: OfflineOp): string => {
+  switch (op.kind) {
+    case 'registerOpen': return `registerOpen:${op.register.id}`;
+    case 'cashEntry': return `cashEntry:${op.entry.id}`;
+    case 'registerClose': return `registerClose:${op.registerId}`;
+    case 'customer': return `customer:${op.customer.id}:${op.queuedAt}`;
+    default: return `sale:${op.sale.id}`;
+  }
+};
+
+let offlineQueue: OfflineOp[] = [];
+let offlineFailed: OfflineOp[] = [];
 let offlineSyncing = false;
 let offlineNeedsLogin = false;
 let offlineInitDone = false;
@@ -759,22 +802,32 @@ let offlineInitDone = false;
 export interface OfflineSyncStatus {
   enabled: boolean;
   online: boolean;
+  /** Operações na fila (vendas, caixa, clientes) */
   pending: number;
+  /** Só as vendas da fila */
+  pendingSales: number;
   pendingTotal: number;
-  failed: OfflineQueuedSale[];
+  failed: OfflineOp[];
   syncing: boolean;
   needsLogin: boolean;
 }
 
-export const getOfflineSyncStatus = (): OfflineSyncStatus => ({
-  enabled: isDesktopOffline(),
-  online: isOnline(),
-  pending: offlineQueue.length,
-  pendingTotal: Math.round(offlineQueue.reduce((s, q) => s + (Number(q.sale.total) || 0), 0) * 100) / 100,
-  failed: offlineFailed,
-  syncing: offlineSyncing,
-  needsLogin: offlineNeedsLogin,
-});
+export const getOfflineSyncStatus = (): OfflineSyncStatus => {
+  const sales = offlineQueue.filter(isOfflineSaleOp);
+  return {
+    enabled: isDesktopOffline(),
+    online: isOnline(),
+    pending: offlineQueue.length,
+    pendingSales: sales.length,
+    pendingTotal: Math.round(sales.reduce((s, q) => s + (Number(q.sale.total) || 0), 0) * 100) / 100,
+    failed: offlineFailed,
+    syncing: offlineSyncing,
+    needsLogin: offlineNeedsLogin,
+  };
+};
+
+/** App desktop trabalhando sem internet agora (operações vão para a fila). */
+export const isWorkingOffline = () => isDesktopOffline() && !isOnline();
 
 const emitOfflineStatus = () => {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('offlineStatusChanged'));
@@ -783,6 +836,48 @@ const emitOfflineStatus = () => {
 const saveOfflineSession = async () => {
   if (!isDesktopOffline() || !currentSessionId || !currentUserData) return;
   await offlineSet(OFFLINE_SESSION_KEY, { sessionId: currentSessionId, user: currentUserData });
+  void refreshOfflineApprovalBundle();
+};
+
+// Pacote para conferir a senha do gerente sem internet. Baixado enquanto
+// online (no login, ao abrir e quando a conexão volta), no máximo a cada 10 min.
+let bundleFetchedAt = 0;
+let bundleFetching = false;
+export const refreshOfflineApprovalBundle = async (force = false) => {
+  if (!canApproveOffline() || !isOnline() || !currentSessionId || bundleFetching) return;
+  if (!force && Date.now() - bundleFetchedAt < 10 * 60_000) return;
+  bundleFetching = true;
+  try {
+    const res = await apiFetch('/api/manager-auth/offline-bundle', { timeoutMs: 20000 });
+    if (!res.ok) return;
+    const bundle = await res.json();
+    if (bundle && Array.isArray(bundle.credentials)) {
+      await offlineSet(OFFLINE_BUNDLE_KEY, bundle);
+      bundleFetchedAt = Date.now();
+    }
+  } catch {
+    // sem conexão: fica com o pacote que já estava no disco
+  } finally {
+    bundleFetching = false;
+  }
+};
+
+/** Confere a senha do gerente NESTE computador (sem internet) e gera a prova da operação. */
+export const approveManagerOffline = async (
+  password: string,
+  payload: string,
+): Promise<{ ok: true; approval: OfflineApproval; authorizerName: string } | { ok: false; error: string }> => {
+  if (!canApproveOffline()) {
+    return { ok: false, error: 'Sem internet. Atualize o app do computador para autorizar sem internet.' };
+  }
+  const bundle = await offlineGet<{ credentials?: unknown[] }>(OFFLINE_BUNDLE_KEY);
+  if (!bundle?.credentials?.length) {
+    return { ok: false, error: 'Sem internet, e este computador ainda não recebeu as senhas de gerente. Conecte à internet uma vez com o sistema aberto.' };
+  }
+  const r = await desktopManagerApprove(password.trim(), bundle, payload);
+  if (!r.ok || !r.credId || !r.proof) return { ok: false, error: r.error || 'Senha incorreta ou usuário não autorizado.' };
+  const authorizerName = r.name || 'Gerente';
+  return { ok: true, authorizerName, approval: { credId: r.credId, proof: r.proof, approvedAt: new Date().toISOString(), authorizerName } };
 };
 
 // Snapshot do que o PDV precisa para vender sem internet: o ÚLTIMO estado
@@ -826,9 +921,10 @@ const hydrateFromOfflineSnapshot = async () => {
   state.settings = withCompanySettingsDefaults(snap.settings);
   state.users = snap.users || [];
   state.roles = ensureDefaultRoles(snap.roles || []);
-  // Vendas que ainda estão na fila: o estoque do snapshot pode ser de antes delas
-  for (const q of offlineQueue) applyStockChangesLocally(q.stockChanges);
-  for (const ev of ['products', 'categories', 'units', 'customers', 'registers', 'settings', 'users', 'roles']) {
+  // O que ainda está na fila aconteceu depois do snapshot: reaplica por cima
+  // (estoque das vendas, caixa aberto/fechado, sangrias, clientes novos)
+  for (const op of offlineQueue) applyOfflineOpLocally(op);
+  for (const ev of ['products', 'categories', 'units', 'customers', 'registers', 'settings', 'users', 'roles', 'sales', 'cashflow']) {
     window.dispatchEvent(new Event(`${ev}Updated`));
   }
   console.log(`[offline] dados do computador carregados (salvos em ${snap.savedAt})`);
@@ -851,12 +947,66 @@ export const getOfflineBlockReason = (sale: Partial<Sale> & Record<string, any>)
   return null;
 };
 
+// Efeito de uma operação da fila no estado local (sem disparar eventos)
+const upsertById = <T extends { id: string }>(list: T[], item: T): T[] =>
+  list.some(x => x.id === item.id) ? list.map(x => (x.id === item.id ? item : x)) : [...list, item];
+
+const applyOfflineOpLocally = (op: OfflineOp) => {
+  switch (op.kind) {
+    case 'registerOpen':
+      state.registers = upsertById(state.registers, op.register);
+      break;
+    case 'registerClose':
+      state.registers = state.registers.map(r => r.id === op.registerId
+        ? { ...r, status: 'closed', closedAt: op.closedAt, countedCash: op.countedCash ?? undefined, closedOffline: true } as CashRegister
+        : r);
+      break;
+    case 'cashEntry':
+      state.cashflow = [op.entry, ...state.cashflow.filter(c => c.id !== op.entry.id)];
+      break;
+    case 'customer': {
+      const prev = state.customers.find(c => c.id === op.customer.id);
+      // Crédito nunca vem da fila (ver queueOfflineCustomer): mantém o conhecido
+      state.customers = upsertById(state.customers, { ...op.customer, credit: prev?.credit ?? op.customer.credit ?? 0 } as Customer);
+      break;
+    }
+    default:
+      applyStockChangesLocally(op.stockChanges);
+      state.sales = upsertById(state.sales as any[], { ...op.sale }) as Sale[];
+      if (op.cashFlowEntries.length > 0) {
+        const ids = new Set(op.cashFlowEntries.map(c => c.id));
+        state.cashflow = [...op.cashFlowEntries, ...state.cashflow.filter(c => !ids.has(c.id))];
+      }
+  }
+};
+
 const persistOfflineQueue = async () => {
   const ok = await offlineSet(OFFLINE_QUEUE_KEY, offlineQueue);
   await offlineSet(OFFLINE_FAILED_KEY, offlineFailed);
   emitOfflineStatus();
   return ok;
 };
+
+/** Põe a operação na fila; só dá como feita depois de gravada no disco. */
+const enqueueOfflineOp = async (op: OfflineOp): Promise<boolean> => {
+  const key = offlineOpKey(op);
+  if (offlineQueue.some(q => offlineOpKey(q) === key)) return true;
+  offlineQueue = [...offlineQueue, op];
+  const saved = await persistOfflineQueue();
+  if (!saved) {
+    offlineQueue = offlineQueue.filter(q => offlineOpKey(q) !== key);
+    emitOfflineStatus();
+  } else if (isOnline()) {
+    // A internet já voltou (ou nem tinha caído de vez): envia logo
+    void flushOfflineQueue();
+  }
+  return saved;
+};
+
+const opBase = (): OfflineOpBase => ({
+  queuedAt: new Date().toISOString(),
+  operatorName: currentUserData?.name || currentUserData?.username,
+});
 
 const enqueueOfflineSale = async (
   sale: Sale,
@@ -865,21 +1015,78 @@ const enqueueOfflineSale = async (
 ): Promise<{ ok: boolean; error?: string; total?: number; offline?: boolean }> => {
   const blocked = getOfflineBlockReason(sale as any);
   if (blocked) return { ok: false, error: `Sem internet. ${blocked}` };
-  if (offlineQueue.some(q => q.sale.id === sale.id)) return { ok: true, total: sale.total, offline: true };
-  offlineQueue = [...offlineQueue, {
-    sale, stockChanges, cashFlowEntries,
-    queuedAt: new Date().toISOString(),
-    operatorName: currentUserData?.name || currentUserData?.username,
-  }];
-  // A venda só é dada como feita depois de gravada no disco
-  const saved = await persistOfflineQueue();
-  if (!saved) {
-    offlineQueue = offlineQueue.filter(q => q.sale.id !== sale.id);
-    emitOfflineStatus();
-    return { ok: false, error: 'Sem internet e não foi possível guardar a venda neste computador.' };
-  }
+  if (offlineQueue.some(q => isOfflineSaleOp(q) && q.sale.id === sale.id)) return { ok: true, total: sale.total, offline: true };
+  const saved = await enqueueOfflineOp({ ...opBase(), kind: 'sale', sale, stockChanges, cashFlowEntries });
+  if (!saved) return { ok: false, error: 'Sem internet e não foi possível guardar a venda neste computador.' };
   applyCheckoutLocally(sale, stockChanges, cashFlowEntries, sale.total);
   return { ok: true, total: sale.total, offline: true };
+};
+
+const NOT_SAVED = 'Sem internet e não foi possível guardar neste computador.';
+
+/** Abre o caixa sem internet: entra na fila (antes das vendas dele). */
+export const queueOfflineRegisterOpen = async (register: CashRegister): Promise<{ ok: boolean; error?: string }> => {
+  const op: OfflineOp = { ...opBase(), kind: 'registerOpen', register };
+  if (!(await enqueueOfflineOp(op))) return { ok: false, error: NOT_SAVED };
+  applyOfflineOpLocally(op);
+  window.dispatchEvent(new Event('registersUpdated'));
+  return { ok: true };
+};
+
+/** Fecha o caixa sem internet. Vira oficial quando a fila sobe (o servidor recalcula tudo). */
+export const queueOfflineRegisterClose = async (params: {
+  registerId: string; countedCash: number | null; closedBy: string; approval: OfflineApproval;
+}): Promise<{ ok: boolean; error?: string; closedAt?: string }> => {
+  const closedAt = new Date().toISOString();
+  const op: OfflineOp = { ...opBase(), kind: 'registerClose', ...params, closedAt };
+  if (!(await enqueueOfflineOp(op))) return { ok: false, error: NOT_SAVED };
+  applyOfflineOpLocally(op);
+  window.dispatchEvent(new Event('registersUpdated'));
+  return { ok: true, closedAt };
+};
+
+/** Cliente novo/alterado sem internet. O crédito não vai junto (só o servidor mexe nele). */
+const queueOfflineCustomer = async (customer: Customer): Promise<boolean> => {
+  const { credit: _credit, ...rest } = customer as any;
+  const op: OfflineOp = { ...opBase(), kind: 'customer', customer: rest as Customer };
+  if (!(await enqueueOfflineOp(op))) return false;
+  applyOfflineOpLocally(op);
+  window.dispatchEvent(new Event('customersUpdated'));
+  return true;
+};
+
+const sendOfflineOp = (op: OfflineOp): Promise<Response> => {
+  const json = (url: string, body: unknown, method = 'POST') => apiFetch(url, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), timeoutMs: 30000,
+  });
+  switch (op.kind) {
+    case 'registerOpen':
+      return json(`/api/cashRegister/${op.register.id}`, op.register, 'PUT');
+    case 'cashEntry': {
+      const { approval } = op;
+      return json('/api/cashFlow/manual', {
+        id: op.entry.id, type: op.entry.type, amount: op.entry.amount, description: op.entry.description,
+        registerId: op.entry.registerId, paymentMethod: op.entry.paymentMethod, date: op.entry.date,
+        offline: true,
+        ...(approval ? { offlineApproval: { credId: approval.credId, proof: approval.proof, approvedAt: approval.approvedAt } } : {}),
+      });
+    }
+    case 'registerClose':
+      return json(`/api/cashRegister/${op.registerId}/close`, {
+        ...(op.countedCash != null ? { countedCash: op.countedCash } : {}),
+        closedBy: op.closedBy,
+        offline: true,
+        offlineClosedAt: op.closedAt,
+        offlineApproval: { credId: op.approval.credId, proof: op.approval.proof, approvedAt: op.approval.approvedAt },
+      });
+    case 'customer':
+      return json(`/api/customer/${op.customer.id}`, op.customer, 'PUT');
+    default:
+      return json('/api/checkout', {
+        sale: op.sale, stockChanges: op.stockChanges, cashFlowEntries: op.cashFlowEntries,
+        offline: true, offlineQueuedAt: op.queuedAt,
+      });
+  }
 };
 
 /** Envia as vendas da fila, na ordem em que foram feitas. */
@@ -889,21 +1096,14 @@ export const flushOfflineQueue = async (): Promise<void> => {
   offlineNeedsLogin = false;
   emitOfflineStatus();
   let synced = 0;
+  let syncedSales = 0;
   const shortages: { productName: string; shortage: number }[] = [];
   try {
     while (offlineQueue.length > 0) {
       const item = offlineQueue[0];
       let res: Response;
       try {
-        res = await apiFetch('/api/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sale: item.sale, stockChanges: item.stockChanges, cashFlowEntries: item.cashFlowEntries,
-            offline: true, offlineQueuedAt: item.queuedAt,
-          }),
-          timeoutMs: 30000,
-        });
+        res = await sendOfflineOp(item);
       } catch (err) {
         if (isNetworkError(err)) { setOnlineState(false); requestConnectivityProbe(); }
         break; // sem conexão: tenta de novo depois
@@ -912,9 +1112,14 @@ export const flushOfflineQueue = async (): Promise<void> => {
       if (res.status >= 500 || res.status === 429) break; // servidor instável: tenta depois
       const body = await res.json().catch(() => ({} as any));
       offlineQueue = offlineQueue.slice(1);
-      if (res.ok) {
+      // Caixa já fechado no servidor (ex.: reenvio depois de um timeout) = feito
+      const alreadyDone = item.kind === 'registerClose' && res.status === 409 && body?.code === 'ALREADY_CLOSED';
+      if (res.ok || alreadyDone) {
         synced++;
-        for (const s of body.stockShortages || []) shortages.push({ productName: s.productName, shortage: s.shortage });
+        if (isOfflineSaleOp(item)) {
+          syncedSales++;
+          for (const s of body.stockShortages || []) shortages.push({ productName: s.productName, shortage: s.shortage });
+        }
       } else {
         // Recusada pelo servidor (ex.: autorização vencida): fica guardada
         // para o gerente ver — nunca é descartada sozinha.
@@ -928,7 +1133,7 @@ export const flushOfflineQueue = async (): Promise<void> => {
   }
   if (synced > 0) {
     setOnlineState(true);
-    window.dispatchEvent(new CustomEvent('offlineSalesSynced', { detail: { synced, shortages } }));
+    window.dispatchEvent(new CustomEvent('offlineSalesSynced', { detail: { synced, sales: syncedSales, shortages } }));
     void refreshAllData();
     refreshLoadedLazyModels();
   }
@@ -947,8 +1152,8 @@ const initOfflineMode = async () => {
   if (offlineInitDone || !isDesktopOffline()) return;
   offlineInitDone = true;
   await initDesktopConnectivity();
-  offlineQueue = (await offlineGet<OfflineQueuedSale[]>(OFFLINE_QUEUE_KEY)) || [];
-  offlineFailed = (await offlineGet<OfflineQueuedSale[]>(OFFLINE_FAILED_KEY)) || [];
+  offlineQueue = (await offlineGet<OfflineOp[]>(OFFLINE_QUEUE_KEY)) || [];
+  offlineFailed = (await offlineGet<OfflineOp[]>(OFFLINE_FAILED_KEY)) || [];
   emitOfflineStatus();
   // Qualquer mudança vinda do servidor (estoque, cliente, caixa, preço)
   // atualiza o snapshot — sem internet, o PDV vende pelo último estado.
@@ -963,6 +1168,7 @@ const initOfflineMode = async () => {
       void flushOfflineQueue().then(() => {
         void refreshAllData();
         refreshLoadedLazyModels();
+        void refreshOfflineApprovalBundle(true);
       });
     }
   });
@@ -2076,6 +2282,7 @@ export const saveCustomers = (customers: Customer[]) => {
 // Upsert de UM cliente (PUT single-record) — evita reenviar o array inteiro
 // de saveCustomers, que sobrescrevia (absoluto) todos os clientes de uma vez.
 export const saveCustomerFast = (customer: Customer): Promise<boolean> => {
+  if (isWorkingOffline()) return queueOfflineCustomer(customer);
   state.customers = state.customers.some((c: Customer) => c.id === customer.id)
     ? state.customers.map((c: Customer) => c.id === customer.id ? customer : c)
     : [...state.customers, customer];
@@ -2615,8 +2822,18 @@ export const saveCashFlow = (flow: CashFlow[]) => {
 // aprovação do gerente e grava; só atualiza o estado local se der certo.
 export const createManualCashEntry = async (
   entry: CashFlow,
-  managerApprovalToken?: string
-): Promise<{ ok: boolean; error?: string }> => {
+  managerApprovalToken?: string,
+  // Senha do gerente conferida no computador (sem internet) — ver approveManagerOffline
+  offlineApproval?: OfflineApproval,
+): Promise<{ ok: boolean; error?: string; offline?: boolean }> => {
+  if (isWorkingOffline() || (offlineApproval && !managerApprovalToken)) {
+    if (!isDesktopOffline()) return { ok: false, error: 'Erro de conexão com o servidor' };
+    const op: OfflineOp = { ...opBase(), kind: 'cashEntry', entry, approval: offlineApproval };
+    if (!(await enqueueOfflineOp(op))) return { ok: false, error: NOT_SAVED };
+    applyOfflineOpLocally(op);
+    window.dispatchEvent(new Event('cashflowUpdated'));
+    return { ok: true, offline: true };
+  }
   try {
     const res = await apiFetch('/api/cashFlow/manual', {
       method: 'POST',
@@ -2631,6 +2848,12 @@ export const createManualCashEntry = async (
     return { ok: true };
   } catch (err) {
     console.error('createManualCashEntry:', err);
+    if (isDesktopOffline() && isNetworkError(err)) {
+      // Caiu a internet agora: na próxima tentativa já vai pelo modo offline
+      setOnlineState(false);
+      requestConnectivityProbe();
+      return { ok: false, error: 'A internet caiu. Faça o lançamento de novo (a senha do gerente será conferida neste computador).' };
+    }
     return { ok: false, error: 'Erro de conexão com o servidor' };
   }
 };
@@ -2889,7 +3112,8 @@ export const validateManagerAuthorization = async (
       ok: false,
       authorizerName: 'Nao autorizado',
       method: 'unknown',
-      error: 'Erro de conexão ao validar autorização.'
+      error: 'Erro de conexão ao validar autorização.',
+      networkError: true,
     };
   }
 };

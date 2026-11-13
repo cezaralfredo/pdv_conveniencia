@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getConnectivity:     ()             => ipcRenderer.invoke('offline:status'),
   requestProbe:        ()             => ipcRenderer.send('offline:probe'),
   cacheImages:         (urls)         => ipcRenderer.send('offline:cache-images', urls),
+  // v1.2+: senha do gerente conferida no computador quando está sem internet
+  offlineManagerApprove: (req)        => ipcRenderer.invoke('offline:manager-approve', req),
   onConnectivity:      (cb) => {
     const listener = (_e, status) => { try { cb(status); } catch {} };
     ipcRenderer.on('connectivity', listener);

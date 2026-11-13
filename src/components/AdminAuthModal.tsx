@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ShieldAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ManagerAuthValidationResult, requestOverrideAuthorization, runWithAuthorizedSession, validateManagerAuthorization } from '@/store/data';
+import { ManagerAuthValidationResult, requestOverrideAuthorization, runWithAuthorizedSession, validateManagerAuthorization, approveManagerOffline, isWorkingOffline } from '@/store/data';
+import { isDesktopOffline, setOnlineState, requestConnectivityProbe } from '@/lib/desktopOffline';
 
 export type AdminAuthSuccessResult = ManagerAuthValidationResult & { token?: string };
 
@@ -23,6 +24,13 @@ interface AdminAuthModalProps {
    * Deixe undefined para preservar o comportamento existente (ex.: F9/Cancelar Venda).
    */
   authType?: 'discount' | 'manualPrice';
+  /**
+   * Operação que pode ser autorizada SEM INTERNET (app desktop): texto da
+   * operação (ver offlineApprovalPayload em data.ts). Sem internet, a senha é
+   * conferida no computador e o sucesso traz `offlineApproval`. Sem esta prop,
+   * a autorização continua exigindo internet.
+   */
+  offlinePayload?: () => string;
 }
 
 export function AdminAuthModal({
@@ -34,10 +42,35 @@ export function AdminAuthModal({
   actionLabel = "Autorizacao Gerencial",
   actionDetails = "",
   actionLocation = "Sistema",
-  authType
+  authType,
+  offlinePayload
 }: AdminAuthModalProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+
+  const failWith = (msg: string) => {
+    setError(msg);
+    setPassword('');
+    document.getElementById('admin-password-input')?.focus();
+  };
+
+  // Sem internet: confere a senha neste computador (leva ~1 s)
+  const approveOffline = async () => {
+    if (!offlinePayload) {
+      failWith('Sem internet. Esta autorização precisa de internet.');
+      return;
+    }
+    setChecking(true);
+    try {
+      const r = await approveManagerOffline(password, offlinePayload());
+      if (r.ok === false) { failWith(r.error); return; }
+      setError('');
+      await onSuccess({ ok: true, authorizerName: r.authorizerName, method: 'offline', offlineApproval: r.approval });
+    } finally {
+      setChecking(false);
+    }
+  };
 
   // Reset state when opening
   useEffect(() => {
@@ -52,6 +85,12 @@ export function AdminAuthModal({
 
     if (!password.trim()) {
       setError('Por favor, insira a senha');
+      return;
+    }
+    if (checking) return;
+
+    if (isWorkingOffline()) {
+      await approveOffline();
       return;
     }
 
@@ -73,6 +112,14 @@ export function AdminAuthModal({
     // ManagerAuthLog é gravado pelo próprio servidor (aprovado ou negado) —
     // ver POST /api/manager-auth/verify-basic em managerAuth.routes.js.
     const result = await validateManagerAuthorization(password, actionLabel, actionDetails || message, actionLocation);
+
+    // A internet caiu agora: no app desktop, confere no computador
+    if (!result.ok && result.networkError && offlinePayload && isDesktopOffline()) {
+      setOnlineState(false);
+      requestConnectivityProbe();
+      await approveOffline();
+      return;
+    }
 
     if (result.ok) {
       setError('');
@@ -162,11 +209,12 @@ export function AdminAuthModal({
                   >
                     Cancelar
                   </Button>
-                  <Button 
+                  <Button
                     type="submit"
+                    disabled={checking}
                     className="flex-1 h-12 bg-mr-red hover:bg-mr-red-dark text-white font-bold shadow-lg shadow-mr-red/20"
                   >
-                    Confirmar
+                    {checking ? 'Conferindo…' : 'Confirmar'}
                   </Button>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getCustomers, saveCustomers, deleteCustomer, Customer, getSales, Sale, loadHistoricalData } from '@/store/data';
+import { getCustomers, saveCustomers, saveCustomerFast, isWorkingOffline, deleteCustomer, Customer, getSales, Sale, loadHistoricalData } from '@/store/data';
+import { toast } from 'sonner';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,7 +43,24 @@ export default function Customers() {
       newCustomers = [...customers, { ...customerData, id: Date.now().toString(), purchases: 0, history: [] } as Customer];
     }
     setCustomers(newCustomers);
-    saveCustomers(newCustomers);
+    if (isWorkingOffline()) {
+      // Sem internet (app desktop): só este cliente vai para a fila. O crédito
+      // não muda offline — só o servidor mexe no saldo.
+      const saved = customerData.id ? newCustomers.find(c => c.id === customerData.id) : newCustomers[newCustomers.length - 1];
+      if (saved) {
+        void saveCustomerFast(saved).then(ok => {
+          if (!ok) { toast.error('Sem internet e não foi possível guardar o cliente neste computador.'); return; }
+          const prevCredit = customerData.id ? (customers.find(c => c.id === customerData.id)?.credit || 0) : 0;
+          if ((customerData.credit || 0) !== prevCredit) {
+            toast.warning('Sem internet: cliente salvo, mas o crédito só pode ser alterado com internet.', { duration: 6000 });
+          } else {
+            toast.warning('Sem internet: cliente salvo neste computador. Será enviado quando a conexão voltar.');
+          }
+        });
+      }
+    } else {
+      saveCustomers(newCustomers);
+    }
     setIsEditing(false);
     setCurrentCustomer({});
     setCreditInput('');
