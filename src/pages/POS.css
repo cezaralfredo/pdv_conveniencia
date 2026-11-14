@@ -341,7 +341,7 @@
 /* !important: no tema escuro a camada de compatibilidade (bg-white → cartão) pintava a coluna inteira */
 .pos-neutral .pos-side-panel { background: transparent !important; border: 0; box-shadow: none !important; border-radius: 0; overflow-y: auto; gap: 14px; }
 .pos-side-sections { display: flex; flex-direction: column; gap: 12px; }
-.pos-side-card { border: 0; border-radius: 18px; background: var(--pos-card); box-shadow: var(--gs-shadow); overflow: hidden; }
+.pos-side-card { border: 1px solid var(--pos-line-strong); border-radius: 18px; background: var(--pos-card); box-shadow: var(--gs-shadow); overflow: hidden; }
 /* Lista de clientes abre PARA FORA do card: com overflow hidden ela ficava
    cortada e escondida atrás do card "Entrega" — não dava pra escolher. */
 .pos-side-card:has(.pos-customer-dropdown) { overflow: visible; position: relative; z-index: 30; }
@@ -351,12 +351,12 @@
 .pos-neutral .pos-side-toggle:hover { background: var(--pos-fill) !important; }
 .pos-neutral .pos-side-toggle.bg-amber-500\/10 { background: var(--pos-amber-soft) !important; }
 .pos-side-toggle > div:first-child { gap: 14px !important; }
-.pos-side-toggle > div:first-child > svg { width: 18px; height: 18px; padding: 11px; box-sizing: content-box; border-radius: 12px; background: var(--pos-fill); color: var(--pos-muted) !important; }
-.pos-side-toggle > div:first-child > span:first-of-type { font-size: 12px !important; font-weight: 500 !important; letter-spacing: 0; text-transform: none; color: var(--pos-faint) !important; }
+.pos-side-toggle > div:first-child > svg { width: 18px; height: 18px; padding: 11px; box-sizing: content-box; border-radius: 12px; background: var(--pos-amber-soft); color: var(--pos-amber-ink) !important; }
+.pos-side-toggle > div:first-child > span:first-of-type { font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0; text-transform: none; color: var(--pos-muted) !important; }
 .pos-side-toggle > div:first-child > span + span { display: none; }
 .pos-section-value {
   display: block; margin-top: 2px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 16px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; color: var(--pos-ink);
+  font-size: 16px; font-weight: 700; letter-spacing: -0.01em; text-transform: none; color: var(--pos-ink);
 }
 .pos-side-card .bg-blue-900 { border-color: var(--pos-line); }
 .pos-shortcuts-card { margin-top: auto; padding: 16px 18px; border: 0; border-radius: 18px; background: var(--pos-card); box-shadow: var(--gs-shadow); }
@@ -387,22 +387,38 @@
 .pos-fin-quickpay > div { padding: 0; }
 .pos-neutral .pos-fin-quickpay :is(.border-gray-200, .border-blue-800) { border-color: var(--pos-line); }
 .pos-neutral .pos-fin-quickpay .text-gray-500 { color: var(--pos-faint); }
-.pos-neutral .pos-fin-quickpay button:is(.bg-blue-950, .bg-blue-900) { background: var(--pos-fill); border-color: var(--pos-line-strong); color: var(--pos-ink); }
+.pos-neutral .pos-fin-quickpay p { color: var(--pos-muted) !important; font-size: 12px !important; }
+.pos-neutral .pos-fin-quickpay button:is(.bg-blue-950, .bg-blue-900) {
+  height: 54px; border-width: 1.5px; background: var(--pos-card); border-color: var(--pos-line-strong);
+  color: var(--pos-ink); font-size: 12px; font-weight: 700; box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
 .pos-neutral .pos-fin-quickpay button:is(.bg-blue-950, .bg-blue-900) :is(.text-blue-200, .text-blue-300, .text-blue-500) { color: var(--pos-ink); }
-.pos-neutral .pos-fin-quickpay button.bg-blue-950:hover { border-color: var(--pos-amber); color: var(--pos-amber-ink); }
-.pos-neutral .pos-fin-quickpay button.bg-blue-900 { opacity: 0.5; }
+.pos-neutral .pos-fin-quickpay button:is(.bg-blue-950, .bg-blue-900) svg { width: 18px; height: 18px; }
+/* Ícone colorido por forma: Dinheiro, Pix, Débito, Crédito, Parcelado */
+.pos-neutral .pos-fin-quickpay .grid > button:nth-child(1) svg { color: #16a34a; }
+.pos-neutral .pos-fin-quickpay .grid > button:nth-child(2) svg { color: #0d9488; }
+.pos-neutral .pos-fin-quickpay .grid > button:nth-child(3) svg { color: #2563eb; }
+.pos-neutral .pos-fin-quickpay .grid > button:nth-child(4) svg { color: #7c3aed; }
+.pos-neutral .pos-fin-quickpay .grid > button:nth-child(5) svg { color: #d97706; }
+.pos-neutral .pos-fin-quickpay button.bg-blue-950:hover { border-color: var(--pos-amber); color: var(--pos-amber-ink); background: var(--pos-amber-soft); }
+/* Caixa fechado: continua legível, só sem ação */
+.pos-neutral .pos-fin-quickpay button.bg-blue-900 { opacity: 0.8; background: var(--pos-fill); color: var(--pos-muted); }
 .pos-neutral .pos-fin-quickpay .border-blue-700 { border-color: var(--pos-line); color: var(--pos-ink); }
 /* Botões */
 .pos-financial-footer > div:last-child { gap: 12px; }
 .pos-neutral .pos-financial-footer > div:last-child > button { min-height: 56px; padding: 0 24px; border-radius: 14px; font-size: 16px; font-weight: 600; }
-.pos-neutral .pos-save-secondary { background: var(--pos-fill) !important; border: 1px solid var(--pos-line-strong) !important; color: var(--pos-ink) !important; }
-.pos-neutral .pos-save-secondary:hover { background: var(--pos-fill-2) !important; }
-.pos-neutral .pos-save-secondary :is(.bg-black\/20, kbd) { background: var(--pos-card); color: var(--pos-muted); }
+.pos-neutral .pos-save-secondary { background: var(--pos-ink) !important; border: 1px solid var(--pos-ink) !important; color: var(--pos-card) !important; }
+.pos-neutral .pos-save-secondary:hover { filter: brightness(1.25); }
+.pos-neutral .pos-save-secondary:disabled { opacity: .55; }
+.pos-neutral .pos-save-secondary :is(.bg-black\/20, kbd) { background: rgba(255, 255, 255, .2); color: inherit; }
 .pos-neutral .pos-finalize { min-width: 240px; font-size: 17px !important; }
 .pos-neutral .pos-finalize.bg-emerald-600 { background: var(--pos-amber) !important; color: #fff !important; box-shadow: 0 6px 18px rgba(255, 149, 0, .32); }
 .pos-neutral .pos-finalize.bg-emerald-600:hover { filter: brightness(1.06); }
 .pos-neutral .pos-finalize.bg-emerald-600 .bg-white\/20 { background: rgba(255, 255, 255, .25); color: #fff; }
-.pos-neutral .pos-finalize.bg-blue-800 { background: var(--pos-fill) !important; color: var(--pos-muted) !important; box-shadow: none; border: 1px solid var(--pos-line-strong) !important; }
+/* Caixa fechado: laranja claro com borda, legível e diferente do botão ativo */
+.pos-neutral .pos-finalize.bg-blue-800 { background: var(--pos-amber-soft) !important; color: var(--pos-amber-ink) !important; box-shadow: none; border: 1.5px dashed var(--pos-amber) !important; opacity: 1; }
+.pos-neutral .pos-finalize.bg-blue-800 .opacity-60 { opacity: 1; font-weight: 700; }
+.pos-neutral .pos-finalize.bg-blue-800 .bg-white\/20 { background: var(--pos-card); color: var(--pos-amber-ink); }
 
 /* ── Janela de pagamento ────────────────────────────────────────────── */
 .pos-neutral .pos-pay-modal {
