@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCardFee, extractCardFeeFromGross, getSaleCardFeeInfo, DEFAULT_TON_CARD_FEES_CONFIG, CompanySettings } from '../store/data.js';
+import { computeCardFee, extractCardFeeFromGross, getSaleCardFeeInfo, isCigaretteProduct, DEFAULT_TON_CARD_FEES_CONFIG, CompanySettings } from '../store/data.js';
 
 const mockSettings: CompanySettings = {
   name: 'Geladão Sul',
@@ -105,4 +105,29 @@ test('Ton 6.000 a 10.000 (Recebe na hora) — Visa/Master e Elo/Amex (Débito, C
   assert.equal(saleInfo.passedToCustomer, false);
   assert.equal(saleInfo.machineFee, 3.31);
   assert.equal(saleInfo.netFromMachine, 96.69);
+});
+
+test('Cigarro (Carteira e Unidade) — sempre cobra taxa de cartão no Débito e Crédito mesmo com repasse geral desligado', () => {
+  const tonSettings: CompanySettings = {
+    ...mockSettings,
+    debitoFeeValue: 1.34,
+    creditoFeeValue: 3.31,
+    parceladoFeeValue: 7.18,
+    passCardFeeToCustomer: false,
+    cardFeesConfig: JSON.stringify(DEFAULT_TON_CARD_FEES_CONFIG),
+  };
+
+  // Reconhecimento de cigarro na carteira/maço e na unidade avulsa
+  assert.equal(isCigaretteProduct({ name: 'Cigarro Dunhill', category: 'Cigarros', unit: 'UN' }), true);
+  assert.equal(isCigaretteProduct({ name: 'Carteira Marlboro Red', category: 'Tabacaria', boxType: 'carteira' }), true);
+  assert.equal(isCigaretteProduct({ name: 'Rothmans Azul', unit: 'MRC' }), true);
+  assert.equal(isCigaretteProduct({ name: 'Cerveja Heineken 600ml', category: 'Cervejas', unit: 'UN' }), false);
+
+  // Carteira de R$ 14,00 no Débito (1,34%) e Crédito (3,31%)
+  assert.equal(computeCardFee(14.0, 'Débito', tonSettings, { brand: 'visa_master' }), 0.19);
+  assert.equal(computeCardFee(14.0, 'Crédito', tonSettings, { brand: 'visa_master' }), 0.46);
+
+  // Unidade avulsa de R$ 1,00 no Débito (1,34% -> R$ 0,01) e Crédito (3,31% -> R$ 0,03)
+  assert.equal(computeCardFee(1.0, 'Débito', tonSettings, { brand: 'visa_master' }), 0.01);
+  assert.equal(computeCardFee(1.0, 'Crédito', tonSettings, { brand: 'visa_master' }), 0.03);
 });

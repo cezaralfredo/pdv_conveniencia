@@ -726,7 +726,44 @@ export const computeCardFee = (
   if (!settings || baseAmount <= 0) return 0;
   const { type, val } = getCardFeeRateInfo(method, settings, options);
   if (val <= 0) return 0;
-  return type === 'fixed' ? val : parseFloat((baseAmount * val / 100).toFixed(2));
+  if (type === 'fixed') return val;
+  const raw = (baseAmount * val) / 100;
+  return Math.max(0.01, parseFloat(raw.toFixed(2)));
+};
+
+/**
+ * Identifica se um produto ou item de venda é cigarro/tabacaria
+ * (tanto vendido na unidade avulsa quanto na carteira/maço/caixa).
+ * Cigarros sempre repassam a taxa do cartão (Débito, Crédito, Crédito Parcelado)
+ * ao cliente, mesmo quando `passCardFeeToCustomer` geral da loja está desativado.
+ */
+export const isCigaretteProduct = (item?: {
+  name?: string | null;
+  category?: string | null;
+  unit?: string | null;
+  boxType?: string | null;
+} | null): boolean => {
+  if (!item) return false;
+  const norm = (s?: string | null) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+  const cat = norm(item.category);
+  if (cat.includes('cigarro') || cat.includes('tabacaria') || cat.includes('tabaco') || cat.includes('fumigeno') || cat.includes('fumo')) {
+    return true;
+  }
+
+  const unit = norm(item.unit);
+  const boxType = norm(item.boxType);
+  if (unit === 'mrc' || unit === 'maco' || unit === 'carteira' || boxType === 'mrc' || boxType === 'maco' || boxType === 'carteira') {
+    return true;
+  }
+
+  const name = norm(item.name);
+  return /\b(cigarro|cigarros|carteira|maco|dunhill|carlton|marlboro|malboro|rothmans|lucky\s*strike|hollywood|minister|derby|kent|chesterfield|gudang|sampoerna|palheiro|paieiro|camel)\b/i.test(name);
 };
 
 /**

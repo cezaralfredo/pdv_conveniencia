@@ -1,7 +1,7 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, CardBrandId, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, isCigaretteProduct, CardBrandId, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
 import { isDesktopOffline, isOnline } from '@/lib/desktopOffline';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -166,25 +166,72 @@ export default function POS() {
   const [cardInstallments, setCardInstallments] = useState<number>(2);
   const passFeeToCustomer = Boolean(companySettings?.passCardFeeToCustomer);
   const cardFeeOpts = useMemo(() => ({ brand: cardBrand, installments: cardInstallments }), [cardBrand, cardInstallments]);
+  const isCardMethod = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
+
+  // Cigarro (tanto na carteira/maço quanto na unidade avulsa) SEMPRE repassa
+  // a taxa de cartão (Débito, Crédito e Crédito Parcelado) ao cliente, mesmo
+  // quando o repasse geral da loja (passFeeToCustomer) estiver desativado.
+  const cigaretteSubtotal = useMemo(() => {
+    return roundCurrency(
+      cart.reduce((sum, item) => {
+        const prod = products.find(p => p.id === item.productId);
+        const isCig =
+          (prod && isCigaretteProduct(prod)) ||
+          (prod?.isKit && prod.kitItems?.some(ki => isCigaretteProduct(products.find(p => p.id === ki.productId)))) ||
+          isCigaretteProduct(item as any);
+        return isCig ? sum + getItemLineTotal(item) : sum;
+      }, 0)
+    );
+  }, [cart, products]);
 
   const baseTotal = useMemo(() => roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + deliveryFeeParsed - discountParsed)), [cart, deliveryFeeParsed, discountParsed]);
-  const cardMachineFee = useMemo(() => {
-    const netBase = Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid);
+  const netSaleBase = useMemo(() => roundCurrency(Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid)), [baseTotal, usedCredit, orderPreviouslyPaid]);
+  const feeBearingTotal = useMemo(
+    () => roundCurrency(passFeeToCustomer ? netSaleBase : Math.min(netSaleBase, cigaretteSubtotal)),
+    [passFeeToCustomer, netSaleBase, cigaretteSubtotal]
+  );
+  const hasFeePassThrough = passFeeToCustomer || feeBearingTotal > 0;
+
+  const extractCustomerFeeFromGross = (gross: number, method: string): number => {
+    if (!isCardMethod(method) || gross <= 0 || !hasFeePassThrough) return 0;
+    if (passFeeToCustomer) {
+      return extractCardFeeFromGross(gross, method, companySettings, cardFeeOpts);
+    }
+    const maxCigFee = computeCardFee(feeBearingTotal, method, companySettings, cardFeeOpts);
+    if (gross >= feeBearingTotal + maxCigFee - 0.005) {
+      return maxCigFee;
+    }
+    return extractCardFeeFromGross(gross, method, companySettings, cardFeeOpts);
+  };
+
+  // Taxa somada ao total cobrado do cliente (geral ou somente sobre o cigarro)
+  const cardFee = useMemo(() => {
+    if (!hasFeePassThrough) return 0;
     if (!isSplitPayment) {
       const activeMethod = paymentEntries[0]?.method || paymentMethod;
-      return computeCardFee(netBase > 0 ? netBase : baseTotal, activeMethod, companySettings, cardFeeOpts);
+      return feeBearingTotal > 0 ? computeCardFee(feeBearingTotal, activeMethod, companySettings, cardFeeOpts) : 0;
     }
     return roundCurrency(paymentEntries.reduce((s, e) => {
       const amt = parseCurrency(e.amount);
       if (amt <= 0) return s;
-      return s + (passFeeToCustomer
-        ? extractCardFeeFromGross(amt, e.method, companySettings, cardFeeOpts)
-        : computeCardFee(amt, e.method, companySettings, cardFeeOpts));
+      return s + extractCustomerFeeFromGross(amt, e.method);
     }, 0));
-  }, [paymentEntries, isSplitPayment, baseTotal, usedCredit, orderPreviouslyPaid, paymentMethod, companySettings, cardFeeOpts, passFeeToCustomer]);
+  }, [hasFeePassThrough, isSplitPayment, paymentEntries, paymentMethod, feeBearingTotal, companySettings, cardFeeOpts, passFeeToCustomer]);
 
-  // Taxa somada ao total cobrado do cliente (0 quando "Repassar taxa ao cliente" está desativado)
-  const cardFee = useMemo(() => (passFeeToCustomer ? cardMachineFee : 0), [passFeeToCustomer, cardMachineFee]);
+  const cardMachineFee = useMemo(() => {
+    if (!isSplitPayment) {
+      const activeMethod = paymentEntries[0]?.method || paymentMethod;
+      return computeCardFee(netSaleBase > 0 ? netSaleBase : baseTotal, activeMethod, companySettings, cardFeeOpts);
+    }
+    return roundCurrency(paymentEntries.reduce((s, e) => {
+      const amt = parseCurrency(e.amount);
+      if (amt <= 0) return s;
+      const embeddedFee = extractCustomerFeeFromGross(amt, e.method);
+      const legBase = Math.max(0, amt - embeddedFee);
+      return s + computeCardFee(legBase, e.method, companySettings, cardFeeOpts);
+    }, 0));
+  }, [paymentEntries, isSplitPayment, netSaleBase, baseTotal, paymentMethod, companySettings, cardFeeOpts, passFeeToCustomer, feeBearingTotal]);
+
   const total = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
   const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
 
@@ -231,7 +278,6 @@ export default function POS() {
     { border: 'border-green-400', text: 'text-green-700', bg: 'bg-green-50' },
     { border: 'border-rose-400', text: 'text-rose-700', bg: 'bg-rose-50' },
   ] as const;
-  const isCardMethod = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
 
   // Config de taxa por forma de cartão (tipo + valor), lida das configurações
   const cardFeeConfig = (method: string) => {
@@ -240,11 +286,12 @@ export default function POS() {
   };
 
   // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
-  // apenas quando `passFeeToCustomer` estiver ativo.
+  // quando `passFeeToCustomer` estiver ativo OU quando houver cigarro no carrinho.
   const grossChargeFor = (method: string, base: number) => {
     if (base <= 0) return 0;
-    if (!passFeeToCustomer) return roundCurrency(base);
-    const fee = computeCardFee(base, method, companySettings, cardFeeOpts);
+    if (!hasFeePassThrough || !isCardMethod(method)) return roundCurrency(base);
+    const feeBase = passFeeToCustomer ? base : Math.min(base, feeBearingTotal);
+    const fee = feeBase > 0 ? computeCardFee(feeBase, method, companySettings, cardFeeOpts) : 0;
     return roundCurrency(base + fee);
   };
 
@@ -257,16 +304,16 @@ export default function POS() {
         amt = parseCurrency(amountReceived);
       }
       if (amt <= 0) return s;
-      const embeddedFee = passFeeToCustomer ? extractCardFeeFromGross(amt, e.method, companySettings, cardFeeOpts) : 0;
+      const embeddedFee = extractCustomerFeeFromGross(amt, e.method);
       return s + (amt - embeddedFee);
     }, 0);
     return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
   };
 
   // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
-  // JÁ com a taxa embutida (quando repasse estiver ativo).
+  // JÁ com a taxa embutida (quando repasse geral ou taxa de cigarro estiver ativa).
   const cardChargeForRemaining = (method: string) => {
-    if (!passFeeToCustomer || !cardFeeConfig(method)) return 0;
+    if (!hasFeePassThrough || !cardFeeConfig(method)) return 0;
     const remainingBase = remainingBaseToCover();
     if (remainingBase <= 0.005) return 0;
     return grossChargeFor(method, remainingBase);
@@ -275,12 +322,12 @@ export default function POS() {
   const calculateSecondLegAmount = (method2: string, amount1Str: string) => {
     const val1 = parseCurrency(amount1Str);
     const m1 = paymentEntries[0]?.method || 'Pix';
-    const fee1 = passFeeToCustomer && isCardMethod(m1) ? extractCardFeeFromGross(val1, m1, companySettings, cardFeeOpts) : 0;
+    const fee1 = isCardMethod(m1) ? extractCustomerFeeFromGross(val1, m1) : 0;
     const base1 = Math.max(0, val1 - fee1);
     const netTotalBase = Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid);
     const remainingBase = Math.max(0, netTotalBase - base1);
     if (remainingBase <= 0.005) return 0;
-    return passFeeToCustomer && cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase) : remainingBase;
+    return hasFeePassThrough && cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase) : remainingBase;
   };
 
   // Compat setters used throughout the component
@@ -477,6 +524,20 @@ export default function POS() {
       setFocusedPaymentIndex(idx >= 0 ? idx : 0);
     }
   }, [isPaymentModalOpen]);
+
+  // Se o operador já preencheu o valor em uma única forma de cartão e troca a
+  // Bandeira (Visa/Master ↔ Elo/Amex) ou o número de Parcelas, atualiza o
+  // valor preenchido caso a taxa repassada ao cliente (ex.: cigarro) tenha mudado.
+  useEffect(() => {
+    if (isSplitPayment || paymentEntries.length !== 1) return;
+    const entry = paymentEntries[0];
+    if (!entry || !isCardMethod(entry.method)) return;
+    if (parseCurrency(entry.amount) <= 0) return;
+    const expected = formatPaymentEntryAmount(totalToPay);
+    if (entry.amount !== expected) {
+      setPaymentEntries([{ method: entry.method, amount: expected }]);
+    }
+  }, [cardBrand, cardInstallments, totalToPay]);
 
   // Navegação por teclado no modal de pagamento
   useEffect(() => {
@@ -2211,8 +2272,8 @@ export default function POS() {
             changeLeft = roundCurrency(changeLeft - deducted);
             if (amt <= 0) continue;
           }
-          const net = isCardMethod(entry.method) && passFeeToCustomer
-            ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings, cardFeeOpts))
+          const net = isCardMethod(entry.method) && hasFeePassThrough
+            ? roundCurrency(amt - extractCustomerFeeFromGross(amt, entry.method))
             : amt;
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
@@ -2427,7 +2488,9 @@ export default function POS() {
     const orderMachineFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
       ? computeCardFee(baseTotal, orderPayMethod, companySettings, cardFeeOpts)
       : 0;
-    const orderCardFee = passFeeToCustomer ? orderMachineFee : 0;
+    const orderCardFee = (orderPayMethod === 'Débito' || orderPayMethod === 'Crédito') && feeBearingTotal > 0
+      ? computeCardFee(feeBearingTotal, orderPayMethod, companySettings, cardFeeOpts)
+      : 0;
     const orderTotal = roundCurrency(Math.max(0, baseTotal + orderCardFee - usedCredit));
 
     if (orderPayMethod === 'Dinheiro' && cashAmount != null) {
@@ -5263,8 +5326,8 @@ export default function POS() {
                       { key: 'Débito' as const, label: 'Cartão de Débito' },
                       { key: 'Crédito' as const, label: 'Cartão de Crédito' },
                     ]).map(({ key, label }) => {
-                      const fee = key === 'Débito' || key === 'Crédito'
-                        ? computeCardFee(baseTotal, key, companySettings)
+                      const fee = (key === 'Débito' || key === 'Crédito') && feeBearingTotal > 0
+                        ? computeCardFee(feeBearingTotal, key, companySettings, cardFeeOpts)
                         : 0;
                       const totalComTaxa = roundCurrency(Math.max(0, baseTotal + fee - usedCredit));
                       return (
@@ -5338,7 +5401,9 @@ export default function POS() {
                   <p className="text-[11px] text-blue-300 font-semibold mt-0.5">{customerName}{usedCredit > 0 ? ` · -${formatCurrency(usedCredit)} crédito` : ''}</p>
                 )}
                 {(cardFee > 0) && (
-                  <p className="text-[11px] text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod} (repassada): +{formatCurrency(cardFee)}</p>
+                  <p className="text-[11px] text-purple-300 font-semibold mt-0.5">
+                    Taxa {!passFeeToCustomer && cigaretteSubtotal > 0 ? 'cartão cigarro' : (isSplitPayment ? 'cartão' : paymentMethod)} (repassada): +{formatCurrency(cardFee)}
+                  </p>
                 )}
                 {paymentEntries.some(e => e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') && (
                   <div className="pos-ton-card">

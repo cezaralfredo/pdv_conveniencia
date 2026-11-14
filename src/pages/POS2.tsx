@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   getProducts, getCustomers, getCurrentRegister, getCurrentUser, getCompanySettings,
-  getSales, submitCheckout, computeCardFee, extractCardFeeFromGross, adjustCustomerCredit, saveCustomerFast, hasPermission,
+  getSales, submitCheckout, computeCardFee, extractCardFeeFromGross, isCigaretteProduct, adjustCustomerCredit, saveCustomerFast, hasPermission,
   adjustProductStock, saveOrderFast, getOrders,
   Product, Customer, SaleItem, Sale, CashFlow, Order,
 } from '@/store/data';
@@ -378,8 +378,22 @@ export default function POS2() {
     const primaryMethod: PaymentMethod = isFiado ? 'Pagar Depois' : (activeEntries[0]?.method || 'Dinheiro');
 
     const passFeeToCustomer = Boolean(companySettings?.passCardFeeToCustomer);
+    const cigaretteSubtotal = roundCurrency(
+      cart.reduce((s, it) => {
+        const prod = products.find(p => p.id === it.productId);
+        const isCig = (prod && isCigaretteProduct(prod)) || isCigaretteProduct(it as any);
+        return isCig ? s + it.quantity * it.price : s;
+      }, 0)
+    );
+    const feeBearingBase = passFeeToCustomer ? totalLiquido : Math.min(totalLiquido, cigaretteSubtotal);
     const cardMachineFeeTotal = roundCurrency(activeEntries.reduce((s, e) => s + computeCardFee(parseCurrency(e.amount), e.method, companySettings), 0));
-    const cardFeeTotal = passFeeToCustomer ? cardMachineFeeTotal : 0;
+    const cardFeeTotal = passFeeToCustomer
+      ? cardMachineFeeTotal
+      : roundCurrency(activeEntries.reduce((s, e) => {
+          const amt = parseCurrency(e.amount);
+          if (amt <= 0 || !isCardMethod(e.method) || feeBearingBase <= 0) return s;
+          return s + computeCardFee(Math.min(amt, feeBearingBase), e.method, companySettings);
+        }, 0));
 
     const newSale: Sale = {
       id: generateId(),
