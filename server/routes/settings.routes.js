@@ -14,7 +14,12 @@ const stripLogo = (cfg) => {
 // Quem não tem 'configuracoes' só pode mexer no que a própria tela dele edita:
 // abrir/fechar a loja (botão do topo, visível pra todos) e, com 'taxas_cartao',
 // as taxas de cartão. Todo o resto — inclusive a senha gerencial — é ignorado.
-const CARD_FEE_FIELDS = ['debitoFeeType', 'debitoFeeValue', 'creditoFeeType', 'creditoFeeValue', 'parceladoFeeType', 'parceladoFeeValue'];
+const CARD_FEE_FIELDS = [
+  'debitoFeeType', 'debitoFeeValue',
+  'creditoFeeType', 'creditoFeeValue',
+  'parceladoFeeType', 'parceladoFeeValue',
+  'passCardFeeToCustomer', 'cardFeesConfig',
+];
 
 const allowedSettingsFields = (info) => {
   if (info.isAdmin || info.permissions.includes('configuracoes')) return null; // tudo
@@ -127,6 +132,8 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         creditoFeeValue:       body.creditoFeeValue != null ? body.creditoFeeValue : (existing.creditoFeeValue ?? 0),
         parceladoFeeType:      body.parceladoFeeType || existing.parceladoFeeType || 'percent',
         parceladoFeeValue:     body.parceladoFeeValue != null ? body.parceladoFeeValue : (existing.parceladoFeeValue ?? 0),
+        passCardFeeToCustomer: body.passCardFeeToCustomer !== undefined ? Boolean(body.passCardFeeToCustomer) : (existing.passCardFeeToCustomer ?? false),
+        cardFeesConfig:        keep('cardFeesConfig'),
         businessDescription:   keep('businessDescription'),
         businessHours:         keep('businessHours'),
         acceptedPayments:      keep('acceptedPayments'),

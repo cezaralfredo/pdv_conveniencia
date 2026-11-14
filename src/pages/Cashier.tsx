@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry, isWorkingOffline, queueOfflineRegisterOpen, queueOfflineRegisterClose, offlineApprovalPayload, OfflineApproval } from '@/store/data';
+import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry, isWorkingOffline, queueOfflineRegisterOpen, queueOfflineRegisterClose, offlineApprovalPayload, OfflineApproval, getSaleCardFeeInfo } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -701,6 +701,7 @@ export default function Cashier() {
     totalCredito, totalParcelado, totalCardFees, totalDinheiroIn,
     expectedDinheiro, balance, expectedTotal,
     totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
+    totalMachineCardFees, totalNetFromCardMachine,
   } = useMemo(() => {
     const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId && !i.voided && !(i as any).reversalOf);
     const manualFlowItems = currentFlow
@@ -734,7 +735,13 @@ export default function Cashier() {
     const expectedTotal = Math.round(((currentRegister?.openingBalance || 0) + balance) * 100) / 100;
 
     let totalVarejo = 0, profitVarejo = 0, totalAtacado = 0, profitAtacado = 0, totalFardo = 0, profitFardo = 0;
+    let totalMachineCardFees = 0, totalNetFromCardMachine = 0;
     currentRegisterSales.forEach(sale => {
+      const feeInfo = getSaleCardFeeInfo(sale, companySettings);
+      if (feeInfo.hasCard) {
+        totalMachineCardFees += feeInfo.machineFee;
+        totalNetFromCardMachine += feeInfo.netFromMachine;
+      }
       sale.items.forEach(rawItem => {
         const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
         const product = productMap.get(item.productId);
@@ -747,6 +754,9 @@ export default function Cashier() {
       });
     });
 
+    totalMachineCardFees = Math.round(totalMachineCardFees * 100) / 100;
+    totalNetFromCardMachine = Math.round(totalNetFromCardMachine * 100) / 100;
+
     return {
       orderPaymentFlow, manualFlowIn, totalOut, totalCashOut, currentFin,
       totalPagarDepois, salesIn, totalIn,
@@ -754,8 +764,9 @@ export default function Cashier() {
       totalCredito: currentFin.credito, totalParcelado: currentFin.parcelado, totalCardFees: currentFin.cardFees,
       totalDinheiroIn, expectedDinheiro, balance, expectedTotal,
       totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
+      totalMachineCardFees, totalNetFromCardMachine,
     };
-  }, [currentFlow, currentRegisterSales, currentRegister, productMap]);
+  }, [currentFlow, currentRegisterSales, currentRegister, productMap, companySettings]);
 
   const handlePrintClosedRegister = (register: any, type: 'summary' | 'sales' | 'both' = 'summary') => {
     const registerSales = sales.filter(s => {
@@ -1105,7 +1116,12 @@ export default function Cashier() {
                         {totalDebito > 0 && <div className="flex justify-between text-[9px]"><span className="text-purple-400">Débito</span><span className="font-bold text-purple-600">{formatCurrency(totalDebito)}</span></div>}
                         {totalCredito > 0 && <div className="flex justify-between text-[9px]"><span className="text-purple-400">Crédito</span><span className="font-bold text-purple-600">{formatCurrency(totalCredito)}</span></div>}
                         {totalParcelado > 0 && <div className="flex justify-between text-[9px]"><span className="text-purple-400">Parcelado</span><span className="font-bold text-purple-600">{formatCurrency(totalParcelado)}</span></div>}
-                        {totalCardFees > 0 && <div className="flex justify-between text-[9px] pt-0.5 border-t border-orange-200"><span className="text-orange-500 font-bold">Taxa</span><span className="font-bold text-orange-600">{formatCurrency(totalCardFees)}</span></div>}
+                        {totalMachineCardFees > 0 && (
+                          <div className="pt-0.5 border-t border-emerald-200 space-y-0.5">
+                            <div className="flex justify-between text-[9px]"><span className="text-red-500 font-bold">Taxa Ton</span><span className="font-bold text-red-600">−{formatCurrency(totalMachineCardFees)}</span></div>
+                            <div className="flex justify-between text-[9px]"><span className="text-emerald-700 font-black">Recebe máq.</span><span className="font-black text-emerald-700">{formatCurrency(totalNetFromCardMachine)}</span></div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1257,7 +1273,14 @@ export default function Cashier() {
               )}
               <div className="cx-chips">
                 <span className="cx-chip">Troco inicial <b>{formatCurrency(currentRegister.openingBalance)}</b></span>
-                {totalCardFees > 0 && <span className="cx-chip">Taxa de cartão cobrada <b>{formatCurrency(totalCardFees)}</b></span>}
+                {totalMachineCardFees > 0 && (
+                  <>
+                    <span className="cx-chip">Taxa Ton <b>−{formatCurrency(totalMachineCardFees)}</b></span>
+                    <span className="cx-chip" style={{ background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
+                      Recebe da máquina (líquido) <b style={{ color: '#047857' }}>{formatCurrency(totalNetFromCardMachine)}</b>
+                    </span>
+                  </>
+                )}
                 {totalPagarDepois > 0 && <span className="cx-chip is-warn">A receber (pagar depois) <b>{formatCurrency(totalPagarDepois)}</b></span>}
               </div>
             </div>

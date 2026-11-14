@@ -153,6 +153,9 @@ export type Sale = {
   deliveryFee?: number;
   discount?: number;
   cardFee?: number;
+  cardMachineFee?: number;
+  cardBrand?: CardBrandId;
+  cardInstallments?: number;
   usedCredit?: number;
   /** Sinal de pedido recebido antes (já contado no caixa onde foi pago) — definido pelo servidor */
   prepaidAmount?: number;
@@ -191,6 +194,9 @@ export type Order = {
   deliveryFee?: number;
   discount?: number;
   cardFee?: number;       // taxa de cartão embutida no total do pedido
+  cardMachineFee?: number;
+  cardBrand?: CardBrandId;
+  cardInstallments?: number;
   paymentMethod?: string; // forma de pagamento combinada ao salvar o pedido
   status: 'pending' | 'completed' | 'cancelled' | 'confirming' | 'preparing' | 'dispatched' | 'awaiting_confirmation';
   source?: 'local' | 'ifood' | 'ze' | 'catalog' | 'atacado';
@@ -399,6 +405,8 @@ export type CompanySettings = {
   creditoFeeValue?: number;
   parceladoFeeType?: 'percent' | 'fixed';
   parceladoFeeValue?: number;
+  passCardFeeToCustomer?: boolean;
+  cardFeesConfig?: string; // JSON: CardFeesConfig (Plano Ton etc.)
   businessDescription?: string;
   businessHours?: string;
   acceptedPayments?: string;
@@ -499,6 +507,117 @@ const DEFAULT_ROLES: Role[] = [
   { id: 'estoquista', name: 'Estoquista', permissions: ['dashboard', 'produtos', 'editar_produto'] }
 ];
 
+export type CardBrandId = 'visa_master' | 'elo_amex';
+
+export type CardBrandRates = {
+  label: string;
+  debito: number;
+  creditoVista: number;
+  parcelado: Record<string, number>;
+};
+
+export type CardFeesConfig = {
+  provider: string;
+  planName: string;
+  passCardFeeToCustomer?: boolean;
+  defaultBrand?: CardBrandId;
+  brands: Record<CardBrandId, CardBrandRates>;
+};
+
+export const TON_6K_10K_RATES: Record<CardBrandId, CardBrandRates> = {
+  visa_master: {
+    label: 'Mastercard e Visa',
+    debito: 1.34,
+    creditoVista: 3.31,
+    parcelado: {
+      '2': 7.18, '3': 8.56, '4': 9.44, '5': 10.31, '6': 11.17,
+      '7': 12.00, '8': 12.50, '9': 12.55, '10': 12.58, '11': 12.61,
+      '12': 12.66, '13': 13.80, '14': 14.75, '15': 15.65, '16': 17.15,
+      '17': 17.98, '18': 18.98, '19': 19.48, '20': 19.98, '21': 20.48,
+    },
+  },
+  elo_amex: {
+    label: 'Elo e Amex',
+    debito: 2.63,
+    creditoVista: 4.60,
+    parcelado: {
+      '2': 8.62, '3': 10.00, '4': 10.88, '5': 11.75, '6': 12.61,
+      '7': 13.44, '8': 13.94, '9': 13.99, '10': 14.17, '11': 14.86,
+      '12': 14.95, '13': 16.09, '14': 17.04, '15': 17.94, '16': 19.44,
+      '17': 20.27, '18': 21.27, '19': 21.77, '20': 22.27, '21': 22.77,
+    },
+  },
+};
+
+export const DEFAULT_TON_CARD_FEES_CONFIG: CardFeesConfig = {
+  provider: 'Ton',
+  planName: 'De R$ 6 mil a R$ 10 mil (Recebe na hora)',
+  passCardFeeToCustomer: false,
+  defaultBrand: 'visa_master',
+  brands: TON_6K_10K_RATES,
+};
+
+export const parseCardFeesConfig = (settings?: Partial<CompanySettings> | null): CardFeesConfig => {
+  const raw = settings?.cardFeesConfig;
+  if (raw && typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && parsed.brands) {
+        return {
+          provider: parsed.provider || DEFAULT_TON_CARD_FEES_CONFIG.provider,
+          planName: parsed.planName || DEFAULT_TON_CARD_FEES_CONFIG.planName,
+          passCardFeeToCustomer:
+            settings?.passCardFeeToCustomer !== undefined
+              ? Boolean(settings.passCardFeeToCustomer)
+              : Boolean(parsed.passCardFeeToCustomer),
+          defaultBrand: parsed.defaultBrand === 'elo_amex' ? 'elo_amex' : 'visa_master',
+          brands: {
+            visa_master: {
+              label: parsed.brands.visa_master?.label || TON_6K_10K_RATES.visa_master.label,
+              debito: Number(parsed.brands.visa_master?.debito ?? TON_6K_10K_RATES.visa_master.debito),
+              creditoVista: Number(parsed.brands.visa_master?.creditoVista ?? TON_6K_10K_RATES.visa_master.creditoVista),
+              parcelado: {
+                ...TON_6K_10K_RATES.visa_master.parcelado,
+                ...(parsed.brands.visa_master?.parcelado || {}),
+              },
+            },
+            elo_amex: {
+              label: parsed.brands.elo_amex?.label || TON_6K_10K_RATES.elo_amex.label,
+              debito: Number(parsed.brands.elo_amex?.debito ?? TON_6K_10K_RATES.elo_amex.debito),
+              creditoVista: Number(parsed.brands.elo_amex?.creditoVista ?? TON_6K_10K_RATES.elo_amex.creditoVista),
+              parcelado: {
+                ...TON_6K_10K_RATES.elo_amex.parcelado,
+                ...(parsed.brands.elo_amex?.parcelado || {}),
+              },
+            },
+          },
+        };
+      }
+    } catch {
+      // fallback below
+    }
+  }
+  return {
+    ...DEFAULT_TON_CARD_FEES_CONFIG,
+    passCardFeeToCustomer: Boolean(settings?.passCardFeeToCustomer),
+    brands: {
+      visa_master: {
+        ...TON_6K_10K_RATES.visa_master,
+        debito: settings?.debitoFeeValue && settings.debitoFeeValue > 0 ? settings.debitoFeeValue : TON_6K_10K_RATES.visa_master.debito,
+        creditoVista: settings?.creditoFeeValue && settings.creditoFeeValue > 0 ? settings.creditoFeeValue : TON_6K_10K_RATES.visa_master.creditoVista,
+        parcelado: {
+          ...TON_6K_10K_RATES.visa_master.parcelado,
+          ...(settings?.parceladoFeeValue && settings.parceladoFeeValue > 0 ? { '2': settings.parceladoFeeValue } : {}),
+        },
+      },
+      elo_amex: {
+        ...TON_6K_10K_RATES.elo_amex,
+        parcelado: { ...TON_6K_10K_RATES.elo_amex.parcelado },
+      },
+    },
+  };
+};
+
 const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   name: 'MR Bebidas',
   cnpj: '',
@@ -515,11 +634,13 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   pdv2Enabled: true,
   repricePriceLabel: 'Repreço',
   debitoFeeType: 'percent',
-  debitoFeeValue: 0,
+  debitoFeeValue: 1.34,
   creditoFeeType: 'percent',
-  creditoFeeValue: 0,
+  creditoFeeValue: 3.31,
   parceladoFeeType: 'percent',
-  parceladoFeeValue: 0,
+  parceladoFeeValue: 7.18,
+  passCardFeeToCustomer: false,
+  cardFeesConfig: JSON.stringify(DEFAULT_TON_CARD_FEES_CONFIG),
   autoPrint: false,
   printMode: 'browser' as const,
   showBluetoothPrint: false,
@@ -529,25 +650,83 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   ifoodPaymentFeePct: 3.2,
 };
 
-export const computeCardFee = (baseAmount: number, method: string, settings: CompanySettings | null): number => {
-  if (!settings || baseAmount <= 0) return 0;
+export type CardFeeCalcOptions = {
+  brand?: CardBrandId | null;
+  installments?: number | null;
+};
+
+export const getCardFeeRateInfo = (
+  method: string,
+  settings: CompanySettings | null,
+  options?: CardFeeCalcOptions
+): { type: 'percent' | 'fixed'; val: number; brand: CardBrandId; brandLabel: string; installments: number } => {
+  const brand: CardBrandId = options?.brand === 'elo_amex' ? 'elo_amex' : 'visa_master';
+  const brandLabel = brand === 'elo_amex' ? 'Elo / Amex' : 'Visa / Master';
   const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  if (m === 'debito') {
-    const v = settings.debitoFeeValue || 0;
-    if (v <= 0) return 0;
-    return settings.debitoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
+  const inst = m === 'credito parcelado' ? Math.min(21, Math.max(2, Number(options?.installments) || 2)) : 1;
+
+  if (!settings) {
+    return { type: 'percent', val: 0, brand, brandLabel, installments: inst };
   }
-  if (m === 'credito') {
-    const v = settings.creditoFeeValue || 0;
-    if (v <= 0) return 0;
-    return settings.creditoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
+
+  const hasTonConfig = Boolean(settings.cardFeesConfig);
+  const hasExplicitOptions = Boolean(options?.brand || options?.installments);
+
+  if (hasTonConfig || hasExplicitOptions) {
+    const cfg = parseCardFeesConfig(settings);
+    const brandRates = cfg.brands[brand] || cfg.brands.visa_master;
+    if (m === 'debito') {
+      if (!hasExplicitOptions && settings.debitoFeeType === 'fixed') {
+        return { type: 'fixed', val: settings.debitoFeeValue || 0, brand, brandLabel, installments: 1 };
+      }
+      const val = brand === 'visa_master' && !hasTonConfig && settings.debitoFeeValue != null
+        ? settings.debitoFeeValue
+        : brandRates.debito;
+      return { type: 'percent', val: Number(val) || 0, brand, brandLabel, installments: 1 };
+    }
+    if (m === 'credito' || m === 'cartao') {
+      if (!hasExplicitOptions && settings.creditoFeeType === 'fixed') {
+        return { type: 'fixed', val: settings.creditoFeeValue || 0, brand, brandLabel, installments: 1 };
+      }
+      const val = brand === 'visa_master' && !hasTonConfig && settings.creditoFeeValue != null
+        ? settings.creditoFeeValue
+        : brandRates.creditoVista;
+      return { type: 'percent', val: Number(val) || 0, brand, brandLabel, installments: 1 };
+    }
+    if (m === 'credito parcelado') {
+      if (!hasExplicitOptions && settings.parceladoFeeType === 'fixed') {
+        return { type: 'fixed', val: settings.parceladoFeeValue || 0, brand, brandLabel, installments: inst };
+      }
+      const val = brand === 'visa_master' && !hasTonConfig && inst === 2 && settings.parceladoFeeValue != null
+        ? settings.parceladoFeeValue
+        : (brandRates.parcelado[String(inst)] ?? brandRates.parcelado['2'] ?? 0);
+      return { type: 'percent', val: Number(val) || 0, brand, brandLabel, installments: inst };
+    }
+    return { type: 'percent', val: 0, brand, brandLabel, installments: 1 };
+  }
+
+  if (m === 'debito') {
+    return { type: settings.debitoFeeType || 'percent', val: settings.debitoFeeValue || 0, brand, brandLabel, installments: 1 };
+  }
+  if (m === 'credito' || m === 'cartao') {
+    return { type: settings.creditoFeeType || 'percent', val: settings.creditoFeeValue || 0, brand, brandLabel, installments: 1 };
   }
   if (m === 'credito parcelado') {
-    const v = settings.parceladoFeeValue || 0;
-    if (v <= 0) return 0;
-    return settings.parceladoFeeType === 'fixed' ? v : parseFloat((baseAmount * v / 100).toFixed(2));
+    return { type: settings.parceladoFeeType || 'percent', val: settings.parceladoFeeValue || 0, brand, brandLabel, installments: inst };
   }
-  return 0;
+  return { type: 'percent', val: 0, brand, brandLabel, installments: 1 };
+};
+
+export const computeCardFee = (
+  baseAmount: number,
+  method: string,
+  settings: CompanySettings | null,
+  options?: CardFeeCalcOptions
+): number => {
+  if (!settings || baseAmount <= 0) return 0;
+  const { type, val } = getCardFeeRateInfo(method, settings, options);
+  if (val <= 0) return 0;
+  return type === 'fixed' ? val : parseFloat((baseAmount * val / 100).toFixed(2));
 };
 
 /**
@@ -555,24 +734,129 @@ export const computeCardFee = (baseAmount: number, method: string, settings: Com
  * Se o valor bruto é G = B + (B * v / 100) = B * (1 + v / 100),
  * então B = G / (1 + v / 100), e a taxa é G - B = G * (v / (100 + v)).
  */
-export const extractCardFeeFromGross = (grossAmount: number, method: string, settings: CompanySettings | null): number => {
+export const extractCardFeeFromGross = (
+  grossAmount: number,
+  method: string,
+  settings: CompanySettings | null,
+  options?: CardFeeCalcOptions
+): number => {
   if (!settings || grossAmount <= 0) return 0;
-  const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const getFeeCfg = () => {
-    if (m === 'debito') return { type: settings.debitoFeeType, val: settings.debitoFeeValue || 0 };
-    if (m === 'credito') return { type: settings.creditoFeeType, val: settings.creditoFeeValue || 0 };
-    if (m === 'credito parcelado') return { type: settings.parceladoFeeType, val: settings.parceladoFeeValue || 0 };
-    return null;
-  };
-  const cfg = getFeeCfg();
-  if (!cfg || cfg.val <= 0) return 0;
-  if (cfg.type === 'fixed') return Math.min(cfg.val, grossAmount);
-  const fee = grossAmount * (cfg.val / (100 + cfg.val));
+  const { type, val } = getCardFeeRateInfo(method, settings, options);
+  if (val <= 0) return 0;
+  if (type === 'fixed') return Math.min(val, grossAmount);
+  const fee = grossAmount * (val / (100 + val));
   return parseFloat(fee.toFixed(2));
 };
 
-const isCardPaymentMethod = (method: string) =>
+export const isCardPaymentMethod = (method: string) =>
   method === 'Débito' || method === 'Crédito' || method === 'Crédito Parcelado' || method === 'Cartão';
+
+export type SaleCardFeeInfo = {
+  hasCard: boolean;
+  cardMethods: string[];
+  brand: CardBrandId;
+  brandLabel: string;
+  installments: number;
+  ratePct: number;
+  passedToCustomer: boolean;
+  customerFee: number;     // Taxa repassada ao cliente (embutida em sale.total)
+  machineFee: number;      // Taxa descontada pela maquininha (Ton)
+  cardGrossAmount: number; // Valor passado na maquininha
+  netFromMachine: number;  // Valor líquido que a loja recebe da maquininha
+  saleNetTotal: number;    // Total líquido da venda após taxa da maquininha
+};
+
+/**
+ * Calcula para qualquer venda (com ou sem repasse de taxa ao cliente) o valor
+ * cobrado na maquininha, a taxa da maquininha Ton e o valor líquido a receber.
+ */
+export const getSaleCardFeeInfo = (
+  sale: {
+    total: number;
+    paymentMethod?: string | null;
+    cardFee?: number | null;
+    cardMachineFee?: number | null;
+    cardBrand?: CardBrandId | string | null;
+    cardInstallments?: number | null;
+    splitAmount1?: number | null;
+    splitAmount2?: number | null;
+    prepaidAmount?: number | null;
+  },
+  settings: CompanySettings | null
+): SaleCardFeeInfo => {
+  const pm = String(sale.paymentMethod || '');
+  const methods = pm.includes(' + ') ? pm.split(' + ').map(s => s.trim()) : [pm];
+  const cardMethods = methods.filter(isCardPaymentMethod);
+  const brand: CardBrandId = sale.cardBrand === 'elo_amex' ? 'elo_amex' : 'visa_master';
+  const brandLabel = brand === 'elo_amex' ? 'Elo / Amex' : 'Visa / Master';
+  const installments = Number(sale.cardInstallments) || (cardMethods.includes('Crédito Parcelado') ? 2 : 1);
+  const total = Number(sale.total) || 0;
+  const customerFee = Math.round((Number(sale.cardFee) || 0) * 100) / 100;
+
+  if (cardMethods.length === 0) {
+    return {
+      hasCard: false,
+      cardMethods: [],
+      brand,
+      brandLabel,
+      installments: 1,
+      ratePct: 0,
+      passedToCustomer: false,
+      customerFee: 0,
+      machineFee: 0,
+      cardGrossAmount: 0,
+      netFromMachine: 0,
+      saleNetTotal: total,
+    };
+  }
+
+  let cardGrossAmount = 0;
+  let computedMachineFee = 0;
+  let primaryRatePct = 0;
+
+  if (pm.includes(' + ') && (sale.splitAmount1 != null || sale.splitAmount2 != null)) {
+    const amounts = [Number(sale.splitAmount1) || 0, Number(sale.splitAmount2) || 0];
+    methods.forEach((m, idx) => {
+      if (isCardPaymentMethod(m)) {
+        const legAmt = Math.max(0, amounts[idx] || 0);
+        cardGrossAmount += legAmt;
+        const rateInfo = getCardFeeRateInfo(m, settings, { brand, installments });
+        if (primaryRatePct === 0) primaryRatePct = rateInfo.val;
+        computedMachineFee += computeCardFee(legAmt, m, settings, { brand, installments });
+      }
+    });
+  } else {
+    const due = Math.max(0, total - (Number(sale.prepaidAmount) || 0));
+    cardGrossAmount = due;
+    const primaryMethod = cardMethods[0];
+    const rateInfo = getCardFeeRateInfo(primaryMethod, settings, { brand, installments });
+    primaryRatePct = rateInfo.val;
+    computedMachineFee = computeCardFee(due, primaryMethod, settings, { brand, installments });
+  }
+
+  cardGrossAmount = Math.round(cardGrossAmount * 100) / 100;
+  const savedMachineFee = Number(sale.cardMachineFee) || 0;
+  const machineFee = Math.round(
+    (savedMachineFee > 0 ? savedMachineFee : customerFee > 0 ? customerFee : computedMachineFee) * 100
+  ) / 100;
+  const netFromMachine = Math.max(0, Math.round((cardGrossAmount - machineFee) * 100) / 100);
+  const saleNetTotal = Math.max(0, Math.round((total - machineFee) * 100) / 100);
+
+  return {
+    hasCard: true,
+    cardMethods,
+    brand,
+    brandLabel,
+    installments,
+    ratePct: primaryRatePct,
+    passedToCustomer: customerFee > 0,
+    customerFee,
+    machineFee,
+    cardGrossAmount,
+    netFromMachine,
+    saleNetTotal,
+  };
+};
 
 // Reconstrói os lançamentos de caixa (CashFlow) a partir dos dados de pagamento
 // gravados numa Sale ou num Presale pré-finalizado. Usado tanto ao concluir uma
@@ -596,12 +880,15 @@ export const buildPaymentCashFlowEntries = (params: {
   if (splitAmount1 != null && splitAmount2 != null) {
     const parts = paymentMethod.split(' + ');
     const legs: Array<[string, number]> = [[parts[0] || paymentMethod, splitAmount1], [parts[1] || paymentMethod, splitAmount2]];
+    const shouldExtractFee = cardFee > 0 || (companySettings?.passCardFeeToCustomer ?? (companySettings?.cardFeesConfig ? false : true));
     return legs
       .filter(([, amt]) => amt > 0)
       .map(([method, amt]) => ({
         id: generateId(),
         type: 'in',
-        amount: isCardPaymentMethod(method) ? Math.round((amt - extractCardFeeFromGross(amt, method, companySettings)) * 100) / 100 : amt,
+        amount: isCardPaymentMethod(method) && shouldExtractFee
+          ? Math.round((amt - extractCardFeeFromGross(amt, method, companySettings)) * 100) / 100
+          : amt,
         description: `${descriptionPrefix} - ${method}`,
         date: now,
         registerId,
@@ -613,10 +900,19 @@ export const buildPaymentCashFlowEntries = (params: {
   return [{ id: generateId(), type: 'in', amount: net, description: `${descriptionPrefix} - ${paymentMethod}`, date: now, registerId, paymentMethod }];
 };
 
-const withCompanySettingsDefaults = (settings?: Partial<CompanySettings> | null): CompanySettings => ({
-  ...DEFAULT_COMPANY_SETTINGS,
-  ...(settings || {}),
-});
+const withCompanySettingsDefaults = (settings?: Partial<CompanySettings> | null): CompanySettings => {
+  const merged: CompanySettings = {
+    ...DEFAULT_COMPANY_SETTINGS,
+    ...(settings || {}),
+  };
+  if (!merged.cardFeesConfig) {
+    merged.cardFeesConfig = DEFAULT_COMPANY_SETTINGS.cardFeesConfig;
+  }
+  if (!merged.debitoFeeValue && merged.debitoFeeValue === 0) merged.debitoFeeValue = 1.34;
+  if (!merged.creditoFeeValue && merged.creditoFeeValue === 0) merged.creditoFeeValue = 3.31;
+  if (!merged.parceladoFeeValue && merged.parceladoFeeValue === 0) merged.parceladoFeeValue = 7.18;
+  return merged;
+};
 
 const ensureDefaultRoles = (roles: Role[]) => {
   const existingIds = new Set(roles.map(role => role.id));

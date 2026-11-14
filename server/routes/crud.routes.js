@@ -346,6 +346,9 @@ models.forEach(modelName => {
           cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
           cleanItem.discount = safeParseFloat(cleanItem.discount);
           cleanItem.cardFee = safeParseFloat(cleanItem.cardFee);
+          if (cleanItem.cardMachineFee !== undefined) cleanItem.cardMachineFee = safeParseFloat(cleanItem.cardMachineFee);
+          if (cleanItem.cardBrand !== undefined) cleanItem.cardBrand = cleanItem.cardBrand ? String(cleanItem.cardBrand) : null;
+          if (cleanItem.cardInstallments !== undefined) cleanItem.cardInstallments = cleanItem.cardInstallments != null ? parseInt(cleanItem.cardInstallments, 10) || null : null;
           if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
           else delete cleanItem.amountReceived;
           // Não é coluna do modelo Sale — só usado abaixo para a autorização.
@@ -690,6 +693,9 @@ models.forEach(modelName => {
         cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
         cleanItem.discount    = safeParseFloat(cleanItem.discount);
         cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
+        if (cleanItem.cardMachineFee !== undefined) cleanItem.cardMachineFee = safeParseFloat(cleanItem.cardMachineFee);
+        if (cleanItem.cardBrand !== undefined) cleanItem.cardBrand = cleanItem.cardBrand ? String(cleanItem.cardBrand) : null;
+        if (cleanItem.cardInstallments !== undefined) cleanItem.cardInstallments = cleanItem.cardInstallments != null ? parseInt(cleanItem.cardInstallments, 10) || null : null;
         if (cleanItem.amountReceived != null) cleanItem.amountReceived = safeParseFloat(cleanItem.amountReceived);
         else delete cleanItem.amountReceived;
         // Não é coluna do modelo Sale — só usado abaixo para a autorização.

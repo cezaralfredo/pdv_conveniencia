@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, getCurrentRegister, Sale, Product, InternalConsumption, CashFlow, CashRegister, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
+import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, getCurrentRegister, Sale, Product, InternalConsumption, CashFlow, CashRegister, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded, getSaleCardFeeInfo } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -205,9 +205,9 @@ export default function Reports() {
   // não altera o total da venda original, então é uma saída de caixa real.
   const CASHFLOW_SALE_LINKED_PREFIXES = ['Venda ', 'Troca -', 'Ajuste Venda', 'Estorno Venda'];
   const realProfitData = useMemo(() => {
-    // Taxa de cartão: o cliente paga a mais para cobrir a taxa, mas esse
-    // valor vai para a operadora — não fica com a loja.
-    const cardFeesTotal = filteredSales.reduce((s, sale) => s + (Number(sale.cardFee) || 0), 0);
+    // Taxa da maquininha de cartão (Ton): desconta tanto quando repassada ao cliente
+    // quanto quando absorvida internamente pela loja.
+    const cardFeesTotal = filteredSales.reduce((s, sale) => s + getSaleCardFeeInfo(sale, companySettings).machineFee, 0);
 
     // Saídas de caixa reais no período (despesas, retiradas, sangria, devoluções)
     // — exclui lançamentos que só existem como espelho de uma venda/troca/ajuste

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters } from '@/store/data';
+import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters, getSaleCardFeeInfo } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -385,7 +385,8 @@ export default function Sales() {
     filteredSales.forEach(sale => {
       if (sale.status === 'cancelled') return;
       total += sale.total;
-      cardFees += Number((sale as any).cardFee) || 0;
+      const feeInfo = getSaleCardFeeInfo(sale, companySettings);
+      cardFees += feeInfo.machineFee;
       sale.items.forEach(rawItem => {
         const item = resolveItemData(rawItem);
         const product = productMap.get(item.productId);
@@ -394,7 +395,7 @@ export default function Sales() {
       });
     });
     return { total, netReal: total - cardFees, profit };
-  }, [filteredSales, products]);
+  }, [filteredSales, products, companySettings]);
 
   const visibleSales = useMemo(
     () => filteredSales.slice(0, visibleCount),
@@ -578,7 +579,18 @@ export default function Sales() {
                   <p className="font-bold text-zinc-900">{getCustomerName(sale)}</p>
                   <p className="text-xs font-semibold text-zinc-500 mt-0.5">{new Date(sale.date).toLocaleString('pt-BR')} · {sellerNameOf(sale)}</p>
                 </div>
-                <span className={`font-extrabold tabular-nums text-base ${sale.status === 'cancelled' ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
+                <div className="text-right">
+                  <span className={`font-extrabold tabular-nums text-base block ${sale.status === 'cancelled' ? 'text-red-400 line-through' : 'text-zinc-900'}`}>{formatCurrency(sale.total)}</span>
+                  {sale.status !== 'cancelled' && (() => {
+                    const feeInfo = getSaleCardFeeInfo(sale, companySettings);
+                    if (!feeInfo.hasCard || feeInfo.machineFee <= 0) return null;
+                    return (
+                      <span className="block text-[10px] font-bold text-emerald-700 tabular-nums">
+                        Recebe máq.: {formatCurrency(feeInfo.netFromMachine)}
+                      </span>
+                    );
+                  })()}
+                </div>
               </div>
               <div className="flex flex-wrap gap-1">
                 {sale.items.map((rawItem, idx) => { const item = resolveItemData(rawItem); return <span key={idx} className="pg-tag">{item.quantity}× {item.name}</span>; })}
@@ -680,6 +692,15 @@ export default function Sales() {
                   </td>
                   <td className="px-2.5 sm:px-3 py-2 sm:py-2.5 text-right whitespace-nowrap">
                     <span className={`pg-money ${cancelled ? 'is-off' : ''}`}>{formatCurrency(sale.total)}</span>
+                    {!cancelled && (() => {
+                      const feeInfo = getSaleCardFeeInfo(sale, companySettings);
+                      if (!feeInfo.hasCard || feeInfo.machineFee <= 0) return null;
+                      return (
+                        <div className="text-[10px] font-bold text-emerald-700 tabular-nums mt-0.5" title={`Taxa Ton (${feeInfo.brandLabel} · ${feeInfo.ratePct.toFixed(2).replace('.', ',')}%): -${formatCurrency(feeInfo.machineFee)}`}>
+                          Máq. líq.: {formatCurrency(feeInfo.netFromMachine)}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-3 sm:px-4 py-2 sm:py-2.5">
                     <div className="flex items-center justify-end gap-1">
@@ -856,10 +877,38 @@ export default function Sales() {
                     ) : null}
                     {(selectedSale as any).cardFee ? (
                       <div className="flex justify-between items-center text-sm pt-2 border-t border-gray-100 mt-2">
-                        <span className="text-purple-600 font-semibold">Taxa {selectedSale.paymentMethod}</span>
+                        <span className="text-purple-600 font-semibold">Taxa {selectedSale.paymentMethod} (repassada ao cliente)</span>
                         <span className="text-purple-600 font-bold">+{formatCurrency((selectedSale as any).cardFee)}</span>
                       </div>
                     ) : null}
+                    {(() => {
+                      const feeInfo = getSaleCardFeeInfo(selectedSale, companySettings);
+                      if (!feeInfo.hasCard) return null;
+                      return (
+                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-black uppercase tracking-wider text-[10px] text-emerald-800">
+                              Controle Interno — Maquininha Ton ({feeInfo.brandLabel}{feeInfo.installments > 1 ? ` · ${feeInfo.installments}x` : ''})
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-emerald-800 border border-emerald-200">
+                              Taxa {feeInfo.ratePct.toFixed(2).replace('.', ',')}%
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-gray-600">
+                            <span>Valor passado na máquina:</span>
+                            <span className="font-bold text-gray-900 tabular-nums">{formatCurrency(feeInfo.cardGrossAmount)}</span>
+                          </div>
+                          <div className="flex justify-between text-red-600">
+                            <span>Taxa descontada pela Ton:</span>
+                            <span className="font-bold tabular-nums">− {formatCurrency(feeInfo.machineFee)}</span>
+                          </div>
+                          <div className="flex justify-between items-center pt-1.5 border-t border-emerald-200 text-sm font-black text-emerald-900">
+                            <span>Você recebe da máquina (líquido):</span>
+                            <span className="text-emerald-700 text-base tabular-nums">{formatCurrency(feeInfo.netFromMachine)}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

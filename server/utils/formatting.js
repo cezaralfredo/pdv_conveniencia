@@ -33,6 +33,15 @@ export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
   cleanItem.deliveryFee = safeParseFloat(cleanItem.deliveryFee);
   cleanItem.discount    = safeParseFloat(cleanItem.discount);
   cleanItem.cardFee     = safeParseFloat(cleanItem.cardFee);
+  if (cleanItem.cardMachineFee !== undefined) {
+    cleanItem.cardMachineFee = safeParseFloat(cleanItem.cardMachineFee);
+  }
+  if (cleanItem.cardBrand !== undefined) {
+    cleanItem.cardBrand = cleanItem.cardBrand ? String(cleanItem.cardBrand) : null;
+  }
+  if (cleanItem.cardInstallments !== undefined) {
+    cleanItem.cardInstallments = cleanItem.cardInstallments != null ? parseInt(cleanItem.cardInstallments, 10) || null : null;
+  }
 
   if (cleanItem.amountReceived !== undefined) {
     cleanItem.amountReceived = cleanItem.amountReceived == null ? null : safeParseFloat(cleanItem.amountReceived);

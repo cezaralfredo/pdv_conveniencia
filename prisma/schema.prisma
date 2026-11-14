@@ -148,9 +148,12 @@ model Presale {
   customerName    String?
   customerPhone   String?
   customerAddress String?
-  discount        Float?   @default(0)
-  cardFee         Float?   @default(0)
-  paymentMethod   String?
+  discount         Float?   @default(0)
+  cardFee          Float?   @default(0)
+  cardMachineFee   Float?   @default(0)
+  cardBrand        String?
+  cardInstallments Int?
+  paymentMethod    String?
   // Pré-finalização (troco/maquininha pendente de confirmação) — mesmos campos que Sale
   amountReceived  Float?
   splitAmount1    Float?
@@ -239,9 +242,12 @@ model Sale {
   total          Float    @default(0)
   subtotal       Float?   @default(0)
   deliveryFee    Float?   @default(0)
-  discount       Float?   @default(0)
-  cardFee        Float?   @default(0)
-  usedCredit     Float?   @default(0)
+  discount         Float?   @default(0)
+  cardFee          Float?   @default(0)
+  cardMachineFee   Float?   @default(0)
+  cardBrand        String?
+  cardInstallments Int?
+  usedCredit       Float?   @default(0)
   // Sinal de pedido já recebido antes (lançamento "Pagamento Parcial Pedido"
   // no caixa onde foi pago). `total` continua cheio; o caixa conta só
   // total − prepaidAmount na forma de pagamento da venda.
@@ -406,11 +412,13 @@ model CompanySettings {
   pdv2Enabled                Boolean? @default(true) // false = esconde o PDV 2 do menu
   repricePriceLabel          String?
   debitoFeeType              String?  @default("percent")
-  debitoFeeValue             Float?   @default(0)
+  debitoFeeValue             Float?   @default(1.34)
   creditoFeeType             String?  @default("percent")
-  creditoFeeValue            Float?   @default(0)
+  creditoFeeValue            Float?   @default(3.31)
   parceladoFeeType           String?  @default("percent")
-  parceladoFeeValue          Float?   @default(0)
+  parceladoFeeValue          Float?   @default(7.18)
+  passCardFeeToCustomer      Boolean? @default(false)
+  cardFeesConfig             String?
   businessDescription        String?
   businessHours              String?
   acceptedPayments           String?

@@ -15,8 +15,16 @@ export async function applyMigrations(prisma) {
     `ALTER TABLE "CashFlow" ADD COLUMN IF NOT EXISTS "operatorId" TEXT`,
     // Sinal de pedido já recebido antes da venda (nov/2026) — aditiva
     `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "prepaidAmount" DOUBLE PRECISION DEFAULT 0`,
+    `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "cardMachineFee" DOUBLE PRECISION DEFAULT 0`,
+    `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "cardBrand" TEXT`,
+    `ALTER TABLE "Sale"     ADD COLUMN IF NOT EXISTS "cardInstallments" INTEGER`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "cardMachineFee" DOUBLE PRECISION DEFAULT 0`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "cardBrand" TEXT`,
+    `ALTER TABLE "Presale"  ADD COLUMN IF NOT EXISTS "cardInstallments" INTEGER`,
     // Mínimo pra entrega grátis no catálogo (nov/2026) — aditiva, começa em R$ 30
     `ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "freeDeliveryMinOrder" DOUBLE PRECISION DEFAULT 30`,
+    `ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "passCardFeeToCustomer" BOOLEAN DEFAULT false`,
+    `ALTER TABLE "CompanySettings" ADD COLUMN IF NOT EXISTS "cardFeesConfig" TEXT`,
   ];
   for (const sql of sprint3bColumns) {
     try {
@@ -166,6 +174,51 @@ export async function applyMigrations(prisma) {
       ADD COLUMN IF NOT EXISTS "ifoodDeliveryFeePct" DOUBLE PRECISION DEFAULT 23,
       ADD COLUMN IF NOT EXISTS "ifoodPaymentFeePct"  DOUBLE PRECISION DEFAULT 3.2
     `).catch(() => {});
+
+    // Taxas de Cartão Ton (Plano R$ 6 mil a R$ 10 mil — Recebimento na Hora)
+    const DEFAULT_TON_CONFIG = JSON.stringify({
+      provider: 'Ton',
+      planName: 'De R$ 6 mil a R$ 10 mil (Recebe na hora)',
+      passCardFeeToCustomer: false,
+      defaultBrand: 'visa_master',
+      brands: {
+        visa_master: {
+          label: 'Mastercard e Visa',
+          debito: 1.34,
+          creditoVista: 3.31,
+          parcelado: {
+            '2': 7.18, '3': 8.56, '4': 9.44, '5': 10.31, '6': 11.17,
+            '7': 12.00, '8': 12.50, '9': 12.55, '10': 12.58, '11': 12.61,
+            '12': 12.66, '13': 13.80, '14': 14.75, '15': 15.65, '16': 17.15,
+            '17': 17.98, '18': 18.98, '19': 19.48, '20': 19.98, '21': 20.48
+          }
+        },
+        elo_amex: {
+          label: 'Elo e Amex',
+          debito: 2.63,
+          creditoVista: 4.60,
+          parcelado: {
+            '2': 8.62, '3': 10.00, '4': 10.88, '5': 11.75, '6': 12.61,
+            '7': 13.44, '8': 13.94, '9': 13.99, '10': 14.17, '11': 14.86,
+            '12': 14.95, '13': 16.09, '14': 17.04, '15': 17.94, '16': 19.44,
+            '17': 20.27, '18': 21.27, '19': 21.77, '20': 22.27, '21': 22.77
+          }
+        }
+      }
+    });
+    await prisma.$executeRawUnsafe(
+      `UPDATE "CompanySettings"
+       SET "cardFeesConfig" = $1,
+           "passCardFeeToCustomer" = COALESCE("passCardFeeToCustomer", false),
+           "debitoFeeType" = 'percent',
+           "debitoFeeValue" = CASE WHEN COALESCE("debitoFeeValue", 0) = 0 THEN 1.34 ELSE "debitoFeeValue" END,
+           "creditoFeeType" = 'percent',
+           "creditoFeeValue" = CASE WHEN COALESCE("creditoFeeValue", 0) = 0 THEN 3.31 ELSE "creditoFeeValue" END,
+           "parceladoFeeType" = 'percent',
+           "parceladoFeeValue" = CASE WHEN COALESCE("parceladoFeeValue", 0) = 0 THEN 7.18 ELSE "parceladoFeeValue" END
+       WHERE "cardFeesConfig" IS NULL`,
+      DEFAULT_TON_CONFIG
+    ).catch(() => {});
     console.log('✅ Migrations de consumo aplicadas (ou já existiam).');
 
     // ── ERP v2: AuditLog, Session, Livro-Caixa Imutável ──────────────────────

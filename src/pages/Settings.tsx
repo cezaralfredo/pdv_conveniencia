@@ -7,7 +7,8 @@ import {
   getUsers, saveUsers, saveUser, deleteUser, User,
   getRoles, saveRoles, deleteRole, Role, Permission,
   clearTransactionData, syncInitialData, assignInternalCodes, deleteAllProducts, getProducts,
-  getIntegrationSettings, saveIntegrationSettings, IntegrationSettings
+  getIntegrationSettings, saveIntegrationSettings, IntegrationSettings,
+  parseCardFeesConfig, DEFAULT_TON_CARD_FEES_CONFIG, CardBrandId
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { getElectronAPI } from '@/lib/electronBridge';
@@ -96,6 +97,64 @@ export default function Settings() {
 
   // Taxas iFood (editadas como texto, salvas no blur)
   const [ifoodFeeInputs, setIfoodFeeInputs] = useState({ fee: '', delivery: '', payment: '' });
+  const [selectedCardBrandTab, setSelectedCardBrandTab] = useState<CardBrandId>('visa_master');
+  const [showAllInstallmentsCfg, setShowAllInstallmentsCfg] = useState(false);
+
+  const cardFeesCfg = useMemo(() => parseCardFeesConfig(settings), [settings]);
+
+  const updateTonBrandRate = (brand: CardBrandId, field: 'debito' | 'creditoVista' | string, value: number) => {
+    setIsDirty(true);
+    setSettings(prev => {
+      const currentCfg = parseCardFeesConfig(prev);
+      const targetBrand = { ...currentCfg.brands[brand], parcelado: { ...currentCfg.brands[brand].parcelado } };
+      if (field === 'debito') targetBrand.debito = value;
+      else if (field === 'creditoVista') targetBrand.creditoVista = value;
+      else targetBrand.parcelado[field] = value;
+
+      const nextCfg = {
+        ...currentCfg,
+        brands: {
+          ...currentCfg.brands,
+          [brand]: targetBrand,
+        },
+      };
+      const nextSettings: CompanySettings = {
+        ...prev,
+        cardFeesConfig: JSON.stringify(nextCfg),
+      };
+      if (brand === 'visa_master') {
+        if (field === 'debito') {
+          nextSettings.debitoFeeType = 'percent';
+          nextSettings.debitoFeeValue = value;
+        } else if (field === 'creditoVista') {
+          nextSettings.creditoFeeType = 'percent';
+          nextSettings.creditoFeeValue = value;
+        } else if (field === '2') {
+          nextSettings.parceladoFeeType = 'percent';
+          nextSettings.parceladoFeeValue = value;
+        }
+      }
+      return nextSettings;
+    });
+  };
+
+  const restoreOfficialTonRates = () => {
+    setIsDirty(true);
+    setSettings(prev => ({
+      ...prev,
+      debitoFeeType: 'percent',
+      debitoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.debito,
+      creditoFeeType: 'percent',
+      creditoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.creditoVista,
+      parceladoFeeType: 'percent',
+      parceladoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.parcelado['2'],
+      cardFeesConfig: JSON.stringify({
+        ...DEFAULT_TON_CARD_FEES_CONFIG,
+        passCardFeeToCustomer: Boolean(prev.passCardFeeToCustomer),
+      }),
+    }));
+    toast.success('Tabela Ton (R$ 6 mil a R$ 10 mil - Recebe na hora) aplicada! Clique em Salvar para confirmar.');
+  };
 
   // Electron printer state
   const [isElectron, setIsElectron] = useState(false);
@@ -842,176 +901,273 @@ export default function Settings() {
                 </div>
               </div>
 
-              <div className="border border-purple-200 bg-purple-50/40 rounded-2xl p-4 sm:p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center shrink-0">
-                    <CreditCard className="w-5 h-5 text-purple-700" />
+              <div className="border border-emerald-300 bg-gradient-to-br from-emerald-50/70 via-white to-lime-50/50 rounded-2xl p-4 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 font-black text-xs tracking-tight shadow-sm">
+                      TON
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm sm:text-base font-black text-gray-900">Taxas de Cartão — Maquininha Ton</h3>
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          Plano 6.000 a 10.000 · Recebe na hora
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-600 mt-0.5">
+                        Mesmo sem repassar a taxa para o cliente, o sistema calcula internamente em toda venda o valor líquido que você vai receber da máquina.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-purple-900">Taxas de Cartão</h3>
-                    <p className="text-xs text-purple-700">A taxa é adicionada ao total da venda automaticamente no PDV.</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={restoreOfficialTonRates}
+                    className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-bold text-xs shrink-0"
+                  >
+                    <RefreshCcw className="w-3.5 h-3.5 mr-1.5" />
+                    Restaurar Tabela Ton (6k–10k)
+                  </Button>
+                </div>
+
+                {/* Opção de Repassar ou Não a Taxa para o Cliente */}
+                <div className={`rounded-2xl border-2 p-4 transition-all ${
+                  settings.passCardFeeToCustomer
+                    ? 'border-amber-400 bg-amber-50/70'
+                    : 'border-emerald-300 bg-white shadow-sm'
+                }`}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
+                          settings.passCardFeeToCustomer
+                            ? 'bg-amber-200 text-amber-900'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}>
+                          {settings.passCardFeeToCustomer ? 'Repassando ao cliente' : 'Taxa absorvida (Uso interno)'}
+                        </span>
+                        <h4 className="text-sm font-extrabold text-gray-900">
+                          Passar a taxa da maquininha para o cliente?
+                        </h4>
+                      </div>
+                      <p className="text-xs text-gray-600 leading-relaxed">
+                        {settings.passCardFeeToCustomer
+                          ? 'ATIVADO: O valor da taxa do cartão é somado ao total cobrado do cliente no PDV. Você recebe 100% do valor base dos produtos.'
+                          : 'DESATIVADO: O cliente paga exatamente o preço normal do produto (sem acréscimo). Em toda venda no PDV, Vendas, Caixa e Relatórios você vê o valor exato que vai cair da máquina Ton.'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsDirty(true);
+                          setSettings(s => ({ ...s, passCardFeeToCustomer: false }));
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all border-2 ${
+                          !settings.passCardFeeToCustomer
+                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                            : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                        }`}
+                      >
+                        Não repassar (Só interno)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsDirty(true);
+                          setSettings(s => ({ ...s, passCardFeeToCustomer: true }));
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all border-2 ${
+                          settings.passCardFeeToCustomer
+                            ? 'border-amber-500 bg-amber-500 text-zinc-950 shadow-sm'
+                            : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                        }`}
+                      >
+                        Sim, repassar pro cliente
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {/* Débito */}
-                  <div className="space-y-3">
-                    <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
-                      Cartão Débito
-                    </h4>
-                    <div className="flex gap-2">
-                      {(['percent', 'fixed'] as const).map(t => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, debitoFeeType: t })); }}
-                          className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${(settings.debitoFeeType ?? 'percent') === t ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-500'}`}
-                        >
-                          {t === 'percent' ? '% Porcentagem' : 'R$ Valor Fixo'}
-                        </button>
-                      ))}
+
+                {/* Abas de Bandeira: Mastercard e Visa vs Elo e Amex */}
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex p-1 rounded-xl bg-gray-100 border border-gray-200">
+                      {(['visa_master', 'elo_amex'] as const).map(brandKey => {
+                        const active = selectedCardBrandTab === brandKey;
+                        const bCfg = cardFeesCfg.brands[brandKey];
+                        return (
+                          <button
+                            key={brandKey}
+                            type="button"
+                            onClick={() => setSelectedCardBrandTab(brandKey)}
+                            className={`px-4 py-2 rounded-lg text-xs font-black transition-all ${
+                              active
+                                ? 'bg-white text-emerald-900 shadow-sm border border-emerald-200'
+                                : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                          >
+                            {bCfg.label}
+                            <span className="ml-1.5 text-[10px] font-bold text-emerald-700">
+                              (Déb {bCfg.debito.toFixed(2).replace('.', ',')}% · Créd {bCfg.creditoVista.toFixed(2).replace('.', ',')}%)
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">
-                        {(settings.debitoFeeType ?? 'percent') === 'percent' ? '%' : 'R$'}
-                      </span>
-                      {(settings.debitoFeeType ?? 'percent') === 'fixed' ? (
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          value={(settings.debitoFeeValue ?? 0) > 0 ? (settings.debitoFeeValue ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
-                          onChange={e => { const f = formatCurrencyInput(e.target.value); setIsDirty(true); setSettings(s => ({ ...s, debitoFeeValue: parseCurrency(f) })); }}
-                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
-                          placeholder="0,00"
-                        />
-                      ) : (
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={settings.debitoFeeValue ?? ''}
-                          onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, debitoFeeValue: parseFloat(e.target.value) || 0 })); }}
-                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
-                          placeholder="0"
-                        />
-                      )}
-                    </div>
-                    {(settings.debitoFeeValue ?? 0) > 0 && (
-                      <p className="text-xs text-purple-600 font-medium">
-                        Ex: venda de R$100 → taxa de{' '}
-                        {(settings.debitoFeeType ?? 'percent') === 'percent'
-                          ? `R$ ${((settings.debitoFeeValue ?? 0)).toFixed(2).replace('.', ',')} por R$100`
-                          : `R$ ${(settings.debitoFeeValue ?? 0).toFixed(2).replace('.', ',')}`}
-                        {' '}= total R${(100 + ((settings.debitoFeeType ?? 'percent') === 'percent' ? (settings.debitoFeeValue ?? 0) : (settings.debitoFeeValue ?? 0))).toFixed(2).replace('.', ',')}
-                      </p>
-                    )}
+                    <span className="text-[11px] font-semibold text-gray-500">
+                      Recebimento: <b className="text-emerald-700">Na hora</b>
+                    </span>
                   </div>
-                  {/* Crédito */}
-                  <div className="space-y-3">
-                    <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />
-                      Cartão Crédito
-                    </h4>
-                    <div className="flex gap-2">
-                      {(['percent', 'fixed'] as const).map(t => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, creditoFeeType: t })); }}
-                          className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${(settings.creditoFeeType ?? 'percent') === t ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-500'}`}
-                        >
-                          {t === 'percent' ? '% Porcentagem' : 'R$ Valor Fixo'}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">
-                        {(settings.creditoFeeType ?? 'percent') === 'percent' ? '%' : 'R$'}
-                      </span>
-                      {(settings.creditoFeeType ?? 'percent') === 'fixed' ? (
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          value={(settings.creditoFeeValue ?? 0) > 0 ? (settings.creditoFeeValue ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
-                          onChange={e => { const f = formatCurrencyInput(e.target.value); setIsDirty(true); setSettings(s => ({ ...s, creditoFeeValue: parseCurrency(f) })); }}
-                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
-                          placeholder="0,00"
-                        />
-                      ) : (
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={settings.creditoFeeValue ?? ''}
-                          onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, creditoFeeValue: parseFloat(e.target.value) || 0 })); }}
-                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
-                          placeholder="0"
-                        />
-                      )}
-                    </div>
-                    {(settings.creditoFeeValue ?? 0) > 0 && (
-                      <p className="text-xs text-purple-600 font-medium">
-                        Ex: venda de R$100 → taxa de{' '}
-                        {(settings.creditoFeeType ?? 'percent') === 'percent'
-                          ? `R$ ${((settings.creditoFeeValue ?? 0)).toFixed(2).replace('.', ',')} por R$100`
-                          : `R$ ${(settings.creditoFeeValue ?? 0).toFixed(2).replace('.', ',')}`}
-                        {' '}= total R${(100 + ((settings.creditoFeeType ?? 'percent') === 'percent' ? (settings.creditoFeeValue ?? 0) : (settings.creditoFeeValue ?? 0))).toFixed(2).replace('.', ',')}
-                      </p>
-                    )}
-                  </div>
-                  {/* Crédito Parcelado */}
-                  <div className="space-y-3">
-                    <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
-                      Crédito Parcelado
-                    </h4>
-                    <div className="flex gap-2">
-                      {(['percent', 'fixed'] as const).map(t => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => { setIsDirty(true); setSettings(s => ({ ...s, parceladoFeeType: t })); }}
-                          className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${(settings.parceladoFeeType ?? 'percent') === t ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-500'}`}
-                        >
-                          {t === 'percent' ? '% Porcentagem' : 'R$ Valor Fixo'}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">
-                        {(settings.parceladoFeeType ?? 'percent') === 'percent' ? '%' : 'R$'}
-                      </span>
-                      {(settings.parceladoFeeType ?? 'percent') === 'fixed' ? (
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          value={(settings.parceladoFeeValue ?? 0) > 0 ? (settings.parceladoFeeValue ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
-                          onChange={e => { const f = formatCurrencyInput(e.target.value); setIsDirty(true); setSettings(s => ({ ...s, parceladoFeeValue: parseCurrency(f) })); }}
-                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
-                          placeholder="0,00"
-                        />
-                      ) : (
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={settings.parceladoFeeValue ?? ''}
-                          onChange={e => { setIsDirty(true); setSettings(s => ({ ...s, parceladoFeeValue: parseFloat(e.target.value) || 0 })); }}
-                          className="h-12 pl-9 rounded-xl bg-white border-purple-200 focus:ring-purple-400 focus:border-purple-400"
-                          placeholder="0"
-                        />
-                      )}
-                    </div>
-                    {(settings.parceladoFeeValue ?? 0) > 0 && (
-                      <p className="text-xs text-purple-600 font-medium">
-                        Ex: venda de R$100 → taxa de{' '}
-                        {(settings.parceladoFeeType ?? 'percent') === 'percent'
-                          ? `R$ ${((settings.parceladoFeeValue ?? 0)).toFixed(2).replace('.', ',')} por R$100`
-                          : `R$ ${(settings.parceladoFeeValue ?? 0).toFixed(2).replace('.', ',')}`}
-                        {' '}= total R${(100 + ((settings.parceladoFeeType ?? 'percent') === 'percent' ? (settings.parceladoFeeValue ?? 0) : (settings.parceladoFeeValue ?? 0))).toFixed(2).replace('.', ',')}
-                      </p>
-                    )}
-                  </div>
+
+                  {(() => {
+                    const activeBrand = cardFeesCfg.brands[selectedCardBrandTab];
+                    const sampleDebitoNet = 100 - activeBrand.debito;
+                    const sampleCreditoNet = 100 - activeBrand.creditoVista;
+                    const sampleParcelado2x = activeBrand.parcelado['2'] ?? 7.18;
+                    const sampleParcelado2xNet = 100 - sampleParcelado2x;
+
+                    return (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          {/* Débito */}
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <h4 className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-2">
+                                <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
+                                Débito ({activeBrand.label})
+                              </h4>
+                              <span className="text-xs font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
+                                {activeBrand.debito.toFixed(2).replace('.', ',')}%
+                              </span>
+                            </div>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={activeBrand.debito}
+                                onChange={e => updateTonBrandRate(selectedCardBrandTab, 'debito', parseFloat(e.target.value) || 0)}
+                                className="h-11 pl-8 rounded-xl font-bold"
+                              />
+                            </div>
+                            <p className="text-[11px] text-gray-600 font-medium">
+                              Venda R$ 100,00 → Taxa <b className="text-red-600">-R$ {activeBrand.debito.toFixed(2).replace('.', ',')}</b> · Recebe da máquina: <b className="text-emerald-700">R$ {sampleDebitoNet.toFixed(2).replace('.', ',')}</b>
+                            </p>
+                          </div>
+
+                          {/* Crédito à vista */}
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <h4 className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-2">
+                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                                Crédito à Vista (1x)
+                              </h4>
+                              <span className="text-xs font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                                {activeBrand.creditoVista.toFixed(2).replace('.', ',')}%
+                              </span>
+                            </div>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={activeBrand.creditoVista}
+                                onChange={e => updateTonBrandRate(selectedCardBrandTab, 'creditoVista', parseFloat(e.target.value) || 0)}
+                                className="h-11 pl-8 rounded-xl font-bold"
+                              />
+                            </div>
+                            <p className="text-[11px] text-gray-600 font-medium">
+                              Venda R$ 100,00 → Taxa <b className="text-red-600">-R$ {activeBrand.creditoVista.toFixed(2).replace('.', ',')}</b> · Recebe da máquina: <b className="text-emerald-700">R$ {sampleCreditoNet.toFixed(2).replace('.', ',')}</b>
+                            </p>
+                          </div>
+
+                          {/* Crédito Parcelado 2x */}
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <h4 className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-2">
+                                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+                                Crédito Parcelado (2x padrão)
+                              </h4>
+                              <span className="text-xs font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
+                                {sampleParcelado2x.toFixed(2).replace('.', ',')}%
+                              </span>
+                            </div>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={sampleParcelado2x}
+                                onChange={e => updateTonBrandRate(selectedCardBrandTab, '2', parseFloat(e.target.value) || 0)}
+                                className="h-11 pl-8 rounded-xl font-bold"
+                              />
+                            </div>
+                            <p className="text-[11px] text-gray-600 font-medium">
+                              Venda R$ 100,00 → Taxa <b className="text-red-600">-R$ {sampleParcelado2x.toFixed(2).replace('.', ',')}</b> · Recebe da máquina: <b className="text-emerald-700">R$ {sampleParcelado2xNet.toFixed(2).replace('.', ',')}</b>
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Tabela completa de parcelamento 2x a 21x */}
+                        <div className="bg-white rounded-xl border border-gray-200 p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <h4 className="text-xs font-black uppercase tracking-wider text-gray-800">
+                                Tabela de Parcelamento Ton (2x a 21x) — {activeBrand.label}
+                              </h4>
+                              <p className="text-[11px] text-gray-500">
+                                Ao escolher "Crédito Parcelado" no PDV, você pode selecionar o número de parcelas (2x até 21x).
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setShowAllInstallmentsCfg(v => !v)}
+                              className="text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+                            >
+                              {showAllInstallmentsCfg ? 'Ocultar parcelas (2x–21x)' : 'Ver / Editar todas (2x–21x)'}
+                            </Button>
+                          </div>
+
+                          {showAllInstallmentsCfg && (
+                            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5 mt-4 pt-3 border-t border-gray-100">
+                              {Array.from({ length: 20 }, (_, i) => String(i + 2)).map(inst => {
+                                const pct = Number(activeBrand.parcelado[inst] ?? 0);
+                                return (
+                                  <div key={inst} className="rounded-xl border border-gray-200 bg-gray-50/60 p-2.5">
+                                    <div className="flex items-center justify-between mb-1">
+                                      <span className="text-xs font-black text-gray-800">Crédito {inst}x</span>
+                                      <span className="text-[10px] font-bold text-emerald-700">
+                                        Recebe R$ {(100 - pct).toFixed(2).replace('.', ',')}
+                                      </span>
+                                    </div>
+                                    <div className="relative">
+                                      <Input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={pct}
+                                        onChange={e => updateTonBrandRate(selectedCardBrandTab, inst, parseFloat(e.target.value) || 0)}
+                                        className="h-9 pr-7 text-xs font-bold bg-white rounded-lg"
+                                      />
+                                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs font-bold">%</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

@@ -377,30 +377,33 @@ export default function POS2() {
     const isSplit = activeEntries.length >= 2;
     const primaryMethod: PaymentMethod = isFiado ? 'Pagar Depois' : (activeEntries[0]?.method || 'Dinheiro');
 
-    const cardFeeTotal = roundCurrency(activeEntries.reduce((s, e) => s + extractCardFeeFromGross(parseCurrency(e.amount), e.method, companySettings), 0));
+    const passFeeToCustomer = Boolean(companySettings?.passCardFeeToCustomer);
+    const cardMachineFeeTotal = roundCurrency(activeEntries.reduce((s, e) => s + computeCardFee(parseCurrency(e.amount), e.method, companySettings), 0));
+    const cardFeeTotal = passFeeToCustomer ? cardMachineFeeTotal : 0;
 
     const newSale: Sale = {
       id: generateId(),
       date: new Date().toISOString(),
       items: cart,
-      total: totalLiquido,
+      total: roundCurrency(totalLiquido + cardFeeTotal),
       paymentMethod: (isSplit ? activeEntries.map(e => e.method).join(' + ') : primaryMethod) as any,
       discount: discountValue || 0,
       cardFee: cardFeeTotal > 0 ? cardFeeTotal : undefined,
+      cardMachineFee: cardMachineFeeTotal > 0 ? cardMachineFeeTotal : undefined,
+      cardBrand: cardMachineFeeTotal > 0 ? 'visa_master' : undefined,
+      cardInstallments: cardMachineFeeTotal > 0 ? (activeEntries.some(e => e.method === 'Crédito Parcelado') ? 2 : 1) : undefined,
       registerId: currentRegister?.id,
       ...(customerId ? { customerId } : {}),
       ...(selectedCustomer ? { customerName: selectedCustomer.name } : {}),
       ...(isSplit ? {
         splitAmount1: parseCurrency(activeEntries[0].amount),
-        splitAmount2: roundCurrency(totalLiquido - parseCurrency(activeEntries[0].amount)),
+        splitAmount2: roundCurrency(totalLiquido + cardFeeTotal - parseCurrency(activeEntries[0].amount)),
       } : {}),
     };
 
     const stockChanges = cart.map(it => ({ productId: it.productId, delta: it.quantity }));
 
-    // Lançamentos de caixa — mesmo critério do PDV normal: taxa de cartão
-    // não entra no caixa (fica com a operadora), e o troco sai do valor em
-    // Dinheiro antes de registrar (o caixa recebe só o líquido que fica).
+    // Lançamentos de caixa — mesmo critério do PDV normal
     const cashFlowEntries: CashFlow[] = [];
     if (currentRegister && !isFiado) {
       let changeLeft = effectiveTroco > 0 ? effectiveTroco : 0;
@@ -413,7 +416,9 @@ export default function POS2() {
           changeLeft = roundCurrency(changeLeft - deducted);
           if (amt <= 0) continue;
         }
-        const net = isCardMethod(entry.method) ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings)) : amt;
+        const net = isCardMethod(entry.method) && passFeeToCustomer
+          ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings))
+          : amt;
         cashFlowEntries.push({
           id: generateId(), type: 'in', amount: net, description: `Venda PDV2 - ${entry.method}`,
           date: new Date().toISOString(), registerId: currentRegister.id, paymentMethod: entry.method,

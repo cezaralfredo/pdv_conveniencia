@@ -1,7 +1,7 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
+import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, CardBrandId, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
 import { isDesktopOffline, isOnline } from '@/lib/desktopOffline';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -162,19 +162,52 @@ export default function POS() {
   const splitAmount2 = paymentEntries[1]?.amount ?? '';
   const deliveryFeeParsed = useMemo(() => parseCurrency(deliveryFee) || 0, [deliveryFee]);
   const discountParsed = useMemo(() => parseCurrency(discount) || 0, [discount]);
+  const [cardBrand, setCardBrand] = useState<CardBrandId>('visa_master');
+  const [cardInstallments, setCardInstallments] = useState<number>(2);
+  const passFeeToCustomer = Boolean(companySettings?.passCardFeeToCustomer);
+  const cardFeeOpts = useMemo(() => ({ brand: cardBrand, installments: cardInstallments }), [cardBrand, cardInstallments]);
+
   const baseTotal = useMemo(() => roundCurrency(Math.max(0, cart.reduce((sum, item) => sum + getItemLineTotal(item), 0) + deliveryFeeParsed - discountParsed)), [cart, deliveryFeeParsed, discountParsed]);
-  const cardFee = useMemo(() => {
-    // Venda normal sem split: a taxa é SEMPRE sobre a baseTotal
-    // (ex.: R$ 118,27 * 3.09% = R$ 3,65), garantindo 100% de paridade com o pedido/comprovante.
+  const cardMachineFee = useMemo(() => {
+    const netBase = Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid);
     if (!isSplitPayment) {
       const activeMethod = paymentEntries[0]?.method || paymentMethod;
-      return computeCardFee(baseTotal, activeMethod, companySettings);
+      return computeCardFee(netBase > 0 ? netBase : baseTotal, activeMethod, companySettings, cardFeeOpts);
     }
-    // Com pagamento dividido: taxa extraída de cada valor pago no cartão
-    return roundCurrency(paymentEntries.reduce((s, e) => s + extractCardFeeFromGross(parseCurrency(e.amount), e.method, companySettings), 0));
-  }, [paymentEntries, isSplitPayment, baseTotal, paymentMethod, companySettings]);
+    return roundCurrency(paymentEntries.reduce((s, e) => {
+      const amt = parseCurrency(e.amount);
+      if (amt <= 0) return s;
+      return s + (passFeeToCustomer
+        ? extractCardFeeFromGross(amt, e.method, companySettings, cardFeeOpts)
+        : computeCardFee(amt, e.method, companySettings, cardFeeOpts));
+    }, 0));
+  }, [paymentEntries, isSplitPayment, baseTotal, usedCredit, orderPreviouslyPaid, paymentMethod, companySettings, cardFeeOpts, passFeeToCustomer]);
+
+  // Taxa somada ao total cobrado do cliente (0 quando "Repassar taxa ao cliente" está desativado)
+  const cardFee = useMemo(() => (passFeeToCustomer ? cardMachineFee : 0), [passFeeToCustomer, cardMachineFee]);
   const total = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
   const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
+
+  // Valor passado na maquininha e valor líquido que a loja vai receber da Ton (uso interno)
+  const hasParceladoSelected = useMemo(
+    () => paymentEntries.some(e => e.method === 'Crédito Parcelado') || paymentMethod === 'Crédito Parcelado',
+    [paymentEntries, paymentMethod]
+  );
+  const { cardGrossCharged, netFromMachine, activeCardRateInfo } = useMemo(() => {
+    const activeCards = paymentEntries.map(e => e.method).filter(m => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado');
+    const primaryCardMethod = activeCards[0] || ((paymentMethod === 'Débito' || paymentMethod === 'Crédito' || paymentMethod === 'Crédito Parcelado') ? paymentMethod : '');
+    const rateInfo = primaryCardMethod
+      ? getCardFeeRateInfo(primaryCardMethod, companySettings, cardFeeOpts)
+      : { type: 'percent' as const, val: 0, brand: cardBrand, brandLabel: cardBrand === 'elo_amex' ? 'Elo / Amex' : 'Visa / Master', installments: cardInstallments };
+    if (!primaryCardMethod) {
+      return { cardGrossCharged: 0, netFromMachine: 0, activeCardRateInfo: rateInfo };
+    }
+    const gross = !isSplitPayment
+      ? (orderPreviouslyPaid > 0 ? totalToPay : total)
+      : roundCurrency(paymentEntries.reduce((s, e) => (e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') ? s + parseCurrency(e.amount) : s, 0));
+    const net = Math.max(0, roundCurrency(gross - cardMachineFee));
+    return { cardGrossCharged: gross, netFromMachine: net, activeCardRateInfo: rateInfo };
+  }, [paymentEntries, paymentMethod, isSplitPayment, orderPreviouslyPaid, totalToPay, total, cardMachineFee, companySettings, cardFeeOpts, cardBrand, cardInstallments]);
   // Sprint Visual: valor SÓ PARA EXIBIÇÃO no rodapé do carrinho (soma dos
   // itens, sem entrega/desconto/taxa) — nunca é lido de volta em nenhum
   // cálculo de checkout, desconto ou total real da venda.
@@ -202,38 +235,38 @@ export default function POS() {
 
   // Config de taxa por forma de cartão (tipo + valor), lida das configurações
   const cardFeeConfig = (method: string) => {
-    const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    if (m === 'debito') return { type: companySettings?.debitoFeeType, val: companySettings?.debitoFeeValue || 0 };
-    if (m === 'credito') return { type: companySettings?.creditoFeeType, val: companySettings?.creditoFeeValue || 0 };
-    if (m === 'credito parcelado') return { type: companySettings?.parceladoFeeType, val: companySettings?.parceladoFeeValue || 0 };
-    return null;
+    const info = getCardFeeRateInfo(method, companySettings, cardFeeOpts);
+    return info.val > 0 ? { type: info.type, val: info.val } : null;
   };
 
   // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
-  // (repasse). Ex.: base R$ 118,27 e crédito 3,09% → R$ 121,92 (taxa R$ 3,65).
+  // apenas quando `passFeeToCustomer` estiver ativo.
   const grossChargeFor = (method: string, base: number) => {
     if (base <= 0) return 0;
-    const fee = computeCardFee(base, method, companySettings);
+    if (!passFeeToCustomer) return roundCurrency(base);
+    const fee = computeCardFee(base, method, companySettings, cardFeeOpts);
     return roundCurrency(base + fee);
   };
 
   // Base restante a cobrir (sem taxa), considerando o que já foi digitado
-  // (cada forma com valor cobre valor − taxa da própria forma)
+  // (cada forma com valor cobre valor − taxa da própria forma quando há repasse)
   const remainingBaseToCover = () => {
     let baseCovered = paymentEntries.reduce((s, e, i) => {
       let amt = parseCurrency(e.amount);
       if (amt <= 0 && e.method === 'Dinheiro' && i === 0 && parseCurrency(amountReceived) > 0) {
         amt = parseCurrency(amountReceived);
       }
-      return amt > 0 ? s + (amt - extractCardFeeFromGross(amt, e.method, companySettings)) : s;
+      if (amt <= 0) return s;
+      const embeddedFee = passFeeToCustomer ? extractCardFeeFromGross(amt, e.method, companySettings, cardFeeOpts) : 0;
+      return s + (amt - embeddedFee);
     }, 0);
     return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
   };
 
   // Quanto cobrar nesta forma de cartão para fechar o restante da venda,
-  // JÁ com a taxa embutida (repasse).
+  // JÁ com a taxa embutida (quando repasse estiver ativo).
   const cardChargeForRemaining = (method: string) => {
-    if (!cardFeeConfig(method)) return 0;
+    if (!passFeeToCustomer || !cardFeeConfig(method)) return 0;
     const remainingBase = remainingBaseToCover();
     if (remainingBase <= 0.005) return 0;
     return grossChargeFor(method, remainingBase);
@@ -242,12 +275,12 @@ export default function POS() {
   const calculateSecondLegAmount = (method2: string, amount1Str: string) => {
     const val1 = parseCurrency(amount1Str);
     const m1 = paymentEntries[0]?.method || 'Pix';
-    const fee1 = isCardMethod(m1) ? extractCardFeeFromGross(val1, m1, companySettings) : 0;
+    const fee1 = passFeeToCustomer && isCardMethod(m1) ? extractCardFeeFromGross(val1, m1, companySettings, cardFeeOpts) : 0;
     const base1 = Math.max(0, val1 - fee1);
     const netTotalBase = Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid);
     const remainingBase = Math.max(0, netTotalBase - base1);
     if (remainingBase <= 0.005) return 0;
-    return cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase) : remainingBase;
+    return passFeeToCustomer && cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase) : remainingBase;
   };
 
   // Compat setters used throughout the component
@@ -2064,6 +2097,9 @@ export default function POS() {
         discount: parseCurrency(discount) || 0,
         discountOverrideToken,
         cardFee: cardFee > 0 ? cardFee : undefined,
+        cardMachineFee: cardMachineFee > 0 ? cardMachineFee : undefined,
+        cardBrand: cardMachineFee > 0 ? cardBrand : undefined,
+        cardInstallments: cardMachineFee > 0 ? (effectivePaymentMethod.includes('Crédito Parcelado') ? cardInstallments : 1) : undefined,
         usedCredit: usedCredit > 0 ? usedCredit : undefined,
         status: 'completed', source: 'trade',
         customerId: selectedCustomer || (originalSale as any)?.customerId,
@@ -2138,6 +2174,9 @@ export default function POS() {
       discount: parseCurrency(discount) || 0,
       discountOverrideToken,
       cardFee: cardFee > 0 ? cardFee : undefined,
+      cardMachineFee: cardMachineFee > 0 ? cardMachineFee : undefined,
+      cardBrand: cardMachineFee > 0 ? cardBrand : undefined,
+      cardInstallments: cardMachineFee > 0 ? (effectivePaymentMethod.includes('Crédito Parcelado') ? cardInstallments : 1) : undefined,
       usedCredit: usedCredit > 0 ? usedCredit : undefined,
       registerId: activeRegister?.id,
       ...(selectedCustomer ? { customerId: selectedCustomer } : {}),
@@ -2172,7 +2211,9 @@ export default function POS() {
             changeLeft = roundCurrency(changeLeft - deducted);
             if (amt <= 0) continue;
           }
-          const net = isCardMethod(entry.method) ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings)) : amt;
+          const net = isCardMethod(entry.method) && passFeeToCustomer
+            ? roundCurrency(amt - extractCardFeeFromGross(amt, entry.method, companySettings, cardFeeOpts))
+            : amt;
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }
       } else {
@@ -2324,6 +2365,11 @@ export default function POS() {
         deliveryFee: parseCurrency(deliveryFee) || 0,
         discount: parseCurrency(discount) || 0,
         ...(cardFee > 0 ? { cardFee } : {}),
+        ...(cardMachineFee > 0 ? {
+          cardMachineFee,
+          cardBrand,
+          cardInstallments: effectivePaymentMethod.includes('Crédito Parcelado') ? cardInstallments : 1,
+        } : {}),
         ...(usedCredit > 0 ? { usedCredit } : {}),
         ...(paymentMethod === 'Dinheiro' && !isSplitPayment ? { amountReceived: parseCurrency(amountReceived) } : {}),
         changeAsCredit: addChangeAsCredit,
@@ -2377,10 +2423,11 @@ export default function POS() {
     if (cart.length === 0 || isCheckoutProcessing || saveOrderLockRef.current) return;
     if (isOfflineNow()) { showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000); return; }
 
-    // Taxa de cartão embutida no pedido quando a forma combinada é débito/crédito
-    const orderCardFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
-      ? computeCardFee(baseTotal, orderPayMethod, companySettings)
+    // Taxa de cartão do pedido quando a forma combinada é débito/crédito
+    const orderMachineFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
+      ? computeCardFee(baseTotal, orderPayMethod, companySettings, cardFeeOpts)
       : 0;
+    const orderCardFee = passFeeToCustomer ? orderMachineFee : 0;
     const orderTotal = roundCurrency(Math.max(0, baseTotal + orderCardFee - usedCredit));
 
     if (orderPayMethod === 'Dinheiro' && cashAmount != null) {
@@ -2461,6 +2508,7 @@ export default function POS() {
       deliveryFee: parseCurrency(deliveryFee) || 0,
       discount: parseCurrency(discount) || 0,
       ...(orderCardFee > 0 ? { cardFee: orderCardFee } : {}),
+      ...(orderMachineFee > 0 ? { cardMachineFee: orderMachineFee, cardBrand, cardInstallments: 1 } : {}),
       ...(orderPayMethod ? { paymentMethod: orderPayMethod } : {}),
       ...(orderPayMethod === 'Dinheiro' && cashAmount != null ? { amountReceived: cashAmount } : {}),
       // O total já vem com o crédito abatido: sem gravar quanto foi, ao
@@ -2964,15 +3012,29 @@ export default function POS() {
               className="overflow-hidden"
             >
               <div className="px-4 pb-4 space-y-4">
-                {cardFee > 0 && (
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-purple-300 font-semibold">
-                      Taxa {paymentMethod}{' '}
-                      {(companySettings?.debitoFeeType === 'fixed' && paymentMethod === 'Débito') || (companySettings?.creditoFeeType === 'fixed' && paymentMethod === 'Crédito') || (companySettings?.parceladoFeeType === 'fixed' && paymentMethod === 'Crédito Parcelado')
-                        ? `(fixo)`
-                        : `(${paymentMethod === 'Débito' ? companySettings?.debitoFeeValue : paymentMethod === 'Crédito Parcelado' ? companySettings?.parceladoFeeValue : companySettings?.creditoFeeValue}%)`}
-                    </span>
-                    <span className="text-purple-300 font-bold">+ {formatCurrency(cardFee)}</span>
+                {cardMachineFee > 0 && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/60 px-3 py-2 space-y-1 text-xs">
+                    <div className="flex justify-between items-center">
+                      <span className="text-emerald-200 font-semibold">
+                        Taxa Ton ({activeCardRateInfo.brandLabel}
+                        {hasParceladoSelected ? ` · ${cardInstallments}x` : ''} · {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%)
+                      </span>
+                      <span className="text-red-300 font-bold">− {formatCurrency(cardMachineFee)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-emerald-300 font-black uppercase text-[10px] tracking-wide">
+                        Você recebe da máquina:
+                      </span>
+                      <span className="text-emerald-400 font-black text-sm tabular-nums">
+                        {formatCurrency(netFromMachine)}
+                      </span>
+                    </div>
+                    {cardFee > 0 && (
+                      <div className="flex justify-between items-center pt-1 border-t border-emerald-500/20 text-[11px] text-amber-300 font-semibold">
+                        <span>Taxa repassada ao cliente:</span>
+                        <span>+ {formatCurrency(cardFee)}</span>
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-3">
@@ -4562,8 +4624,20 @@ export default function POS() {
                     )}
                     {cardFee > 0 && (
                       <div className="flex justify-between text-xs text-stone-600">
-                        <span>Taxa Cartão:</span>
+                        <span>Taxa Cartão (Cliente):</span>
                         <span className="tabular-nums text-stone-900 font-semibold">+{formatCurrency(cardFee)}</span>
+                      </div>
+                    )}
+                    {cardMachineFee > 0 && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 space-y-1 text-xs">
+                        <div className="flex justify-between text-stone-600">
+                          <span>Taxa Ton ({activeCardRateInfo.brandLabel}{hasParceladoSelected ? ` ${cardInstallments}x` : ''} · {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%):</span>
+                          <span className="tabular-nums font-bold text-red-600">−{formatCurrency(cardMachineFee)}</span>
+                        </div>
+                        <div className="flex justify-between items-center text-emerald-900 font-black">
+                          <span>Recebe da máquina (líquido):</span>
+                          <span className="tabular-nums text-emerald-700 text-sm">{formatCurrency(netFromMachine)}</span>
+                        </div>
                       </div>
                     )}
                     {usedCredit > 0 && (
@@ -5269,9 +5343,66 @@ export default function POS() {
                   <p className="text-[11px] text-blue-300 font-semibold mt-0.5">{customerName}{usedCredit > 0 ? ` · -${formatCurrency(usedCredit)} crédito` : ''}</p>
                 )}
                 {(cardFee > 0) && (
-                  <p className="text-[11px] text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod}: +{formatCurrency(cardFee)}</p>
+                  <p className="text-[11px] text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod} (repassada): +{formatCurrency(cardFee)}</p>
+                )}
+                {cardMachineFee > 0 && (
+                  <div className="mt-1.5 mx-auto max-w-sm rounded-xl bg-emerald-950/80 border border-emerald-500/40 px-3 py-1.5 text-left">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-emerald-200 font-semibold">
+                        Taxa Ton ({activeCardRateInfo.brandLabel}{hasParceladoSelected ? ` · ${cardInstallments}x` : ''} · {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%): <b className="text-red-300">−{formatCurrency(cardMachineFee)}</b>
+                      </span>
+                      <span className="text-emerald-300 font-black">
+                        Recebe: <b className="text-emerald-400 text-xs">{formatCurrency(netFromMachine)}</b>
+                      </span>
+                    </div>
+                  </div>
                 )}
               </div>
+
+              {/* Seletor rápido de Bandeira Ton e Parcelas (visível quando há forma de cartão ativa) */}
+              {paymentEntries.some(e => e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') && (
+                <div className="px-3.5 py-2 bg-blue-900/60 border-t border-blue-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-300">Bandeira:</span>
+                    {([
+                      { id: 'visa_master' as CardBrandId, label: 'Visa / Master' },
+                      { id: 'elo_amex' as CardBrandId, label: 'Elo / Amex' },
+                    ]).map(b => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setCardBrand(b.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all ${
+                          cardBrand === b.id
+                            ? 'bg-emerald-500 text-zinc-950 shadow-xs'
+                            : 'bg-blue-950/70 text-blue-200 hover:bg-blue-950 border border-blue-700'
+                        }`}
+                      >
+                        {b.label}
+                      </button>
+                    ))}
+                  </div>
+                  {paymentEntries.some(e => e.method === 'Crédito Parcelado') && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">Parcelas:</span>
+                      <select
+                        value={cardInstallments}
+                        onChange={e => setCardInstallments(Number(e.target.value) || 2)}
+                        className="h-7 px-2 rounded-lg bg-blue-950 border border-amber-400/60 text-amber-200 text-xs font-black outline-none"
+                      >
+                        {Array.from({ length: 20 }, (_, i) => i + 2).map(n => {
+                          const rInfo = getCardFeeRateInfo('Crédito Parcelado', companySettings, { brand: cardBrand, installments: n });
+                          return (
+                            <option key={n} value={n}>
+                              {n}x ({rInfo.val.toFixed(2).replace('.', ',')}%)
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {renderCustomerCredit('modal')}
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCardFee, extractCardFeeFromGross, CompanySettings } from '../store/data.js';
+import { computeCardFee, extractCardFeeFromGross, getSaleCardFeeInfo, DEFAULT_TON_CARD_FEES_CONFIG, CompanySettings } from '../store/data.js';
 
 const mockSettings: CompanySettings = {
   name: 'Geladão Sul',
@@ -70,4 +70,39 @@ test('cardFee — Formas sem taxa (Pix, Dinheiro)', () => {
   assert.equal(computeCardFee(100, 'Dinheiro', mockSettings), 0);
   assert.equal(extractCardFeeFromGross(100, 'Pix', mockSettings), 0);
   assert.equal(extractCardFeeFromGross(100, 'Dinheiro', mockSettings), 0);
+});
+
+test('Ton 6.000 a 10.000 (Recebe na hora) — Visa/Master e Elo/Amex (Débito, Crédito 1x e Parcelado 2x a 21x)', () => {
+  const tonSettings: CompanySettings = {
+    ...mockSettings,
+    debitoFeeValue: 1.34,
+    creditoFeeValue: 3.31,
+    parceladoFeeValue: 7.18,
+    passCardFeeToCustomer: false,
+    cardFeesConfig: JSON.stringify(DEFAULT_TON_CARD_FEES_CONFIG),
+  };
+
+  // Visa / Master
+  assert.equal(computeCardFee(100, 'Débito', tonSettings, { brand: 'visa_master' }), 1.34);
+  assert.equal(computeCardFee(100, 'Crédito', tonSettings, { brand: 'visa_master' }), 3.31);
+  assert.equal(computeCardFee(100, 'Crédito Parcelado', tonSettings, { brand: 'visa_master', installments: 2 }), 7.18);
+  assert.equal(computeCardFee(100, 'Crédito Parcelado', tonSettings, { brand: 'visa_master', installments: 12 }), 12.66);
+  assert.equal(computeCardFee(100, 'Crédito Parcelado', tonSettings, { brand: 'visa_master', installments: 21 }), 20.48);
+
+  // Elo / Amex
+  assert.equal(computeCardFee(100, 'Débito', tonSettings, { brand: 'elo_amex' }), 2.63);
+  assert.equal(computeCardFee(100, 'Crédito', tonSettings, { brand: 'elo_amex' }), 4.60);
+  assert.equal(computeCardFee(100, 'Crédito Parcelado', tonSettings, { brand: 'elo_amex', installments: 2 }), 8.62);
+  assert.equal(computeCardFee(100, 'Crédito Parcelado', tonSettings, { brand: 'elo_amex', installments: 12 }), 14.95);
+  assert.equal(computeCardFee(100, 'Crédito Parcelado', tonSettings, { brand: 'elo_amex', installments: 21 }), 22.77);
+
+  // Venda sem repassar taxa ao cliente: calcula internamente o valor líquido a receber da máquina
+  const saleInfo = getSaleCardFeeInfo(
+    { total: 100, paymentMethod: 'Crédito', cardFee: 0, cardBrand: 'visa_master', cardInstallments: 1 },
+    tonSettings
+  );
+  assert.equal(saleInfo.hasCard, true);
+  assert.equal(saleInfo.passedToCustomer, false);
+  assert.equal(saleInfo.machineFee, 3.31);
+  assert.equal(saleInfo.netFromMachine, 96.69);
 });
