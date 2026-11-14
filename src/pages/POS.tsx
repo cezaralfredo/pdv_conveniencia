@@ -247,6 +247,15 @@ export default function POS() {
 
   const total = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
   const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
+  // Total mostrado no rodapé/barra do carrinho: só inclui a taxa de cartão
+  // depois que a forma de pagamento é escolhida (janela de pagamento aberta
+  // ou pagamento rápido clicado). Antes disso a forma marcada pode ser só a
+  // que sobrou de uma tentativa anterior, e o total ficava com centavos a mais.
+  const footerTotal = useMemo(() => {
+    const t = orderPreviouslyPaid > 0 ? totalToPay : total;
+    if (isPaymentModalOpen || pendingQuickPay) return t;
+    return roundCurrency(Math.max(0, t - cardFee));
+  }, [orderPreviouslyPaid, totalToPay, total, isPaymentModalOpen, pendingQuickPay, cardFee]);
 
   // Valor passado na maquininha e valor líquido que a loja vai receber da Ton (uso interno)
   const hasParceladoSelected = useMemo(
@@ -5076,12 +5085,12 @@ export default function POS() {
           {/* Sprint Visual 5: mesmos 3 valores de sempre (itens/subtotal/
               total), só reorganizados em blocos — regra de quando
               mostrar Subtotal é a mesma de antes, não mudou. */}
-          <div className={`pos-fin-stats grid gap-2 ${Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <div className={`pos-fin-stats grid gap-2 ${Math.abs(cartItemsSubtotal - footerTotal) > 0.01 ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <div className="pos-fin-stat min-w-0">
               <p className="text-[9px] font-semibold text-blue-300 uppercase tracking-wide leading-none mb-1">Itens</p>
               <p className="text-lg font-bold text-white tabular-nums leading-none truncate">{totalItems}</p>
             </div>
-            {Math.abs(cartItemsSubtotal - (orderPreviouslyPaid > 0 ? totalToPay : total)) > 0.01 && (
+            {Math.abs(cartItemsSubtotal - footerTotal) > 0.01 && (
               <div className="pos-fin-stat min-w-0">
                 <p className="text-[9px] font-semibold text-blue-300 uppercase tracking-wide leading-none mb-1">Subtotal</p>
                 <p className="text-lg font-bold text-white tabular-nums leading-none truncate">{formatCurrency(cartItemsSubtotal)}</p>
@@ -5090,7 +5099,7 @@ export default function POS() {
             <div className="pos-fin-stat is-total min-w-0">
               <p className="text-[9px] font-semibold text-amber-300 uppercase tracking-wide leading-none mb-1">Total</p>
               <p className="text-2xl font-bold text-white tabular-nums leading-none truncate">
-                {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
+                {formatCurrency(footerTotal)}
               </p>
             </div>
           </div>
@@ -5160,7 +5169,7 @@ export default function POS() {
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <span className="pos-floating-total font-black text-lg tabular-nums tracking-tight">
-                {formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}
+                {formatCurrency(footerTotal)}
               </span>
               <span className="pos-floating-btn px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm active:scale-95 transition-transform">
                 Ver Venda <ArrowRight className="w-3.5 h-3.5" />
