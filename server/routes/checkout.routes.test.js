@@ -221,7 +221,7 @@ test('CONCORRÊNCIA — duas tentativas simultâneas de cancelar a mesma venda r
 
 test('F10 — confirmar um pedido pendente em venda não baixa de novo o que já estava reservado', async () => {
   // Estoque começa em 10. O pedido reserva 4 unidades na criação (como
-  // POS2.tsx confirmSaveOrder já faz hoje) — estoque cai pra 6. Ao
+  // o PDV faz ao salvar pedido) — estoque cai pra 6. Ao
   // confirmar o MESMO pedido como venda (mesmos 4 itens), o checkout não
   // pode baixar de novo: o servidor calcula o delta a partir do pedido
   // real no banco, nunca do stockChanges que o cliente monta comparando

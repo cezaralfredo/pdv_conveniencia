@@ -397,7 +397,6 @@ export type CompanySettings = {
   wholesalePriceLabel?: string;
   atacarejoPriceLabel?: string;
   atacarejoEnabled?: boolean; // false = esconde o campo Atacarejo no cadastro de produto
-  pdv2Enabled?: boolean; // false = esconde o PDV 2 do menu lateral
   repricePriceLabel?: string;
   debitoFeeType?: 'percent' | 'fixed';
   debitoFeeValue?: number;
@@ -631,7 +630,6 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   wholesalePriceLabel: 'Preço Unitário Atacado',
   atacarejoPriceLabel: 'Preço Atacarejo',
   atacarejoEnabled: true,
-  pdv2Enabled: true,
   repricePriceLabel: 'Repreço',
   debitoFeeType: 'percent',
   debitoFeeValue: 1.34,
@@ -873,9 +871,17 @@ export const getSaleCardFeeInfo = (
 
   cardGrossAmount = Math.round(cardGrossAmount * 100) / 100;
   const savedMachineFee = Number(sale.cardMachineFee) || 0;
+  // Venda anterior ao controle Ton (sem bandeira e sem taxa da máquina gravadas):
+  // não recalcula com a tabela atual — usa só a taxa que foi gravada na época.
+  // Assim relatórios e caixas de meses passados não mudam.
+  const isLegacySale = !sale.cardBrand && savedMachineFee <= 0;
   const machineFee = Math.round(
-    (savedMachineFee > 0 ? savedMachineFee : customerFee > 0 ? customerFee : computedMachineFee) * 100
+    (savedMachineFee > 0 ? savedMachineFee
+      : customerFee > 0 ? customerFee
+      : isLegacySale ? 0
+      : computedMachineFee) * 100
   ) / 100;
+  if (isLegacySale && machineFee === 0) primaryRatePct = 0;
   const netFromMachine = Math.max(0, Math.round((cardGrossAmount - machineFee) * 100) / 100);
   const saleNetTotal = Math.max(0, Math.round((total - machineFee) * 100) / 100);
 

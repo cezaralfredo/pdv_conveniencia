@@ -917,7 +917,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // F14: expande kits nos componentes reais — mesma regra do checkout/
         // cancelamento de venda. O estoque de um pedido pendente é reservado
         // (decrementado) na criação/edição do pedido já expandindo kits
-        // (ver POS2.tsx confirmSaveOrder), então a devolução precisa da
+        // (ver salvar pedido no POS.tsx), então a devolução precisa da
         // mesma expansão para devolver aos componentes certos.
         // Pedido que nunca reservou (catálogo/atacado/integrações) não tem
         // o que devolver — antes o cancelamento inflava o estoque.

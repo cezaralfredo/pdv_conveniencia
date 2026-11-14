@@ -19,7 +19,7 @@ import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { 
   Save, Upload, Store, CheckCircle2, Tags, Ruler, Plus, Trash2,
   Edit, Database, AlertTriangle, X, Download, Loader2, Users, Shield, Lock, UserPlus, ShieldCheck,
-  Eye, EyeOff, Zap, Globe, RefreshCcw, ExternalLink, CreditCard, Clock, Printer, Truck, MapPin, Navigation, Monitor
+  Eye, EyeOff, Zap, Globe, RefreshCcw, ExternalLink, CreditCard, Clock, Printer, Truck, MapPin, Navigation
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPhone, formatCpfCnpj, formatCurrencyInput, parseCurrency } from '@/lib/utils';
@@ -63,7 +63,6 @@ export default function Settings() {
   const [isDirty, setIsDirty] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [managerPasswordSaved, setManagerPasswordSaved] = useState(false);
-  const [isTogglingPdv2, setIsTogglingPdv2] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -2116,48 +2115,6 @@ export default function Settings() {
 
       {activeTab === 'sistema' && (
         <div className="space-y-6">
-          <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-gray-100">
-            <CardHeader className="border-b border-gray-100 pb-4 bg-gray-50/50">
-              <CardTitle className="text-lg flex items-center gap-2 text-gray-800">
-                <Monitor className="w-5 h-5" />
-                Menu
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-base font-semibold text-gray-900">Mostrar PDV 2 no menu</h3>
-                  <p className="text-sm text-gray-500 mt-1 max-w-xl">
-                    Desligado, a opção "PDV 2" some do menu lateral de todos os usuários. As vendas feitas nele continuam normais.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.pdv2Enabled !== false}
-                  disabled={isTogglingPdv2}
-                  onClick={async () => {
-                    // Salva na hora (esta aba não tem botão Salvar) — o menu atualiza em todos os terminais.
-                    const next = getCompanySettings().pdv2Enabled === false;
-                    setIsTogglingPdv2(true);
-                    try {
-                      const ok = await saveCompanySettings({ ...getCompanySettings(), pdv2Enabled: next });
-                      if (!ok) { toast.error('Não foi possível salvar. Tente novamente.'); return; }
-                      setSettings(s => ({ ...s, pdv2Enabled: next }));
-                      toast.success(next ? 'PDV 2 voltou a aparecer no menu.' : 'PDV 2 escondido do menu.');
-                    } finally {
-                      setIsTogglingPdv2(false);
-                    }
-                  }}
-                  className={`relative shrink-0 w-12 h-7 rounded-full transition-colors disabled:opacity-60 ${settings.pdv2Enabled !== false ? 'bg-mr-red' : 'bg-gray-300'}`}
-                  title={settings.pdv2Enabled !== false ? 'Visível no menu — clique pra esconder' : 'Escondido do menu — clique pra mostrar'}
-                >
-                  <span className={`absolute top-1 left-1 w-5 h-5 bg-white rounded-full shadow transition-transform ${settings.pdv2Enabled !== false ? 'translate-x-5' : ''}`} />
-                </button>
-              </div>
-            </CardContent>
-          </Card>
-
           <Card className="rounded-[20px] border border-[#e7e5df] bg-white overflow-hidden border border-blue-100">
             <CardHeader className="border-b border-blue-100 pb-4 bg-blue-50/30">
               <CardTitle className="text-lg flex items-center gap-2 text-blue-700">

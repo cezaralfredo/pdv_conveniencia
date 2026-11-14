@@ -209,7 +209,14 @@ export async function applyMigrations(prisma) {
     await prisma.$executeRawUnsafe(
       `UPDATE "CompanySettings"
        SET "cardFeesConfig" = $1,
-           "passCardFeeToCustomer" = COALESCE("passCardFeeToCustomer", false),
+           -- Loja que já tinha alguma taxa configurada cobrava a taxa do cliente
+           -- (era o único comportamento antes do Ton): mantém o repasse ligado.
+           -- No Postgres o SET enxerga os valores ANTIGOS da linha.
+           "passCardFeeToCustomer" = (
+             COALESCE("debitoFeeValue", 0) > 0 OR
+             COALESCE("creditoFeeValue", 0) > 0 OR
+             COALESCE("parceladoFeeValue", 0) > 0
+           ),
            "debitoFeeType" = 'percent',
            "debitoFeeValue" = CASE WHEN COALESCE("debitoFeeValue", 0) = 0 THEN 1.34 ELSE "debitoFeeValue" END,
            "creditoFeeType" = 'percent',

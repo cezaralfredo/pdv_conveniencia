@@ -35,7 +35,7 @@ export default function POS() {
   const handleExitPdv = () => {
     const firstAllowed = SIDEBAR_GROUPS
       .flatMap(g => g.items)
-      .find(item => !item.comingSoon && !item.external && item.path !== '/painel/pdv' && item.path !== '/painel/pdv2' && hasPermission(item.permission));
+      .find(item => !item.comingSoon && !item.external && item.path !== '/painel/pdv' && hasPermission(item.permission));
     navigate(firstAllowed?.path || '/painel');
   };
   const [products, setProducts] = useState<Product[]>(() => getProducts());
@@ -192,16 +192,33 @@ export default function POS() {
   );
   const hasFeePassThrough = passFeeToCustomer || feeBearingTotal > 0;
 
-  const extractCustomerFeeFromGross = (gross: number, method: string): number => {
-    if (!isCardMethod(method) || gross <= 0 || !hasFeePassThrough) return 0;
+  // Taxa repassada que vem embutida no valor `gross` de UMA forma de cartão.
+  // `pool` = quanto do valor do cigarro ainda não foi coberto por outra forma
+  // de cartão — assim, com dois cartões, a taxa do cigarro é cobrada uma vez só.
+  // Devolve a taxa e quanto do pool essa forma consumiu.
+  const customerFeeForLeg = (gross: number, method: string, pool: number): { fee: number; used: number } => {
+    if (!isCardMethod(method) || gross <= 0 || !hasFeePassThrough) return { fee: 0, used: 0 };
     if (passFeeToCustomer) {
-      return extractCardFeeFromGross(gross, method, companySettings, cardFeeOpts);
+      const fee = extractCardFeeFromGross(gross, method, companySettings, cardFeeOpts);
+      return { fee, used: roundCurrency(gross - fee) };
     }
-    const maxCigFee = computeCardFee(feeBearingTotal, method, companySettings, cardFeeOpts);
-    if (gross >= feeBearingTotal + maxCigFee - 0.005) {
-      return maxCigFee;
-    }
-    return extractCardFeeFromGross(gross, method, companySettings, cardFeeOpts);
+    if (pool <= 0.005) return { fee: 0, used: 0 };
+    const maxCigFee = computeCardFee(pool, method, companySettings, cardFeeOpts);
+    if (gross >= pool + maxCigFee - 0.005) return { fee: maxCigFee, used: pool };
+    const fee = extractCardFeeFromGross(gross, method, companySettings, cardFeeOpts);
+    return { fee, used: roundCurrency(gross - fee) };
+  };
+
+  // Percorre as formas na ordem, consumindo o pool do cigarro.
+  // `fees[i]` = taxa repassada embutida na forma i; `poolLeft` = cigarro ainda sem taxa.
+  const walkCardLegs = (entries: Array<{ method: string; amount: string }>) => {
+    let pool = feeBearingTotal;
+    const fees = entries.map(e => {
+      const r = customerFeeForLeg(parseCurrency(e.amount), e.method, pool);
+      pool = Math.max(0, roundCurrency(pool - r.used));
+      return r.fee;
+    });
+    return { fees, poolLeft: pool };
   };
 
   // Taxa somada ao total cobrado do cliente (geral ou somente sobre o cigarro)
@@ -211,11 +228,7 @@ export default function POS() {
       const activeMethod = paymentEntries[0]?.method || paymentMethod;
       return feeBearingTotal > 0 ? computeCardFee(feeBearingTotal, activeMethod, companySettings, cardFeeOpts) : 0;
     }
-    return roundCurrency(paymentEntries.reduce((s, e) => {
-      const amt = parseCurrency(e.amount);
-      if (amt <= 0) return s;
-      return s + extractCustomerFeeFromGross(amt, e.method);
-    }, 0));
+    return roundCurrency(walkCardLegs(paymentEntries).fees.reduce((s, f) => s + f, 0));
   }, [hasFeePassThrough, isSplitPayment, paymentEntries, paymentMethod, feeBearingTotal, companySettings, cardFeeOpts, passFeeToCustomer]);
 
   const cardMachineFee = useMemo(() => {
@@ -223,11 +236,11 @@ export default function POS() {
       const activeMethod = paymentEntries[0]?.method || paymentMethod;
       return computeCardFee(netSaleBase > 0 ? netSaleBase : baseTotal, activeMethod, companySettings, cardFeeOpts);
     }
-    return roundCurrency(paymentEntries.reduce((s, e) => {
+    const { fees } = walkCardLegs(paymentEntries);
+    return roundCurrency(paymentEntries.reduce((s, e, i) => {
       const amt = parseCurrency(e.amount);
       if (amt <= 0) return s;
-      const embeddedFee = extractCustomerFeeFromGross(amt, e.method);
-      const legBase = Math.max(0, amt - embeddedFee);
+      const legBase = Math.max(0, amt - fees[i]);
       return s + computeCardFee(legBase, e.method, companySettings, cardFeeOpts);
     }, 0));
   }, [paymentEntries, isSplitPayment, netSaleBase, baseTotal, paymentMethod, companySettings, cardFeeOpts, passFeeToCustomer, feeBearingTotal]);
@@ -287,10 +300,11 @@ export default function POS() {
 
   // Quanto cobrar numa forma para cobrir `base` — cartão com a taxa embutida
   // quando `passFeeToCustomer` estiver ativo OU quando houver cigarro no carrinho.
-  const grossChargeFor = (method: string, base: number) => {
+  // `cigPool` = cigarro ainda sem taxa (padrão: o cigarro todo, forma única).
+  const grossChargeFor = (method: string, base: number, cigPool: number = feeBearingTotal) => {
     if (base <= 0) return 0;
     if (!hasFeePassThrough || !isCardMethod(method)) return roundCurrency(base);
-    const feeBase = passFeeToCustomer ? base : Math.min(base, feeBearingTotal);
+    const feeBase = passFeeToCustomer ? base : Math.min(base, cigPool);
     const fee = feeBase > 0 ? computeCardFee(feeBase, method, companySettings, cardFeeOpts) : 0;
     return roundCurrency(base + fee);
   };
@@ -298,14 +312,14 @@ export default function POS() {
   // Base restante a cobrir (sem taxa), considerando o que já foi digitado
   // (cada forma com valor cobre valor − taxa da própria forma quando há repasse)
   const remainingBaseToCover = () => {
+    const { fees } = walkCardLegs(paymentEntries);
     let baseCovered = paymentEntries.reduce((s, e, i) => {
       let amt = parseCurrency(e.amount);
       if (amt <= 0 && e.method === 'Dinheiro' && i === 0 && parseCurrency(amountReceived) > 0) {
         amt = parseCurrency(amountReceived);
       }
       if (amt <= 0) return s;
-      const embeddedFee = extractCustomerFeeFromGross(amt, e.method);
-      return s + (amt - embeddedFee);
+      return s + (amt - fees[i]);
     }, 0);
     return roundCurrency(baseTotal - usedCredit - orderPreviouslyPaid - baseCovered);
   };
@@ -316,18 +330,19 @@ export default function POS() {
     if (!hasFeePassThrough || !cardFeeConfig(method)) return 0;
     const remainingBase = remainingBaseToCover();
     if (remainingBase <= 0.005) return 0;
-    return grossChargeFor(method, remainingBase);
+    return grossChargeFor(method, remainingBase, walkCardLegs(paymentEntries).poolLeft);
   };
 
   const calculateSecondLegAmount = (method2: string, amount1Str: string) => {
     const val1 = parseCurrency(amount1Str);
     const m1 = paymentEntries[0]?.method || 'Pix';
-    const fee1 = isCardMethod(m1) ? extractCustomerFeeFromGross(val1, m1) : 0;
-    const base1 = Math.max(0, val1 - fee1);
+    const leg1 = customerFeeForLeg(val1, m1, feeBearingTotal);
+    const base1 = Math.max(0, val1 - leg1.fee);
     const netTotalBase = Math.max(0, baseTotal - usedCredit - orderPreviouslyPaid);
     const remainingBase = Math.max(0, netTotalBase - base1);
     if (remainingBase <= 0.005) return 0;
-    return hasFeePassThrough && cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase) : remainingBase;
+    const poolAfter1 = Math.max(0, roundCurrency(feeBearingTotal - leg1.used));
+    return hasFeePassThrough && cardFeeConfig(method2) ? grossChargeFor(method2, remainingBase, poolAfter1) : remainingBase;
   };
 
   // Compat setters used throughout the component
@@ -2263,7 +2278,8 @@ export default function POS() {
         // O troco sai da parte em Dinheiro — o caixa registra só o líquido.
         // Se o troco vira crédito do cliente, o dinheiro fica no caixa.
         let changeLeft = addChangeAsCredit ? 0 : splitCashChange;
-        for (const entry of activeEntries) {
+        const { fees: legFees } = walkCardLegs(activeEntries);
+        for (const [legIdx, entry] of activeEntries.entries()) {
           let amt = parseCurrency(entry.amount);
           if (amt <= 0) continue;
           if (entry.method === 'Dinheiro' && changeLeft > 0) {
@@ -2273,7 +2289,7 @@ export default function POS() {
             if (amt <= 0) continue;
           }
           const net = isCardMethod(entry.method) && hasFeePassThrough
-            ? roundCurrency(amt - extractCustomerFeeFromGross(amt, entry.method))
+            ? roundCurrency(amt - legFees[legIdx])
             : amt;
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${entry.method}`, date: new Date().toISOString(), registerId: activeRegister.id, paymentMethod: entry.method });
         }

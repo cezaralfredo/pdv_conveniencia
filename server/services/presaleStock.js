@@ -1,5 +1,5 @@
 // Um pedido (Presale) "reservou" estoque quando o estoque dos itens dele já
-// foi baixado ao salvar o pedido. Só o PDV faz isso (POS/POS2 ajustam o
+// foi baixado ao salvar o pedido. Só o PDV faz isso (o POS ajusta o
 // estoque antes de gravar o pedido). Pedido que chega de fora — catálogo,
 // atacado, iFood, Zé — é gravado sem mexer no estoque.
 //

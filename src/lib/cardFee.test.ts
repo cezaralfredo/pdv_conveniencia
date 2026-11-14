@@ -105,6 +105,14 @@ test('Ton 6.000 a 10.000 (Recebe na hora) — Visa/Master e Elo/Amex (Débito, C
   assert.equal(saleInfo.passedToCustomer, false);
   assert.equal(saleInfo.machineFee, 3.31);
   assert.equal(saleInfo.netFromMachine, 96.69);
+
+  // Venda antiga (antes do controle Ton: sem bandeira nem taxa da máquina gravadas)
+  // não é recalculada com a tabela atual — vale só a taxa gravada na época.
+  const legacyNoFee = getSaleCardFeeInfo({ total: 100, paymentMethod: 'Crédito', cardFee: 0 }, tonSettings);
+  assert.equal(legacyNoFee.machineFee, 0);
+  assert.equal(legacyNoFee.netFromMachine, 100);
+  const legacyWithFee = getSaleCardFeeInfo({ total: 103.09, paymentMethod: 'Crédito', cardFee: 3.09 }, tonSettings);
+  assert.equal(legacyWithFee.machineFee, 3.09);
 });
 
 test('Cigarro (Carteira e Unidade) — sempre cobra taxa de cartão no Débito e Crédito mesmo com repasse geral desligado', () => {

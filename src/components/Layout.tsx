@@ -165,13 +165,9 @@ export default function Layout() {
   // Flat list for mobile menu and topbar title — excludes coming-soon items
   const allNavItems = useMemo(() =>
     SIDEBAR_GROUPS.flatMap(g =>
-      g.items.filter(item =>
-        !item.comingSoon && hasPermission(item.permission) &&
-        // PDV 2 pode ser desligado em Configurações → Sistema
-        (item.id !== 'pdv2' || companySettings?.pdv2Enabled !== false),
-      ),
+      g.items.filter(item => !item.comingSoon && hasPermission(item.permission)),
     ),
-  [currentUser, companySettings?.pdv2Enabled]);
+  [currentUser]);
 
   // Título do topo: o item do menu com o endereço MAIS específico que bate
   // com a página. Antes pegava o primeiro que batia — e "/painel" (Início)

@@ -42,7 +42,6 @@ const Dashboard = lazyPage(() => import('./pages/Dashboard'));
 const Products = lazyPage(() => import('./pages/Products'));
 const PriceLabels = lazyPage(() => import('./pages/PriceLabels'));
 const POS = lazyPage(() => import('./pages/POS'));
-const POS2 = lazyPage(() => import('./pages/POS2'));
 const Customers = lazyPage(() => import('./pages/Customers'));
 const Cashier = lazyPage(() => import('./pages/Cashier'));
 const Reports = lazyPage(() => import('./pages/Reports'));
@@ -236,7 +235,8 @@ export default function App() {
         <Route path="/painel" element={<PrivateRoute><Layout /></PrivateRoute>}>
           <Route index element={<PrivateRoute permission="dashboard">{wrap(<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>)}</PrivateRoute>} />
           <Route path="pdv" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS /></Suspense>)}</PrivateRoute>} />
-          <Route path="pdv2" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><POS2 /></Suspense>)}</PrivateRoute>} />
+          {/* PDV 2 foi removido — link antigo/favorito cai no PDV normal */}
+          <Route path="pdv2" element={<Navigate to="/painel/pdv" replace />} />
           <Route path="produtos" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><Products /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos/etiquetas" element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><PriceLabels /></Suspense>)}</PrivateRoute>} />
           <Route path="produtos/novo"element={<PrivateRoute permission="produtos">{wrap(<Suspense fallback={<PageLoader />}><ProductForm /></Suspense>)}</PrivateRoute>} />
