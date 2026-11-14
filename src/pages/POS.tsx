@@ -3013,28 +3013,23 @@ export default function POS() {
             >
               <div className="px-4 pb-4 space-y-4">
                 {cardMachineFee > 0 && (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/60 px-3 py-2 space-y-1 text-xs">
-                    <div className="flex justify-between items-center">
-                      <span className="text-emerald-200 font-semibold">
-                        Taxa Ton ({activeCardRateInfo.brandLabel}
-                        {hasParceladoSelected ? ` · ${cardInstallments}x` : ''} · {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%)
+                  <div className="pos-ton-card">
+                    <div className="pos-ton-toolbar">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--pos-muted)' }}>
+                        Ton · {activeCardRateInfo.brandLabel}{hasParceladoSelected ? ` (${cardInstallments}x)` : ''}
                       </span>
-                      <span className="text-red-300 font-bold">− {formatCurrency(cardMachineFee)}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-emerald-300 font-black uppercase text-[10px] tracking-wide">
-                        Você recebe da máquina:
-                      </span>
-                      <span className="text-emerald-400 font-black text-sm tabular-nums">
-                        {formatCurrency(netFromMachine)}
+                      <span className="pos-ton-rate-pill">
+                        Taxa {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%
                       </span>
                     </div>
-                    {cardFee > 0 && (
-                      <div className="flex justify-between items-center pt-1 border-t border-emerald-500/20 text-[11px] text-amber-300 font-semibold">
-                        <span>Taxa repassada ao cliente:</span>
-                        <span>+ {formatCurrency(cardFee)}</span>
-                      </div>
-                    )}
+                    <div className="pos-ton-summary">
+                      <span className="pos-ton-fee">
+                        Taxa: <strong>−{formatCurrency(cardMachineFee)}</strong>
+                      </span>
+                      <span className="pos-ton-net">
+                        Recebe: <strong>{formatCurrency(netFromMachine)}</strong>
+                      </span>
+                    </div>
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-3">
@@ -5345,64 +5340,58 @@ export default function POS() {
                 {(cardFee > 0) && (
                   <p className="text-[11px] text-purple-300 font-semibold mt-0.5">Taxa {isSplitPayment ? 'cartão' : paymentMethod} (repassada): +{formatCurrency(cardFee)}</p>
                 )}
-                {cardMachineFee > 0 && (
-                  <div className="mt-1.5 mx-auto max-w-sm rounded-xl bg-emerald-950/80 border border-emerald-500/40 px-3 py-1.5 text-left">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-emerald-200 font-semibold">
-                        Taxa Ton ({activeCardRateInfo.brandLabel}{hasParceladoSelected ? ` · ${cardInstallments}x` : ''} · {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%): <b className="text-red-300">−{formatCurrency(cardMachineFee)}</b>
-                      </span>
-                      <span className="text-emerald-300 font-black">
-                        Recebe: <b className="text-emerald-400 text-xs">{formatCurrency(netFromMachine)}</b>
-                      </span>
+                {paymentEntries.some(e => e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') && (
+                  <div className="pos-ton-card">
+                    <div className="pos-ton-toolbar">
+                      <div className="pos-ton-seg">
+                        {([
+                          { id: 'visa_master' as CardBrandId, label: 'Visa / Master' },
+                          { id: 'elo_amex' as CardBrandId, label: 'Elo / Amex' },
+                        ]).map(b => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setCardBrand(b.id)}
+                            className={`pos-ton-seg-btn ${cardBrand === b.id ? 'is-active' : ''}`}
+                          >
+                            {b.label}
+                          </button>
+                        ))}
+                      </div>
+                      {paymentEntries.some(e => e.method === 'Crédito Parcelado') ? (
+                        <select
+                          value={cardInstallments}
+                          onChange={e => setCardInstallments(Number(e.target.value) || 2)}
+                          className="pos-ton-select"
+                        >
+                          {Array.from({ length: 20 }, (_, i) => i + 2).map(n => {
+                            const rInfo = getCardFeeRateInfo('Crédito Parcelado', companySettings, { brand: cardBrand, installments: n });
+                            return (
+                              <option key={n} value={n}>
+                                {n}x ({rInfo.val.toFixed(2).replace('.', ',')}%)
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : (
+                        <span className="pos-ton-rate-pill">
+                          Taxa {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%
+                        </span>
+                      )}
                     </div>
+                    {cardMachineFee > 0 && (
+                      <div className="pos-ton-summary">
+                        <span className="pos-ton-fee">
+                          Taxa Ton: <strong>−{formatCurrency(cardMachineFee)}</strong>
+                        </span>
+                        <span className="pos-ton-net">
+                          Você recebe: <strong>{formatCurrency(netFromMachine)}</strong>
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-
-              {/* Seletor rápido de Bandeira Ton e Parcelas (visível quando há forma de cartão ativa) */}
-              {paymentEntries.some(e => e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') && (
-                <div className="px-3.5 py-2 bg-blue-900/60 border-t border-blue-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-300">Bandeira:</span>
-                    {([
-                      { id: 'visa_master' as CardBrandId, label: 'Visa / Master' },
-                      { id: 'elo_amex' as CardBrandId, label: 'Elo / Amex' },
-                    ]).map(b => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setCardBrand(b.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all ${
-                          cardBrand === b.id
-                            ? 'bg-emerald-500 text-zinc-950 shadow-xs'
-                            : 'bg-blue-950/70 text-blue-200 hover:bg-blue-950 border border-blue-700'
-                        }`}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
-                  {paymentEntries.some(e => e.method === 'Crédito Parcelado') && (
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">Parcelas:</span>
-                      <select
-                        value={cardInstallments}
-                        onChange={e => setCardInstallments(Number(e.target.value) || 2)}
-                        className="h-7 px-2 rounded-lg bg-blue-950 border border-amber-400/60 text-amber-200 text-xs font-black outline-none"
-                      >
-                        {Array.from({ length: 20 }, (_, i) => i + 2).map(n => {
-                          const rInfo = getCardFeeRateInfo('Crédito Parcelado', companySettings, { brand: cardBrand, installments: n });
-                          return (
-                            <option key={n} value={n}>
-                              {n}x ({rInfo.val.toFixed(2).replace('.', ',')}%)
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {renderCustomerCredit('modal')}
 
