@@ -12,7 +12,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Tag } from '@/components/ui/tag';
 import { Label } from '@/components/ui/label';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit, ArrowLeft, ArrowRight, User, Truck, Percent, Keyboard } from 'lucide-react';
+import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit, ArrowLeft, ArrowRight, User, Truck, Percent, Keyboard, ClipboardList } from 'lucide-react';
+import { PosOrdersDrawer } from '@/components/PosOrdersDrawer';
+import { loadHistoricalData } from '@/store/data';
+
+const ORDERS_SYNC_EVENTS = ['ordersUpdated'];
+const OPEN_ORDER_STATUS = ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'];
+const countOpenOrders = () => getOrders().filter(o => OPEN_ORDER_STATUS.includes(o.status)).length;
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId, isSimpleProduct, shouldConfirmQuickPay, matchesSearch } from '@/lib/utils';
@@ -617,7 +623,29 @@ export default function POS() {
     setCompanySettings(getCompanySettings());
 
     if (location.state?.editOrder) {
-      const order = location.state.editOrder as Order;
+      applyOrderToPos(location.state.editOrder as Order);
+      // Clear state
+      window.history.replaceState({}, document.title);
+    } else if (location.state?.importCart) {
+      setCart(cloneCartItemsWithFreshIds(location.state.importCart as SaleItem[]));
+      window.history.replaceState({}, document.title);
+    } else if (location.state?.tradeFromSale) {
+      const sale = location.state.tradeFromSale as Sale;
+      setCart(cloneCartItemsWithFreshIds(sale.items));
+      setTradeFromSaleId(sale.id);
+      setTradeApprovalToken(location.state.managerApprovalToken);
+      setTradeOriginalTotal(sale.total);
+      if (sale.customerId) setSelectedCustomer(sale.customerId);
+      const tradeName = (sale as any).customerName || '';
+      if (tradeName) setCustomerName(tradeName);
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
+
+  // Carrega um pedido no PDV para finalizar/editar — usado ao vir da tela de
+  // Pedidos (location.state.editOrder) e pela gaveta "Pedidos" do próprio PDV.
+  function applyOrderToPos(order: Order) {
+    {
       setCart(cloneCartItemsWithFreshIds(order.items));
       // Pedido do catálogo/atacado não reservou nada — não há o que somar
       setEditingOrderItems(orderReservesStock(order) ? (order.items || []) : []);
@@ -662,23 +690,28 @@ export default function POS() {
       } else {
         setOrderPreviousPaymentsLabel('');
       }
-      // Clear state
-      window.history.replaceState({}, document.title);
-    } else if (location.state?.importCart) {
-      setCart(cloneCartItemsWithFreshIds(location.state.importCart as SaleItem[]));
-      window.history.replaceState({}, document.title);
-    } else if (location.state?.tradeFromSale) {
-      const sale = location.state.tradeFromSale as Sale;
-      setCart(cloneCartItemsWithFreshIds(sale.items));
-      setTradeFromSaleId(sale.id);
-      setTradeApprovalToken(location.state.managerApprovalToken);
-      setTradeOriginalTotal(sale.total);
-      if (sale.customerId) setSelectedCustomer(sale.customerId);
-      const tradeName = (sale as any).customerName || '';
-      if (tradeName) setCustomerName(tradeName);
-      window.history.replaceState({}, document.title);
     }
-  }, [location.state]);
+  }
+
+  // Gaveta "Pedidos" (F6): carregar um pedido em aberto direto no PDV.
+  const [isOrdersDrawerOpen, setIsOrdersDrawerOpen] = useState(false);
+  const [openOrdersCount, setOpenOrdersCount] = useState(countOpenOrders);
+  useEffect(() => {
+    void loadHistoricalData(['orders']).then(() => setOpenOrdersCount(countOpenOrders()));
+  }, []);
+  useDataSync(ORDERS_SYNC_EVENTS, () => setOpenOrdersCount(countOpenOrders()));
+  const loadOrderFromDrawer = (order: Order) => {
+    if (cart.length > 0 && editingOrderId !== order.id) {
+      const ok = window.confirm('Já existe uma venda em andamento no PDV. Trocar pelo pedido escolhido? Os itens atuais serão descartados.');
+      if (!ok) return;
+    }
+    resetPOS();
+    setEditingOrderItems([]);
+    setIsPaymentModalOpen(false);
+    applyOrderToPos(order);
+    setIsOrdersDrawerOpen(false);
+    setTimeout(() => document.getElementById('pos-search-input')?.focus(), 80);
+  };
 
   // Fontes do visual do PDV (as mesmas do catálogo público)
   useEffect(() => {
@@ -823,6 +856,15 @@ export default function POS() {
 
   // Global Keyboard Shortcuts — ref atualizado a cada render; listener registrado uma única vez
   keyboardHandlerRef.current = (e: KeyboardEvent) => {
+    // F6: abre/fecha a gaveta de Pedidos. Com ela aberta, os outros atalhos
+    // do PDV ficam desligados (a gaveta trata o próprio Esc).
+    if (e.key === 'F6') {
+      e.preventDefault();
+      if (!isPaymentModalOpen && !selectedProductForAdd) setIsOrdersDrawerOpen(v => !v);
+      return;
+    }
+    if (isOrdersDrawerOpen) return;
+
     // F2: Focus Search
     if (e.key === 'F2') {
       e.preventDefault();
@@ -3484,6 +3526,17 @@ export default function POS() {
 
         {/* Filtro de cervejas do topo removido (nov/2026, pedido do Rafael) —
             a busca fica com a largura toda. No celular os chips continuam. */}
+        <button
+          type="button"
+          onClick={() => setIsOrdersDrawerOpen(true)}
+          className="pos-orders-btn"
+          title="Pedidos em aberto (F6)"
+        >
+          <ClipboardList className="w-4 h-4" />
+          <span>Pedidos</span>
+          {openOrdersCount > 0 && <b>{openOrdersCount}</b>}
+          <kbd>F6</kbd>
+        </button>
         <span className="pos-register-state"><i className={currentRegister ? 'open' : ''}/>{currentRegister ? 'Caixa aberto' : 'Caixa fechado'}</span>
         {!currentRegister && (
           <Button variant="outline" size="sm" onClick={() => navigate('/painel/caixa')}
@@ -5047,6 +5100,10 @@ export default function POS() {
                 <span className="text-xs text-blue-200">Cancelar Venda</span>
               </div>
               <div className="flex items-center gap-2">
+                <kbd className="text-[10px] bg-blue-950 border border-blue-600 text-amber-300 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">F6</kbd>
+                <span className="text-xs text-blue-200">Pedidos</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <kbd className="text-[10px] bg-blue-950 border border-blue-600 text-amber-300 px-1.5 py-0.5 rounded font-semibold shrink-0 w-12 text-center">Ctrl+D</kbd>
                 <span className="text-xs text-blue-200">Desconto</span>
               </div>
@@ -5207,6 +5264,14 @@ export default function POS() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Gaveta de pedidos em aberto (F6) */}
+      <PosOrdersDrawer
+        open={isOrdersDrawerOpen}
+        onClose={() => setIsOrdersDrawerOpen(false)}
+        onLoad={loadOrderFromDrawer}
+        currentOrderId={editingOrderId}
+      />
 
       {/* Modal: forma de pagamento ao Salvar Pedido */}
       <AnimatePresence>

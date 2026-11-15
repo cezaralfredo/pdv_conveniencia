@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale, fetchCancelledOrders, isManagerialRole, type CancelledOrder } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -8,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package, Copy, Download, Image as ImageIcon
+  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package, MessageCircle, Image as ImageIcon
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput, matchesSearch } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
@@ -16,10 +15,7 @@ import { motion, AnimatePresence } from 'motion/react';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
-import html2canvas from 'html2canvas';
-import { toPng } from 'html-to-image';
-import { isNativeApp, canShareNatively, shareFileNatively } from '@/lib/nativeShare';
-import { getElectronAPI } from '@/lib/electronBridge';
+import { OrderReceiptBody, useOrderShare } from '@/components/OrderShare';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
 
@@ -27,236 +23,6 @@ import { toast } from 'sonner';
 const isPending = (status: string) =>
   ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'].includes(status);
 
-// O html2canvas (usado no botão Compartilhar) às vezes desenha texto/bordas
-// na posição errada — o traço de uma borda (ou até o próprio texto) sai
-// deslocado, atravessando a linha em vez de ficar embaixo/em cima dela.
-// Testado exaustivamente (dashed, solid, anexado, em <div> separado,
-// <img>/SVG, e até desenhando a linha manualmente no canvas com
-// getBoundingClientRect() real do navegador): NENHUMA variação de linha
-// fina foi confiável — o comportamento varia até entre execuções
-// idênticas (divergência do motor de renderização do html2canvas,
-// agravada em ambientes com Chromium diferente do usado em teste). A
-// única coisa que se mostrou 100% estável foi preenchimento de fundo
-// (background-color) cobrindo a altura real do bloco — mesmo que o
-// html2canvas erre a altura por alguns pixels, um preenchimento não cria
-// uma linha visível cortando texto. Por isso o comprovante não usa mais
-// nenhuma borda: divisores de seção são uma div vazia com fundo preto, e
-// a lista de itens usa fundo listrado (zebra) em vez de linha por item.
-function SolidDivider({ spacing = 4 }: { spacing?: number }) {
-  return <div style={{ height: '2px', backgroundColor: '#000', margin: `${spacing}px 0` }} />;
-}
-
-function base64ToBlob(base64: string, mime: string): Blob {
-  const byteChars = atob(base64);
-  const byteNumbers = new Array(byteChars.length);
-  for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
-  return new Blob([new Uint8Array(byteNumbers)], { type: mime });
-}
-
-// Conteúdo do comprovante, compartilhado entre o bloco de impressão (window.print)
-// e a cópia renderizada via portal para captura em imagem (compartilhar no WhatsApp).
-function OrderReceiptBody({
-  order,
-  companySettings,
-  customers,
-  resolveItemData,
-  displayNumber,
-}: {
-  order: Order;
-  companySettings: CompanySettings | null;
-  customers: Customer[];
-  resolveItemData: (item: any) => any;
-  displayNumber?: string;
-}) {
-  const receiptNum = displayNumber || (order.orderNumber != null && Number(order.orderNumber) > 0 ? String(order.orderNumber) : order.id.slice(-8).toUpperCase());
-  return (
-    <>
-      <div className="text-center text-[10px] font-bold uppercase pb-1">
-        <p>Comprovante de Pedido</p>
-        <p>Nao e Documento Fiscal</p>
-      </div>
-      <SolidDivider spacing={3} />
-
-      <div className="text-center mb-2 pb-1">
-        <h1 className="font-bold text-[16px] uppercase">{companySettings?.name || 'Distribuidora'}</h1>
-        {companySettings?.subtitle && <p className="text-[12px] font-bold uppercase">{companySettings.subtitle}</p>}
-        <p className="uppercase text-[12px] font-bold">{companySettings?.address || ''}</p>
-        {companySettings?.cnpj && companySettings.cnpj.replace(/\D/g, '') !== '' && (
-          <p className="text-[12px] font-bold">CNPJ: {companySettings.cnpj}</p>
-        )}
-        <p className="text-[12px] font-bold">WhatsApp: {companySettings?.phone || ''}</p>
-      </div>
-
-      <SolidDivider spacing={3} />
-      <div className="pt-1 pb-1 text-[11px] font-bold">
-        <p>No: {receiptNum}</p>
-        <p>Data: {new Date(order.date).toLocaleDateString('pt-BR')} {new Date(order.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
-        <p className="break-words">Cli: {(order.customerName || customers.find(c => c.id === order.customerId)?.name || 'Cliente Padrão').toUpperCase()}</p>
-        {(() => {
-          const phone = order.customerPhone
-            || customers.find(c => c.id === order.customerId)?.phone
-            || customers.find(c => c.name?.toLowerCase() === order.customerName?.toLowerCase())?.phone;
-          return phone ? <p>Tel: {phone}</p> : null;
-        })()}
-        {order.customerAddress && <p className="break-words">End: {order.customerAddress}</p>}
-        {order.source && <p>Origem: {order.source.toUpperCase()}</p>}
-      </div>
-
-      {/* Div/grid em vez de <table> (mais previsível pro html2canvas do que
-          border-collapse). Cabeçalho com fundo cinza e itens em zebra —
-          ver comentário de SolidDivider sobre por que não há linhas. */}
-      <SolidDivider spacing={2} />
-      <div style={{ fontSize: '11px', fontWeight: 'bold' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '10% 38% 14% 18% 20%', padding: '1px 0 4px', backgroundColor: '#e5e5e5' }}>
-          <div style={{ textAlign: 'left' }}>CÓD</div>
-          <div style={{ textAlign: 'left' }}>DESCRIÇÃO</div>
-          <div style={{ textAlign: 'center' }}>QT</div>
-          <div style={{ textAlign: 'right' }}>UNID</div>
-          <div style={{ textAlign: 'right' }}>TOTAL</div>
-        </div>
-        {order.items.map((rawItem, idx) => {
-          const item = resolveItemData(rawItem);
-          return (
-            <div
-              key={idx}
-              style={{ display: 'grid', gridTemplateColumns: '10% 38% 14% 18% 20%', alignItems: 'center', padding: '1px 0 4px', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
-            >
-              <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
-              <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
-              <div style={{ textAlign: 'center', padding: '0 2px' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</div>
-              <div style={{ textAlign: 'right', padding: '0 2px' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2).replace('.', ',')}</div>
-              <div style={{ textAlign: 'right', paddingLeft: '2px', fontWeight: 900 }}>{(item.price * item.quantity).toFixed(2).replace('.', ',')}</div>
-            </div>
-          );
-        })}
-      </div>
-      <SolidDivider spacing={4} />
-
-      <div className="pt-1">
-        {order.deliveryFee ? (
-          <div className="flex justify-between text-[11px] font-bold">
-            <span>TAXA ENTREGA:</span>
-            <span>{formatCurrency(order.deliveryFee)}</span>
-          </div>
-        ) : null}
-        {Number(order.discount) > 0 ? (
-          <div className="flex justify-between text-[11px] font-bold">
-            <span>DESCONTO:</span>
-            <span>- {formatCurrency(Number(order.discount))}</span>
-          </div>
-        ) : null}
-        {(order.cardFee || 0) > 0 ? (
-          <div className="flex justify-between text-[11px] font-bold">
-            <span>TAXA CARTÃO:</span>
-            <span>{formatCurrency(order.cardFee!)}</span>
-          </div>
-        ) : null}
-        {order.paymentMethod ? (
-          <div className="flex justify-between text-[11px] font-bold">
-            <span>PAGAMENTO:</span>
-            <span className="uppercase">{order.paymentMethod}</span>
-          </div>
-        ) : null}
-        {Number(order.usedCredit) > 0 ? (
-          <>
-            <div className="flex justify-between text-[11px] font-bold">
-              <span>SUBTOTAL:</span>
-              <span>{formatCurrency(order.total + Number(order.usedCredit))}</span>
-            </div>
-            <div className="flex justify-between text-[11px] font-bold">
-              <span>CRÉDITO DO CLIENTE:</span>
-              <span>- {formatCurrency(Number(order.usedCredit))}</span>
-            </div>
-          </>
-        ) : null}
-        <div className="flex justify-between font-black text-[14px] mt-1">
-          <span>{Number(order.usedCredit) > 0 ? 'TOTAL A PAGAR:' : 'TOTAL PEDIDO:'}</span>
-          <span>{formatCurrency(order.total)}</span>
-        </div>
-        {(() => {
-          const payments = order.payments || [];
-          const paidSoFar = payments.reduce((s, p) => s + (p.amount || 0), 0);
-          const hasPayments = payments.length > 0;
-          const isSplit = order.splitAmount1 != null && order.splitAmount2 != null;
-          const hasCashReceived = order.amountReceived != null && !isSplit;
-
-          if (!hasPayments && !isSplit && !hasCashReceived) return null;
-
-          const dueAtPreFinalizacao = Math.max(0, order.total - paidSoFar);
-          const remaining = Math.max(0, order.total - paidSoFar - (isSplit ? (order.splitAmount1! + order.splitAmount2!) : (hasCashReceived ? Math.min(order.amountReceived!, dueAtPreFinalizacao) : 0)));
-
-          return (
-            <>
-              <SolidDivider spacing={4} />
-              <div className="text-[11px] font-bold">
-                {/* Pagamentos parciais já recebidos (via botão "Receber") */}
-                {payments.map((p, idx) => (
-                  <div key={p.id || idx} className="flex justify-between">
-                    <span>PAGO ({(p.paymentMethod || 'PARCIAL').toUpperCase()}):</span>
-                    <span>{formatCurrency(p.amount)}</span>
-                  </div>
-                ))}
-
-                {/* Pagamento em 2 formas (quando pré-finalizado) */}
-                {isSplit && (() => {
-                  const parts = (order.paymentMethod || '').split(' + ');
-                  return (
-                    <>
-                      <div className="flex justify-between">
-                        <span>PAGO ({(parts[0] || '').toUpperCase()}):</span>
-                        <span>{formatCurrency(order.splitAmount1!)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>PAGO ({(parts[1] || '').toUpperCase()}):</span>
-                        <span>{formatCurrency(order.splitAmount2!)}</span>
-                      </div>
-                    </>
-                  );
-                })()}
-
-                {/* Pagamento em dinheiro com troco (quando pré-finalizado) */}
-                {hasCashReceived && (
-                  <>
-                    <div className="flex justify-between">
-                      <span>PAGO ({(order.paymentMethod || 'DINHEIRO').toUpperCase()}):</span>
-                      <span>{formatCurrency(order.amountReceived!)}</span>
-                    </div>
-                    {order.amountReceived! > dueAtPreFinalizacao && (
-                      <div className="flex justify-between font-black">
-                        <span>TROCO:</span>
-                        <span>{formatCurrency(order.amountReceived! - dueAtPreFinalizacao)}</span>
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {/* Linha de saldo restante ou Quitado */}
-                <SolidDivider spacing={3} />
-                <div className="flex justify-between font-black text-[12px]">
-                  <span>{remaining <= 0.009 ? 'STATUS:' : 'RESTANTE A PAGAR:'}</span>
-                  <span>{remaining <= 0.009 ? 'QUITADO' : formatCurrency(remaining)}</span>
-                </div>
-              </div>
-            </>
-          );
-        })()}
-      </div>
-
-      {order.status === 'awaiting_confirmation' && (
-        <div className="flex justify-center mt-3">
-          <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>
-            <div style={{ fontSize: '16px', fontWeight: '900', letterSpacing: '2px', lineHeight: 1.1 }}>AGUARDANDO CONFIRMAÇÃO</div>
-          </div>
-        </div>
-      )}
-
-      <SolidDivider spacing={10} />
-      <div className="text-center pt-2 text-[12px] font-black">
-        <p>Obrigado pela preferência!</p>
-      </div>
-    </>
-  );
-}
 
 const SOURCE_LABEL: Record<string, string> = { catalog: 'Catálogo', atacado: 'Atacado', ifood: 'iFood', ze: 'Zé Delivery', pos: 'PDV', local: 'PDV' };
 
@@ -368,11 +134,8 @@ export default function Orders() {
   const [products, setProducts] = useState<any[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
-  const [sharingOrder, setSharingOrder] = useState<Order | null>(null);
-  const [sharingOrderId, setSharingOrderId] = useState<string | null>(null);
-  // Imagem do comprovante gerada pelo "Compartilhar": mostrada numa janela
-  // pra conferir, já copiada pra colar no WhatsApp.
-  const [sharePreview, setSharePreview] = useState<{ order: Order; blob: Blob; url: string; fileName: string; copied: boolean; native?: boolean } | null>(null);
+  // "Copiar imagem" do comprovante (+ janela de conferência e botão do WhatsApp)
+  const { handleShare, sharingOrderId, shareButtonLabel, shareUi } = useOrderShare();
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [receivingPayment, setReceivingPayment] = useState(false);
@@ -504,188 +267,6 @@ export default function Orders() {
     }, 100);
   };
 
-  // Gera a imagem PNG do comprovante (mesmo layout da impressão).
-  const renderShareImage = async (order: Order): Promise<Blob | null> => {
-    // Configurações da empresa podem ter mudado desde que a página montou
-    // (esta tela não escutava o evento de atualização) — busca na hora.
-    setCompanySettings(getCompanySettings());
-    setSharingOrder(order);
-    // Espera o layout assentar e a fonte Inter (carregada via Google Fonts
-    // com display=swap) trocar antes de capturar — sem isso o html2canvas
-    // às vezes captura no meio da troca de fonte e "rasura" as linhas.
-    await new Promise(resolve => setTimeout(resolve, 50));
-    if (document.fonts?.ready) await document.fonts.ready.catch(() => {});
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-
-    try {
-      const el = document.getElementById('printable-order-receipt-share');
-      if (!el) return null;
-
-      let blob: Blob | null = null;
-
-      // No Electron, tenta a captura nativa (Chromium real via BrowserWindow
-      // oculta + capturePage) primeiro — fidelidade visual total, sem as
-      // divergências de métrica de texto do html2canvas documentadas nesta
-      // investigação. É o MESMO html/styles do elemento, só muda como a
-      // imagem é gerada. No navegador e no Capacitor essa API não existe
-      // (getElectronAPI() retorna null ali), então cai direto pro html2canvas.
-      const electronAPI = getElectronAPI();
-      if (electronAPI?.captureReceiptPng) {
-        try {
-          const styleTexts: string[] = [];
-          for (const sheet of Array.from(document.styleSheets)) {
-            try {
-              const rules = Array.from((sheet as CSSStyleSheet).cssRules).map(r => r.cssText).join('\n');
-              styleTexts.push(rules);
-            } catch { /* stylesheet cross-origin, ignora */ }
-          }
-          const base64 = await electronAPI.captureReceiptPng(el.outerHTML, styleTexts.join('\n'));
-          if (base64) {
-            blob = base64ToBlob(base64, 'image/png');
-            if (import.meta.env.DEV) console.log('[handleShare] comprovante gerado via captura nativa do Electron');
-          } else if (import.meta.env.DEV) {
-            console.warn('[handleShare] captura nativa retornou vazio, caindo para html2canvas');
-          }
-        } catch (err) {
-          if (import.meta.env.DEV) console.warn('[handleShare] captura nativa falhou, caindo para html2canvas:', err);
-        }
-      }
-
-      // No navegador e no Capacitor (sem API do Electron), html-to-image é o
-      // método principal — usa <foreignObject> de SVG pra pedir pro próprio
-      // motor de renderização do navegador desenhar o DOM, em vez de
-      // reimplementar o layout/texto do zero como o html2canvas faz. Medido
-      // nesta investigação: elimina uma divergência de ~7px (linha de texto
-      // desenhada mais abaixo do que deveria) que o html2canvas introduzia
-      // de forma consistente e que nenhum ajuste de CSS conseguia corrigir.
-      if (!blob) {
-        try {
-          const dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', width: 320 });
-          blob = await (await fetch(dataUrl)).blob();
-          if (import.meta.env.DEV) console.log('[handleShare] comprovante gerado via html-to-image');
-        } catch (err) {
-          if (import.meta.env.DEV) console.warn('[handleShare] html-to-image falhou, caindo para html2canvas:', err);
-        }
-      }
-
-      // Último recurso: html2canvas, caso html-to-image também falhe por
-      // algum motivo (ex: navegador muito antigo sem suporte a foreignObject).
-      if (!blob) {
-        const canvas = await html2canvas(el, {
-          scale: 3,
-          width: 320,
-          windowWidth: 320,
-          backgroundColor: '#ffffff',
-          useCORS: true,
-          logging: false,
-        });
-        blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      }
-      return blob;
-    } finally {
-      setSharingOrder(null);
-    }
-  };
-
-  // Copia a imagem pra área de transferência (colar direto no WhatsApp com
-  // Ctrl+V). Recebe a Promise do blob: o ClipboardItem aceita uma Promise e
-  // assim a cópia começa ainda dentro do clique — se esperasse a imagem
-  // ficar pronta, o navegador podia recusar por não ser mais "ação do usuário".
-  const copyImageToClipboard = async (blob: Blob | Promise<Blob | null>): Promise<boolean> => {
-    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return false;
-    try {
-      const png = Promise.resolve(blob).then(b => {
-        if (!b) throw new Error('sem imagem');
-        return b.type === 'image/png' ? b : new Blob([b], { type: 'image/png' });
-      });
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const handleShare = async (order: Order) => {
-    if (sharingOrderId) return;
-    setSharingOrderId(order.id);
-    const fileName = `pedido-${getOrderNumber(order)}.png`;
-    try {
-      const blobPromise = renderShareImage(order);
-
-      // App Android (Capacitor): no WebView do app não há navigator.share,
-      // a cópia de imagem não funciona e o download não baixa. Usa o menu de
-      // compartilhar nativo (plugins Share + Filesystem, APK 1.0.4+).
-      if (isNativeApp()) {
-        const blob = await blobPromise;
-        if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
-        if (canShareNatively()) {
-          await shareFileNatively(blob, fileName, 'Comprovante de Pedido');
-          return;
-        }
-        // APK antigo, sem os plugins: mostra a imagem e pede pra atualizar
-        setSharePreview({ order, blob, url: URL.createObjectURL(blob), fileName, copied: false, native: true });
-        return;
-      }
-
-      // Navegador do celular: menu de compartilhar do próprio navegador
-      const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-      if (isTouch && navigator.share) {
-        const blob = await blobPromise;
-        if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
-        const file = new File([blob], fileName, { type: 'image/png' });
-        if (navigator.canShare?.({ files: [file] })) {
-          try {
-            await navigator.share({ files: [file], title: 'Comprovante de Pedido' });
-          } catch (err: any) {
-            if (err?.name !== 'AbortError') toast.error('Erro ao compartilhar o comprovante.');
-          }
-          return;
-        }
-        setSharePreview({ order, blob, url: URL.createObjectURL(blob), fileName, copied: false });
-        return;
-      }
-
-      // Computador: copia na hora e mostra a imagem pra conferir
-      const copiedPromise = copyImageToClipboard(blobPromise);
-      const blob = await blobPromise;
-      if (!blob) { toast.error('Erro ao gerar imagem do comprovante.'); return; }
-      const copied = await copiedPromise;
-      setSharePreview({ order, blob, url: URL.createObjectURL(blob), fileName, copied });
-    } catch (err) {
-      console.error('Erro ao gerar comprovante para compartilhar:', err);
-      toast.error('Erro ao gerar comprovante para compartilhar.');
-    } finally {
-      setSharingOrderId(null);
-    }
-  };
-
-  // No celular (app ou navegador) abre o menu de compartilhar; no computador copia
-  const shareButtonLabel = isNativeApp() || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && !!navigator.share)
-    ? 'Enviar imagem'
-    : 'Copiar imagem';
-
-  const closeSharePreview = () => {
-    setSharePreview(prev => {
-      if (prev) URL.revokeObjectURL(prev.url);
-      return null;
-    });
-  };
-
-  const downloadSharePreview = () => {
-    if (!sharePreview) return;
-    const a = document.createElement('a');
-    a.href = sharePreview.url;
-    a.download = sharePreview.fileName;
-    a.click();
-  };
-
-  const recopySharePreview = async () => {
-    if (!sharePreview) return;
-    const ok = await copyImageToClipboard(sharePreview.blob);
-    setSharePreview(prev => (prev ? { ...prev, copied: ok } : prev));
-    if (ok) toast.success('Imagem copiada. Cole no WhatsApp com Ctrl+V.');
-    else toast.error('O navegador não deixou copiar. Use Baixar e anexe no WhatsApp.');
-  };
 
   const openPaymentModal = (order: Order) => {
     const paidSoFar = (order.payments || []).reduce((s, p) => s + p.amount, 0);
@@ -1006,13 +587,13 @@ export default function Orders() {
                         </button>
                         <button
                           type="button"
-                          className="pg-iconbtn"
-                          title={sharingOrderId === order.id ? 'Gerando...' : shareButtonLabel}
-                          aria-label={shareButtonLabel}
+                          className="pg-iconbtn is-whatsapp"
+                          title={sharingOrderId === order.id ? 'Gerando...' : `${shareButtonLabel} do pedido para o WhatsApp`}
+                          aria-label={`${shareButtonLabel} do pedido para o WhatsApp`}
                           disabled={sharingOrderId === order.id}
-                          onClick={() => handleShare(order)}
+                          onClick={() => handleShare(order, getOrderNumber(order))}
                         >
-                          <ImageIcon />
+                          <MessageCircle />
                         </button>
                         <button type="button" className="pg-iconbtn" title="Editar no PDV" aria-label="Editar no PDV" onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
                           <Edit />
@@ -1400,7 +981,7 @@ export default function Orders() {
                     variant="outline"
                     className="flex-1 h-10 sm:h-11 rounded-xl text-xs sm:text-sm text-gray-600"
                     disabled={sharingOrderId === viewingOrder.id}
-                    onClick={() => handleShare(viewingOrder)}
+                    onClick={() => handleShare(viewingOrder, getOrderNumber(viewingOrder))}
                   >
                     <ImageIcon className="w-4 h-4 mr-1.5 sm:mr-2" />
                     {sharingOrderId === viewingOrder.id ? 'Gerando...' : shareButtonLabel}
@@ -1520,90 +1101,7 @@ export default function Orders() {
         )}
       </div>
 
-      {/* Cópia fora da árvore de layout (portal em document.body), usada só
-          para a captura de imagem do "Compartilhar" — o layout principal tem
-          containers com overflow/relative que recortavam o comprovante.
-          O wrapper externo (0x0, overflow hidden) esconde o conteúdo da tela
-          sem usar position:absolute com offset extremo — o html-to-image não
-          consegue capturar elementos deslocados pra fora da viewport com
-          left/top muito negativo (sai em branco), mas captura normalmente um
-          elemento dentro de um ancestral 0x0 com overflow:hidden. */}
-      {/* Pré-visualização do comprovante do "Copiar imagem" */}
-      {sharePreview && (
-        <div
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          onClick={closeSharePreview}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Imagem do comprovante"
-        >
-          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-[22px] bg-white" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3 border-b border-[#f0eee9] px-5 py-4">
-              <div className="min-w-0">
-                <h2 className="font-display text-[19px] font-extrabold text-zinc-900">Comprovante do pedido</h2>
-                <p className="truncate text-[13px] font-semibold text-stone-600">
-                  #{getOrderNumber(sharePreview.order)} · {sharePreview.order.customerName || customerMap.get(sharePreview.order.customerId || '')?.name || 'Cliente Padrão'}
-                </p>
-              </div>
-              <button type="button" onClick={closeSharePreview} aria-label="Fechar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f4f3ef] text-zinc-700 hover:bg-[#e7e5df]">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {sharePreview.native ? (
-              <div className="mx-5 mt-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] font-bold text-amber-900">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>Esta versão do app não consegue enviar a imagem. Atualize o app (feche e abra de novo para aparecer a atualização) — enquanto isso, tire um print desta tela.</span>
-              </div>
-            ) : sharePreview.copied ? (
-              <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2.5 text-[13px] font-extrabold text-green-800">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                Imagem copiada — abra a conversa no WhatsApp e cole (Ctrl+V).
-              </div>
-            ) : (
-              <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] font-bold text-amber-900">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                Não deu pra copiar sozinho. Clique em Copiar imagem ou baixe o arquivo.
-              </div>
-            )}
-            <div className="min-h-0 flex-1 overflow-y-auto bg-[#f4f3ef] mx-5 my-4 rounded-2xl p-3">
-              <img src={sharePreview.url} alt="Comprovante do pedido" className="mx-auto w-full max-w-[320px] rounded-lg bg-white shadow-sm" />
-            </div>
-            {sharePreview.native ? (
-              <div className="flex gap-2 border-t border-[#f0eee9] px-5 py-3.5">
-                <button type="button" onClick={closeSharePreview} className="h-11 flex-1 rounded-xl bg-zinc-900 text-sm font-extrabold text-stone-50">Fechar</button>
-              </div>
-            ) : (
-            <div className="flex gap-2 border-t border-[#f0eee9] px-5 py-3.5">
-              <button type="button" onClick={downloadSharePreview} className="h-11 flex-1 rounded-xl bg-[#f4f3ef] text-sm font-extrabold text-zinc-800 hover:bg-[#e7e5df] inline-flex items-center justify-center gap-1.5">
-                <Download className="h-4 w-4" /> Baixar
-              </button>
-              <button type="button" onClick={recopySharePreview} className="h-11 flex-[1.4] rounded-xl bg-zinc-900 text-sm font-extrabold text-stone-50 hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5">
-                <Copy className="h-4 w-4 text-amber-400" /> {sharePreview.copied ? 'Copiar de novo' : 'Copiar imagem'}
-              </button>
-            </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {sharingOrder && createPortal(
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '320px', height: 0, overflow: 'hidden', pointerEvents: 'none' }}>
-          <div
-            id="printable-order-receipt-share"
-            style={{ width: '320px', minWidth: '320px', background: '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}
-            className="p-1 text-black text-[12px] leading-[1.3]"
-          >
-            <OrderReceiptBody
-              order={sharingOrder}
-              companySettings={companySettings}
-              customers={customers}
-              resolveItemData={resolveItemData}
-              displayNumber={getOrderNumber(sharingOrder)}
-            />
-          </div>
-        </div>,
-        document.body
-      )}
+      {shareUi}
     </div>
   );
 }

@@ -99,6 +99,10 @@ input.pg-segb { color-scheme: light; }
 .pg-iconbtn svg { width: 17px; height: 17px; }
 .pg-iconbtn.is-danger { color: var(--gs-red); }
 .pg-iconbtn.is-danger:hover { background: var(--gs-red-soft); }
+/* Copiar comprovante pro WhatsApp: verde do WhatsApp, destacado dos ícones cinzas */
+.pg-iconbtn.is-whatsapp { background: #25D366; color: #fff; }
+.pg-iconbtn.is-whatsapp:hover { background: #1ebe5b; color: #fff; }
+.pg-iconbtn.is-whatsapp:disabled { opacity: .6; cursor: progress; }
 .pg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--gs-hair-strong); background: var(--gs-card); color: var(--gs-ink); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color .15s; }
 .pg-btn:hover { background: var(--gs-fill); }
 .pg-btn svg { width: 16px; height: 16px; color: var(--gs-ink-2); }
