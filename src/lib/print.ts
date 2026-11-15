@@ -896,39 +896,57 @@ export const printReceipt = (elementId: string) => {
     return;
   }
 
-  // Fallback navegador: injeção de CSS + window.print()
-  document.getElementById('_print_receipt_style')?.remove();
+  // Fallback navegador
+  printDetachedCopy(element, '@page { margin: 4mm; size: 80mm auto; }');
+};
+
+/**
+ * Imprime uma CÓPIA do elemento colocada direto no <body>, com o resto da
+ * página escondido (display:none) só durante a impressão.
+ *
+ * Antes o elemento era impresso no lugar onde está, escondendo o resto com
+ * visibility:hidden. Só que ele fica dentro do layout do sistema (altura da
+ * tela + rolagem própria), e o navegador cortava tudo que passava de uma
+ * página: o "Relatório de vendas" do caixa parava na 13ª venda de 109.
+ * Fora do layout, sem altura fixa, o conteúdo quebra em quantas páginas
+ * precisar.
+ */
+const printDetachedCopy = (element: HTMLElement, pageRule: string) => {
+  document.getElementById('_print_root')?.remove();
+  document.getElementById('_print_root_style')?.remove();
+
+  const root = document.createElement('div');
+  root.id = '_print_root';
+  const copy = element.cloneNode(true) as HTMLElement;
+  copy.removeAttribute('id'); // evita id repetido na página
+  root.appendChild(copy);
+  document.body.appendChild(root);
+
   const styleEl = document.createElement('style');
-  styleEl.id = '_print_receipt_style';
-  // Esconde explicitamente outros divs de recibo para evitar que ocupem espaço no layout de impressão
-  const SIBLING_IDS = ['cashier-closure-receipt', 'cashier-sales-report', 'cashier-individual-receipt'];
-  const hideSiblings = SIBLING_IDS
-    .filter(id => id !== elementId)
-    .map(id => `#${id} { display: none !important; }`)
-    .join('\n      ');
+  styleEl.id = '_print_root_style';
   styleEl.textContent = `
+    #_print_root { display: none; }
     @media print {
-      * { visibility: hidden !important; }
-      ${hideSiblings}
-      #${elementId} {
-        visibility: visible !important;
-        display: block !important;
-        position: absolute !important;
-        left: 0 !important; top: 0 !important;
-        width: 100% !important;
-        height: auto !important;
-        overflow: visible !important;
-        background: white !important;
+      html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; background: white !important; }
+      body > *:not(#_print_root) { display: none !important; }
+      #_print_root { display: block !important; position: static !important; width: 100% !important; }
+      #_print_root > * {
+        display: block !important; visibility: visible !important; position: static !important;
+        height: auto !important; max-height: none !important; overflow: visible !important; background: white !important;
       }
-      #${elementId} * { visibility: visible !important; }
-      @page { margin: 4mm; size: 80mm auto; }
+      ${pageRule}
     }
   `;
   document.head.appendChild(styleEl);
-  window.print();
-  const cleanup = () => document.getElementById('_print_receipt_style')?.remove();
+
+  const cleanup = () => {
+    document.getElementById('_print_root')?.remove();
+    document.getElementById('_print_root_style')?.remove();
+  };
   window.addEventListener('afterprint', cleanup, { once: true });
-  setTimeout(cleanup, 5000);
+  window.print();
+  // Garantia: alguns navegadores não disparam afterprint
+  setTimeout(cleanup, 60_000);
 };
 
 /**
@@ -945,29 +963,5 @@ export const printA4Section = (elementId: string) => {
     return;
   }
 
-  document.getElementById('_print_a4_style')?.remove();
-  const styleEl = document.createElement('style');
-  styleEl.id = '_print_a4_style';
-  styleEl.textContent = `
-    @media print {
-      * { visibility: hidden !important; }
-      #${elementId} {
-        visibility: visible !important;
-        display: block !important;
-        position: absolute !important;
-        left: 0 !important; top: 0 !important;
-        width: 100% !important;
-        height: auto !important;
-        overflow: visible !important;
-        background: white !important;
-      }
-      #${elementId} * { visibility: visible !important; }
-      @page { margin: 14mm; size: A4 portrait; }
-    }
-  `;
-  document.head.appendChild(styleEl);
-  window.print();
-  const cleanup = () => document.getElementById('_print_a4_style')?.remove();
-  window.addEventListener('afterprint', cleanup, { once: true });
-  setTimeout(cleanup, 5000);
+  printDetachedCopy(element, '@page { margin: 14mm; size: A4 portrait; }');
 };

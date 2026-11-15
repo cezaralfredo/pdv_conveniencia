@@ -447,6 +447,8 @@ export default function Cashier() {
         // Conferência da gaveta: vendas em dinheiro e saídas que tiram dinheiro dela
         cashSales: byPM.dinheiro ?? targetFin.dinheiro ?? 0,
         cashOut: targetCashOut,
+        // Sinais/pagamentos parciais de pedido recebidos neste caixa (já somados nas formas acima)
+        orderPayments: targetFin.orderPaymentsTotal ?? 0,
       };
 
       setLastClosedData(receiptData);
@@ -816,6 +818,9 @@ export default function Cashier() {
         closedBy: snap.closedBy ?? null,
         cashSales: snap.byPaymentMethod?.dinheiro ?? 0,
         cashOut: registerCashOut,
+        orderPayments: cashFlow
+          .filter(cf => cf.registerId === register.id && cf.type === 'in' && (cf as any).orderId && !cf.voided && !(cf as any).reversalOf)
+          .reduce((acc, cf) => acc + (Number(cf.amount) || 0), 0),
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
@@ -887,6 +892,7 @@ export default function Cashier() {
         cashDifference: register.status === 'closed' ? (register.cashDifference ?? null) : null,
         cashSales: fFin.dinheiro,
         cashOut: tCashOut,
+        orderPayments: fFin.orderPaymentsTotal,
       });
     }
 
@@ -1635,6 +1641,12 @@ export default function Cashier() {
             const expected = Number(d.totalInCash) || 0;
             const otherCashIn = Math.max(0, expected - opening - cashSales + cashOut);
             const confere = diff != null && Math.abs(diff) < 0.005;
+            // Resumo: o que não é item (entrega, taxa de cartão, desconto) fecha a conta com o total
+            const itemsTotal = (Number(d.totalVarejo) || 0) + (Number(d.totalAtacado) || 0) + (Number(d.totalFardo) || 0);
+            const salesExtras = Math.round((salesTotal - itemsTotal) * 100) / 100;
+            // Formas de pagamento: o que entrou no caixa (vendas + pagamentos de pedidos)
+            const received = Math.round((cashSales + (Number(d.totalPix) || 0) + (Number(d.totalCard) || 0)) * 100) / 100;
+            const orderPayments = Math.round((Number(d.orderPayments) || 0) * 100) / 100;
             return (
               <>
                 <RcptHeader company={companySettings} title="Fechamento de caixa" />
@@ -1649,6 +1661,12 @@ export default function Cashier() {
                 <RcptSection title="1. Resumo de vendas">
                   <RcptRow label="Varejo" value={formatCurrency(d.totalVarejo)} />
                   <RcptRow label="Atacado" value={formatCurrency(d.totalAtacado)} />
+                  {(Number(d.totalFardo) || 0) > 0.004 && <RcptRow label="Fardo / Caixa" value={formatCurrency(d.totalFardo)} />}
+                  {/* O total da venda também tem entrega, taxa de cartão e desconto —
+                      sem esta linha, Varejo + Atacado + Fardo não fechava com o total. */}
+                  {Math.abs(salesExtras) > 0.009 && (
+                    <RcptRow label="Entregas, taxas e descontos" value={`${salesExtras < 0 ? '− ' : ''}${formatCurrency(Math.abs(salesExtras))}`} />
+                  )}
                   <RcptRow label={<span className="font-black">Total vendido</span>} value={<span className="font-black">{formatCurrency(salesTotal)}</span>} />
                   <p className="text-[10px] font-bold">
                     {salesCount} {salesCount === 1 ? 'venda' : 'vendas'} · {itemsCount.toLocaleString('pt-BR')} {itemsCount === 1 ? 'item' : 'itens'}
@@ -1664,12 +1682,21 @@ export default function Cashier() {
                   {d.totalCredito > 0 && <RcptRow sub label="Crédito" value={formatCurrency(d.totalCredito)} />}
                   {d.totalParcelado > 0 && <RcptRow sub label="Parcelado" value={formatCurrency(d.totalParcelado)} />}
                   {d.totalCardFees > 0 && <RcptRow sub label="Taxa de cartão cobrada" value={formatCurrency(d.totalCardFees)} />}
+                  <div className="border-t border-black pt-0.5 mt-0.5">
+                    <RcptRow label={<span className="font-black">Total recebido</span>} value={<span className="font-black">{formatCurrency(received)}</span>} />
+                  </div>
+                  {/* Sinal/pagamento parcial de pedido entra no caixa na hora, mas
+                      só vira venda quando o pedido é finalizado — por isso o
+                      recebido pode passar do "Total vendido". */}
+                  {orderPayments > 0.009 && (
+                    <RcptRow sub label="inclui pagamentos de pedidos" value={formatCurrency(orderPayments)} />
+                  )}
                   {d.totalPagarDepois > 0 && <RcptRow label="Fiado (a receber)" value={formatCurrency(d.totalPagarDepois)} />}
                 </RcptSection>
 
                 <RcptSection title="3. Conferência da gaveta">
                   <RcptRow label="Troco inicial" value={formatCurrency(opening)} />
-                  <RcptRow label="+ Vendas em dinheiro" value={formatCurrency(cashSales)} />
+                  <RcptRow label="+ Recebido em dinheiro" value={formatCurrency(cashSales)} />
                   <RcptRow label="+ Outras entradas" value={formatCurrency(otherCashIn)} />
                   <RcptRow label="− Sangrias / saídas" value={formatCurrency(cashOut)} />
                   <div className="border-t border-black pt-0.5">
