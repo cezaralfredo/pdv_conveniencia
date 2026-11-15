@@ -193,6 +193,18 @@ export default function Dashboard() {
         byMethod[b] += value;
       }
     }
+    // Pagamentos (parciais) de pedido recebidos neste caixa — lançamento com
+    // orderId. Já entravam no "Total no caixa", mas não apareciam em nenhuma
+    // forma de pagamento (ex.: sinal de R$ 300 no Pix sumia da divisão).
+    // Sem contagem dupla: a venda do pedido conta só total − prepaidAmount.
+    // A gaveta usa só o dinheiro das VENDAS (os pedidos em dinheiro entram
+    // nela pelo orderCashIn, logo abaixo).
+    const salesDinheiro = byMethod.Dinheiro;
+    for (const f of flow as any[]) {
+      if (f.type !== 'in' || !f.orderId) continue;
+      const b = bucket(String(f.paymentMethod || 'Dinheiro')) ?? 'Dinheiro';
+      byMethod[b] += Number(f.amount) || 0;
+    }
     // Dinheiro físico na gaveta — mesma regra do fechamento (expectedDinheiro
     // em cashRegister.routes.js): inicial + vendas em dinheiro + pedidos pagos
     // em dinheiro + reforços em dinheiro − saídas em dinheiro. Pix e cartão
@@ -208,7 +220,7 @@ export default function Dashboard() {
     const cashOut = flow
       .filter((f: any) => f.type === 'out' && !f.description?.startsWith('Estorno Venda') && !f.description?.startsWith('Troca -') && isCashPm(f.paymentMethod))
       .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
-    const cashDrawer = (Number(reg.openingBalance) || 0) + byMethod.Dinheiro + orderCashIn + manualCashIn - cashOut;
+    const cashDrawer = (Number(reg.openingBalance) || 0) + salesDinheiro + orderCashIn + manualCashIn - cashOut;
     return {
       id: reg.id,
       operator: reg.operatorName || 'Caixa',
