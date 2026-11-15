@@ -2,7 +2,7 @@
  * PRINT UTILS - GELADÃO SUL
  */
 import { toast } from 'sonner';
-import { getElectronAPI } from './electronBridge';
+import { getElectronAPI, type ElectronAPI } from './electronBridge';
 import { Capacitor } from '@capacitor/core';
 import { BleClient, numbersToDataView, type BleService } from '@capacitor-community/bluetooth-le';
 
@@ -259,12 +259,43 @@ if (typeof window !== 'undefined') {
   window.addEventListener('electronPrintFailed', () => toast.error(PRINT_FAILED_MSG));
 }
 
+// Leva para Configurações → "Impressora do app desktop" sem recarregar a
+// página (o React Router escuta o popstate).
+const goToPrinterSettings = () => {
+  window.history.pushState({}, '', '/painel/configuracoes?tab=empresa&foco=impressora');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
+
+// App de computador: a impressão é silenciosa e vai para a impressora salva
+// NO APP. Sem nenhuma salva, ia para a padrão do Windows (ex.: uma laser) e
+// "não saía nada" na térmica, sem aviso. Confere antes de cada impressão e
+// avisa (no máximo 1x por minuto) — a impressão segue normalmente.
+let lastPrinterWarningAt = 0;
+const warnIfNoAppPrinter = async (api: ElectronAPI) => {
+  try {
+    const [selected, printers] = await Promise.all([api.getSelectedPrinter(), api.getPrinters()]);
+    if (selected && printers.some(p => p.name === selected)) return;
+    if (Date.now() - lastPrinterWarningAt < 60_000) return;
+    lastPrinterWarningAt = Date.now();
+    const def = printers.find(p => p.isDefault)?.name;
+    const msg = selected
+      ? `A impressora "${selected}" não foi encontrada neste computador.`
+      : `Nenhuma impressora escolhida no app: o comprovante foi para ${def ? `"${def}" (padrão do Windows)` : 'a impressora padrão do Windows'}.`;
+    toast.warning(msg, {
+      duration: 15000,
+      description: 'Escolha a impressora térmica em Configurações → Impressora do app desktop.',
+      action: { label: 'Escolher impressora', onClick: goToPrinterSettings },
+    });
+  } catch { /* sem resposta do app: não atrapalha a impressão */ }
+};
+
 const runPrintInWindow = (html: string) => {
   // App de computador: impressão silenciosa direto na impressora escolhida
   const api = getElectronAPI();
   if (api?.printHtml) {
     const styles = Array.from(html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)).map(m => m[1]).join('\n');
     const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
+    void warnIfNoAppPrinter(api);
     notifyIfPrintFailed(api.printHtml(body, styles));
     return;
   }
@@ -860,6 +891,7 @@ export const printReceipt = (elementId: string) => {
         styleTexts.push(rules);
       } catch { /* cross-origin sheet, skip */ }
     }
+    void warnIfNoAppPrinter(api);
     notifyIfPrintFailed(api.printHtml(element.outerHTML, styleTexts.join('\n')));
     return;
   }

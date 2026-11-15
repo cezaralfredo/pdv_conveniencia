@@ -296,6 +296,10 @@ export default function Settings() {
         Promise.all([api.getPrinters(), api.getSelectedPrinter()]).then(([printers, selected]) => {
           setAvailablePrinters((printers as any) || []);
           setElectronPrinter((selected as string) || '');
+          // Veio do aviso "Escolher impressora" (lib/print.ts): rola até o seletor
+          if (searchParams.get('foco') === 'impressora') {
+            setTimeout(() => document.getElementById('impressora-app')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+          }
         }).catch(() => {});
       }
     }
@@ -1272,7 +1276,7 @@ export default function Settings() {
 
                 {/* Seletor de impressora — só aparece no app desktop Electron */}
                 {isElectron && (
-                  <div className="mt-4 pt-4 border-t border-orange-100 space-y-2">
+                  <div id="impressora-app" className="mt-4 pt-4 border-t border-orange-100 space-y-2 scroll-mt-24">
                     <p className="text-sm font-semibold text-gray-800 flex items-center gap-2">
                       <Printer className="w-4 h-4 text-orange-600" />
                       Impressora do app desktop
