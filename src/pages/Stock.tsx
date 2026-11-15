@@ -4,7 +4,8 @@ import { getProducts, adjustProductStock, getCurrentUser, getRoles, getCurrentRe
 import { formatCurrency, formatStockDisplay } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
 import { toast } from 'sonner';
-import { X } from 'lucide-react';
+import { X, FileText } from 'lucide-react';
+import { CountSheetModal } from '@/components/CountSheetModal';
 
 const getProductColor = (name: string) => {
   const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
@@ -40,6 +41,7 @@ export default function Stock() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [stockInput, setStockInput] = useState('');
   const [isSavingStock, setIsSavingStock] = useState(false);
+  const [isCountSheetOpen, setIsCountSheetOpen] = useState(false);
 
   const openStockModal = (product: Product) => {
     const user = getCurrentUser();
@@ -106,7 +108,15 @@ export default function Stock() {
           <h2 className="text-[28px] sm:text-[34px] leading-none font-display font-extrabold text-zinc-900">Estoque</h2>
           <p className="text-sm font-semibold text-stone-600 mt-1.5">Produtos com estoque baixo ou zerado.</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setIsCountSheetOpen(true)}
+          className="shrink-0 h-11 px-4 rounded-xl bg-zinc-900 text-white text-sm font-extrabold inline-flex items-center gap-2 hover:bg-zinc-800"
+        >
+          <FileText className="w-4 h-4" /> Folha de contagem
+        </button>
       </div>
+      {isCountSheetOpen && <CountSheetModal products={products} onClose={() => setIsCountSheetOpen(false)} />}
 
       {/* Card principal */}
       <div className="rounded-[20px] border border-[#e7e5df] overflow-hidden bg-white border border-gray-100">
