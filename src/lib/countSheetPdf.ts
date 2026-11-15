@@ -21,7 +21,7 @@ export type CountSheetOptions = {
   pageBreakPerSection: boolean;
   /** Coluna com o estoque que o sistema mostra (contagem "às cegas" quando falso) */
   showSystemStock: boolean;
-  /** Colunas em branco: "gelada" = GELADA + NÃO GELADA; "quantidade" = uma só */
+  /** Colunas em branco: "gelada" = GELADA + NATURAL + TOTAL; "quantidade" = uma só */
   columns: 'gelada' | 'quantidade';
 };
 
@@ -41,11 +41,12 @@ export async function buildCountSheetPdf(sections: CountSheetSection[], opts: Co
   const today = new Date().toLocaleDateString('pt-BR');
 
   // Colunas: Nº | Produto | Cód. | [Sistema] | colunas em branco para escrever
-  const blanks = opts.columns === 'gelada' ? ['GELADA', 'NÃO GELADA'] : ['QUANTIDADE'];
+  // A última coluna (TOTAL) tem borda mais grossa para se destacar
+  const blanks = opts.columns === 'gelada' ? ['GELADA', 'NATURAL', 'TOTAL'] : ['QUANTIDADE'];
   const colNum = 9;
-  const colCode = 18;
-  const colSys = opts.showSystemStock ? 22 : 0;
-  const colBlank = opts.columns === 'gelada' ? 28 : 36;
+  const colCode = 16;
+  const colSys = opts.showSystemStock ? 20 : 0;
+  const colBlank = opts.columns === 'gelada' ? 23 : 36;
   const colName = contentW - colNum - colCode - colSys - colBlank * blanks.length;
   const xNum = MARGIN;
   const xName = xNum + colNum;
@@ -163,7 +164,10 @@ export async function buildCountSheetPdf(sections: CountSheetSection[], opts: Co
       doc.line(MARGIN, y + ROW_H, xEnd, y + ROW_H);
       doc.setDrawColor(90);
       doc.setLineWidth(0.3);
-      blanks.forEach((_, i) => {
+      blanks.forEach((label, i) => {
+        const isTotal = label === 'TOTAL';
+        doc.setDrawColor(isTotal ? 0 : 90);
+        doc.setLineWidth(isTotal ? 0.6 : 0.3);
         doc.setFillColor(255, 255, 255);
         doc.rect(xBlank(i) + 1, y + 1, colBlank - 2, ROW_H - 2, 'FD');
       });
@@ -189,7 +193,7 @@ export async function buildCountSheetPdf(sections: CountSheetSection[], opts: Co
     doc.text(`Folha ${i} de ${total}`, xEnd, PAGE_H - MARGIN + 2, { align: 'right' });
     doc.text(
       opts.columns === 'gelada'
-        ? 'Anote em unidades: GELADA (geladeira/freezer) e NÃO GELADA (estoque/depósito).'
+        ? 'Anote em unidades: GELADA (geladeira/freezer), NATURAL (estoque/depósito) e a soma em TOTAL.'
         : 'Anote a quantidade contada, em unidades, na coluna QUANTIDADE.',
       MARGIN, PAGE_H - MARGIN + 2
     );

@@ -157,7 +157,7 @@ export function CountSheetModal({ products, onClose }: Props) {
             <p className="text-xs font-extrabold text-zinc-700 mb-2">3. Colunas para anotar</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {([
-                { id: 'gelada', label: 'Gelada + Não gelada', desc: 'Duas colunas: o que está na geladeira e o que está no estoque.' },
+                { id: 'gelada', label: 'Gelada + Natural + Total', desc: 'O que está na geladeira, o que está no estoque e a soma dos dois.' },
                 { id: 'quantidade', label: 'Só quantidade', desc: 'Uma coluna. Bom para bebidas quentes e outros itens.' },
               ] as const).map(opt => (
                 <button
