@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
-import { Plus, Search, Edit, Trash2, Users, Phone, MessageCircle, MapPin, User as UserIcon, History, ShoppingBag, X, Calendar } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Users, Phone, MessageCircle, MapPin, User as UserIcon, History, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, formatCurrencyInput, formatPhone, parseCurrency, matchesSearch } from '@/lib/utils';
+import { CustomerHistoryPanel } from '@/components/CustomerHistoryPanel';
 
 export default function Customers() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -130,8 +131,9 @@ export default function Customers() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
+            className={currentCustomer.id ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start' : undefined}
           >
-            <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
+            <Card className="border-0 shadow-lg rounded-2xl overflow-hidden min-w-0">
               <CardHeader className="bg-gray-50 border-b border-gray-100">
                 <CardTitle className="text-xl text-gray-800 flex items-center gap-2">
                   <Users className="w-5 h-5 text-mr-red" />
@@ -216,6 +218,19 @@ export default function Customers() {
                 </form>
               </CardContent>
             </Card>
+            {currentCustomer.id && (
+              <Card className="border-0 shadow-lg rounded-2xl overflow-hidden min-w-0">
+                <CardHeader className="bg-gray-50 border-b border-gray-100">
+                  <CardTitle className="text-xl text-gray-800 flex items-center gap-2">
+                    <History className="w-5 h-5 text-mr-red" />
+                    Compras do Cliente
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 sm:p-5 xl:max-h-[calc(100dvh-260px)] xl:overflow-y-auto custom-scrollbar">
+                  <CustomerHistoryPanel customerId={currentCustomer.id} customerName={currentCustomer.name} />
+                </CardContent>
+              </Card>
+            )}
           </motion.div>
         ) : (
           <motion.div
@@ -239,8 +254,8 @@ export default function Customers() {
               {/* cabeçalho da tabela */}
               <div className="hidden md:grid grid-cols-[2.2fr_1fr_1.1fr_1fr_auto] gap-3 px-4 py-2.5 bg-gray-50 border-b border-gray-100 text-[11px] uppercase font-bold text-gray-400 tracking-wider">
                 <span>Cliente</span>
-                <span>Compras</span>
-                <span>Total Gasto</span>
+                <span title="Abra o cliente para ver o histórico completo">Compras (30 dias)</span>
+                <span title="Abra o cliente para ver o histórico completo">Gasto (30 dias)</span>
                 <span>Crédito</span>
                 <span className="w-32" />
               </div>
@@ -289,13 +304,13 @@ export default function Customers() {
 
                       {/* compras */}
                       <div className="flex items-center gap-2 md:block">
-                        <span className="text-[11px] font-bold text-gray-400 uppercase md:hidden">Compras:</span>
+                        <span className="text-[11px] font-bold text-gray-400 uppercase md:hidden">Compras (30 dias):</span>
                         <span className="text-blue-700 font-bold text-sm">{customerSales.length}</span>
                       </div>
 
                       {/* total gasto */}
                       <div className="flex items-center gap-2 md:block">
-                        <span className="text-[11px] font-bold text-gray-400 uppercase md:hidden">Total:</span>
+                        <span className="text-[11px] font-bold text-gray-400 uppercase md:hidden">Gasto (30 dias):</span>
                         <span className="text-green-700 font-bold text-sm">{formatCurrency(totalSpent)}</span>
                       </div>
 
@@ -363,52 +378,11 @@ export default function Customers() {
                 </Button>
               </div>
               
-              <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
-                {(() => {
-                  const historySales = sales
-                    .filter(s => s.customerId === viewingHistory.id && (s as any).status !== 'cancelled')
-                    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-                  return historySales.length > 0 ? (
-                    historySales.map(sale => (
-                      <div key={sale.id} className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
-                        <div className="flex justify-between items-start mb-3">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-                            <Calendar className="w-4 h-4" />
-                            {new Date(sale.date).toLocaleDateString('pt-BR')} {new Date(sale.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                          </div>
-                          <div className="bg-white px-3 py-1 rounded-lg border border-gray-200 text-xs font-bold text-mr-red">
-                            {sale.paymentMethod}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          {sale.items.map((item, idx) => (
-                            <div key={idx} className="flex justify-between text-sm">
-                              <span className="text-gray-700">{item.quantity}x {item.name}</span>
-                              <span className="font-medium text-gray-900">{formatCurrency(item.price * item.quantity)}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="mt-3 pt-3 border-t border-gray-200 flex justify-between items-center">
-                          <span className="text-xs font-bold text-gray-500 uppercase">Total da Venda</span>
-                          <span className="text-lg font-black text-mr-red">{formatCurrency(sale.total)}</span>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="py-12 text-center text-gray-400">
-                      <ShoppingBag className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                      <p>Nenhuma compra registrada para este cliente.</p>
-                    </div>
-                  );
-                })()}
+              <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+                <CustomerHistoryPanel customerId={viewingHistory.id} customerName={viewingHistory.name} />
               </div>
 
-              <div className="p-6 border-t border-gray-100 bg-gray-50 flex justify-between items-center">
-                <div className="text-sm text-gray-600">
-                  Total de <span className="font-bold text-gray-900">{(salesByCustomer.get(viewingHistory.id) ?? []).length}</span> compras
-                </div>
+              <div className="p-6 border-t border-gray-100 bg-gray-50 flex justify-end items-center">
                 <Button onClick={() => setViewingHistory(null)} className="bg-mr-red hover:bg-mr-red-dark text-white font-bold rounded-xl px-8">
                   Fechar
                 </Button>

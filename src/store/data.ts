@@ -2318,6 +2318,26 @@ export const loadFullSalesHistory = async (): Promise<void> => {
   } catch { /* silencioso */ }
 };
 
+/**
+ * Histórico completo de um cliente, direto do servidor (sem o limite de 30/90
+ * dias da listagem geral): vendas dele + contas a receber pendentes.
+ * Devolve null sem internet ou em erro — a tela cai no que já está carregado.
+ */
+export type CustomerHistory = { sales: Sale[]; receivables: Receivable[] };
+export const fetchCustomerHistory = async (customerId: string): Promise<CustomerHistory | null> => {
+  try {
+    const res = await apiFetch(`/api/customer-history/${encodeURIComponent(customerId)}`, { timeoutMs: 20000 });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return {
+      sales: Array.isArray(data?.sales) ? data.sales : [],
+      receivables: Array.isArray(data?.receivables) ? data.receivables : [],
+    };
+  } catch {
+    return null;
+  }
+};
+
 export const getSalesWindowDays = () => _salesWindowDays;
 export const isSalesFullyLoaded = () => _salesWindowDays >= 90;
 

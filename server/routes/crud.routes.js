@@ -20,6 +20,47 @@ const denyImmutableWrite = (req, res) =>
 
 export function registerCrudRoutes(app, { prisma, io, emitPush }) {
 
+// --- HISTÓRICO DE UM CLIENTE ---
+// A listagem geral de vendas traz no máximo 90 dias (padrão 30). Para a tela
+// do cliente, busca TODAS as vendas dele: as vinculadas ao cadastro e, como
+// reserva, vendas sem vínculo gravadas só com o nome exato do cliente.
+// Junto, as contas a receber dele ainda pendentes.
+app.get('/api/customer-history/:id', requireAuth, requirePermission('clientes'), async (req, res) => {
+  try {
+    const customer = await prisma.customer.findUnique({ where: { id: req.params.id } });
+    if (!customer) return res.status(404).json({ error: 'Cliente não encontrado.' });
+
+    const name = String(customer.name || '').trim();
+    const sameCustomer = [{ customerId: customer.id }];
+    if (name) sameCustomer.push({ customerId: null, customerName: { equals: name, mode: 'insensitive' } });
+
+    let salesWhere = { OR: sameCustomer };
+    const scope = await getAccessScope(req);
+    if (!scope.canViewAll) {
+      // Mesmo isolamento da listagem de vendas: operador vê só as próprias.
+      salesWhere = { AND: [salesWhere, { OR: [{ operatorId: scope.userId }, { operatorId: null }] }] };
+    }
+
+    const [sales, receivables] = await Promise.all([
+      prisma.sale.findMany({
+        where: salesWhere,
+        include: { items: true },
+        orderBy: { date: 'desc' },
+        take: 1000,
+      }),
+      prisma.receivable.findMany({
+        where: { status: 'pending', OR: sameCustomer },
+        orderBy: { dueDate: 'asc' },
+      }),
+    ]);
+
+    res.json({ sales: sales.map(formatRecordWithItems), receivables });
+  } catch (error) {
+    console.error('Erro ao buscar histórico do cliente:', error);
+    res.status(500).json({ error: 'Não foi possível carregar o histórico do cliente.' });
+  }
+});
+
 // --- GENERIC CRUD FOR OTHER MODELS ---
 // Todo este loop exige sessão válida em GET/POST sync/PUT/DELETE — o catálogo
 // público usa rotas dedicadas e explicitamente públicas em public.routes.js,
