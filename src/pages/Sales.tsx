@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters, getSaleCardFeeInfo } from '@/store/data';
+import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters, getSaleCardFeeInfo, getCashFlow, getOrders, CashFlow } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
@@ -95,8 +95,17 @@ export default function Sales() {
   const [returnShowExchangeResults, setReturnShowExchangeResults] = useState(false);
   const [isProcessingReturn, setIsProcessingReturn] = useState(false);
 
+  // Sinais/pagamentos parciais de pedido (lançamento de caixa com orderId):
+  // entram no valor do período em que o dinheiro foi recebido.
+  const readOrderDeposits = () =>
+    getCashFlow().filter((f: any) => f && f.type === 'in' && f.orderId && !f.voided && !f.reversalOf);
+  const [orderDeposits, setOrderDeposits] = useState<CashFlow[]>(() => readOrderDeposits());
+
   useEffect(() => {
-    void loadHistoricalData(['sales']).finally(() => setDataLoading(false));
+    void loadHistoricalData(['sales', 'cashflow', 'orders']).finally(() => {
+      setDataLoading(false);
+      setOrderDeposits(readOrderDeposits());
+    });
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     setCustomers(getCustomers());
     setProducts(getProducts());
@@ -105,8 +114,9 @@ export default function Sales() {
     setCurrentRegister(getCurrentRegister());
   }, []);
 
-  const syncEvents = useMemo(() => ['salesUpdated', 'customersUpdated', 'settingsUpdated', 'productsUpdated', 'cashRegisterUpdated', 'usersUpdated'], []);
+  const syncEvents = useMemo(() => ['salesUpdated', 'customersUpdated', 'settingsUpdated', 'productsUpdated', 'cashRegisterUpdated', 'usersUpdated', 'cashflowUpdated', 'ordersUpdated'], []);
   useDataSync(syncEvents, () => {
+    setOrderDeposits(readOrderDeposits());
     setUsers(getUsers());
     setRegisters(getRegisters());
     setSales(getSales().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
@@ -377,14 +387,39 @@ export default function Sales() {
   // Resumo do filtro atual (por padrão, o dia de hoje). Vendas canceladas
   // ficam de fora — não representam faturamento nem lucro real, mesmo
   // continuando visíveis (riscadas) na lista abaixo.
+  // Sinais de pedido no mesmo filtro da lista (caixa, data, vendedor, busca)
+  const filteredDeposits = useMemo(() => {
+    const orderById = new Map(getOrders().map(o => [o.id, o]));
+    const rawSearch = search.trim();
+    return orderDeposits
+      .map((f: any) => {
+        const order = orderById.get(f.orderId);
+        const customer = order?.customerName || (order?.customerId ? customers.find(c => c.id === order.customerId)?.name : '') || '';
+        return { flow: f, customer, orderNumber: order?.orderNumber };
+      })
+      .filter(({ flow, customer }: any) => {
+        if (registerFilter && flow.registerId !== registerFilter) return false;
+        if (selectedDate && !registerFilter && toLocalDateStr(new Date(flow.date)) !== selectedDate) return false;
+        if (sellerFilter && flow.operatorId !== sellerFilter) return false;
+        if (rawSearch && !(matchesSearch(customer, rawSearch) || matchesSearch(flow.description, rawSearch) || matchesSearch(flow.paymentMethod, rawSearch))) return false;
+        return true;
+      })
+      .sort((a: any, b: any) => new Date(b.flow.date).getTime() - new Date(a.flow.date).getTime());
+  }, [orderDeposits, registerFilter, selectedDate, sellerFilter, search, customers]);
+  const depositsTotal = filteredDeposits.reduce((s, d: any) => s + (Number(d.flow.amount) || 0), 0);
+
   const salesSummary = useMemo(() => {
     const productMap = new Map(products.map(p => [p.id, p]));
     let total = 0;
+    let salesOnly = 0;
     let cardFees = 0;
     let profit = 0;
     filteredSales.forEach(sale => {
       if (sale.status === 'cancelled') return;
-      total += sale.total;
+      // O sinal já recebido antes (prepaidAmount) conta no dia em que entrou,
+      // como pagamento de pedido — aqui a venda conta só o restante.
+      total += sale.total - (Number((sale as any).prepaidAmount) || 0);
+      salesOnly += sale.total;
       const feeInfo = getSaleCardFeeInfo(sale, companySettings);
       cardFees += feeInfo.machineFee;
       sale.items.forEach(rawItem => {
@@ -394,8 +429,9 @@ export default function Sales() {
         profit += (item.price - buyPrice) * item.quantity;
       });
     });
-    return { total, netReal: total - cardFees, profit };
-  }, [filteredSales, products, companySettings]);
+    total += depositsTotal;
+    return { total, salesOnly, netReal: total - cardFees, profit };
+  }, [filteredSales, products, companySettings, depositsTotal]);
 
   const visibleSales = useMemo(
     () => filteredSales.slice(0, visibleCount),
@@ -427,7 +463,8 @@ export default function Sales() {
     : selectedDate.split('-').reverse().join('/');
   const salesCountLabel = `${filteredSales.length} ${filteredSales.length === 1 ? 'venda' : 'vendas'}`;
   const cardFees = salesSummary.total - salesSummary.netReal;
-  const margin = salesSummary.total > 0 ? (salesSummary.profit / salesSummary.total) * 100 : 0;
+  // Margem só sobre vendas (sinal de pedido ainda não tem produto vendido)
+  const margin = salesSummary.salesOnly > 0 ? (salesSummary.profit / salesSummary.salesOnly) * 100 : 0;
   const periodBtn = (active: boolean) => `pg-segb ${active ? 'is-on' : ''}`;
   const actionBtn = 'pg-iconbtn';
 
@@ -462,7 +499,10 @@ export default function Sales() {
           <div className="pg-stat is-main">
             <span>Valor total · {periodLabel}{sellerFilter ? ` · ${sellerOptions.find(o => o.id === sellerFilter)?.name || ''}` : ''}</span>
             <b>{formatCurrency(salesSummary.total)}</b>
-            <small>{salesCountLabel}</small>
+            <small>
+              {salesCountLabel}
+              {depositsTotal > 0.004 ? ` + ${formatCurrency(depositsTotal)} de pedidos (sinal/parcial)` : ''}
+            </small>
           </div>
           <div className="pg-stat">
             <span>Valor líquido real</span>
@@ -474,6 +514,35 @@ export default function Sales() {
             <b className={salesSummary.profit < 0 ? 'is-red' : 'is-green'}>{formatCurrency(salesSummary.profit)}</b>
             <small>Margem {margin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</small>
           </div>
+        </section>
+      )}
+
+      {/* Sinais/pagamentos parciais de pedido recebidos no período: já estão
+          no "Valor total"; quando o pedido for finalizado, a venda conta só o
+          restante. */}
+      {isManagerialUser && filteredDeposits.length > 0 && (
+        <section aria-label="Recebido de pedidos" className="gs-card pg-block">
+          <div className="pg-block-head">
+            <span>Recebido de pedidos (sinal/parcial) · {periodLabel}</span>
+            <b className="tabular-nums">{formatCurrency(depositsTotal)}</b>
+          </div>
+          <ul className="divide-y divide-gray-100">
+            {filteredDeposits.map(({ flow, customer, orderNumber }: any) => (
+              <li key={flow.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <div className="min-w-0">
+                  <p className="font-bold text-zinc-900 truncate">
+                    {customer || 'Cliente'}{orderNumber ? ` · pedido #${orderNumber}` : ''}
+                  </p>
+                  <p className="text-xs font-semibold text-gray-500">
+                    {new Date(flow.date).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    {' · '}{flow.paymentMethod || 'Dinheiro'}
+                    {!customer && flow.description ? ` · ${flow.description}` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 font-extrabold tabular-nums text-emerald-700">+{formatCurrency(Number(flow.amount) || 0)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
