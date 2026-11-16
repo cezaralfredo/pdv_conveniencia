@@ -911,14 +911,21 @@ export const printReceipt = (elementId: string) => {
  * Fora do layout, sem altura fixa, o conteúdo quebra em quantas páginas
  * precisar.
  */
+let pendingPrintCleanup: (() => void) | null = null;
 const printDetachedCopy = (element: HTMLElement, pageRule: string) => {
+  // Termina a impressão anterior (devolve o id ao original) antes de começar
+  pendingPrintCleanup?.();
   document.getElementById('_print_root')?.remove();
   document.getElementById('_print_root_style')?.remove();
 
   const root = document.createElement('div');
   root.id = '_print_root';
   const copy = element.cloneNode(true) as HTMLElement;
-  copy.removeAttribute('id'); // evita id repetido na página
+  // A cópia fica com o id do original (estilos de impressão como os do
+  // #printable-receipt em index.css dependem dele); o original perde o id
+  // só durante a impressão, pra não ficar repetido na página.
+  const originalId = element.id;
+  if (originalId) element.removeAttribute('id');
   root.appendChild(copy);
   document.body.appendChild(root);
 
@@ -931,18 +938,27 @@ const printDetachedCopy = (element: HTMLElement, pageRule: string) => {
       body > *:not(#_print_root) { display: none !important; }
       #_print_root { display: block !important; position: static !important; width: 100% !important; }
       #_print_root > * {
-        display: block !important; visibility: visible !important; position: static !important;
+        display: block !important; position: static !important;
         height: auto !important; max-height: none !important; overflow: visible !important; background: white !important;
       }
+      /* index.css esconde tudo na impressão (body * { visibility: hidden }):
+         a cópia inteira, com tudo que tem dentro, precisa voltar a aparecer */
+      #_print_root, #_print_root * { visibility: visible !important; }
       ${pageRule}
     }
   `;
   document.head.appendChild(styleEl);
 
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     document.getElementById('_print_root')?.remove();
     document.getElementById('_print_root_style')?.remove();
+    if (originalId && !element.id) element.id = originalId;
+    if (pendingPrintCleanup === cleanup) pendingPrintCleanup = null;
   };
+  pendingPrintCleanup = cleanup;
   window.addEventListener('afterprint', cleanup, { once: true });
   window.print();
   // Garantia: alguns navegadores não disparam afterprint
