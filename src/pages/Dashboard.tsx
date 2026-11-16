@@ -262,6 +262,21 @@ export default function Dashboard() {
 
   const totalOrdersToday = registerSales.length;
 
+  // Sinais/pagamentos parciais de pedido recebidos HOJE (lançamento com
+  // orderId). Contam no dia em que o dinheiro entrou: quando o pedido é
+  // finalizado, a venda já desconta o que foi pago antes (getSaleCashNet
+  // tira o prepaidAmount). Sem esta soma, o sinal nunca aparecia em
+  // "Vendas hoje" — nem no dia do pagamento, nem no da finalização.
+  const orderPaymentsToday = useMemo(() => {
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    return cashFlow
+      .filter((f: any) => f && f.type === 'in' && f.orderId && !f.voided && !f.reversalOf
+        && new Date(f.date) >= dayStart
+        && (isManagerUser || scopeRegisterIds.has(f.registerId)))
+      .reduce((sum, f: any) => sum + (Number(f.amount) || 0), 0);
+  }, [cashFlow, isManagerUser, scopeRegisterIds]);
+
   const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
   const profitToday = useMemo(() => {
@@ -444,8 +459,8 @@ export default function Dashboard() {
   }, [period, registerSales, sales, periodRange]);
 
   const periodTotal = useMemo(() =>
-    period === 'hoje' ? totalToday : periodSales.reduce((sum, s: any) => sum + saleNet(s), 0)
-  , [period, totalToday, periodSales]);
+    period === 'hoje' ? totalToday + orderPaymentsToday : periodSales.reduce((sum, s: any) => sum + saleNet(s), 0)
+  , [period, totalToday, orderPaymentsToday, periodSales]);
 
   const periodOrders = periodSales.length;
 
@@ -584,7 +599,7 @@ export default function Dashboard() {
   , [period, registerSales, periodSales]);
   const periodSalesLabel = period === 'hoje' ? 'Vendas hoje' : period === 'ontem' ? 'Vendas ontem' : `Vendas · ${periodLabels[period]}`;
   const salesDelta = isManagerUser && period === 'hoje' && yesterdayStats.total > 0
-    ? Math.round(((totalToday - yesterdayStats.total) / yesterdayStats.total) * 100)
+    ? Math.round(((totalToday + orderPaymentsToday - yesterdayStats.total) / yesterdayStats.total) * 100)
     : null;
   const ticketDelta = isManagerUser && period === 'hoje' && yesterdayStats.ticket > 0
     ? Math.round(((averageTicket - yesterdayStats.ticket) / yesterdayStats.ticket) * 100)
@@ -892,6 +907,9 @@ export default function Dashboard() {
               </div>
               {metricsReady && periodCardFees > 0.004 && (
                 <span className="gs-muted text-[12.5px] font-medium">Já sem a taxa de cartão ({formatCurrency(periodCardFees)})</span>
+              )}
+              {metricsReady && period === 'hoje' && orderPaymentsToday > 0.004 && (
+                <span className="gs-muted text-[12.5px] font-medium">Inclui {formatCurrency(orderPaymentsToday)} recebidos de pedidos (sinal/parcial)</span>
               )}
               {/* Gerente: os números do dia ficam todos aqui (antes vendas e
                   ticket se repetiam nos cartões de baixo, e lucro/itens ficavam
