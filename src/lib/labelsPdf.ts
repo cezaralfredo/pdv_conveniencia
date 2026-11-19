@@ -15,7 +15,7 @@ const hex = (c: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-export async function buildPriceLabelsPdf(labels: PriceLabel[]) {
+async function buildPriceLabelsPdf(labels: PriceLabel[]) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const L = LABEL_LAYOUT;

@@ -1,27 +1,27 @@
 import './POS.css';
 import React, { useState, useEffect, useMemo, useDeferredValue, useRef } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { getProducts, saveProducts, saveProductFast, adjustProductStock, saveSales, saveSale, addSale, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, getCashFlow, saveCashFlow, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, getRoles, computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, isCigaretteProduct, CardBrandId, orderReservesStock, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
+import { getProducts, adjustProductStock, submitCheckout, CheckoutStockChange, submitTradeCheckout, TradeStockChange, getSales, Product, SaleItem, Sale, getCustomers, saveCustomerFast, adjustCustomerCredit, Customer, getCurrentRegister, CashRegister, CashFlow, getCompanySettings, CompanySettings, getOrders, setOrderLocal, saveOrderFast, Order, getCurrentUser, isDataReady, ensureCashFlowLoaded, getRegisters, refreshAllData, hasPermission, getOfflineBlockReason } from '@/store/data';
 import { isDesktopOffline, isOnline } from '@/lib/desktopOffline';
 import { SIDEBAR_GROUPS } from '@/components/layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Tag } from '@/components/ui/tag';
 import { Label } from '@/components/ui/label';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, MoreHorizontal, Edit, ArrowLeft, ArrowRight, User, Truck, Percent, Keyboard, ClipboardList } from 'lucide-react';
+import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Package, X, Lock, AlertCircle, TrendingUp, ChevronUp, ChevronDown, Banknote, CreditCard, QrCode, Wallet, ArrowLeft, ArrowRight, User, Truck, Percent, Keyboard, ClipboardList } from 'lucide-react';
 import { PosOrdersDrawer } from '@/components/PosOrdersDrawer';
 import { loadHistoricalData } from '@/store/data';
+import { isOpenOrderStatus, orderReservesStock } from '@shared/orders.js';
+import { isCardMethod } from '@shared/paymentMethods.js';
+import { computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, isCigaretteProduct, type CardBrandId } from '@shared/cardFee.js';
 
 const ORDERS_SYNC_EVENTS = ['ordersUpdated'];
-const OPEN_ORDER_STATUS = ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'];
-const countOpenOrders = () => getOrders().filter(o => OPEN_ORDER_STATUS.includes(o.status)).length;
+const countOpenOrders = () => getOrders().filter(o => isOpenOrderStatus(o.status)).length;
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId, isSimpleProduct, shouldConfirmQuickPay, matchesSearch } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, formatProductDisplay, getDisplayQuantity, getDisplayPrice, formatStockDisplay, generateId, shouldConfirmQuickPay, matchesSearch } from '@/lib/utils';
 import { printReceipt, printViaBluetooth, printViaUSBSerial, buildReceiptLines } from '@/lib/print';
 import { formatWeightLabel, resolveWeightedSale, roundCurrency } from '@/lib/weight';
 import { calculatePrice, getDefaultPrice, applyUnitPriceRules, officialPriceForMode, priceDeviatesFromOfficial, discountExceedsThreshold } from '@/lib/pricing';
@@ -46,7 +46,6 @@ export default function POS() {
   };
   const [products, setProducts] = useState<Product[]>(() => getProducts());
   const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
-  const [productsLoaded, setProductsLoaded] = useState(() => getProducts().length > 0);
   const [currentRegister, setCurrentRegister] = useState<CashRegister | null>(null);
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<SaleItem[]>([]);
@@ -60,7 +59,7 @@ export default function POS() {
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [discount, setDiscount] = useState<string>('');
   const [amountReceived, setAmountReceived] = useState<string>('');
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [, setIsCheckoutOpen] = useState(false);
   // Redesign visual — Lista da Venda (desktop, xl+): Cliente/Entrega/
   // Desconto viram 3 seções próprias (cada uma com seu próprio toggle),
   // em vez de um único acordeão combinado. Só afeta a coluna direita do
@@ -72,7 +71,6 @@ export default function POS() {
   const [isPreFinalized, setIsPreFinalized] = useState(false);
   const [btStatus, setBtStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
   const [usbStatus, setUsbStatus] = useState<'idle' | 'connecting' | 'done' | 'error'>('idle');
-  const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'products' | 'cart'>('products');
   const [mobileCategory, setMobileCategory] = useState<string>('all');
   const [posBeerFilter, setPosBeerFilter] = useState<BeerType | 'all'>('all');
@@ -90,7 +88,6 @@ export default function POS() {
   const [weightInputMode, setWeightInputMode] = useState<'grams' | 'package'>('grams');
   const [addWeightGrams, setAddWeightGrams] = useState<string>('');
   const [addPackageCount, setAddPackageCount] = useState<string>('');
-  const [selectedPkgId, setSelectedPkgId] = useState<string | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [addChangeAsCredit, setAddChangeAsCredit] = useState(false);
@@ -134,21 +131,7 @@ export default function POS() {
   const [pendingQuickPay, setPendingQuickPay] = useState<PaymentKey | null>(null);
   const [pendingQuickPayAt, setPendingQuickPayAt] = useState(0);
   const hasRetriedProductsBootstrap = useRef(false);
-  const productScrollRef = useRef<HTMLDivElement>(null);
-  // Sprint 2 (UX/UI) — Fase 1: colunas do grid de produtos, recalculadas
-  // pela largura real do container (ver useEffect com ResizeObserver mais
-  // abaixo) em vez de fixas em 2. Feedback visual de "produto simples
-  // adicionado direto" — card fica com destaque por um instante curto.
-  const [gridColumns, setGridColumns] = useState(2);
-  const [flashedProductId, setFlashedProductId] = useState<string | null>(null);
   const keyboardHandlerRef = useRef<(e: KeyboardEvent) => void>(() => { });
-  const [contextMenu, setContextMenu] = useState<{ product: Product; x: number; y: number } | null>(null);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [editFields, setEditFields] = useState({ name: '', sellPrice: '', wholesalePrice: '', atacarejoPrice: '', boxPrice: '', buyPrice: '', promoPrice: '', promoActive: false, superPromo: false, stock: '' });
-  const [isSavingProduct, setIsSavingProduct] = useState(false);
-  const [simQty, setSimQty] = useState('1');
-  const [simCustomPrice, setSimCustomPrice] = useState('');
-  const [simUnitPrice, setSimUnitPrice] = useState('');
 
   const cloneCartItemsWithFreshIds = (items: SaleItem[]) =>
     items.map(item => ({
@@ -165,14 +148,12 @@ export default function POS() {
   const splitAmount1 = (paymentEntries[0]?.method === 'Dinheiro' && !parseCurrency(paymentEntries[0]?.amount) && parseCurrency(amountReceived) > 0)
     ? amountReceived
     : (paymentEntries[0]?.amount ?? '');
-  const splitAmount2 = paymentEntries[1]?.amount ?? '';
   const deliveryFeeParsed = useMemo(() => parseCurrency(deliveryFee) || 0, [deliveryFee]);
   const discountParsed = useMemo(() => parseCurrency(discount) || 0, [discount]);
   const [cardBrand, setCardBrand] = useState<CardBrandId>('visa_master');
   const [cardInstallments, setCardInstallments] = useState<number>(2);
   const passFeeToCustomer = Boolean(companySettings?.passCardFeeToCustomer);
   const cardFeeOpts = useMemo(() => ({ brand: cardBrand, installments: cardInstallments }), [cardBrand, cardInstallments]);
-  const isCardMethod = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
 
   // Cigarro (tanto na carteira/maço quanto na unidade avulsa) SEMPRE repassa
   // a taxa de cartão (Débito, Crédito e Crédito Parcelado) ao cliente, mesmo
@@ -268,20 +249,20 @@ export default function POS() {
     () => paymentEntries.some(e => e.method === 'Crédito Parcelado') || paymentMethod === 'Crédito Parcelado',
     [paymentEntries, paymentMethod]
   );
-  const { cardGrossCharged, netFromMachine, activeCardRateInfo } = useMemo(() => {
-    const activeCards = paymentEntries.map(e => e.method).filter(m => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado');
-    const primaryCardMethod = activeCards[0] || ((paymentMethod === 'Débito' || paymentMethod === 'Crédito' || paymentMethod === 'Crédito Parcelado') ? paymentMethod : '');
+  const { netFromMachine, activeCardRateInfo } = useMemo(() => {
+    const activeCards = paymentEntries.map(e => e.method).filter(isCardMethod);
+    const primaryCardMethod = activeCards[0] || (isCardMethod(paymentMethod) ? paymentMethod : '');
     const rateInfo = primaryCardMethod
       ? getCardFeeRateInfo(primaryCardMethod, companySettings, cardFeeOpts)
       : { type: 'percent' as const, val: 0, brand: cardBrand, brandLabel: cardBrand === 'elo_amex' ? 'Elo / Amex' : 'Visa / Master', installments: cardInstallments };
     if (!primaryCardMethod) {
-      return { cardGrossCharged: 0, netFromMachine: 0, activeCardRateInfo: rateInfo };
+      return { netFromMachine: 0, activeCardRateInfo: rateInfo };
     }
     const gross = !isSplitPayment
       ? (orderPreviouslyPaid > 0 ? totalToPay : total)
-      : roundCurrency(paymentEntries.reduce((s, e) => (e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') ? s + parseCurrency(e.amount) : s, 0));
+      : roundCurrency(paymentEntries.reduce((s, e) => isCardMethod(e.method) ? s + parseCurrency(e.amount) : s, 0));
     const net = Math.max(0, roundCurrency(gross - cardMachineFee));
-    return { cardGrossCharged: gross, netFromMachine: net, activeCardRateInfo: rateInfo };
+    return { netFromMachine: net, activeCardRateInfo: rateInfo };
   }, [paymentEntries, paymentMethod, isSplitPayment, orderPreviouslyPaid, totalToPay, total, cardMachineFee, companySettings, cardFeeOpts, cardBrand, cardInstallments]);
   // Sprint Visual: valor SÓ PARA EXIBIÇÃO no rodapé do carrinho (soma dos
   // itens, sem entrega/desconto/taxa) — nunca é lido de volta em nenhum
@@ -299,13 +280,6 @@ export default function POS() {
   }, [paymentEntries, amountReceived]);
   const remainder = useMemo(() => roundCurrency(Math.max(0, totalToPay - totalEntered)), [totalToPay, totalEntered]);
   const amountReceivedNum = useMemo(() => parseCurrency(amountReceived), [amountReceived]);
-  const ENTRY_COLORS = [
-    { border: 'border-blue-400', text: 'text-gray-900', bg: 'bg-blue-50' },
-    { border: 'border-violet-400', text: 'text-violet-700', bg: 'bg-violet-50' },
-    { border: 'border-amber-400', text: 'text-amber-700', bg: 'bg-amber-50' },
-    { border: 'border-green-400', text: 'text-green-700', bg: 'bg-green-50' },
-    { border: 'border-rose-400', text: 'text-rose-700', bg: 'bg-rose-50' },
-  ] as const;
 
   // Config de taxa por forma de cartão (tipo + valor), lida das configurações
   const cardFeeConfig = (method: string) => {
@@ -375,14 +349,6 @@ export default function POS() {
       return [first];
     });
   };
-  const setPaymentMethod2 = (m: PaymentKey) => {
-    setPaymentEntries(prev => {
-      const first = prev[0] || { method: 'Pix', amount: '' };
-      const rest = calculateSecondLegAmount(m, splitAmount1);
-      const second = { method: m, amount: rest > 0 ? formatPaymentEntryAmount(rest) : (prev[1]?.amount ?? '') };
-      return [first, second];
-    });
-  };
   const setIsSplitPayment = (v: boolean | ((prev: boolean) => boolean)) => {
     setPaymentEntries(prev => {
       const cur = prev.filter(e => parseCurrency(e.amount) > 0).length >= 2;
@@ -393,28 +359,8 @@ export default function POS() {
       return prev.length < 2 ? [...prev, { method: m2, amount: rest > 0 ? formatPaymentEntryAmount(rest) : '' }] : prev;
     });
   };
-  const setSplitAmount1 = (a: string) => {
-    setPaymentEntries(prev => {
-      const first = { ...prev[0], amount: a };
-      const secondMethod = prev[1]?.method ?? 'Dinheiro';
-      const rest = calculateSecondLegAmount(secondMethod, a);
-      const second = { method: secondMethod, amount: rest > 0 ? formatPaymentEntryAmount(rest) : (prev[1]?.amount ?? '') };
-      return [first, second];
-    });
-  };
-  const setSplitAmount2 = (a: string) => setPaymentEntries(prev => prev.length >= 2 ? prev.map((e, i) => i === 1 ? { ...e, amount: a } : e) : [...prev, { method: 'Dinheiro' as PaymentKey, amount: a }]);
   const formatPaymentEntryAmount = (value: number) =>
     roundCurrency(Math.max(0, value)).toFixed(2).replace('.', ',');
-  const collapseToSinglePayment = (primaryEntry: PaymentEntry) => {
-    const preservedAmount = primaryEntry.amount || '';
-    if (primaryEntry.method === 'Dinheiro') {
-      setAmountReceived(preservedAmount);
-      setPaymentEntries([{ method: primaryEntry.method, amount: preservedAmount }]);
-      return;
-    }
-    setAmountReceived('');
-    setPaymentEntries([{ method: primaryEntry.method, amount: preservedAmount }]);
-  };
   const PAYMENT_MODAL_KEYS = ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const;
 
   const handleQuickAmount = (value: number | 'exato') => {
@@ -645,51 +591,49 @@ export default function POS() {
   // Carrega um pedido no PDV para finalizar/editar — usado ao vir da tela de
   // Pedidos (location.state.editOrder) e pela gaveta "Pedidos" do próprio PDV.
   function applyOrderToPos(order: Order) {
-    {
-      setCart(cloneCartItemsWithFreshIds(order.items));
-      // Pedido do catálogo/atacado não reservou nada — não há o que somar
-      setEditingOrderItems(orderReservesStock(order) ? (order.items || []) : []);
-      setSelectedCustomer(order.customerId || '');
-      setCustomerName(order.customerName || '');
-      setDeliveryFee(order.deliveryFee != null ? Number(order.deliveryFee).toFixed(2).replace('.', ',') : '');
-      setDeliveryAddress(order.customerAddress || '');
-      setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
-      setEditingOrderId(order.id);
-      // Pré-seleciona a forma combinada no pedido — no cartão, a taxa é
-      // recalculada sobre o total e bate com o valor salvo no pedido.
-      // Se o pedido já tinha valor recebido/troco anotado (pré-finalização ou
-      // "Salvar Pedido" em Dinheiro), restaura também — evita o operador ter
-      // que digitar tudo de novo na hora de finalizar.
-      const asCurrencyStr = (n: number) => n.toFixed(2).replace('.', ',');
-      if (order.splitAmount1 != null && order.splitAmount2 != null && order.paymentMethod) {
-        const [method1, method2] = order.paymentMethod.split(' + ');
-        const isValidMethod = (m?: string): m is PaymentEntry['method'] =>
-          !!m && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(m);
-        setPaymentEntries([
-          { method: isValidMethod(method1) ? method1 : 'Pix', amount: asCurrencyStr(order.splitAmount1) },
-          { method: isValidMethod(method2) ? method2 : 'Dinheiro', amount: asCurrencyStr(order.splitAmount2) },
-        ]);
-      } else if (order.paymentMethod && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(order.paymentMethod)) {
-        setPaymentEntries([{ method: order.paymentMethod as PaymentEntry['method'], amount: '' }]);
-        if (order.amountReceived != null) setAmountReceived(asCurrencyStr(order.amountReceived));
-      }
-      setUsedCredit(order.usedCredit || 0);
-      setAddChangeAsCredit(!!order.changeAsCredit);
-      const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-      setOrderPreviouslyPaid(roundCurrency(paidSoFar));
-      if (order.payments && order.payments.length > 0) {
-        // Agrupa por forma de pagamento — um pedido pode ter recebido mais de
-        // um pagamento parcial (ex: sinal em Pix, depois mais em Dinheiro).
-        const byMethod = new Map<string, number>();
-        order.payments.forEach(p => {
-          byMethod.set(p.paymentMethod, roundCurrency((byMethod.get(p.paymentMethod) || 0) + (p.amount || 0)));
-        });
-        setOrderPreviousPaymentsLabel(
-          Array.from(byMethod.entries()).map(([method, amt]) => `${method} ${formatCurrency(amt)}`).join(' + ')
-        );
-      } else {
-        setOrderPreviousPaymentsLabel('');
-      }
+    setCart(cloneCartItemsWithFreshIds(order.items));
+    // Pedido do catálogo/atacado não reservou nada — não há o que somar
+    setEditingOrderItems(orderReservesStock(order) ? (order.items || []) : []);
+    setSelectedCustomer(order.customerId || '');
+    setCustomerName(order.customerName || '');
+    setDeliveryFee(order.deliveryFee != null ? Number(order.deliveryFee).toFixed(2).replace('.', ',') : '');
+    setDeliveryAddress(order.customerAddress || '');
+    setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
+    setEditingOrderId(order.id);
+    // Pré-seleciona a forma combinada no pedido — no cartão, a taxa é
+    // recalculada sobre o total e bate com o valor salvo no pedido.
+    // Se o pedido já tinha valor recebido/troco anotado (pré-finalização ou
+    // "Salvar Pedido" em Dinheiro), restaura também — evita o operador ter
+    // que digitar tudo de novo na hora de finalizar.
+    const asCurrencyStr = (n: number) => n.toFixed(2).replace('.', ',');
+    if (order.splitAmount1 != null && order.splitAmount2 != null && order.paymentMethod) {
+      const [method1, method2] = order.paymentMethod.split(' + ');
+      const isValidMethod = (m?: string): m is PaymentEntry['method'] =>
+        !!m && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(m);
+      setPaymentEntries([
+        { method: isValidMethod(method1) ? method1 : 'Pix', amount: asCurrencyStr(order.splitAmount1) },
+        { method: isValidMethod(method2) ? method2 : 'Dinheiro', amount: asCurrencyStr(order.splitAmount2) },
+      ]);
+    } else if (order.paymentMethod && ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'].includes(order.paymentMethod)) {
+      setPaymentEntries([{ method: order.paymentMethod as PaymentEntry['method'], amount: '' }]);
+      if (order.amountReceived != null) setAmountReceived(asCurrencyStr(order.amountReceived));
+    }
+    setUsedCredit(order.usedCredit || 0);
+    setAddChangeAsCredit(!!order.changeAsCredit);
+    const paidSoFar = (order.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
+    setOrderPreviouslyPaid(roundCurrency(paidSoFar));
+    if (order.payments && order.payments.length > 0) {
+      // Agrupa por forma de pagamento — um pedido pode ter recebido mais de
+      // um pagamento parcial (ex: sinal em Pix, depois mais em Dinheiro).
+      const byMethod = new Map<string, number>();
+      order.payments.forEach(p => {
+        byMethod.set(p.paymentMethod, roundCurrency((byMethod.get(p.paymentMethod) || 0) + (p.amount || 0)));
+      });
+      setOrderPreviousPaymentsLabel(
+        Array.from(byMethod.entries()).map(([method, amt]) => `${method} ${formatCurrency(amt)}`).join(' + ')
+      );
+    } else {
+      setOrderPreviousPaymentsLabel('');
     }
   }
 
@@ -729,19 +673,16 @@ export default function POS() {
     setCustomers(getCustomers());
     setCurrentRegister(getCurrentRegister());
     setCompanySettings(getCompanySettings());
-    setProductsLoaded(true);
   });
 
   useEffect(() => {
     if (products.length > 0) {
-      setProductsLoaded(true);
       return;
     }
     if (!isDataReady() || hasRetriedProductsBootstrap.current) return;
 
     hasRetriedProductsBootstrap.current = true;
     let cancelled = false;
-    setProductsLoaded(false);
 
     const rescueProductsBootstrap = async () => {
       try {
@@ -754,7 +695,6 @@ export default function POS() {
 
       const rescuedProducts = getProducts();
       setProducts(rescuedProducts);
-      setProductsLoaded(rescuedProducts.length > 0);
     };
 
     void rescueProductsBootstrap();
@@ -1178,8 +1118,6 @@ export default function POS() {
     };
   }, [companySettings]);
 
-  const getProductUnitPrice = (product: Product) => getDefaultPrice(product);
-
   function getItemLineTotal(item: SaleItem) {
     return roundCurrency(Number(item.price || 0) * Number(item.quantity || 0));
   }
@@ -1305,55 +1243,6 @@ export default function POS() {
     return list;
   }, [browseProducts, mobileCategory, deferredSearch]);
 
-
-  // Sprint 2 (UX/UI) — Fase 1: número de colunas do grid segue a largura
-  // real do container (medida via ResizeObserver), em vez de fixo em 2 —
-  // aproveita telas grandes sem quebrar a virtualização (cada linha
-  // continua tendo sua altura medida por productVirtualizer.measureElement,
-  // independente de quantas colunas ela tem).
-  useEffect(() => {
-    const el = productScrollRef.current;
-    if (!el) return;
-    // Sprint Visual 4: 116px deixava a grade densa demais em telas largas
-    // (chegava a 11 colunas, nome do produto quebrando em 3+ linhas) — subiu
-    // pra 150px (espaço real pra nome em 2 linhas + preço + estoque) e ganhou
-    // um teto de colunas, senão qualquer monitor muito largo recria o mesmo
-    // problema de novo, só que num número maior.
-    const MIN_CARD_WIDTH = 150;
-    const MAX_COLUMNS = 6;
-    const GAP = 8; // gap-2
-    const compute = (width: number) => {
-      // Sprint Visual — Produto Ativo: quando o grid fica `hidden` (painel
-      // aberto), o ResizeObserver reporta width 0 — ignorar essa medida
-      // evita recalcular gridColumns pra 2 (mínimo) e depois de volta ao
-      // valor real, o que resetava o scrollTop do virtualizer ao fechar
-      // o painel (linhas/colunas mudando duas vezes seguidas).
-      if (width <= 0) return;
-      const cols = Math.min(MAX_COLUMNS, Math.max(2, Math.floor((width + GAP) / (MIN_CARD_WIDTH + GAP))));
-      setGridColumns(prev => (prev === cols ? prev : cols));
-    };
-    compute(el.clientWidth);
-    const observer = new ResizeObserver(entries => {
-      for (const entry of entries) compute(entry.contentRect.width);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const productRows = useMemo(() => {
-    const rows: Product[][] = [];
-    for (let i = 0; i < browseProducts.length; i += gridColumns)
-      rows.push(browseProducts.slice(i, i + gridColumns));
-    return rows;
-  }, [browseProducts, gridColumns]);
-
-  const productVirtualizer = useVirtualizer({
-    count: productRows.length,
-    getScrollElement: () => productScrollRef.current,
-    estimateSize: () => 68,
-    overscan: 3,
-  });
-
   const handleSelectProduct = (product: Product) => {
     if (getEffectiveStock(product) <= 0) return;
     // A grade nunca mais é escondida (não existe mais painel grande
@@ -1365,13 +1254,12 @@ export default function POS() {
     setAddQuantity('');
     setAddWeightGrams('');
     setAddPackageCount('');
-    setSelectedPkgId(null);
     setPriceModeLocked(false);
 
     if (product.isWeighted) {
-      setAddPrice(Number(getProductUnitPrice(product)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      setAddPrice(Number(getDefaultPrice(product)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
       setPriceMode('weight');
-      setWeightInputMode(product.packageWeightGrams && product.packageWeightGrams > 0 ? 'grams' : 'grams');
+      setWeightInputMode('grams');
     } else if (isWholesaleCustomer && product.wholesalePrice && product.wholesalePrice > 0) {
       // Cliente com acordo de atacado — já entra em Atacado, sem depender de qty mínima
       setAddPrice(Number(product.wholesalePrice).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -1438,7 +1326,7 @@ export default function POS() {
           gramsInput: addWeightGrams,
           packageCountInput: addPackageCount,
           packageWeightGrams: product.packageWeightGrams,
-          pricePerKg: parseCurrency(addPrice) || getProductUnitPrice(product),
+          pricePerKg: parseCurrency(addPrice) || getDefaultPrice(product),
           availableStockKg: Number(product.stock || 0),
         });
 
@@ -1566,7 +1454,7 @@ export default function POS() {
     let enteredPrice: number;
     let modeForCheck = priceMode;
     if (selectedProductForAdd.isWeighted) {
-      enteredPrice = parseCurrency(addPrice) || getProductUnitPrice(selectedProductForAdd);
+      enteredPrice = parseCurrency(addPrice) || getDefaultPrice(selectedProductForAdd);
       modeForCheck = 'weight';
     } else {
       enteredPrice = parseCurrency(addPrice) || selectedProductForAdd.sellPrice;
@@ -1803,7 +1691,7 @@ export default function POS() {
   // Dropdown de busca — todo produto abre a faixa de quantidade/preço
   // (Confirmar) e mantém o nome na busca.
   const handleSearchResultClick = (product: Product) => {
-    addToCart(product);
+    handleSelectProduct(product);
     setSearch(product.name);
   };
 
@@ -1833,132 +1721,11 @@ export default function POS() {
     }
   };
 
-  // Todo produto — inclusive o que só tem preço de varejo — abre a faixa
-  // de quantidade/preço com Confirmar (antes o "simples" entrava direto no
-  // carrinho sem mostrar nada, diferente dos outros). Enter com a
-  // quantidade vazia confirma 1 unidade, então leitor de código de barras
-  // continua rápido: bipa, Enter.
-  const addToCart = (product: Product) => {
-    handleSelectProduct(product);
-  };
-
-  // Vendedor/Caixa não pode editar produto pelo PDV — só quem tem a
-  // permissão explícita 'editar_produto' (ou admin/gerente).
-  const canEditProduct = (): boolean => {
-    const user = getCurrentUser();
-    if (!user) return false;
-    const role = getRoles().find(r => r.id === user.roleId);
-    if (!role) return false;
-    return role.id === 'admin' || role.id === 'gerente' || role.permissions.includes('editar_produto');
-  };
-
-  const openProductEdit = (product: Product) => {
-    setContextMenu(null);
-    if (!canEditProduct()) {
-      toast.error('Você não tem permissão para editar produtos. Peça a um gerente.');
-      return;
-    }
-    setEditingProduct(product);
-    setSimCustomPrice('');
-    setSimUnitPrice('');
-    // Qtd do simulador já abre na quantidade da caixa/fardo do produto —
-    // mostra de cara quanto fica (e quanto lucra) a embalagem inteira
-    setSimQty(String(product.boxQuantity && product.boxQuantity > 1 ? product.boxQuantity : 1));
-    setEditFields({
-      name: product.name,
-      sellPrice: (product.sellPrice || 0).toFixed(2).replace('.', ','),
-      wholesalePrice: (product.wholesalePrice || 0).toFixed(2).replace('.', ','),
-      atacarejoPrice: (product.atacarejoPrice || 0).toFixed(2).replace('.', ','),
-      boxPrice: (product.boxPrice || 0).toFixed(2).replace('.', ','),
-      buyPrice: (product.buyPrice || 0).toFixed(2).replace('.', ','),
-      promoPrice: (product.promoPrice || 0).toFixed(2).replace('.', ','),
-      promoActive: product.promoActive || false,
-      superPromo: (product as any).superPromo || false,
-      stock: String(product.stock || 0),
-    });
-  };
-
-  const handleSaveProductEdit = async () => {
-    if (!editingProduct || isSavingProduct) return;
-    let finalStock = parseFloat(editFields.stock);
-    if (!Number.isFinite(finalStock)) finalStock = editingProduct.stock;
-    if (finalStock < 0) {
-      toast.error('Estoque não pode ser negativo.');
-      return;
-    }
-    setIsSavingProduct(true);
-    try {
-
-      // Estoque: aplica a DIFERENÇA atomicamente no servidor antes de salvar
-      // o resto do produto — nunca grava o valor digitado como absoluto.
-      // Usa o stock mais recente conhecido (state `products`, sincronizado
-      // por socket/polling) como base, não o snapshot de quando o modal abriu.
-      const liveStock = getProducts().find(p => p.id === editingProduct.id)?.stock ?? editingProduct.stock;
-      const stockDelta = Math.round((finalStock - liveStock) * 1000) / 1000;
-      if (stockDelta !== 0) {
-        const stockResult = await adjustProductStock([{
-          productId: editingProduct.id, delta: stockDelta,
-          type: stockDelta > 0 ? 'purchase_entry' : 'manual_adjustment',
-          reason: 'Edição rápida no PDV',
-        }]);
-        if (!stockResult.ok) {
-          toast.error(stockResult.error || 'Erro ao ajustar estoque.');
-          return;
-        }
-        finalStock = stockResult.changes![0].newStock;
-      }
-
-      const updated: Product = {
-        ...editingProduct,
-        name: editFields.name.trim() || editingProduct.name,
-        sellPrice: parseCurrency(editFields.sellPrice),
-        wholesalePrice: parseCurrency(editFields.wholesalePrice),
-        atacarejoPrice: parseCurrency(editFields.atacarejoPrice),
-        boxPrice: parseCurrency(editFields.boxPrice),
-        buyPrice: parseCurrency(editFields.buyPrice),
-        promoPrice: parseCurrency(editFields.promoPrice),
-        promoActive: editFields.promoActive,
-        superPromo: editFields.promoActive && editFields.superPromo,
-        stock: finalStock,
-      } as Product;
-      await saveProductFast(updated);
-      setProducts(prev => prev.map(p => p.id === updated.id ? updated : p));
-      toast.success('Produto atualizado!');
-      setEditingProduct(null);
-    } catch {
-      toast.error('Erro ao salvar produto.');
-    } finally {
-      setIsSavingProduct(false);
-    }
-  };
-
-  // Lucro e margem exibidos logo abaixo de cada campo de preço da edição rápida
-  const quickEditHint = (precoStr: string, custoBase: number) => {
-    const preco = parseCurrency(precoStr);
-    if (!(preco > 0) || !(custoBase > 0)) return null;
-    const lucro = preco - custoBase;
-    const margem = (lucro / preco) * 100;
-    const pos = lucro >= 0;
-    return (
-      <p className={`text-[11px] mt-0.5 font-semibold ${pos ? 'text-emerald-600' : 'text-red-500'}`}>
-        {pos ? '+' : ''}{formatCurrency(lucro)} · {pos ? '+' : ''}{margem.toFixed(1)}%
-      </p>
-    );
-  };
-
-  const submitEditOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); handleSaveProductEdit(); }
-  };
-
   // Linha do carrinho identificada pelo id próprio. Antes era produto+preço:
   // duas linhas iguais (ex.: dois pesáveis do mesmo produto, ou unidade e
   // fardo com o mesmo preço unitário) eram removidas/alteradas juntas.
   const isSameLine = (a: SaleItem, b: SaleItem) =>
     a.id && b.id ? a.id === b.id : a.productId === b.productId && a.price === b.price;
-
-  const requestRemoveItem = (line: SaleItem) => {
-    removeFromCart(line);
-  };
 
   const updateQuantity = (line: SaleItem, delta: number) => {
     const productId = line.productId;
@@ -1976,7 +1743,7 @@ export default function POS() {
     const newQuantity = cartItem.quantity + actualDelta;
 
     if (newQuantity <= 0) {
-      requestRemoveItem(cartItem);
+      removeFromCart(cartItem);
       return;
     }
     // Produto que sumiu da lista (excluído/inativado) ainda pode ser
@@ -2281,7 +2048,6 @@ export default function POS() {
       }
 
       setIsCompleted(true);
-      setIsMobileCartOpen(false);
       return;
     }
 
@@ -2322,7 +2088,6 @@ export default function POS() {
     // Monta lançamentos de caixa que entram na mesma transação.
     // A taxa de cartão NÃO entra no caixa (vai para a operadora): cada
     // lançamento no cartão registra o valor líquido (cobrado − taxa).
-    const isCardMethod = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
     const cashFlowEntries: CashFlow[] = [];
     if (activeRegister && paymentMethod !== 'Pagar Depois') {
       if (activeEntries.length >= 2) {
@@ -2409,7 +2174,6 @@ export default function POS() {
     if (editingOrderId) setOrderLocal(editingOrderId, null);
 
     setIsCompleted(true);
-    setIsMobileCartOpen(false);
   };
 
   // Pré-finaliza a venda/pedido quando o pagamento só se resolve depois —
@@ -2539,7 +2303,6 @@ export default function POS() {
       }
 
       setIsPreFinalized(true);
-      setIsMobileCartOpen(false);
     } finally {
       setIsCheckoutProcessing(false);
     }
@@ -3015,392 +2778,6 @@ export default function POS() {
       </>
     );
   }
-
-  const renderCartContent = () => (
-    <>
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        <AnimatePresence>
-          {cart.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="min-h-full flex flex-col items-center justify-center text-blue-300"
-            >
-              <ShoppingCart className="h-16 w-16 mb-4 opacity-30 shrink-0" />
-              <p className="text-lg text-white">Carrinho vazio</p>
-              <p className="text-sm mb-5">Adicione produtos para vender</p>
-              <div className="space-y-2 text-xs text-blue-300">
-                <p className="flex items-center gap-2"><kbd className="text-[10px] bg-blue-900 border border-blue-600 text-amber-300 px-1.5 py-0.5 rounded font-semibold">F2</kbd> Buscar produto</p>
-                <p className="flex items-center gap-2">Clique no produto para adicionar</p>
-                <p className="flex items-center gap-2"><kbd className="text-[10px] bg-blue-900 border border-blue-600 text-amber-300 px-1.5 py-0.5 rounded font-semibold">F8</kbd> Finalizar venda</p>
-              </div>
-            </motion.div>
-          ) : (
-            cart.map(item => (
-              <motion.div
-                key={item.id || `${item.productId}-${item.price}`}
-                data-cart-item="true"
-                layout
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Delete' || e.key === 'Backspace') {
-                    requestRemoveItem(item);
-                    setTimeout(() => document.getElementById('pos-search-input')?.focus(), 100);
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    const next = e.currentTarget.nextElementSibling as HTMLElement;
-                    if (next) next.focus();
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    const prev = e.currentTarget.previousElementSibling as HTMLElement;
-                    if (prev) prev.focus();
-                    else document.getElementById('pos-search-input')?.focus();
-                  }
-                }}
-                className="flex items-center gap-3 bg-blue-900 p-3 rounded-xl border border-blue-800 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent"
-              >
-                <div className="w-10 h-10 rounded-lg bg-blue-950 border border-blue-800 shrink-0 flex items-center justify-center">
-                  <Package className="w-5 h-5 text-blue-400" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm text-white line-clamp-1">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</p>
-                  <p className="text-amber-300 font-bold text-sm">{formatCurrency(getItemLineTotal(item))}</p>
-                  <p className="text-xs text-blue-300 flex items-center gap-1 flex-wrap">
-                    <span>{item.isWeighted ? `${getItemQuantityLabel(item)} x ${formatCurrency(item.price)}/kg` : `${formatCurrency(item.price)}/un`}</span>
-                    {!item.isWeighted && (item.isBox || (item as any).isWholesaleBox) && (item.boxQuantity || 1) > 1 && (
-                      <span className="text-green-300 font-semibold pl-1 border-l border-blue-700/50">
-                        Fardo: {formatCurrency(item.price * (item.boxQuantity || 1))}
-                      </span>
-                    )}
-                    {!item.isWeighted && item.isAtacarejo && (
-                      <Tag tone="info">{priceLabels.atacarejo}</Tag>
-                    )}
-                    {!item.isWeighted && item.isWholesale && (
-                      <Tag tone="warning">{priceLabels.wholesale}</Tag>
-                    )}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 bg-blue-950 rounded-lg p-1">
-                  <button className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-blue-800 text-blue-200" onClick={() => updateQuantity(item, -1)}>
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className={`text-center font-semibold text-sm text-white ${item.isWeighted ? 'w-16' : 'w-6'}`}>{getItemQuantityLabel(item)}</span>
-                  <button className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-blue-800 text-blue-200" onClick={() => updateQuantity(item, 1)}>
-                    <Plus className="h-4 w-4" />
-                  </button>
-                  <div className="w-px h-6 bg-blue-800 mx-1"></div>
-                  <button
-                    className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-red-900/50 text-blue-400 hover:text-red-300 transition-colors"
-                    onClick={() => requestRemoveItem(item)}
-                    title="Remover (Delete)"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </motion.div>
-            ))
-          )}
-        </AnimatePresence>
-      </div>
-      <div className="border-t border-blue-800 bg-blue-950 z-10">
-        {/* Resumo da venda — mesmo botão/toggle de sempre, só o conteúdo
-            interno virou blocos (Sprint Visual 5). Regra de exibição do
-            Subtotal é a mesma de antes (só aparece quando difere do total). */}
-        <button
-          className="w-full flex items-center gap-2 px-4 py-2.5 hover:bg-blue-900 transition-colors"
-          onClick={() => setIsCheckoutOpen(v => !v)}
-        >
-          {isCheckoutOpen ? <ChevronDown className="w-4 h-4 text-blue-400 shrink-0" /> : <ChevronUp className="w-4 h-4 text-blue-400 shrink-0" />}
-          <div className={`grid gap-1.5 flex-1 min-w-0 ${Math.abs(cartItemsSubtotal - total) > 0.01 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-            <div className="rounded-lg border border-blue-700 bg-blue-900 px-2 py-1 min-w-0">
-              <p className="text-[8px] font-semibold text-blue-300 uppercase tracking-wide leading-none mb-0.5">Itens</p>
-              <p className="text-sm font-bold text-white tabular-nums leading-none truncate">{totalItems}</p>
-            </div>
-            {Math.abs(cartItemsSubtotal - total) > 0.01 && (
-              <div className="rounded-lg border border-blue-700 bg-blue-900 px-2 py-1 min-w-0">
-                <p className="text-[8px] font-semibold text-blue-300 uppercase tracking-wide leading-none mb-0.5">Subtotal</p>
-                <p className="text-sm font-bold text-white tabular-nums leading-none truncate">{formatCurrency(cartItemsSubtotal)}</p>
-              </div>
-            )}
-            <div className="rounded-lg border-2 border-amber-400 bg-amber-500/10 px-2 py-1 min-w-0">
-              <p className="text-[8px] font-semibold text-amber-300 uppercase tracking-wide leading-none mb-0.5">Total</p>
-              <p className="text-base font-bold text-white tabular-nums leading-none truncate">{formatCurrency(total)}</p>
-            </div>
-          </div>
-        </button>
-
-        <AnimatePresence initial={false}>
-          {isCheckoutOpen && (
-            <motion.div
-              key="checkout-panel"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: 'easeInOut' }}
-              className="overflow-hidden"
-            >
-              <div className="px-4 pb-4 space-y-4">
-                {cardMachineFee > 0 && (
-                  <div className="pos-ton-card">
-                    <div className="pos-ton-toolbar">
-                      <span className="text-[11px] font-semibold" style={{ color: 'var(--pos-muted)' }}>
-                        Ton · {activeCardRateInfo.brandLabel}{hasParceladoSelected ? ` (${cardInstallments}x)` : ''}
-                      </span>
-                      <span className="pos-ton-rate-pill">
-                        Taxa {activeCardRateInfo.val.toFixed(2).replace('.', ',')}%
-                      </span>
-                    </div>
-                    <div className="pos-ton-summary">
-                      <span className="pos-ton-fee">
-                        Taxa: <strong>−{formatCurrency(cardMachineFee)}</strong>
-                      </span>
-                      <span className="pos-ton-net">
-                        Recebe: <strong>{formatCurrency(netFromMachine)}</strong>
-                      </span>
-                    </div>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2 space-y-1 relative">
-                    <Label className="flex justify-between items-center mb-1 text-blue-300">
-                      <span>Nome do Cliente (Opcional)</span>
-                      {selectedCustomer && (
-                        <button
-                          onClick={() => {
-                            setSelectedCustomer('');
-                            setCustomerName('');
-                          }}
-                          className="text-amber-300 hover:underline text-xs font-normal normal-case"
-                        >
-                          Limpar Seleção
-                        </button>
-                      )}
-                    </Label>
-                    <div className="relative">
-                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                      <Input
-                        type="text"
-                        className={`w-full h-10 pl-9 rounded-lg border-blue-700 bg-white text-sm focus:ring-2 focus:ring-amber-400 focus:border-transparent ${selectedCustomer ? 'border-amber-400 bg-amber-50 font-bold' : ''}`}
-                        value={customerName || ''}
-                        onChange={(e) => {
-                          setCustomerName(e.target.value);
-                          if (selectedCustomer) setSelectedCustomer('');
-                          setShowCustomerDropdown(true);
-                        }}
-                        onFocus={() => setShowCustomerDropdown(true)}
-                        onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
-                        placeholder="Buscar cliente cadastrado..."
-                      />
-                      {selectedCustomer && (
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                          <CheckCircle2 size={14} className="text-mr-red" />
-                        </div>
-                      )}
-                    </div>
-
-                    <AnimatePresence>
-                      {showCustomerDropdown && filteredCustomers.length > 0 && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -10 }}
-                          className="absolute z-[60] left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-52 overflow-y-auto"
-                        >
-                          <div className="px-3 py-1.5 bg-gray-50 border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase">
-                            {customerName.trim() ? 'Resultados' : 'Clientes Cadastrados'}
-                          </div>
-                          {filteredCustomers.map(customer => (
-                            <button
-                              key={customer.id}
-                              onClick={() => handleSelectRegisteredCustomer(customer)}
-                              className="w-full px-3 py-2.5 text-left hover:bg-mr-red/5 flex items-center gap-3 group transition-colors border-b border-gray-50 last:border-0"
-                            >
-                              <div className="w-8 h-8 rounded-full bg-mr-red/10 flex items-center justify-center shrink-0 text-[11px] font-bold text-mr-red">
-                                {customer.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="font-bold text-sm text-gray-800 group-hover:text-mr-red truncate">{customer.name}</span>
-                                  {customer.isWholesale && (
-                                    <Tag tone="warning" className="shrink-0">ATACADO</Tag>
-                                  )}
-                                </div>
-                                {customer.phone && <div className="text-xs text-gray-500">{customer.phone}</div>}
-                              </div>
-                            </button>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="mb-1 text-blue-300">Endereço de Entrega</Label>
-                    <Input
-                      type="text"
-                      className="w-full h-10 rounded-lg border-blue-700 bg-white text-sm focus:ring-2 focus:ring-amber-400 focus:border-transparent"
-                      value={deliveryAddress}
-                      onChange={(e) => setDeliveryAddress(e.target.value)}
-                      placeholder="Rua, número, bairro..."
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="mb-1 text-blue-300">Taxa de Entrega (R$)</Label>
-                    <Input
-                      type="text"
-                      inputMode="numeric"
-                      className="w-full h-10 rounded-lg border-blue-700 bg-white text-sm focus:ring-2 focus:ring-amber-400 focus:border-transparent"
-                      value={deliveryFee || ''}
-                      onChange={(e) => setDeliveryFee(formatCurrencyInput(e.target.value))}
-                      placeholder="0,00"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="mb-1 text-blue-300">Desconto (R$)</Label>
-                    <Input
-                      type="text"
-                      inputMode="numeric"
-                      className="w-full h-10 rounded-lg border-blue-700 bg-white text-sm focus:ring-2 focus:ring-amber-400 focus:border-transparent"
-                      value={discount || ''}
-                      onChange={(e) => setDiscount(formatCurrencyInput(e.target.value))}
-                      placeholder="0,00"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-blue-300 uppercase tracking-wider flex justify-between">
-                    <span>Pagamento</span>
-                    <button
-                      onClick={() => { setIsSplitPayment(v => !v); setSplitAmount1(''); }}
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all ${isSplitPayment ? 'bg-blue-500 text-white border-blue-500' : 'border-blue-700 text-blue-400 hover:border-blue-400 hover:text-blue-200'}`}
-                    >
-                      Dividir
-                    </button>
-                  </label>
-
-                  {!isSplitPayment ? (
-                    <>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'] as const).map((method) => (
-                          <button
-                            key={method}
-                            className={`py-2 px-1 text-xs font-medium rounded-lg border transition-all ${method === 'Pagar Depois'
-                              ? paymentMethod === 'Pagar Depois' ? 'bg-orange-500 border-orange-500 text-white' : 'bg-blue-950 border-orange-500/40 text-orange-300 hover:border-orange-400 hover:bg-orange-500/10'
-                              : paymentMethod === method ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-blue-950 border-blue-700 text-blue-200 hover:border-amber-400 hover:text-amber-300'
-                              }`}
-                            onClick={() => { setPaymentMethod(method); if (method !== 'Dinheiro') setAmountReceived(''); }}
-                          >
-                            {method === 'Crédito Parcelado' ? 'Parcelado' : method}
-                          </button>
-                        ))}
-                      </div>
-                      {paymentMethod === 'Dinheiro' && (
-                        <div className="space-y-3 animate-in slide-in-from-top-2 p-4 bg-blue-900 rounded-xl border border-blue-800">
-                          <div className="space-y-2">
-                            <label className="text-xs font-semibold text-blue-300 uppercase tracking-wider">Valor Recebido</label>
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">R$</span>
-                              <Input type="text" inputMode="numeric" className="w-full h-12 pl-10 rounded-lg border-blue-700 bg-white text-lg font-bold focus:ring-2 focus:ring-amber-400 focus:border-transparent" value={amountReceived || ''} onChange={(e) => setAmountReceived(formatCurrencyInput(e.target.value))} placeholder="0,00" autoFocus />
-                            </div>
-                          </div>
-                          {amountReceivedNum > 0 && (
-                            <div className="flex justify-between items-center pt-2 border-t border-blue-800">
-                              <span className="text-sm font-semibold text-blue-200">Troco</span>
-                              <span className={`text-lg font-bold ${amountReceivedNum - totalToPay >= 0 ? 'text-green-400' : 'text-red-400'}`}>{formatCurrency(amountReceivedNum - totalToPay)}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="space-y-3 animate-in slide-in-from-top-2 p-3 bg-blue-900 rounded-xl border border-blue-700">
-                      {/* Forma 1 */}
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold text-blue-300 uppercase tracking-wider">1ª Forma</label>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado', 'Pagar Depois'] as const).map(m => (
-                            <button key={m} onClick={() => setPaymentMethod(m)} className={`py-1.5 text-xs font-medium rounded-lg border transition-all ${paymentMethod === m ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-blue-950 border-blue-700 text-blue-200 hover:border-amber-400 hover:text-amber-300'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
-                          ))}
-                        </div>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">R$</span>
-                          <Input type="text" inputMode="numeric" className="w-full h-10 pl-10 rounded-lg border-blue-700 bg-white font-bold focus:ring-2 focus:ring-blue-400 focus:border-transparent" value={splitAmount1 || ''} onChange={(e) => setSplitAmount1(formatCurrencyInput(e.target.value))} placeholder="0,00" autoFocus />
-                        </div>
-                      </div>
-                      {/* Forma 2 */}
-                      <div className="space-y-1.5 border-t border-blue-800 pt-3">
-                        <label className="text-[10px] font-bold text-blue-300 uppercase tracking-wider">2ª Forma</label>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {(['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Crédito Parcelado'] as const).map(m => (
-                            <button key={m} onClick={() => setPaymentMethod2(m)} className={`py-1.5 text-xs font-medium rounded-lg border transition-all ${paymentMethod2 === m ? 'bg-blue-500 border-blue-500 text-white' : 'bg-blue-950 border-blue-700 text-blue-200 hover:border-blue-400 hover:text-blue-100'}`}>{m === 'Crédito Parcelado' ? 'Parcelado' : m}</button>
-                          ))}
-                        </div>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium">R$</span>
-                          <Input
-                            type="text"
-                            inputMode="numeric"
-                            className="w-full h-10 pl-10 rounded-lg border-blue-700 bg-white font-bold focus:ring-2 focus:ring-blue-400 focus:border-transparent"
-                            value={splitAmount2 || ''}
-                            onChange={(e) => setSplitAmount2(formatCurrencyInput(e.target.value))}
-                            placeholder={formatPaymentEntryAmount(Math.max(0, totalToPay - parseCurrency(splitAmount1 || '0')))}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between px-3 py-1.5 bg-blue-950 rounded-lg border border-blue-700">
-                          <span className="text-xs text-blue-300">Restante calculado</span>
-                          <span className="font-bold text-blue-200">{formatCurrency(Math.max(0, totalToPay - parseCurrency(splitAmount1 || '0')))}</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-              </div>{/* end space-y-4 inside motion.div */}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {renderQuickPayButtons()}
-
-        {/* Action buttons — always visible */}
-        <div className="px-4 pb-4 pt-2 flex gap-3">
-          <Button
-            className="flex-1 h-14 text-base sm:text-lg rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white relative pr-10"
-            disabled={cart.length === 0}
-            onClick={() => { if (!isCheckoutOpen) { setIsCheckoutOpen(true); return; } setIsSaveOrderPayOpen(true); }}
-          >
-            <span className="truncate">{isCheckoutOpen ? 'Salvar Pedido' : 'Salvar Pedido'}</span>
-            <span className="absolute right-2 text-[10px] sm:text-xs bg-black/20 px-1.5 py-0.5 rounded">F7</span>
-          </Button>
-          <Button
-            className={`flex-1 h-14 text-base sm:text-lg rounded-xl relative pr-10 transition-all ${paymentMethod === 'Pagar Depois'
-              ? 'bg-orange-500 hover:bg-orange-600 text-white'
-              : !currentRegister
-                ? 'bg-blue-800 hover:bg-blue-700 text-blue-300 cursor-not-allowed opacity-75'
-                : tradeFromSaleId
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              }`}
-            disabled={cart.length === 0}
-            onClick={() => setIsPaymentModalOpen(true)}
-          >
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="truncate">{paymentMethod === 'Pagar Depois' ? 'Pagar Depois' : 'Finalizar Venda'}</span>
-              {!currentRegister && paymentMethod !== 'Pagar Depois' && <span className="text-[9px] uppercase font-bold opacity-80">(Caixa Fechado)</span>}
-            </div>
-            <span className="absolute right-2 text-[10px] sm:text-xs bg-black/20 px-1.5 py-0.5 rounded">F8</span>
-          </Button>
-        </div>
-        <div className="flex justify-between text-xs text-blue-400 px-4 pb-3">
-          <span>F2: Buscar</span>
-          <span>F3: Navegar Carrinho</span>
-          <span>F9: Cancelar</span>
-        </div>
-      </div>
-    </>
-  );
 
   return (
     <div className="pos-neutral flex flex-col h-full min-h-0 overflow-hidden bg-blue-950 text-white [&_input]:text-gray-900 [&_select]:text-gray-900">
@@ -4203,127 +3580,6 @@ export default function POS() {
       <div className="pos-main-panels flex flex-col xl:grid xl:grid-cols-[1fr_320px] gap-4 px-2 sm:px-4 xl:px-6 flex-1 min-h-0 overflow-hidden pb-2 xl:pb-4">
 
 
-        {/* COLUNA ESQUERDA: Grade de produtos — pedido do usuário: nunca
-            mostrar a grade, em nenhuma largura de tela. A busca com
-            dropdown de resultados é o único jeito de achar produto, tanto
-            no desktop quanto no mobile/tablet (que usa o carrinho como
-            painel flutuante — ver "Mobile: botão flutuante do carrinho"
-            mais abaixo). Antes só sumia em xl+ (`xl:hidden`); agora fica
-            sempre oculta (`hidden`). */}
-        <div className="hidden w-full min-h-0 flex-col bg-blue-900 border border-blue-700 rounded-xl overflow-hidden">
-          {/* Grade de produtos — sempre visível, mesmo com um produto
-              complexo ativo (a quantidade/preço agora aparecem numa faixa
-              compacta perto da busca, não substituem mais a grade). */}
-          <div className="flex-1 overflow-y-auto p-2 bg-blue-950" ref={productScrollRef}>
-            {browseProducts.length === 0 ? (
-              !productsLoaded ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {Array.from({ length: 8 }).map((_, i) => (
-                    <div key={i} className="h-16 rounded-xl bg-blue-800 animate-pulse" />
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center h-40 py-8">
-                  <Package className="w-10 h-10 mb-2 opacity-40 text-blue-300" />
-                  <p className="text-sm text-blue-300">Nenhum produto encontrado</p>
-                </div>
-              )
-            ) : (
-              <div style={{ height: `${productVirtualizer.getTotalSize()}px`, position: 'relative' }}>
-                {productVirtualizer.getVirtualItems().map(virtualRow => {
-                  const rowProducts = productRows[virtualRow.index];
-                  return (
-                    <div
-                      key={virtualRow.key}
-                      data-index={virtualRow.index}
-                      ref={productVirtualizer.measureElement}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        transform: `translateY(${virtualRow.start}px)`,
-                        display: 'grid',
-                        gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
-                        gap: '0.5rem',
-                      }}
-                      className="pb-1.5"
-                    >
-                      {rowProducts.map((product) => {
-                        const outOfStock = getEffectiveStock(product) <= 0;
-                        const inactive = product.isActive === false;
-                        const displayPrice = product.promoActive && product.promoPrice > 0 ? product.promoPrice : product.sellPrice;
-                        const stateClasses = flashedProductId === product.id
-                          ? 'bg-green-500/15 border-green-400 ring-1 ring-green-400'
-                          : inactive
-                            ? 'bg-blue-900/60 border-blue-800 opacity-60 cursor-not-allowed'
-                            : outOfStock
-                              ? 'bg-blue-900/40 border-blue-800 opacity-40 cursor-not-allowed'
-                              : 'bg-blue-900 border-blue-700 hover:bg-blue-800 hover:border-blue-600 cursor-pointer';
-
-                        return (
-                          <button
-                            key={product.id}
-                            onClick={() => { if (!outOfStock && !inactive) addToCart(product); }}
-                            onContextMenu={e => { e.preventDefault(); if (canEditProduct()) setContextMenu({ product, x: e.clientX, y: e.clientY }); }}
-                            disabled={outOfStock || inactive}
-                            title={product.name}
-                            className={`relative flex items-center gap-2 p-2 rounded-xl border text-left transition-all select-none ${stateClasses} active:scale-95`}
-                          >
-                            {product.imageUrl ? (
-                              <img src={product.imageUrl} alt="" className="w-6 h-6 rounded object-cover shrink-0" loading="lazy" />
-                            ) : (
-                              <div className="w-6 h-6 rounded bg-blue-800 flex items-center justify-center shrink-0">
-                                <span className="text-[8px] font-bold text-blue-300">
-                                  {product.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
-                                </span>
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <p className={`text-xs font-semibold text-white truncate leading-tight flex-1 ${(inactive || (!inactive && product.promoActive && product.promoPrice > 0)) ? 'pr-9' : ''}`}>{product.name}</p>
-                                {product.isKit && (
-                                  <span className="shrink-0 px-1 py-0.2 rounded bg-amber-500/25 text-amber-300 text-[8px] font-black uppercase border border-amber-500/40">
-                                    Kit
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-amber-300 font-bold text-sm tabular-nums">{formatCurrency(displayPrice)}</p>
-                              {product.boxType === 'fardo' && product.boxPrice > 0 ? (
-                                <p className="text-[9px] font-semibold text-green-400 mt-[-2px]">
-                                  Fardo: {formatCurrency(product.boxPrice)}
-                                </p>
-                              ) : product.wholesalePrice > 0 ? (
-                                <p className="text-[9px] font-semibold text-blue-300 mt-[-2px]">
-                                  Atac: {formatCurrency(product.wholesalePrice)}
-                                </p>
-                              ) : product.atacarejoPrice > 0 ? (
-                                <p className="text-[9px] font-semibold text-cyan-300 mt-[-2px]">
-                                  Atac: {formatCurrency(product.atacarejoPrice)}
-                                </p>
-                              ) : null}
-                              <p className={`text-[10px] truncate w-full ${inactive ? 'text-blue-400' : outOfStock ? 'text-red-400' : 'text-blue-300'}`}>
-                                {inactive ? 'Desativado' : outOfStock ? 'Esgotado' : product.isKit ? `${getEffectiveStock(product)} kits disp.` : formatStockDisplay(product.stock, product.boxQuantity, product.isWeighted, product.boxType)}
-                              </p>
-                            </div>
-                            {inactive && (
-                              <span className="absolute top-2 right-2 text-[8px] font-black bg-gray-400 text-white px-1 py-0.5 rounded">INATIVO</span>
-                            )}
-                            {!inactive && product.promoActive && product.promoPrice > 0 && (
-                              <span className="absolute top-2 right-2 text-[8px] font-black bg-amber-500 text-black px-1 py-0.5 rounded">PROMO</span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-        </div>
-
         {/* ── VISÃO MOBILE DO PDV (xl:hidden) ── */}
         <div className="xl:hidden flex-1 flex flex-col min-h-0 overflow-hidden">
           {mobileTab === 'products' ? (
@@ -4577,7 +3833,7 @@ export default function POS() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => requestRemoveItem(item)}
+                            onClick={() => removeFromCart(item)}
                             className="w-8 h-8 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors"
                             title="Remover item"
                           >
@@ -4884,7 +4140,7 @@ export default function POS() {
                     data-cart-item="true"
                     tabIndex={0}
                     onKeyDown={(e) => {
-                      if (e.key === 'Delete' || e.key === 'Backspace') requestRemoveItem(item);
+                      if (e.key === 'Delete' || e.key === 'Backspace') removeFromCart(item);
                       else if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
                       else if (e.key === 'ArrowUp') { e.preventDefault(); const prev = e.currentTarget.previousElementSibling as HTMLElement; if (prev) prev.focus(); else document.getElementById('pos-search-input')?.focus(); }
                     }}
@@ -4918,7 +4174,7 @@ export default function POS() {
                       type="button"
                       aria-label={`Remover ${item.name}`}
                       className="pos-line-remove"
-                      onClick={() => requestRemoveItem(item)}
+                      onClick={() => removeFromCart(item)}
                     ><Trash2 className="w-4 h-4" /></button>
                   </motion.div>
                 ))
@@ -5495,7 +4751,7 @@ export default function POS() {
                     Taxa {!passFeeToCustomer && cigaretteSubtotal > 0 ? 'cartão cigarro' : (isSplitPayment ? 'cartão' : paymentMethod)} (repassada): +{formatCurrency(cardFee)}
                   </p>
                 )}
-                {paymentEntries.some(e => e.method === 'Débito' || e.method === 'Crédito' || e.method === 'Crédito Parcelado') && (
+                {paymentEntries.some(e => isCardMethod(e.method)) && (
                   <div className="pos-ton-card">
                     <div className="pos-ton-toolbar">
                       <div className="pos-ton-seg">
@@ -5624,7 +4880,7 @@ export default function POS() {
                         <Icon className={`w-4 h-4 ${focused ? 'text-amber-300' : 'text-blue-300'}`} />
                       </div>
                       {(() => {
-                        const isCardKey = key === 'Débito' || key === 'Crédito' || key === 'Crédito Parcelado';
+                        const isCardKey = isCardMethod(key);
                         const cardHint = isCardKey && !hasAmount ? cardChargeForRemaining(key) : 0;
                         return (
                           <div className="flex-1 min-w-0">
@@ -5817,315 +5073,6 @@ export default function POS() {
         />
       </React.Suspense>
 
-      {/* Context menu — botão direito em produto */}
-      {contextMenu && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setContextMenu(null)} />
-          <div
-            className="fixed z-50 bg-blue-950 border border-blue-700 rounded-xl shadow-xl py-1 min-w-[160px]"
-            style={{ top: contextMenu.y, left: contextMenu.x }}
-          >
-            <button
-              className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-blue-100 hover:bg-blue-800 transition-colors"
-              onClick={() => openProductEdit(contextMenu.product)}
-            >
-              <Edit className="h-4 w-4 text-amber-300" />
-              Editar produto
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Modal de edição rápida de produto */}
-      {editingProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-blue-950 border-2 border-blue-700 rounded-2xl shadow-2xl w-full max-w-md text-white">
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-blue-800">
-              <div>
-                <h2 className="text-base font-bold text-white">Editar Produto</h2>
-                <p className="text-xs text-blue-300 mt-0.5 line-clamp-1">{editingProduct.name}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => { const pid = editingProduct.id; setEditingProduct(null); navigate(`/painel/produtos/editar/${pid}`); }}
-                  className="text-[11px] font-bold text-blue-200 bg-blue-900 border border-blue-700 rounded-lg px-2.5 py-1.5 hover:bg-blue-800 transition-colors whitespace-nowrap"
-                >
-                  Edição completa
-                </button>
-                <button onClick={() => setEditingProduct(null)} className="p-1.5 rounded-lg hover:bg-blue-900">
-                  <X className="h-5 w-5 text-blue-300" />
-                </button>
-              </div>
-            </div>
-            <div className="px-5 py-4 space-y-3 max-h-[70vh] overflow-y-auto">
-              <div>
-                <label className="block text-xs font-medium text-blue-300 mb-1">Nome</label>
-                <Input
-                  autoFocus
-                  value={editFields.name}
-                  onChange={e => setEditFields(f => ({ ...f, name: e.target.value }))}
-                  onKeyDown={submitEditOnEnter}
-                  className="h-9 text-sm"
-                />
-              </div>
-
-              {/* Dados básicos: custo e estoque, não são preço de venda */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Custo</label>
-                  <Input
-                    value={editFields.buyPrice}
-                    onChange={e => setEditFields(f => ({ ...f, buyPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Estoque</label>
-                  <Input
-                    value={editFields.stock}
-                    onChange={e => setEditFields(f => ({ ...f, stock: e.target.value }))}
-                    onKeyDown={submitEditOnEnter}
-                    className="h-9 text-sm"
-                    placeholder="0"
-                  />
-                  {parseFloat(editFields.stock) < 0 && (
-                    <p className="text-[11px] mt-0.5 font-semibold text-red-400">Estoque não pode ser negativo</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Preço de venda principal + promoção */}
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-blue-800">
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Preço Varejo</label>
-                  <Input
-                    value={editFields.sellPrice}
-                    onChange={e => setEditFields(f => ({ ...f, sellPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(editFields.sellPrice, parseCurrency(editFields.buyPrice))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Preço Promo</label>
-                  <Input
-                    value={editFields.promoPrice}
-                    onChange={e => setEditFields(f => ({ ...f, promoPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(editFields.promoPrice, parseCurrency(editFields.buyPrice))}
-                </div>
-              </div>
-
-              {/* Preços por quantidade/tier */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Preço Atacado</label>
-                  <Input
-                    value={editFields.wholesalePrice}
-                    onChange={e => setEditFields(f => ({ ...f, wholesalePrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(editFields.wholesalePrice, parseCurrency(editFields.buyPrice))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Preço Atacarejo</label>
-                  <Input
-                    value={editFields.atacarejoPrice}
-                    onChange={e => setEditFields(f => ({ ...f, atacarejoPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(editFields.atacarejoPrice, parseCurrency(editFields.buyPrice))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">
-                    Preço Caixa/Fardo{editingProduct.boxQuantity && editingProduct.boxQuantity > 1 ? ` (${editingProduct.boxQuantity}un)` : ''}
-                  </label>
-                  <Input
-                    value={editFields.boxPrice}
-                    onChange={e => setEditFields(f => ({ ...f, boxPrice: formatCurrencyInput(e.target.value) }))}
-                    onKeyDown={submitEditOnEnter}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(editFields.boxPrice, parseCurrency(editFields.buyPrice) * Math.max(1, editingProduct.boxQuantity || 1))}
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-blue-300 mb-1">Simular Preço (unidade)</label>
-                  <Input
-                    value={simUnitPrice}
-                    onChange={e => setSimUnitPrice(formatCurrencyInput(e.target.value))}
-                    inputMode="numeric"
-                    className="h-9 text-sm"
-                    placeholder="0,00"
-                  />
-                  {quickEditHint(simUnitPrice, parseCurrency(editFields.buyPrice)) ?? (
-                    <p className="text-[11px] mt-0.5 text-blue-400">Quanto vou ganhar?</p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-4 pt-1">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="promoActive"
-                    checked={editFields.promoActive}
-                    onChange={e => setEditFields(f => ({ ...f, promoActive: e.target.checked }))}
-                    className="h-4 w-4 rounded accent-amber-400"
-                  />
-                  <label htmlFor="promoActive" className="text-xs font-medium text-blue-300 cursor-pointer">
-                    Promoção ativa
-                  </label>
-                </div>
-                {editFields.promoActive && (
-                  <button
-                    type="button"
-                    onClick={() => setEditFields(f => ({ ...f, superPromo: !f.superPromo }))}
-                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border transition-all ${editFields.superPromo
-                      ? 'bg-orange-500 text-white border-orange-500'
-                      : 'bg-blue-900 text-blue-400 border-blue-700 hover:border-orange-400 hover:text-orange-300'
-                      }`}
-                  >
-                    ⚡ {editFields.superPromo ? 'OFERTA ATIVA' : 'Marcar Oferta'}
-                  </button>
-                )}
-              </div>
-
-              {/* Simulador de margem */}
-              {(() => {
-                const custo = parseCurrency(editFields.buyPrice);
-                const boxQty = Math.max(1, editingProduct.boxQuantity || 1);
-                // custoBase por linha: a caixa/fardo custa custo × unidades da embalagem
-                const calcMargem = (preco: number, custoBase: number) => {
-                  if (!custoBase || !preco) return null;
-                  return ((preco - custoBase) / preco) * 100;
-                };
-                const calcLucro = (preco: number, custoBase: number) => preco && custoBase ? preco - custoBase : null;
-                const rows: { label: string; preco: number; custoBase: number }[] = [
-                  { label: 'Varejo', preco: parseCurrency(editFields.sellPrice), custoBase: custo },
-                  { label: 'Atacado', preco: parseCurrency(editFields.wholesalePrice), custoBase: custo },
-                  { label: 'Atacarejo', preco: parseCurrency(editFields.atacarejoPrice), custoBase: custo },
-                  { label: boxQty > 1 ? `Caixa (${boxQty}un)` : 'Caixa/Fardo', preco: parseCurrency(editFields.boxPrice), custoBase: custo * boxQty },
-                  { label: 'Promo', preco: parseCurrency(editFields.promoPrice), custoBase: custo },
-                ].filter(r => r.preco > 0);
-                if (!custo || rows.length === 0) return null;
-                const qty = Math.max(1, parseInt(simQty) || 1);
-                return (
-                  <div className="mt-1 rounded-xl border border-blue-700 bg-blue-900 p-3">
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-[11px] font-semibold text-blue-200 uppercase tracking-wide">Simulador de Margem</p>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] text-blue-300">Qtd:</span>
-                        <input
-                          type="number"
-                          min="1"
-                          value={simQty}
-                          onChange={e => setSimQty(e.target.value)}
-                          className="w-14 h-6 text-xs text-center border border-blue-600 rounded-lg bg-white text-blue-900 font-semibold focus:outline-none focus:ring-1 focus:ring-amber-400"
-                        />
-                      </div>
-                    </div>
-                    {/* Cabeçalho das colunas */}
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[9px] font-bold text-blue-400 uppercase w-20">Preço</span>
-                      <span className="text-[9px] font-bold text-blue-400 uppercase w-16 text-right">Unit.</span>
-                      <span className="text-[9px] font-bold text-blue-400 uppercase w-12 text-right">Margem</span>
-                      <span className="text-[9px] font-bold text-blue-400 uppercase w-16 text-right">{qty > 1 ? `Total ×${qty}` : 'Total'}</span>
-                      <span className="text-[9px] font-bold text-blue-400 uppercase w-16 text-right">Lucro</span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {rows.map(r => {
-                        const margem = calcMargem(r.preco, r.custoBase);
-                        const lucro = calcLucro(r.preco, r.custoBase);
-                        const cor = margem === null ? 'text-blue-400' : margem < 0 ? 'text-red-400' : margem < 10 ? 'text-orange-400' : 'text-green-400';
-                        return (
-                          <div key={r.label} className="flex items-center justify-between">
-                            <span className="text-xs text-blue-200 w-20">{r.label}</span>
-                            <span className="text-xs text-blue-300 w-16 text-right">{formatCurrency(r.preco)}</span>
-                            <span className={`text-xs font-bold w-12 text-right ${cor}`}>
-                              {margem !== null ? `${margem.toFixed(1)}%` : '—'}
-                            </span>
-                            <span className="text-xs font-semibold text-blue-100 w-16 text-right">
-                              {formatCurrency(r.preco * qty)}
-                            </span>
-                            <span className={`text-xs font-medium w-16 text-right ${cor}`}>
-                              {lucro !== null ? `${lucro >= 0 ? '+' : ''}${formatCurrency(lucro * qty)}` : '—'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                      {/* Linha de preço personalizado */}
-                      {(() => {
-                        const customPreco = parseCurrency(simCustomPrice);
-                        const customMargem = customPreco > 0 ? calcMargem(customPreco, custo) : null;
-                        const customLucro = customPreco > 0 ? calcLucro(customPreco, custo) : null;
-                        const cor = customMargem === null ? 'text-blue-400' : customMargem < 0 ? 'text-red-400' : customMargem < 10 ? 'text-orange-400' : 'text-green-400';
-                        return (
-                          <div className="flex items-center justify-between pt-1.5 border-t border-blue-700 mt-1">
-                            <span className="text-xs font-semibold text-blue-100 w-20">Teste</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              placeholder="0,00"
-                              value={simCustomPrice}
-                              onChange={e => setSimCustomPrice(formatCurrencyInput(e.target.value))}
-                              className="w-16 h-6 text-xs text-center border border-blue-500 rounded-lg bg-white text-blue-900 font-semibold focus:outline-none focus:ring-1 focus:ring-amber-500 placeholder:text-blue-300"
-                            />
-                            <span className={`text-xs font-bold w-12 text-right ${cor}`}>
-                              {customMargem !== null ? `${customMargem.toFixed(1)}%` : '—'}
-                            </span>
-                            <span className="text-xs font-semibold text-blue-100 w-16 text-right">
-                              {customPreco > 0 ? formatCurrency(customPreco * qty) : '—'}
-                            </span>
-                            <span className={`text-xs font-medium w-16 text-right ${cor}`}>
-                              {customLucro !== null ? `${customLucro >= 0 ? '+' : ''}${formatCurrency(customLucro * qty)}` : '—'}
-                            </span>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                    <p className="text-[10px] text-blue-400 mt-2">
-                      Custo unit.: {formatCurrency(custo)}{boxQty > 1 ? ` · caixa (${boxQty}un): ${formatCurrency(custo * boxQty)}` : ''} · Total e Lucro × Qtd
-                    </p>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="flex gap-2 px-5 pb-5 pt-3 border-t border-blue-800">
-              <Button
-                variant="outline"
-                className="flex-1 h-9 text-sm rounded-xl bg-blue-900 border-blue-700 text-blue-200 hover:bg-blue-800 hover:text-white"
-                onClick={() => setEditingProduct(null)}
-                disabled={isSavingProduct}
-              >
-                Cancelar
-              </Button>
-              <Button
-                className="flex-1 h-9 text-sm rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-                onClick={handleSaveProductEdit}
-                disabled={isSavingProduct}
-              >
-                {isSavingProduct ? 'Salvando...' : 'Salvar'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

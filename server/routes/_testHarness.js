@@ -13,21 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../db/client.js';
 import { createSession } from '../middleware/session.js';
-import { registerCheckoutRoutes } from './checkout.routes.js';
-import { registerStockRoutes } from './stock.routes.js';
-import { registerProductRoutes } from './products.routes.js';
-import { registerCrudRoutes } from './crud.routes.js';
-import { registerReturnsRoutes } from './returns.routes.js';
-import { registerEmployeeRoutes } from './employees.routes.js';
-import { registerSettingsRoutes } from './settings.routes.js';
-import { registerManagerAuthRoutes } from './managerAuth.routes.js';
-import { registerAdminRoutes } from './admin.routes.js';
-import { registerCashFlowRoutes } from './cashFlow.routes.js';
-import { registerAuthRoutes } from './auth.routes.js';
-import { registerPublicRoutes } from './public.routes.js';
-import { registerMediaRoutes } from './media.routes.js';
-import { registerPixRoutes } from './pix.routes.js';
-import { registerCashRegisterRoutes } from './cashRegister.routes.js';
+import { registerApiRoutes } from './index.js';
 import { auditLog } from '../services/audit.js';
 
 // Tudo que as rotas mandariam por data:push — pra conferir que nenhum envio
@@ -56,22 +42,7 @@ export async function startTestServer() {
   const emitPush = (model, action, record) => { pushedEvents.push({ model, action, record }); };
   const emitPushNoInvalidate = emitPush;
 
-  // Mesma ordem do server.js: rotas dedicadas ANTES do CRUD genérico.
-  registerSettingsRoutes(app, { prisma, emitPush, io });
-  registerManagerAuthRoutes(app, { prisma });
-  registerAdminRoutes(app, { prisma, io });
-  registerCashFlowRoutes(app, { prisma, io });
-  registerAuthRoutes(app, { prisma, auditLog });
-  registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache: () => {} });
-  registerCheckoutRoutes(app, { prisma, io, getSyncCache });
-  registerStockRoutes(app, { prisma, io, getSyncCache });
-  registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
-  registerCrudRoutes(app, { prisma, io, emitPush }); // usado pelo teste de F8 (DELETE /api/sale/:id)
-  registerReturnsRoutes(app, { prisma, io });
-  registerEmployeeRoutes(app, { prisma, io });
-  registerMediaRoutes(app, { prisma, uploadsDir });
-  registerPixRoutes(app, { prisma, io });
-  registerCashRegisterRoutes(app, { prisma, io }); // fechamento (teste do sinal de pedido)
+  registerApiRoutes(app, { prisma, io, emitPush, emitPushNoInvalidate, getSyncCache, setSyncCache: () => {}, auditLog, uploadsDir });
 
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));

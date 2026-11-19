@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { requireAuth, getAccessScope } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
 import { safeParseFloat } from '../utils/parsing.js';
-import { zodError, paymentToCashType } from '../utils/formatting.js';
+import { zodError } from '../utils/formatting.js';
+import { paymentToCashType } from '../../shared/paymentMethods.js';
 import { getSyncCache } from '../middleware/cache.js';
 import { createStockMovement } from '../services/stock.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
@@ -48,86 +49,6 @@ export function registerReturnsRoutes(app, { prisma, io }) {
         take: 500,
       });
       res.json(returns);
-    } catch (error) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Legado — cria só o registro ProductReturn, sem estoque/caixa/crédito.
-  // Mantido só para não quebrar um cliente ainda não atualizado; o fluxo
-  // real passou a ser POST /api/sales/:id/return (atômico, ver abaixo).
-  app.post('/api/returns', requireAuth, async (req, res) => {
-    try {
-      const {
-        id, returnItems, exchangeItems,
-        returnedTotal: bodyReturnedTotal, exchangeTotal: bodyExchangeTotal, balance: bodyBalance,
-        date, ...rest
-      } = req.body;
-
-      // returnItems/exchangeItems são relações (ReturnItem[]/ExchangeItem[]), não
-      // colunas JSON — precisam do wrapper `{ create: [...] }` do Prisma; um array
-      // cru aqui lançava erro de validação e a devolução nunca era persistida com itens.
-      const cleanReturnItems = Array.isArray(returnItems) ? returnItems.map(i => ({
-        productId: i.productId,
-        name: i.name,
-        quantity: safeParseFloat(i.quantity),
-        price: safeParseFloat(i.price),
-        reason: i.reason || null,
-      })) : [];
-      const cleanExchangeItems = Array.isArray(exchangeItems) ? exchangeItems.map(i => ({
-        productId: i.productId,
-        name: i.name,
-        quantity: safeParseFloat(i.quantity),
-        price: safeParseFloat(i.price),
-      })) : [];
-
-      // Recalcula os totais a partir dos itens reais — nunca confia no total enviado
-      // pelo cliente (o mesmo padrão usado para `sale.total` em crud.routes.js).
-      const returnedTotal = Math.round(cleanReturnItems.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100;
-      const exchangeTotal = Math.round(cleanExchangeItems.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100;
-      const balance = Math.round((returnedTotal - exchangeTotal) * 100) / 100;
-
-      if (Math.abs(safeParseFloat(bodyReturnedTotal) - returnedTotal) > 0.02 || Math.abs(safeParseFloat(bodyExchangeTotal) - exchangeTotal) > 0.02) {
-        console.warn(`[AUDITORIA] Devolução: totais frontend (returnedTotal=${bodyReturnedTotal}, exchangeTotal=${bodyExchangeTotal}) != recalculado (returnedTotal=${returnedTotal}, exchangeTotal=${exchangeTotal}) — corrigindo`);
-      }
-
-      const ret = await prisma.productReturn.create({
-        data: {
-          ...rest,
-          id: id ? id.toString() : undefined,
-          date: date ? new Date(date) : new Date(),
-          returnedTotal,
-          exchangeTotal,
-          balance,
-          returnItems: { create: cleanReturnItems },
-          exchangeItems: { create: cleanExchangeItems },
-        },
-        include: { returnItems: true, exchangeItems: true },
-      });
-      // Nome do modelo precisa bater com o que o cliente escuta em refreshSingleModel
-      // ('productReturn', não 'returns') — senão o evento é descartado em silêncio
-      // e outras telas abertas não recebem a devolução em tempo real.
-      io.emit('data:changed', { model: 'productReturn' });
-      res.json(ret);
-    } catch (error) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Rota legada: apagar o registro de uma devolução some com o histórico —
-  // só admin/gerente, e fica no AuditLog.
-  app.delete('/api/returns/:id', requireAuth, async (req, res) => {
-    try {
-      if (!(await getAccessScope(req)).canViewAll) {
-        return res.status(403).json({ error: 'Você não tem permissão para esta ação.' });
-      }
-      await prisma.productReturn.delete({ where: { id: req.params.id } });
-      auditLog({
-        userId: req.sessionData?.userId, username: req.sessionData?.username,
-        action: 'RETURN_DELETED', entityType: 'productReturn', entityId: req.params.id, ip: req.ip,
-      });
-      io.emit('data:changed', { model: 'productReturn' });
-      res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }

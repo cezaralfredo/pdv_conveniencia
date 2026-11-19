@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, startTestServer, stopTestServer, createTestProduct, cleanupProduct } from './_testHarness.js';
 import prisma from '../db/client.js';
-import { storeToday } from '../services/promoExpiry.js';
+import { storeDay } from '../../shared/dates.js';
 
 before(async () => { await startTestServer(); });
 after(async () => { await stopTestServer(); });
@@ -16,7 +16,7 @@ const addDays = (iso, n) => {
 };
 
 test('validade em lote: só as ofertas mudam; início futuro agenda; datas invertidas recusam', async () => {
-  const today = storeToday();
+  const today = storeDay();
   const onPromo = await createTestProduct({ promoPrice: 8, promoActive: true });
   const noPromo = await createTestProduct({ promoPrice: 0, promoActive: false });
   const scheduledLater = await createTestProduct({ promoPrice: 7, promoActive: true });

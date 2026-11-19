@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { getProducts, Product, getCompanySettings, CompanySettings } from '@/store/data';
-import { useDataSync } from '@/hooks/useDataSync';
+import { Product, CompanySettings } from '@/store/data';
 import { Search, X, Package, Store, MapPin, ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, companyLogoUrl, formatPhone, matchesSearch } from '@/lib/utils';
@@ -100,7 +99,6 @@ export default function CatalogAtacado() {
       load();
       loadLogo(true);
     };
-    window.addEventListener('focus', load);
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('settingsUpdated', handleSettingsUpdated);
     window.addEventListener('companySettingsUpdated', handleSettingsUpdated);

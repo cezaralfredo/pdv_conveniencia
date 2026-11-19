@@ -3,15 +3,16 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import prisma from '../db/client.js';
-import { applyPromoSchedule, expirePromotions, normalizePromoDate, storeToday } from './promoExpiry.js';
+import { applyPromoSchedule, expirePromotions, normalizePromoDate } from './promoExpiry.js';
+import { storeDay } from '../../shared/dates.js';
 import { createTestProduct, cleanupProduct } from '../routes/_testHarness.js';
 
 after(async () => { await prisma.$disconnect().catch(() => {}); });
 
-test('storeToday usa a hora da loja (Fortaleza, UTC-3)', () => {
+test('storeDay usa a hora da loja (Fortaleza, UTC-3)', () => {
   // 02:30 UTC do dia 6 ainda é dia 5 em Fortaleza
-  assert.equal(storeToday(new Date('2026-10-06T02:30:00Z')), '2026-10-05');
-  assert.equal(storeToday(new Date('2026-10-06T03:30:00Z')), '2026-10-06');
+  assert.equal(storeDay(new Date('2026-10-06T02:30:00Z')), '2026-10-05');
+  assert.equal(storeDay(new Date('2026-10-06T03:30:00Z')), '2026-10-06');
 });
 
 test('normalizePromoDate aceita só AAAA-MM-DD', () => {

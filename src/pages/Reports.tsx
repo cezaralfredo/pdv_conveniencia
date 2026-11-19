@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, getCurrentRegister, Sale, Product, InternalConsumption, CashFlow, CashRegister, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded, getSaleCardFeeInfo } from '@/store/data';
+import { getSales, getProducts, getInternalConsumptions, getCashFlow, getCompanySettings, getCurrentRegister, Sale, Product, InternalConsumption, CashFlow, CashRegister, loadHistoricalData, isSalesLoaded, isCashFlowDataLoaded } from '@/store/data';
+import { getSaleCardFeeInfo } from '@shared/cardFee.js';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LineChart, Line } from 'recharts';
-import { Download, TrendingUp, DollarSign, Percent, FileText, BarChart3, PieChart as PieChartIcon, Coffee, Activity, Printer, X, Ban, Minus, Equal, AlertTriangle, Wallet } from 'lucide-react';
+import { Download, TrendingUp, DollarSign, Percent, FileText, BarChart3, PieChart as PieChartIcon, Activity, Printer, X, Ban, Minus, Equal, AlertTriangle, Wallet } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { formatCurrency } from '@/lib/utils';
+import { isRealOut, salesForRegister } from '@shared/registerTotals.js';
 import { printA4Section } from '@/lib/print';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -92,25 +94,31 @@ export default function Reports() {
 
   const byRegister = period === 'register' && !!currentRegister;
 
+  // Caixa atual: mesma regra do fechamento (salesForRegister)
+  const registerSales = useMemo(
+    () => (byRegister ? salesForRegister(sales, currentRegister!) : []),
+    [sales, byRegister, currentRegister]
+  );
+
   const filteredSales = useMemo(() => {
+    if (byRegister) return registerSales.filter(s => (s as any).status !== 'cancelled');
     return sales.filter(s => {
       if ((s as any).status === 'cancelled') return false;
-      if (byRegister) return (s as any).registerId === currentRegister!.id;
       if (!startDate || !endDate) return true;
       const date = toLocalDateStr(s.date);
       return date >= startDate && date <= endDate;
     });
-  }, [sales, startDate, endDate, byRegister, currentRegister]);
+  }, [sales, registerSales, startDate, endDate, byRegister]);
 
   const cancelledSales = useMemo(() => {
+    if (byRegister) return registerSales.filter(s => (s as any).status === 'cancelled');
     return sales.filter(s => {
       if ((s as any).status !== 'cancelled') return false;
-      if (byRegister) return (s as any).registerId === currentRegister!.id;
       if (!startDate || !endDate) return true;
       const date = toLocalDateStr(s.date);
       return date >= startDate && date <= endDate;
     });
-  }, [sales, startDate, endDate, byRegister, currentRegister]);
+  }, [sales, registerSales, startDate, endDate, byRegister]);
 
   const filteredCashFlow = useMemo(() => {
     if (byRegister) return cashFlow.filter(cf => (cf as any).registerId === currentRegister!.id);
@@ -203,7 +211,9 @@ export default function Reports() {
   // são ajustes que já foram embutidos no sale.total da própria venda — contá-los
   // de novo aqui duplicaria a dedução. "Devolução Venda" fica incluído: o estorno
   // não altera o total da venda original, então é uma saída de caixa real.
-  const CASHFLOW_SALE_LINKED_PREFIXES = ['Venda ', 'Troca -', 'Ajuste Venda', 'Estorno Venda'];
+  // Base: isRealOut (regra do caixa, shared/registerTotals.js). Aqui no lucro
+  // também saem 'Ajuste Venda'/'Venda ' de saída: o ajuste já baixou o sale.total.
+  const PROFIT_EXTRA_SALE_LINKED_PREFIXES = ['Venda ', 'Ajuste Venda'];
   const realProfitData = useMemo(() => {
     // Taxa da maquininha de cartão (Ton): desconta tanto quando repassada ao cliente
     // quanto quando absorvida internamente pela loja.
@@ -213,9 +223,8 @@ export default function Reports() {
     // — exclui lançamentos que só existem como espelho de uma venda/troca/ajuste
     // já contabilizada no faturamento, e lançamentos estornados (imutáveis, nunca deletados).
     const cashOutTotal = filteredCashFlow
-      .filter(cf => cf.type === 'out'
-        && !(cf as any).voided
-        && !CASHFLOW_SALE_LINKED_PREFIXES.some(p => cf.description?.startsWith(p)))
+      .filter(cf => isRealOut(cf as any)
+        && !PROFIT_EXTRA_SALE_LINKED_PREFIXES.some(p => cf.description?.startsWith(p)))
       .reduce((s, cf) => s + cf.amount, 0);
 
     // Consumo interno / perdas SEM pagamento (Pendente) — mercadoria que saiu do

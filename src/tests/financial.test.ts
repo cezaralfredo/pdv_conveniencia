@@ -6,6 +6,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { roundCurrency } from '../lib/weight';
+import { computeRegisterTotals, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
 
 // Shim mínimo de matchers estilo Jest/Vitest sobre node:assert/strict —
 // evita reescrever as ~30 asserções abaixo linha a linha.
@@ -20,26 +21,14 @@ const expect = (actual: any) => ({
 // Helpers utilitários (sem dependência de DOM)
 // ─────────────────────────────────────────────
 
-/** Simula o cálculo de totalOut excluindo estornos de troca */
-const calcTotalOut = (flows: { type: string; amount: number; description: string }[]) =>
-  flows
-    .filter(i => i.type === 'out'
-      && !i.description.startsWith('Estorno Venda')
-      && !i.description.startsWith('Troca -'))
-    .reduce((acc, curr) => acc + curr.amount, 0);
+// Contas do caixa: a regra oficial (mesma do fechamento no servidor)
+type Flow = { type: string; amount: number; description: string; paymentMethod?: string; voided?: boolean; reversalOf?: string; orderId?: string };
+type SaleIn = { total: number; paymentMethod: string; cardFee?: number; splitAmount1?: number; splitAmount2?: number };
+const totals = (sales: SaleIn[], flows: Flow[] = [], openingBalance = 0) =>
+  computeRegisterTotals({ openingBalance, sales, flows, costOf: () => 0 });
 
-/** Simula o cálculo de salesIn excluindo Pagar Depois */
-const calcSalesIn = (sales: { total: number; paymentMethod: string }[]) =>
-  sales
-    .filter(s => s.paymentMethod !== 'Pagar Depois')
-    .reduce((acc, s) => acc + s.total, 0);
-
-/** Simula caixa esperado em dinheiro */
-const calcExpectedDinheiro = (
-  openingBalance: number,
-  dinheiroIn: number,
-  totalOut: number
-) => openingBalance + dinheiroIn - totalOut;
+const calcTotalOut = (flows: Flow[]) => totals([], flows).totalOut;
+const calcSalesIn = (sales: SaleIn[]) => totals(sales).salesIn;
 
 /** Simula recálculo server-side do total da venda */
 const recalcSaleTotal = (
@@ -93,6 +82,43 @@ describe('totalOut — dupla contagem em troca negativa', () => {
       { type: 'out', amount: 15, description: 'Troca - devolução ao cliente' },
     ];
     expect(calcTotalOut(flows2)).toBe(130);
+  });
+
+  it('lançamento estornado e o próprio estorno não contam como saída', () => {
+    const flows3: Flow[] = [
+      { type: 'out', amount: 40, description: 'Sangria', voided: true },
+      { type: 'out', amount: 40, description: 'Estorno de lançamento', reversalOf: 'x' },
+      { type: 'out', amount: 5, description: 'Despesa' },
+    ];
+    expect(calcTotalOut(flows3)).toBe(5);
+  });
+});
+
+describe('salesIn — Pagar Depois não entra no caixa', () => {
+  it('venda fiada fica fora; venda dividida tira só a parte fiada', () => {
+    expect(calcSalesIn([
+      { total: 50, paymentMethod: 'Dinheiro' },
+      { total: 30, paymentMethod: 'Pagar Depois' },
+      { total: 100, paymentMethod: 'Pix + Pagar Depois', splitAmount1: 60, splitAmount2: 40 },
+    ])).toBe(110);
+  });
+
+  it('taxa de cartão sai do valor da venda', () => {
+    expect(roundCurrency(saleCashNet({ total: 50.4, paymentMethod: 'Débito', cardFee: 0.45 }))).toBe(49.95);
+  });
+});
+
+describe('salesForRegister', () => {
+  const reg = { id: 'r1', openedAt: '2026-01-01T08:00:00Z', closedAt: '2026-01-01T18:00:00Z', operatorId: 'op1' };
+  it('usa registerId e, sem ele, o horário do caixa e o operador', () => {
+    const sales = [
+      { id: 'a', registerId: 'r1', date: '2026-01-02T10:00:00Z' },
+      { id: 'b', registerId: 'r2', date: '2026-01-01T10:00:00Z' },
+      { id: 'c', date: '2026-01-01T10:00:00Z', operatorId: 'op1' },
+      { id: 'd', date: '2026-01-01T10:00:00Z', operatorId: 'op2' },
+      { id: 'e', date: '2026-01-01T19:00:00Z', operatorId: 'op1' },
+    ];
+    expect(salesForRegister(sales, reg).map(s => s.id).join(',')).toBe('a,c');
   });
 });
 
@@ -182,22 +208,36 @@ describe('Pagamento misto (split)', () => {
 // 7. SANGRIA EM DINHEIRO vs. PIX
 // ─────────────────────────────────────────────
 describe('Sangria por tipo de pagamento', () => {
+  const cashSale: SaleIn = { total: 200, paymentMethod: 'Dinheiro' };
+
   it('sangria em dinheiro reduz gaveta física (expectedDinheiro)', () => {
-    const dinheiroIn = 200;
-    const sangriaOut = 50;
-    const openingBalance = 100;
-    const expected = calcExpectedDinheiro(openingBalance, dinheiroIn, sangriaOut);
-    expect(expected).toBe(250); // 100 + 200 - 50
+    const t = totals([cashSale], [{ type: 'out', amount: 50, description: 'Sangria', paymentMethod: 'Dinheiro' }], 100);
+    expect(t.expectedCash).toBe(250); // 100 + 200 - 50
   });
 
   it('sangria em PIX NÃO deve reduzir gaveta de dinheiro', () => {
-    // Sangria PIX não passa pelo filtro totalOut (tem paymentMethod=Pix)
-    // Lançamentos com paymentMethod != null (pix) são filtrados separadamente
-    const dinheiroIn = 200;
-    const openingBalance = 100;
-    // PIX não aparece no totalOut da gaveta
-    const expected = calcExpectedDinheiro(openingBalance, dinheiroIn, 0);
-    expect(expected).toBe(300); // PIX não afeta caixa físico
+    const t = totals([cashSale], [{ type: 'out', amount: 50, description: 'Sangria', paymentMethod: 'Pix' }], 100);
+    expect(t.expectedCash).toBe(300); // PIX não afeta caixa físico
+    expect(t.totalOut).toBe(50);      // mas é saída do caixa
+  });
+});
+
+// ─────────────────────────────────────────────
+// 7b. SINAL DE PEDIDO
+// ─────────────────────────────────────────────
+describe('Sinal de pedido (lançamento com orderId)', () => {
+  it('pago no Cartão conta como cartão, não como dinheiro', () => {
+    const t = totals([], [{ type: 'in', amount: 30, description: 'Sinal', paymentMethod: 'Cartão', orderId: 'o1' }], 10);
+    expect(t.byPaymentMethod.cartaoTotal).toBe(30);
+    expect(t.byPaymentMethod.dinheiro).toBe(0);
+    expect(t.expectedCash).toBe(10);
+    expect(t.orderPaymentsTotal).toBe(30);
+  });
+
+  it('Pagar Depois vai para pagarDepois', () => {
+    const t = totals([], [{ type: 'in', amount: 20, description: 'Sinal', paymentMethod: 'Pagar Depois', orderId: 'o2' }]);
+    expect(t.byPaymentMethod.pagarDepois).toBe(20);
+    expect(t.byPaymentMethod.dinheiro).toBe(0);
   });
 });
 

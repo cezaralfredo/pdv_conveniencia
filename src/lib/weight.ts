@@ -1,4 +1,4 @@
-export type WeightInputMode = 'grams' | 'package';
+type WeightInputMode = 'grams' | 'package';
 
 const roundTo = (value: number, decimals: number) => {
   const factor = 10 ** decimals;
@@ -7,9 +7,9 @@ const roundTo = (value: number, decimals: number) => {
 
 export const roundCurrency = (value: number) => roundTo(value, 2);
 
-export const gramsToKg = (grams: number) => roundTo(grams / 1000, 3);
+const gramsToKg = (grams: number) => roundTo(grams / 1000, 3);
 
-export const kgToGrams = (kg: number) => roundTo(kg * 1000, 0);
+const kgToGrams = (kg: number) => roundTo(kg * 1000, 0);
 
 export const calculateWeightedPrice = (pricePerKg: number, weightGrams: number) => {
   if (!Number.isFinite(pricePerKg) || pricePerKg <= 0) {

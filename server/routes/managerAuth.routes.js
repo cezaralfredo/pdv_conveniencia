@@ -6,6 +6,7 @@ import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '.
 import { issueOverrideToken } from '../services/overrideAuth.js';
 import { createSession } from '../middleware/session.js';
 import { buildOfflineApprovalBundle } from '../services/offlineApproval.js';
+import { isManagerialRole } from '../../shared/roles.js';
 
 // Sprint 1 da auditoria do PDV — Correção 3 (controle de desconto/preço manual).
 //
@@ -65,10 +66,7 @@ export function registerManagerAuthRoutes(app, { prisma }) {
         select: { id: true, name: true, username: true, password: true, roleId: true, role: { select: { name: true } } },
       });
       for (const user of users) {
-        const roleId = (user.roleId || '').toLowerCase();
-        const roleName = (user.role?.name || '').toLowerCase();
-        const isManagerial = roleId === 'admin' || roleId === 'gerente' || roleName.includes('admin') || roleName.includes('gerente');
-        if (isManagerial && user.password && verifyPassword(password, user.password)) {
+        if (isManagerialRole({ id: user.roleId, name: user.role?.name }) && user.password && verifyPassword(password, user.password)) {
           authorized = true;
           authorizerId = user.id;
           authorizerName = user.name || user.username;
@@ -171,10 +169,7 @@ export function registerManagerAuthRoutes(app, { prisma }) {
         select: { id: true, name: true, username: true, password: true, roleId: true, role: { select: { name: true } } },
       });
       for (const user of users) {
-        const roleId = (user.roleId || '').toLowerCase();
-        const roleName = (user.role?.name || '').toLowerCase();
-        const isManagerial = roleId === 'admin' || roleId === 'gerente' || roleName.includes('admin') || roleName.includes('gerente');
-        if (isManagerial && user.password && verifyPassword(password, user.password)) {
+        if (isManagerialRole({ id: user.roleId, name: user.role?.name }) && user.password && verifyPassword(password, user.password)) {
           authorized = true;
           authorizerId = user.id;
           authorizerName = user.name || user.username;

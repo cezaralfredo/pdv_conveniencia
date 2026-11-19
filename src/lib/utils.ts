@@ -10,49 +10,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-// Quais vendas pertencem a um caixa: usado tanto pelo fechamento de caixa
-// quanto pelo Dashboard ("Vendas Hoje") — precisa ser a MESMA regra nos dois
-// lugares, senão os totais divergem (raiz do "caixa não bate com as vendas
-// do dia"). Vendas sem registerId gravado (pode acontecer na troca de turno)
-// caem no fallback por data de abertura + operador.
-export function filterSalesForRegister<T extends { registerId?: string | null; date: string | Date; operatorId?: string | null }>(
-  sales: T[],
-  register: { id: string; openedAt: string | Date; operatorId?: string | null } | null
-): T[] {
-  if (!register) return [];
-  return sales.filter(s => {
-    if (s.registerId) return s.registerId === register.id;
-    const saleDate = new Date(s.date).getTime();
-    const openDate = new Date(register.openedAt).getTime();
-    const operatorMatch = !register.operatorId || !s.operatorId || s.operatorId === register.operatorId;
-    return saleDate >= openDate && operatorMatch;
-  });
-}
-
-// Valor de uma venda que efetivamente entra no caixa: sem a taxa de cartão
-// (vai pra operadora) e sem a parte "Pagar Depois" (não é dinheiro que
-// entrou ainda — vira crédito do cliente). Cobre pagamento simples e
-// dividido (ex: "Pix + Pagar Depois"). Mesma regra usada no fechamento de
-// caixa (Cashier.tsx/calculateFinancials) — usar aqui evita duas contas
-// escritas separadas que divergem quando há venda fiada no dia.
-// Sinal de pedido recebido antes (prepaidAmount) também fica de fora: ele já
-// entrou no caixa como lançamento próprio, no dia e na forma em que foi pago.
-export function getSaleCashNet(sale: { total: number; cardFee?: number | null; paymentMethod?: string | null; splitAmount1?: number | null; splitAmount2?: number | null; prepaidAmount?: number | null }): number {
-  const total = (Number(sale.total) || 0) - (Number(sale.prepaidAmount) || 0);
-  const fee = Number(sale.cardFee) || 0;
-  const pm = String(sale.paymentMethod || '');
-
-  if (pm.includes(' + ')) {
-    const methods = pm.split(' + ');
-    const amounts = [Number(sale.splitAmount1) || 0, Number(sale.splitAmount2) || 0];
-    const pagarDepoisAmt = methods.reduce((acc, method, i) => method === 'Pagar Depois' ? acc + (amounts[i] || 0) : acc, 0);
-    return (total - fee) - pagarDepoisAmt;
-  }
-
-  if (pm === 'Pagar Depois') return 0;
-  return total - fee;
-}
-
 // Instâncias criadas uma única vez — Intl.NumberFormat é pesado e não deve ser recriado por chamada
 const _fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const _fmtDec = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -62,10 +19,6 @@ const _reComma = /,/;
 const _reNonNum = /[^0-9.-]/g;
 
 export const formatCurrency = (value: number) => _fmtBRL.format(value);
-
-// Hoje na loja, "AAAA-MM-DD" (mesmo formato de promoStart/promoEnd)
-export const localToday = (now = new Date()) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
 // "2026-10-05" → "05/10"
 export const formatShortDate = (isoDate?: string | null) => {
@@ -260,7 +213,7 @@ export const companyLogoUrl = (fresh = false): string => {
 // aplicável (mesma regra que getDefaultPrice já usa em pricing.ts), não
 // cria uma escolha nova pro operador. Medido em produção (2026-08-25):
 // 79 de 164 produtos ativos (48%) se qualificam por este critério.
-export type SimpleProductCheck = {
+type SimpleProductCheck = {
   isWeighted?: boolean;
   isKit?: boolean;
   sellPrice?: number;

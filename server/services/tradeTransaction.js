@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 import { createStockMovement } from './stock.js';
-import { assertOverridesAuthorized } from './priceAuth.js';
+import { assertOverridesAuthorized, OFFICIAL_PRICE_SELECT, DISCOUNT_THRESHOLD_SELECT } from './priceAuth.js';
 import { collectOverrideTokens } from './overrideAuth.js';
-import { paymentToCashType } from '../utils/formatting.js';
+import { paymentToCashType } from '../../shared/paymentMethods.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { expandItemsToStockDelta } from './kits.js';
 
@@ -18,10 +18,8 @@ import { expandItemsToStockDelta } from './kits.js';
 // qualquer chamada em `tx` lançar erro, a exceção sobe e o Prisma desfaz
 // tudo automaticamente — nada aqui precisa (nem deve) engolir erro num
 // try/catch silencioso.
-// `stockChanges` continua aceito no parâmetro por compatibilidade com quem
-// ainda chama esta função (checkout.routes.js repassa o que vier no
-// payload), mas NUNCA é usado para decidir a movimentação de estoque — ver
-// bloco "1." abaixo (F14 estendido à troca).
+// O estoque NUNCA vem de um `stockChanges` do cliente — ver bloco "1."
+// abaixo (F14 estendido à troca).
 // `prepareTokens` (produção): lê e consome as autorizações de gerente dentro
 // deste `tx` — ver server/services/overrideAuth.js. `consumeToken` direto
 // continua aceito pros testes com `tx` simulado.
@@ -38,17 +36,13 @@ export async function runTradeTransaction(tx, { sale, cashFlowEntries, session, 
   const saleItemsForAuth = sale.items || [];
   const settingsForAuth = await tx.companySettings.findUnique({
     where: { id: 'company' },
-    select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+    select: DISCOUNT_THRESHOLD_SELECT,
   });
   const overrideProductIds = saleItemsForAuth.filter(si => si.priceOverride?.mode).map(si => si.productId).filter(Boolean);
   const overrideProducts = overrideProductIds.length > 0
     ? await tx.product.findMany({
         where: { id: { in: overrideProductIds } },
-        select: {
-          id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
-          promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
-          pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
-        },
+        select: OFFICIAL_PRICE_SELECT,
       })
     : [];
   const overrideTokens = prepareTokens

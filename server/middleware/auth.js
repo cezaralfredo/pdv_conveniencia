@@ -2,11 +2,12 @@ import prisma from '../db/client.js';
 import { activeSessions, getRequestSessionId } from './session.js';
 import { auditLog } from '../services/audit.js';
 import { SESSION_TTL_HOURS, ROLE_CACHE_TTL } from '../utils/constants.js';
+import { isManagerialRole } from '../../shared/roles.js';
 
 // ─── CONTROLE DE ACESSO POR OPERADOR ─────────────────────────────────────────
 // Cache de roles para evitar query DB a cada request (TTL 5 min).
 // Singleton Map — nunca recriar fora deste módulo.
-export const roleCache = new Map(); // userId → { isAdmin, permissions, cachedAt }
+const roleCache = new Map(); // userId → { isAdmin, permissions, cachedAt }
 
 // Invalida cache quando role do usuário é alterada
 export const invalidateRoleCache = (userId) => roleCache.delete(userId);
@@ -21,10 +22,7 @@ const fetchRoleInfo = async (userId) => {
       where: { id: userId },
       include: { role: true },
     });
-    const roleId   = (user?.roleId   || '').toLowerCase();
-    const roleName = (user?.role?.name || '').toLowerCase();
-    const isAdmin  = roleId === 'admin' || roleId === 'gerente' ||
-                     roleName.includes('admin') || roleName.includes('gerente');
+    const isAdmin = isManagerialRole({ id: user?.roleId, name: user?.role?.name });
     const info = { isAdmin, permissions: user?.role?.permissions || [], cachedAt: Date.now() };
     roleCache.set(userId, info);
     return info;

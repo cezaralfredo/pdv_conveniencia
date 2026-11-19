@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X, Search, ClipboardList, MessageCircle, Download as LoadIcon, Phone, Package, MapPin } from 'lucide-react';
 import { getOrders, getCustomers, loadHistoricalData, Order, Customer } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
+import { isOpenOrderStatus } from '@shared/orders.js';
 import { formatCurrency, matchesSearch } from '@/lib/utils';
 import { useOrderShare, getOrderCustomerPhone } from '@/components/OrderShare';
 
@@ -9,7 +10,6 @@ import { useOrderShare, getOrderCustomerPhone } from '@/components/OrderShare';
 // no PDV (e finalizar) ou copiar o comprovante e abrir o WhatsApp do cliente,
 // sem sair do PDV.
 
-const OPEN_STATUS = ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'];
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Em aberto', confirming: 'Confirmar', preparing: 'Preparando',
   dispatched: 'Saiu p/ entrega', awaiting_confirmation: 'Aguardando',
@@ -26,7 +26,7 @@ type Props = {
 };
 
 export function PosOrdersDrawer({ open, onClose, onLoad, currentOrderId }: Props) {
-  const [orders, setOrders] = useState<Order[]>(() => getOrders().filter(o => OPEN_STATUS.includes(o.status)));
+  const [orders, setOrders] = useState<Order[]>(() => getOrders().filter(o => isOpenOrderStatus(o.status)));
   const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
   const [search, setSearch] = useState('');
   const { handleShare, sharingOrderId, shareButtonLabel, shareUi } = useOrderShare();
@@ -34,13 +34,13 @@ export function PosOrdersDrawer({ open, onClose, onLoad, currentOrderId }: Props
   useEffect(() => {
     if (!open) return;
     void loadHistoricalData(['orders']);
-    setOrders(getOrders().filter(o => OPEN_STATUS.includes(o.status)));
+    setOrders(getOrders().filter(o => isOpenOrderStatus(o.status)));
     setCustomers(getCustomers());
   }, [open]);
 
   const syncEvents = useMemo(() => ['ordersUpdated', 'customersUpdated'], []);
   useDataSync(syncEvents, () => {
-    setOrders(getOrders().filter(o => OPEN_STATUS.includes(o.status)));
+    setOrders(getOrders().filter(o => isOpenOrderStatus(o.status)));
     setCustomers(getCustomers());
   });
 

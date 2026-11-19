@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getManagerAuthLogs, ManagerAuthLog, loadHistoricalData, isLogsDataLoaded } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { matchesSearch } from '@/lib/utils';
-import { ShieldCheck, Search, Clock, CheckCircle2, XCircle } from 'lucide-react';
+import { Search, Clock, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function ManagerAuthLogsPage() {
   const [logs, setLogs] = useState<ManagerAuthLog[]>([]);

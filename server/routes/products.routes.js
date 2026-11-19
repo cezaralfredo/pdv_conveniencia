@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { zodError, formatTitleCase } from '../utils/formatting.js';
-import { reportProductSaveServerDebug } from '../utils/debug.js';
 import { getSyncCache, invalidateSyncCache } from '../middleware/cache.js';
 import { getRequestSessionId } from '../middleware/session.js';
 import { safeParseFloat, safeParseInt } from '../utils/parsing.js';
@@ -61,7 +60,6 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
     } catch (error) { res.status(500).json({ error: error.message }); }
   };
   app.get('/api/product-media', requireAuth, productMediaHandler);
-  app.get('/api/products/images', requireAuth, productMediaHandler); // alias legado
 
   app.post('/api/products/sync', requireAuth, requirePermission('editar_produto'), async (req, res) => {
     try {
@@ -370,45 +368,24 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsedProduct.error) });
     }
     try {
-      const requestStartedAt = performance.now();
       const id = req.params.id;
       const item = req.body;
-      const purchaseHistoryCount = Array.isArray(item.purchaseHistory) ? item.purchaseHistory.length : 0;
-      // #region debug-point product-save-server-start
-      void reportProductSaveServerDebug('A', 'product put started', {
-        productId: id,
-        purchaseHistoryCount,
-        payloadSize: JSON.stringify(item).length,
-        hasMovementType: Boolean(item._movementType),
-      });
-      // #endregion
 
       // F5 (auditoria de estoque): `_movementType`/`_movementReason`/`_movementRef`
       // eram metadados de um mecanismo que tentava registrar uma movimentação
       // de estoque a partir do `stock` absoluto enviado por este PUT. Esse
-      // mecanismo nunca chegou a funcionar de verdade para produto NOVO
-      // (existingForMovement era sempre null nesse caso, então a condição
-      // abaixo nunca era satisfeita) e, para produto EXISTENTE, ficou
-      // incompatível com a correção abaixo (que impede este endpoint de
-      // gravar `stock` em produtos já existentes) — manter esse bloco
-      // criaria movimentações fantasma, com previousStock/newStock que não
-      // batem com nenhuma mudança real. Removido; mantém-se só a extração de
-      // `movementType` para não quebrar o payload do debug-point no fim da
-      // rota.
-      const movementType = item._movementType || null;
-      const movementStartedAt = performance.now();
-      const movementFinishedAt = performance.now();
+      // mecanismo nunca chegou a funcionar de verdade para produto NOVO e,
+      // para produto EXISTENTE, ficou incompatível com a correção abaixo (que
+      // impede este endpoint de gravar `stock` em produtos já existentes).
+      // Removido — esses campos, se vierem no payload, são ignorados.
 
-      const categoryStartedAt = performance.now();
       let categoryId = null;
       if (item.category) {
         let cat = await prisma.category.findFirst({ where: { name: item.category } });
         if (!cat) cat = await prisma.category.create({ data: { name: item.category } });
         categoryId = cat.id;
       }
-      const categoryFinishedAt = performance.now();
 
-      const unitStartedAt = performance.now();
       let unitId = null;
       if (item.unit) {
         const unit = await prisma.unit.findFirst({
@@ -416,7 +393,6 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         });
         if (unit) unitId = unit.id;
       }
-      const unitFinishedAt = performance.now();
 
       const productData = applyPromoSchedule({
         name: formatTitleCase(item.name),
@@ -483,16 +459,13 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
       // passos 1 e 2 (duas chamadas HTTP separadas), o passo 2 sobrescrevia
       // esse decremento de volta para o valor "congelado" do passo 1 —
       // perdendo a baixa da venda concorrente silenciosamente.
-      const upsertStartedAt = performance.now();
       await prisma.product.upsert({
         where: { id },
         update: putUpdateData,
         create: { id, ...productData, stock: safeParseFloat(item.stock) },
       });
-      const upsertFinishedAt = performance.now();
 
       // Sincroniza purchaseHistory em paralelo (upsert por id — não apaga registros existentes)
-      const purchaseHistoryStartedAt = performance.now();
       if (item.purchaseHistory && Array.isArray(item.purchaseHistory) && item.purchaseHistory.length > 0) {
         await Promise.all(item.purchaseHistory.map(record =>
           prisma.purchaseRecord.upsert({
@@ -502,7 +475,6 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
           })
         ));
       }
-      const purchaseHistoryFinishedAt = performance.now();
 
       // F14 (auditoria de estoque): persiste a composição do kit — antes só
       // existia no navegador que editou o produto por último, então o
@@ -530,7 +502,6 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         ]);
       }
 
-      const pushStartedAt = performance.now();
       const _updProd = await prisma.product.findUnique({ where: { id } }).catch(() => null);
 
       if (_updProd) {
@@ -572,21 +543,6 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         purgeCatalog();
         io.emit('data:changed', { model: 'products' });
       }
-      const pushFinishedAt = performance.now();
-      // #region debug-point product-save-server-finish
-      void reportProductSaveServerDebug('B', 'product put finished', {
-        productId: id,
-        purchaseHistoryCount,
-        totalMs: Math.round(pushFinishedAt - requestStartedAt),
-        categoryMs: Math.round(categoryFinishedAt - categoryStartedAt),
-        unitMs: Math.round(unitFinishedAt - unitStartedAt),
-        upsertMs: Math.round(upsertFinishedAt - upsertStartedAt),
-        purchaseHistoryMs: Math.round(purchaseHistoryFinishedAt - purchaseHistoryStartedAt),
-        movementMs: Math.round(movementFinishedAt - movementStartedAt),
-        pushMs: Math.round(pushFinishedAt - pushStartedAt),
-        movementType,
-      });
-      // #endregion
       res.json({ success: true });
     } catch (error) { res.status(500).json({ error: error.message }); }
   });

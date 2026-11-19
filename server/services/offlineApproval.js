@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { isModernHash } from '../utils/crypto.js';
+import { isManagerialRole } from '../../shared/roles.js';
 
 // Autorização do gerente SEM INTERNET (app desktop, fila offline).
 //
@@ -26,12 +27,6 @@ import { isModernHash } from '../utils/crypto.js';
 export const OFFLINE_CHECK_SALT = 'geladao-offline-check-v1';
 export const OFFLINE_CHECK_PARAMS = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const PASSWORD_SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
-
-const isManagerialUser = (user) => {
-  const roleId = (user.roleId || '').toLowerCase();
-  const roleName = (user.role?.name || '').toLowerCase();
-  return roleId === 'admin' || roleId === 'gerente' || roleName.includes('admin') || roleName.includes('gerente');
-};
 
 const splitHash = (stored) => {
   const [, saltHex, hashHex] = String(stored).split('$');
@@ -68,7 +63,7 @@ async function loadManagerCredentials(prisma) {
     creds.push({ credId: 'company', name: 'Senha Gerencial', method: 'manager_password', authorizerId: null, stored: settings.managerPassword });
   }
   for (const u of users) {
-    if (isManagerialUser(u) && isModernHash(u.password)) {
+    if (isManagerialRole({ id: u.roleId, name: u.role?.name }) && isModernHash(u.password)) {
       creds.push({ credId: u.id, name: u.name || u.username, method: 'user_password', authorizerId: u.id, stored: u.password });
     }
   }

@@ -17,7 +17,6 @@ import assert from 'node:assert/strict';
 (globalThis as any).window.addEventListener ??= () => {};
 (globalThis as any).window.dispatchEvent ??= () => {};
 (globalThis as any).window.location ??= { origin: 'http://localhost' };
-(globalThis as any).window.parent = (globalThis as any).window;
 (globalThis as any).document ??= { addEventListener() {}, visibilityState: 'visible' };
 (globalThis as any).localStorage ??= {
   getItem: () => null,

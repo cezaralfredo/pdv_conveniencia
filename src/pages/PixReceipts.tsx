@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   fetchPixNotifications, fetchPixDevices, createPixDevice, revokePixDevice,
   getCashFlow, loadHistoricalData, PixNotification, PixDevice, CashFlow,
@@ -7,12 +7,11 @@ import { useDataSync } from '@/hooks/useDataSync';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 import { isPixListenerAvailable, pixListener, PixListenerStatus } from '@/lib/pixListener';
 import { CheckCircle2, AlertCircle, Smartphone, RefreshCw, QrCode, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 
-const toLocalDateStr = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 // Lançamento de Pix no caixa (venda, pedido, conta a receber…)
@@ -23,7 +22,7 @@ const isPixEntry = (cf: CashFlow) =>
 const MATCH_WINDOW_MS = 60 * 60 * 1000;
 
 export default function PixReceipts() {
-  const [day, setDay] = useState(() => toLocalDateStr(new Date()));
+  const [day, setDay] = useState(() => storeDay());
   const [rows, setRows] = useState<PixNotification[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -107,7 +106,7 @@ export default function PixReceipts() {
     }
   };
 
-  const isToday = day === toLocalDateStr(new Date());
+  const isToday = day === storeDay();
 
   return (
     <div className="space-y-5 animate-in fade-in duration-500 max-w-5xl mx-auto">

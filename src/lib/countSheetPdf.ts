@@ -5,7 +5,7 @@
 // impressora A4. jsPDF só é carregado ao gerar.
 import { canShareNatively, shareFileNatively } from './nativeShare';
 
-export type CountSheetItem = {
+type CountSheetItem = {
   name: string;
   code?: number | string | null;
   boxQuantity?: number | null;
@@ -15,7 +15,7 @@ export type CountSheetItem = {
 
 export type CountSheetSection = { title: string; items: CountSheetItem[] };
 
-export type CountSheetOptions = {
+type CountSheetOptions = {
   companyName?: string;
   /** Cada seção (categoria) começa numa folha nova */
   pageBreakPerSection: boolean;
@@ -34,7 +34,7 @@ const SECTION_H = 9;   // faixa com o nome do grupo
 const TABLE_HEAD_H = 7;
 const FOOTER_H = 8;
 
-export async function buildCountSheetPdf(sections: CountSheetSection[], opts: CountSheetOptions) {
+async function buildCountSheetPdf(sections: CountSheetSection[], opts: CountSheetOptions) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const contentW = PAGE_W - MARGIN * 2;

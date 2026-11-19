@@ -1,41 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, getOrders, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry, isWorkingOffline, queueOfflineRegisterOpen, queueOfflineRegisterClose, offlineApprovalPayload, OfflineApproval, getSaleCardFeeInfo } from '@/store/data';
+import { getCashFlow, createManualCashEntry, CashFlow, getRegisters, saveRegisters, CashRegister, getCurrentRegister, getSales, Sale, getProducts, Product, getCompanySettings, CompanySettings, getCurrentUser, isManagerialRole as checkManagerialRole, apiFetch, loadHistoricalData, isCashFlowDataLoaded, isSalesLoaded, voidCashFlowEntry, isWorkingOffline, queueOfflineRegisterOpen, queueOfflineRegisterClose, offlineApprovalPayload, OfflineApproval } from '@/store/data';
+import { getSaleCardFeeInfo } from '@shared/cardFee.js';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Minus, DollarSign, TrendingUp, TrendingDown, Clock, ArrowRightLeft, Lock, Unlock, AlertCircle, Printer, CheckCircle2, X, FileText, Trash2, CreditCard, Ban, ChevronDown, Eye, Users } from 'lucide-react';
+import { Plus, Minus, DollarSign, Clock, Lock, Unlock, AlertCircle, Printer, CheckCircle2, X, FileText, Ban, ChevronDown, Eye, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, filterSalesForRegister } from '@/lib/utils';
+import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
+import { computeRegisterTotals, isOrderPayment, round2, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
 import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
 import { Donut } from './dashboardCharts';
 import './Cashier.css';
-
-// #region debug-point cashier-refresh-slow
-const reportCashierRefreshDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
-  const hostname = window.location.hostname;
-  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (!isLocalDebugHost) return;
-  fetch('http://127.0.0.1:7777/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: 'cashier-refresh-slow',
-      runId: 'pre-fix-frontend',
-      hypothesisId,
-      location: 'src/pages/Cashier.tsx',
-      msg: `[DEBUG] ${msg}`,
-      data,
-      ts: Date.now(),
-    }),
-  }).catch(() => {});
-};
-// #endregion
 
 // ── Peças dos comprovantes térmicos (80 mm) de fechamento e relatório ──
 // Faixa preta com texto branco: o navegador/impressora só imprime o fundo
@@ -100,7 +80,6 @@ export default function Cashier() {
   const [openingBalance, setOpeningBalance] = useState('');
   const [isClosing, setIsClosing] = useState(false);
   const [isSubmittingClose, setIsSubmittingClose] = useState(false);
-  const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [showSalesList, setShowSalesList] = useState(false);
   // Filtro da lista de movimentações (visual nov/2026)
   const [flowFilter, setFlowFilter] = useState<'all' | 'sales' | 'manual'>('all');
@@ -111,7 +90,6 @@ export default function Cashier() {
   const [lastClosedSales, setLastClosedSales] = useState<Sale[]>([]);
   const [pendingManagerAuth, setPendingManagerAuth] = useState(false);
   const [registerPendingClosure, setRegisterPendingClosure] = useState<CashRegister | null>(null);
-  const [pendingClearHistoryAuth, setPendingClearHistoryAuth] = useState(false);
   const [pendingCashEntryAuth, setPendingCashEntryAuth] = useState(false);
   const [viewingRegister, setViewingRegister] = useState<CashRegister | null>(null);
   const isClosingRef = useRef(false); // prevents sync from re-opening after close
@@ -129,31 +107,12 @@ export default function Cashier() {
   };
 
   useEffect(() => {
-    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    void reportCashierRefreshDebug('A', 'cashier bootstrap start', {
-      cashflowLoaded: isCashFlowDataLoaded(),
-      salesLoaded: isSalesLoaded(),
-      currentRegisterId: getCurrentRegister()?.id || null,
-    });
     void loadHistoricalData(['cashflow'])
       .then(() => {
         hydrateCashierStateFromStore();
-        void reportCashierRefreshDebug('B', 'cashier bootstrap finished', {
-          durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
-          cashflowCount: getCashFlow().length,
-          registersCount: getRegisters().length,
-          salesCount: getSales().length,
-          ordersCount: getOrders().length,
-        });
       })
-      .catch((error) => {
+      .catch(() => {
         hydrateCashierStateFromStore();
-        void reportCashierRefreshDebug('E', 'cashier bootstrap failed', {
-          durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
-          message: error instanceof Error ? error.message : String(error),
-          cashflowCount: getCashFlow().length,
-          registersCount: getRegisters().length,
-        });
       })
       .finally(() => setDataLoading(false));
     hydrateCashierStateFromStore();
@@ -199,7 +158,6 @@ export default function Cashier() {
 
   const syncEvents = useMemo(() => ['cashflowUpdated', 'registersUpdated', 'salesUpdated', 'productsUpdated', 'settingsUpdated', 'rolesUpdated'], []);
   useDataSync(syncEvents, () => {
-    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     setCashFlow(getCashFlow());
     setRegisters(getRegisters());
     // Don't re-open the register if we just closed it and the save is still propagating
@@ -209,12 +167,6 @@ export default function Cashier() {
     setSales(getSales());
     setProducts(getProducts());
     setCompanySettings(getCompanySettings());
-    void reportCashierRefreshDebug('C', 'cashier sync callback', {
-      durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
-      cashflowCount: getCashFlow().length,
-      registersCount: getRegisters().length,
-      salesCount: getSales().length,
-    });
   });
   
   const resolveItemData = (item: any) => {
@@ -281,43 +233,10 @@ export default function Cashier() {
     requestCloseRegister(currentRegister);
   };
 
-  const handleClearHistory = () => {
-    if (!window.confirm('Tem certeza que deseja excluir TODOS os caixas finalizados? O caixa aberto no momento NÃO será fechado nem excluído.')) {
-      return;
-    }
-    setPendingClearHistoryAuth(true);
-  };
-
-  const executeClearHistory = async () => {
-    const closedRegisters = isManagerialUser
-      ? registers.filter(r => r.status === 'closed')
-      : registers.filter(r => r.status === 'closed' && (r.operatorId === currentUser?.id || !r.operatorId));
-    const openRegisters = registers.filter(r => !closedRegisters.some(d => d.id === r.id));
-
-    try {
-      // Apagar no banco primeiro — só atualiza UI se tudo der certo
-      await Promise.all(closedRegisters.map(r =>
-        apiFetch(`/api/cashRegister/${r.id}`, { method: 'DELETE' })
-      ));
-      setRegisters(openRegisters);
-      setShowHistory(false);
-      saveRegisters(openRegisters);
-    } catch (e) {
-      console.error('Erro ao excluir caixas fechados', e);
-      toast.error('Erro ao limpar histórico. Tente novamente.');
-    }
-  };
-
-  // Regra compartilhada com o Dashboard (filterSalesForRegister em lib/utils)
-  // — precisa ser a MESMA nos dois lugares, senão "Vendas Hoje" e o total do
-  // caixa divergem quando há venda sem registerId gravado (troca de turno).
+  // Regra compartilhada com o Dashboard e o fechamento oficial
+  // (salesForRegister em shared/registerTotals.js).
   const getSalesForRegister = (register: CashRegister | null): Sale[] =>
-    filterSalesForRegister(sales, register);
-
-  const affectsCashDrawer = (item: { paymentMethod?: string | null }) => {
-    const pm = String(item.paymentMethod || '').trim();
-    return pm === '' || pm === 'Dinheiro' || pm === 'Outros';
-  };
+    register ? salesForRegister(sales, register) : [];
 
   const handleCloseRegister = async (
     targetRegister: CashRegister | null = registerPendingClosure || currentRegister,
@@ -346,29 +265,8 @@ export default function Cashier() {
     const targetAllSales = getSalesForRegister(targetRegister);
     const capturedSales = targetAllSales.filter(s => (s as any).status !== 'cancelled');
     const targetFlow = cashFlow.filter(item => item.registerId === targetRegister.id);
-    const targetManualIn = targetFlow
-      .filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
-    const targetManualCashIn = targetFlow
-      .filter(i => i.type === 'in' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
-    const targetOut = targetFlow
-      .filter(i => i.type === 'out'
-        && !i.voided
-        && !(i as any).reversalOf
-        && !i.description.startsWith('Estorno Venda')
-        && !i.description.startsWith('Troca -'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
-    const targetCashOut = targetFlow
-      .filter(i => i.type === 'out'
-        && affectsCashDrawer(i)
-        && !i.voided
-        && !(i as any).reversalOf
-        && !i.description.startsWith('Estorno Venda')
-        && !i.description.startsWith('Troca -'))
-      .reduce((acc, curr) => acc + curr.amount, 0);
-    const targetFin = calculateFinancials(capturedSales, targetFlow);
-    const targetExpectedDinheiro = Math.round(((targetRegister.openingBalance || 0) + targetFin.dinheiro + targetManualCashIn - targetCashOut) * 100) / 100;
+    const targetTotals = registerTotals(targetRegister, capturedSales, targetFlow);
+    const targetExpectedDinheiro = targetTotals.expectedCash;
     // Valor contado pelo operador (pode ser 0 — antes o "|| esperado" trocava
     // 0 pelo esperado). Vazio = não contou (fechamento de outro caixa pelo gerente).
     const countedCashValue = targetRegister.id === currentRegister?.id && countedCash.trim() !== ''
@@ -445,10 +343,10 @@ export default function Cashier() {
         cashDifference: snap?.cashDifference ?? null,
         closedBy: snap?.closedBy ?? null,
         // Conferência da gaveta: vendas em dinheiro e saídas que tiram dinheiro dela
-        cashSales: byPM.dinheiro ?? targetFin.dinheiro ?? 0,
-        cashOut: targetCashOut,
+        cashSales: byPM.dinheiro ?? targetTotals.byPaymentMethod.dinheiro ?? 0,
+        cashOut: targetTotals.totalCashOut,
         // Sinais/pagamentos parciais de pedido recebidos neste caixa (já somados nas formas acima)
-        orderPayments: targetFin.orderPaymentsTotal ?? 0,
+        orderPayments: targetTotals.orderPaymentsTotal ?? 0,
       };
 
       setLastClosedData(receiptData);
@@ -485,15 +383,7 @@ export default function Cashier() {
   const closeRegisterOffline = async (target: CashRegister, approval: OfflineApproval) => {
     const regSales = getSalesForRegister(target).filter(s => (s as any).status !== 'cancelled');
     const regFlow = cashFlow.filter(i => i.registerId === target.id);
-    const notSaleIn = (i: CashFlow) => !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ')
-      && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda');
-    const manualCashIn = regFlow.filter(i => i.type === 'in' && affectsCashDrawer(i) && notSaleIn(i)).reduce((a, c) => a + c.amount, 0);
-    const cashOut = regFlow
-      .filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf
-        && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -'))
-      .reduce((a, c) => a + c.amount, 0);
-    const fin = calculateFinancials(regSales, regFlow);
-    const expected = Math.round(((target.openingBalance || 0) + fin.dinheiro + manualCashIn - cashOut) * 100) / 100;
+    const expected = registerTotals(target, regSales, regFlow).expectedCash;
     const counted = target.id === currentRegister?.id && countedCash.trim() !== ''
       ? Math.round(parseCurrency(countedCash) * 100) / 100
       : null;
@@ -619,124 +509,27 @@ export default function Cashier() {
     return result;
   }, [currentFlow, cancelledRegisterSales]);
 
-  // Manual cashFlow entries (not auto-generated sale entries, not order payments)
-  // --- Start Helper for Calculation ---
-  const calculateFinancials = (salesList: any[], flowsList: any[]) => {
-    let pix = 0; let cartao = 0; let debito = 0; let credito = 0; let parcelado = 0; let dinheiro = 0; let pagarDepois = 0; let cardFees = 0;
-    
-    // Order Payments in Flows — apenas lançamentos ativos (não estornados e não reversões)
-    const orderFlows = flowsList.filter(f => f.type === 'in' && (f as any).orderId && !(f as any).voided && !(f as any).reversalOf);
-    orderFlows.forEach(i => {
-      const pm = (i as any).paymentMethod;
-      const amt = Number(i.amount) || 0;
-      if (pm === 'Pix') pix += amt;
-      else if (pm === 'Débito') { cartao += amt; debito += amt; }
-      else if (pm === 'Crédito') { cartao += amt; credito += amt; }
-      else if (pm === 'Crédito Parcelado') { cartao += amt; parcelado += amt; }
-      else if (pm === 'Cartão') { cartao += amt; }
-      else if (pm === 'Pagar Depois') { pagarDepois += amt; } 
-      else dinheiro += amt; 
-    });
-
-    // Sales Payments
-    // A taxa de cartão (repassada ao cliente) NÃO entra no caixa: ela vai para a
-    // operadora do cartão. Cada forma de cartão conta o valor da venda (líquido),
-    // subtraindo a taxa da parte no cartão. Ex.: cobrado 50,40 no débito, taxa
-    // 0,45 → caixa conta 49,95.
-    const isCardM = (m: string) => m === 'Débito' || m === 'Crédito' || m === 'Crédito Parcelado' || m === 'Cartão';
-    salesList.forEach(s => {
-      const pm = (s as any).paymentMethod;
-      const total = Number(s.total) || 0;
-      const fee = Number((s as any).cardFee) || 0;
-      cardFees += fee;
-
-      if (pm && pm.includes(' + ')) {
-        // Pagamento dividido: distribuir pelos valores reais de cada método,
-        // descontando a taxa proporcionalmente das partes no cartão
-        const methods = pm.split(' + ');
-        const amounts = [Number((s as any).splitAmount1) || 0, Number((s as any).splitAmount2) || 0];
-        const cardCharged = methods.reduce((acc, m, i) => isCardM(m) ? acc + amounts[i] : acc, 0);
-        methods.forEach((method, i) => {
-          let amt = amounts[i];
-          if (isCardM(method) && cardCharged > 0) amt = amt - fee * (amt / cardCharged); // líquido, sem taxa
-          if (method === 'Pix') pix += amt;
-          else if (method === 'Débito') { cartao += amt; debito += amt; }
-          else if (method === 'Crédito') { cartao += amt; credito += amt; }
-          else if (method === 'Crédito Parcelado') { cartao += amt; parcelado += amt; }
-          else if (method === 'Cartão') { cartao += amt; }
-          else if (method === 'Pagar Depois') { pagarDepois += amt; }
-          else dinheiro += amt;
-        });
-      } else {
-        // Sinal de pedido já entrou no caixa/forma em que foi pago (lançamento
-        // com orderId): a venda só conta o restante
-        const due = total - (Number((s as any).prepaidAmount) || 0);
-        const net = due - fee; // valor da venda sem a taxa do cartão
-        if (pm === 'Pix') pix += due;
-        else if (pm === 'Débito') { cartao += net; debito += net; }
-        else if (pm === 'Crédito') { cartao += net; credito += net; }
-        else if (pm === 'Crédito Parcelado') { cartao += net; parcelado += net; }
-        else if (pm === 'Cartão') { cartao += net; }
-        else if (pm === 'Pagar Depois') { pagarDepois += due; }
-        else dinheiro += due;
-      }
-    });
-
-    const orderPaymentsTotal = orderFlows.reduce((a, b) => a + Number(b.amount || 0), 0);
-    return {
-      pix: Math.round(pix * 100) / 100,
-      cartao: Math.round(cartao * 100) / 100,
-      debito: Math.round(debito * 100) / 100,
-      credito: Math.round(credito * 100) / 100,
-      parcelado: Math.round(parcelado * 100) / 100,
-      dinheiro: Math.round(dinheiro * 100) / 100,
-      pagarDepois: Math.round(pagarDepois * 100) / 100,
-      cardFees: Math.round(cardFees * 100) / 100,
-      orderPaymentsTotal: Math.round(orderPaymentsTotal * 100) / 100,
-    };
-  };
-  // --- End Helper ---
+  // Contas do caixa: mesma função do fechamento oficial (shared/registerTotals.js).
+  // regSales = vendas do caixa já sem as canceladas; regFlow = lançamentos do caixa.
+  const costOfItem = (item: { productId?: string; buyPriceAtSale?: number | null }) =>
+    Number(item.buyPriceAtSale ?? (item.productId ? productMap.get(item.productId)?.buyPrice : undefined) ?? 0) || 0;
+  const registerTotals = (register: { openingBalance?: number | null } | null, regSales: Sale[], regFlow: CashFlow[]) =>
+    computeRegisterTotals({ openingBalance: register?.openingBalance, sales: regSales as any[], flows: regFlow as any[], costOf: costOfItem });
 
   const {
-    orderPaymentFlow, manualFlowIn, totalOut, totalCashOut, currentFin,
-    totalPagarDepois, salesIn, totalIn, totalPix, totalCartao, totalDebito,
-    totalCredito, totalParcelado, totalCardFees, totalDinheiroIn,
-    expectedDinheiro, balance, expectedTotal,
-    totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
+    orderPaymentFlow, totalOut, currentFin,
+    totalPagarDepois, totalIn, totalPix, totalCartao, totalDebito,
+    totalCredito, totalParcelado, totalDinheiroIn,
+    expectedDinheiro, expectedTotal,
+    totalVarejo, profitVarejo, totalAtacado, profitAtacado,
     totalMachineCardFees, totalNetFromCardMachine,
   } = useMemo(() => {
-    const orderPaymentFlow = currentFlow.filter(i => i.type === 'in' && (i as any).orderId && !i.voided && !(i as any).reversalOf);
-    const manualFlowItems = currentFlow
-      .filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !(i as any).orderId && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda'));
-    const manualFlowIn = Math.round(manualFlowItems.reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
-    const manualCashIn = Math.round(manualFlowItems.filter(i => affectsCashDrawer(i)).reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
-    const totalOut = Math.round(currentFlow
-      .filter(i => i.type === 'out'
-        && !i.voided
-        && !(i as any).reversalOf
-        && !i.description.startsWith('Estorno Venda')
-        && !i.description.startsWith('Troca -'))
-      .reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
-    const totalCashOut = Math.round(currentFlow
-      .filter(i => i.type === 'out'
-        && !i.voided
-        && !(i as any).reversalOf
-        && affectsCashDrawer(i)
-        && !i.description.startsWith('Estorno Venda')
-        && !i.description.startsWith('Troca -'))
-      .reduce((acc, curr) => acc + curr.amount, 0) * 100) / 100;
+    const orderPaymentFlow = currentFlow.filter(i => isOrderPayment(i as any));
+    const t = registerTotals(currentRegister, currentRegisterSales, currentFlow);
+    const bpm = t.byPaymentMethod;
+    const currentFin = { orderPaymentsTotal: t.orderPaymentsTotal };
+    const totalDinheiroIn = round2(bpm.dinheiro + t.manualCashIn);
 
-    const currentFin = calculateFinancials(currentRegisterSales, currentFlow);
-    const totalPagarDepois = currentFin.pagarDepois;
-    // Entradas do caixa excluem a taxa de cartão (vai para a operadora, não é receita da loja)
-    const salesIn = Math.round((currentRegisterSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0) - totalPagarDepois) * 100) / 100;
-    const totalIn = Math.round((salesIn + manualFlowIn + currentFin.orderPaymentsTotal) * 100) / 100;
-    const totalDinheiroIn = Math.round((currentFin.dinheiro + manualCashIn) * 100) / 100;
-    const expectedDinheiro = Math.round(((currentRegister?.openingBalance || 0) + totalDinheiroIn - totalCashOut) * 100) / 100;
-    const balance = Math.round((totalIn - totalOut) * 100) / 100;
-    const expectedTotal = Math.round(((currentRegister?.openingBalance || 0) + balance) * 100) / 100;
-
-    let totalVarejo = 0, profitVarejo = 0, totalAtacado = 0, profitAtacado = 0, totalFardo = 0, profitFardo = 0;
     let totalMachineCardFees = 0, totalNetFromCardMachine = 0;
     currentRegisterSales.forEach(sale => {
       const feeInfo = getSaleCardFeeInfo(sale, companySettings);
@@ -744,49 +537,32 @@ export default function Cashier() {
         totalMachineCardFees += feeInfo.machineFee;
         totalNetFromCardMachine += feeInfo.netFromMachine;
       }
-      sale.items.forEach(rawItem => {
-        const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
-        const product = productMap.get(item.productId);
-        const itemRevenue = item.price * item.quantity;
-        const itemCost = ((rawItem as any).buyPriceAtSale ?? (product?.buyPrice || 0)) * item.quantity;
-        const itemProfit = itemRevenue - itemCost;
-        if (!!(item as any).isBox) { totalFardo += itemRevenue; profitFardo += itemProfit; }
-        else if (!!(item as any).isWholesale || !!(item as any).isAtacarejo) { totalAtacado += itemRevenue; profitAtacado += itemProfit; }
-        else { totalVarejo += itemRevenue; profitVarejo += itemProfit; }
-      });
     });
 
     totalMachineCardFees = Math.round(totalMachineCardFees * 100) / 100;
     totalNetFromCardMachine = Math.round(totalNetFromCardMachine * 100) / 100;
 
     return {
-      orderPaymentFlow, manualFlowIn, totalOut, totalCashOut, currentFin,
-      totalPagarDepois, salesIn, totalIn,
-      totalPix: currentFin.pix, totalCartao: currentFin.cartao, totalDebito: currentFin.debito,
-      totalCredito: currentFin.credito, totalParcelado: currentFin.parcelado, totalCardFees: currentFin.cardFees,
-      totalDinheiroIn, expectedDinheiro, balance, expectedTotal,
-      totalVarejo, profitVarejo, totalAtacado, profitAtacado, totalFardo, profitFardo,
+      orderPaymentFlow, manualFlowIn: t.manualFlowIn, totalOut: t.totalOut, totalCashOut: t.totalCashOut, currentFin,
+      totalPagarDepois: bpm.pagarDepois, salesIn: t.salesIn, totalIn: t.totalIn,
+      totalPix: bpm.pix, totalCartao: bpm.cartaoTotal, totalDebito: bpm.debito,
+      totalCredito: bpm.credito, totalParcelado: bpm.parcelado, totalCardFees: t.totalCardFees,
+      totalDinheiroIn, expectedDinheiro: t.expectedCash, balance: t.netTotal, expectedTotal: t.closingBalance,
+      totalVarejo: t.totalVarejo, profitVarejo: t.profitVarejo, totalAtacado: t.totalAtacado,
+      profitAtacado: t.profitAtacado, totalFardo: t.totalFardo, profitFardo: t.profitFardo,
       totalMachineCardFees, totalNetFromCardMachine,
     };
   }, [currentFlow, currentRegisterSales, currentRegister, productMap, companySettings]);
 
   const handlePrintClosedRegister = (register: any, type: 'summary' | 'sales' | 'both' = 'summary') => {
-    const registerSales = sales.filter(s => {
-      if ((s as any).status === 'cancelled') return false;
-      if ((s as any).registerId) return (s as any).registerId === register.id;
-      return new Date(s.date).getTime() >= new Date(register.openedAt).getTime();
-    });
+    const registerSales = salesForRegister(sales, register).filter(s => (s as any).status !== 'cancelled');
     setLastClosedSales(registerSales);
 
+    const registerFlow = cashFlow.filter(cf => cf.registerId === register.id);
+    const rt = registerTotals(register, registerSales, registerFlow);
     // Saídas que tiram dinheiro da gaveta (sangria, pagamento em dinheiro…),
     // pra conta "troco + vendas em dinheiro + outras entradas − saídas"
-    const registerCashOut = cashFlow
-      .filter(cf => cf.registerId === register.id && cf.type === 'out'
-        && !(cf as any).voided
-        && affectsCashDrawer(cf)
-        && !cf.description.startsWith('Estorno Venda')
-        && !cf.description.startsWith('Troca -'))
-      .reduce((acc, cf) => acc + cf.amount, 0);
+    const registerCashOut = rt.totalCashOut;
 
     // Usa closingSnapshot salvo quando disponível — garante que a reimpressão
     // seja idêntica ao comprovante original de fechamento
@@ -818,81 +594,36 @@ export default function Cashier() {
         closedBy: snap.closedBy ?? null,
         cashSales: snap.byPaymentMethod?.dinheiro ?? 0,
         cashOut: registerCashOut,
-        orderPayments: cashFlow
-          .filter(cf => cf.registerId === register.id && cf.type === 'in' && (cf as any).orderId && !cf.voided && !(cf as any).reversalOf)
-          .reduce((acc, cf) => acc + (Number(cf.amount) || 0), 0),
+        orderPayments: rt.orderPaymentsTotal,
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
-      const manualIn = cashFlow
-        .filter(cf => cf.registerId === register.id && cf.type === 'in' && !cf.voided && !(cf as any).reversalOf && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
-        .reduce((acc, cf) => acc + cf.amount, 0);
-      const manualCashIn = cashFlow
-        .filter(cf => cf.registerId === register.id && cf.type === 'in' && affectsCashDrawer(cf) && !cf.voided && !(cf as any).reversalOf && !cf.description.startsWith('Venda ') && !cf.description.startsWith('Troca -') && !cf.description.startsWith('Ajuste Venda') && !(cf as any).orderId)
-        .reduce((acc, cf) => acc + cf.amount, 0);
-      const tOut = cashFlow
-        .filter(cf => cf.registerId === register.id && cf.type === 'out'
-          && !cf.voided
-          && !(cf as any).reversalOf
-          && !cf.description.startsWith('Estorno Venda')
-          && !cf.description.startsWith('Troca -'))
-        .reduce((acc, cf) => acc + cf.amount, 0);
-      const tCashOut = cashFlow
-        .filter(cf => cf.registerId === register.id && cf.type === 'out'
-          && affectsCashDrawer(cf)
-          && !cf.voided
-          && !(cf as any).reversalOf
-          && !cf.description.startsWith('Estorno Venda')
-          && !cf.description.startsWith('Troca -'))
-        .reduce((acc, cf) => acc + cf.amount, 0);
-
-      const fFin = calculateFinancials(
-        registerSales,
-        cashFlow.filter(cf => cf.registerId === register.id)
-      );
-
-      const tInCash = Math.round(((register.openingBalance || 0) + fFin.dinheiro + manualCashIn - tCashOut) * 100) / 100;
-
-      let tVarejo = 0, pVarejo = 0, tAtacado = 0, pAtacado = 0, tFardo = 0, pFardo = 0;
-      registerSales.forEach(sale => {
-        sale.items.forEach(rawItem => {
-          const item = { ...rawItem, price: Number(rawItem.price || (rawItem as any).unitPrice || 0), quantity: Number(rawItem.quantity || 0) };
-          const product = products.find(p => p.id === item.productId);
-          const rev = item.price * item.quantity;
-          const cost = ((rawItem as any).buyPriceAtSale ?? (product?.buyPrice || 0)) * item.quantity;
-          const prof = rev - cost;
-          if (!!(item as any).isBox) { tFardo += rev; pFardo += prof; }
-          else if (item.isWholesale || (item as any).isAtacarejo) { tAtacado += rev; pAtacado += prof; }
-          else { tVarejo += rev; pVarejo += prof; }
-        });
-      });
-
       setLastClosedData({
         openedAt: register.openedAt,
         closedAt: register.closedAt || new Date().toISOString(),
         operatorName: register.operatorName || null,
         openingBalance: register.openingBalance,
-        totalInCash: tInCash,
-        totalPix: fFin.pix,
-        totalCard: fFin.cartao,
-        totalDebito: fFin.debito,
-        totalCredito: fFin.credito,
-        totalParcelado: fFin.parcelado,
-        totalCardFees: fFin.cardFees,
-        totalPagarDepois: fFin.pagarDepois,
-        totalVarejo: tVarejo,
-        totalAtacado: tAtacado,
-        totalFardo: tFardo,
-        profitVarejo: pVarejo,
-        profitAtacado: pAtacado,
-        profitFardo: pFardo,
-        totalIn: registerSales.reduce((acc, s) => acc + s.total - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0) - fFin.pagarDepois + manualIn + fFin.orderPaymentsTotal,
-        totalOut: tOut,
+        totalInCash: rt.expectedCash,
+        totalPix: rt.byPaymentMethod.pix,
+        totalCard: rt.byPaymentMethod.cartaoTotal,
+        totalDebito: rt.byPaymentMethod.debito,
+        totalCredito: rt.byPaymentMethod.credito,
+        totalParcelado: rt.byPaymentMethod.parcelado,
+        totalCardFees: rt.totalCardFees,
+        totalPagarDepois: rt.byPaymentMethod.pagarDepois,
+        totalVarejo: rt.totalVarejo,
+        totalAtacado: rt.totalAtacado,
+        totalFardo: rt.totalFardo,
+        profitVarejo: rt.profitVarejo,
+        profitAtacado: rt.profitAtacado,
+        profitFardo: rt.profitFardo,
+        totalIn: rt.totalIn,
+        totalOut: rt.totalOut,
         countedCash: register.status === 'closed' ? (register.countedCash ?? null) : null,
         cashDifference: register.status === 'closed' ? (register.cashDifference ?? null) : null,
-        cashSales: fFin.dinheiro,
-        cashOut: tCashOut,
-        orderPayments: fFin.orderPaymentsTotal,
+        cashSales: rt.byPaymentMethod.dinheiro,
+        cashOut: rt.totalCashOut,
+        orderPayments: rt.orderPaymentsTotal,
       });
     }
 
@@ -971,7 +702,7 @@ export default function Cashier() {
                 {otherOpen.map(reg => {
                   const regSales = (salesByRegisterId.get(reg.id) ?? [])
                     .filter(s => (s as any).status !== 'cancelled' && (s as any).paymentMethod !== 'Pagar Depois');
-                  const totalVendas = regSales.reduce((a, s) => a + s.total - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0);
+                  const totalVendas = regSales.reduce((a, s) => a + saleCashNet(s as any), 0);
                   const qtdVendas = regSales.length;
                   return (
                     <button
@@ -1051,10 +782,11 @@ export default function Cashier() {
           <p className="cx-others-title"><Unlock className="w-4 h-4" /> Outros caixas abertos</p>
           <div className="cx-others-grid">
             {otherOpenRegisters.map(reg => {
-              // Usa cashflow (sempre carregado) — não depende de sales para evitar mostrar R$ 0,00
               const regFlow = cashFlow.filter(i => i.registerId === reg.id);
-              const regFlowIn = regFlow.filter(i => i.type === 'in' && !i.voided).reduce((acc, i) => acc + i.amount, 0);
-              const regOut = regFlow.filter(i => i.type === 'out' && !i.description.startsWith('Estorno Venda')).reduce((acc, i) => acc + i.amount, 0);
+              const regSales = salesForRegister(sales, reg).filter(s => (s as any).status !== 'cancelled');
+              const regT = registerTotals(reg, regSales, regFlow);
+              const regFlowIn = regT.totalIn;
+              const regOut = regT.totalOut;
               return (
                 <button key={reg.id} type="button" onClick={() => setViewingRegister(reg)} className="cx-other">
                   <span className="cx-av">{(reg.operatorName || '?')[0].toUpperCase()}</span>
@@ -2015,22 +1747,17 @@ export default function Cashier() {
           const vrSales = vrSalesAll.filter(s => (s as any).status !== 'cancelled');
           const vrCancelled = vrSalesAll.filter(s => (s as any).status === 'cancelled');
           const vrFlow = cashFlow.filter(i => i.registerId === vr.id);
-          const vrManualIn = vrFlow.filter(i => i.type === 'in' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda') && !(i as any).orderId).reduce((a, i) => a + i.amount, 0);
-          const vrManualCashIn = vrFlow.filter(i => i.type === 'in' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Venda ') && !i.description.startsWith('Troca -') && !i.description.startsWith('Ajuste Venda') && !(i as any).orderId).reduce((a, i) => a + i.amount, 0);
-          const vrOut = vrFlow.filter(i => i.type === 'out' && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
-          const vrCashOut = vrFlow.filter(i => i.type === 'out' && affectsCashDrawer(i) && !i.voided && !(i as any).reversalOf && !i.description.startsWith('Estorno Venda') && !i.description.startsWith('Troca -')).reduce((a, i) => a + i.amount, 0);
-
-          const vrFin = calculateFinancials(vrSales, vrFlow);
-          const vrSalesIn = Math.round((vrSales.reduce((a, s) => a + (Number(s.total) || 0) - (Number((s as any).cardFee) || 0) - (Number((s as any).prepaidAmount) || 0), 0) - vrFin.pagarDepois) * 100) / 100;
-          const vrTotalIn = Math.round((vrSalesIn + vrManualIn + vrFin.orderPaymentsTotal) * 100) / 100;
-          const vrTotal = Math.round(((vr.openingBalance || 0) + vrTotalIn - vrOut) * 100) / 100;
-          const vrPix = vrFin.pix;
-          const vrCard = vrFin.cartao;
-          const vrDebito = vrFin.debito;
-          const vrCredito = vrFin.credito;
-          const vrParcelado = vrFin.parcelado;
-          const vrCardFees = vrFin.cardFees;
-          const vrDinheiro = Math.round(((vr.openingBalance || 0) + vrFin.dinheiro + vrManualCashIn - vrCashOut) * 100) / 100;
+          const vrT = registerTotals(vr, vrSales, vrFlow);
+          const vrOut = vrT.totalOut;
+          const vrTotalIn = vrT.totalIn;
+          const vrTotal = vrT.closingBalance;
+          const vrPix = vrT.byPaymentMethod.pix;
+          const vrCard = vrT.byPaymentMethod.cartaoTotal;
+          const vrDebito = vrT.byPaymentMethod.debito;
+          const vrCredito = vrT.byPaymentMethod.credito;
+          const vrParcelado = vrT.byPaymentMethod.parcelado;
+          const vrCardFees = vrT.totalCardFees;
+          const vrDinheiro = vrT.expectedCash;
           const vrManualFlow = vrFlow.filter(i => !i.description.startsWith('Venda ') && !i.description.startsWith('Estorno Venda')).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
           return (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -2218,20 +1945,6 @@ export default function Cashier() {
           );
         })()}
       </AnimatePresence>
-
-      <AdminAuthModal
-        isOpen={pendingClearHistoryAuth}
-        onClose={() => setPendingClearHistoryAuth(false)}
-        onSuccess={() => {
-          setPendingClearHistoryAuth(false);
-          executeClearHistory();
-        }}
-        title="Zerar Histórico de Caixas"
-        message="Para excluir TODOS os caixas finalizados, informe a senha gerencial ou a senha de um administrador/gerente."
-        actionLabel="Zerar Histórico"
-        actionDetails="Exclusão de todos os caixas finalizados (o caixa aberto não será afetado)"
-        actionLocation="Caixa"
-      />
 
       <AdminAuthModal
         isOpen={pendingCashEntryAuth}

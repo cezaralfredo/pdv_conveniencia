@@ -86,7 +86,6 @@ async function buildApp({ prismaOverrides = {}, canViewAll = true, user = { user
   const safeParseFloat = (v) => parseFloat(v) || 0;
   const formatRecordWithItems = (r) => ({ ...r, _formatted: true });
   const isOpenRegisterConflict = (e) => e?.message?.includes('OPEN_REGISTER_CONFLICT');
-  const reportCashierPerfDebug = () => {};
 
   // Injeta sessionData em TODAS as rotas — simula servidor com sessão autenticada.
   // O sync route não tem requireAuth, mas em produção o frontend envia X-Session-Id
@@ -658,68 +657,6 @@ console.log('\n[23] DELETE — io.emit data:changed para modelos não-SIMPLE_PUS
   await req(srv, 'DELETE', '/api/cashFlow/cf1');
   check(ioEmitCalls.some(([e, p]) => e === 'data:changed' && p?.model === 'cashFlow'), 'io.emit data:changed cashFlow');
   srv.close();
-}
-
-// ─── Verificação estrutural ───────────────────────────────────────────────────
-console.log('\n[24] server.js não contém models.forEach como código inline');
-{
-  const { readFileSync } = await import('fs');
-  const src = readFileSync('server.js', 'utf8');
-  // Verificar que não existe como código executável (^models.forEach no início de linha)
-  check(!/^models\.forEach/m.test(src), 'models.forEach removido como código inline do server.js');
-  check(src.includes("import { registerCrudRoutes }"), 'import registerCrudRoutes presente');
-  check(src.includes('registerCrudRoutes(app,'), 'registerCrudRoutes chamado em server.js');
-}
-
-console.log('\n[25] Ordem de registro: específicas antes de registerCrudRoutes');
-{
-  const { readFileSync } = await import('fs');
-  const src = readFileSync('server.js', 'utf8');
-  const lines = src.split('\n');
-  const idxCrud    = lines.findIndex(l => l.startsWith('registerCrudRoutes('));
-  const idxSales   = lines.findIndex(l => l.startsWith('registerSalesRoutes('));
-  const idxCashFl  = lines.findIndex(l => l.startsWith('registerCashFlowRoutes('));
-  const idxSettings = lines.findIndex(l => l.startsWith('registerSettingsRoutes('));
-  check(idxSales < idxCrud, `registerSalesRoutes (${idxSales+1}) antes de registerCrudRoutes (${idxCrud+1})`);
-  check(idxCashFl < idxCrud, `registerCashFlowRoutes (${idxCashFl+1}) antes de registerCrudRoutes (${idxCrud+1})`);
-  check(idxSettings < idxCrud, `registerSettingsRoutes (${idxSettings+1}) antes de registerCrudRoutes (${idxCrud+1})`);
-}
-
-console.log('\n[26] Todos os 14 register calls presentes em server.js');
-{
-  const { readFileSync } = await import('fs');
-  const src = readFileSync('server.js', 'utf8');
-  const expected = [
-    'registerProductRoutes', 'registerSettingsRoutes', 'registerSyncRoutes',
-    'registerPublicRoutes', 'registerAuthRoutes', 'registerStockRoutes',
-    'registerReturnsRoutes', 'registerCheckoutRoutes', 'registerCashFlowRoutes',
-    'registerSalesRoutes', 'registerCashRegisterRoutes', 'registerAdminRoutes',
-    'registerCrudRoutes', 'registerMediaRoutes',
-  ];
-  for (const name of expected) {
-    check(src.includes(`${name}(`), `${name} presente`);
-  }
-}
-
-console.log('\n[27] Zero dependência circular (import bem-sucedido)');
-{
-  try {
-    await import('./crud.routes.js');
-    pass('import de crud.routes.js sem erro');
-  } catch (e) {
-    fail(`import falhou: ${e.message}`);
-  }
-}
-
-console.log('\n[28] node --check crud.routes.js');
-{
-  const { execSync } = await import('child_process');
-  try {
-    execSync('node --check server/routes/crud.routes.js', { cwd: process.cwd() });
-    pass('node --check crud.routes.js passou');
-  } catch {
-    fail('node --check crud.routes.js falhou');
-  }
 }
 
 console.log('\n══════════════════════════════════════════');

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ShoppingBag, ChevronDown, Calendar, Receipt, AlertCircle, Loader2 } from 'lucide-react';
 import { fetchCustomerHistory, getSales, Sale, Receivable } from '@/store/data';
 import { formatCurrency } from '@/lib/utils';

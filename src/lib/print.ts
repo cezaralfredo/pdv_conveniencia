@@ -181,57 +181,6 @@ export const printViaBluetooth = async (lines: string[]) => {
   await device.gatt.disconnect();
 };
 
-// ─────────────────────────────────────────────
-// ETIQUETA BLUETOOTH (CPCL)
-// ─────────────────────────────────────────────
-
-const buildCPCLLabel = (product: any): Uint8Array => {
-  const name = product.name.toUpperCase().substring(0, 28);
-  const price = product.sellPrice.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  });
-
-  const cpcl = `
-! 0 200 200 238 1
-TEXT 4 0 10 40 ${name}
-TEXT 5 0 10 200 ${price}
-PRINT
-`;
-
-  return new TextEncoder().encode(cpcl);
-};
-
-const sendBLEData = async (data: Uint8Array) => {
-  if (Capacitor.isNativePlatform()) {
-    const target = await connectToPrinterNative();
-    try {
-      await writeInChunksNative(target, data);
-    } finally {
-      await BleClient.disconnect(target.deviceId).catch(() => {});
-    }
-    return;
-  }
-
-  const device = await (navigator as any).bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: BLE_PRINT_SERVICES,
-  });
-
-  const server = await device.gatt.connect();
-  const service = await server.getPrimaryService(BLE_PRINT_SERVICES[0]);
-  const characteristic = (await service.getCharacteristics())[0];
-
-  await characteristic.writeValue(data);
-  await device.gatt.disconnect();
-};
-
-// ✅ CORRIGIDO: EXPORT GARANTIDO
-export const printLabelViaBluetooth = async (product: any) => {
-  const data = buildCPCLLabel(product);
-  await sendBLEData(data);
-};
-
 const escapeHtml = (value: string) =>
   String(value || '')
     .replace(/&/g, '&amp;')
@@ -357,7 +306,7 @@ const runPrintInWindow = (html: string) => {
 // Cores da etiqueta (escolhidas na tela de Etiquetas). Usadas na impressão
 // (HTML) e no PDF (labelsPdf.ts).
 export type LabelTheme = 'preto' | 'amarelo' | 'vermelho' | 'amarelo-preto';
-export type LabelColors = { bg: string; band: string; bandInk: string; price: string; tag: string; tagInk: string; line: string };
+type LabelColors ={ bg: string; band: string; bandInk: string; price: string; tag: string; tagInk: string; line: string };
 export const LABEL_THEMES: { id: LabelTheme; name: string; colors: LabelColors }[] = [
   { id: 'preto', name: 'Preto', colors: { bg: '#ffffff', band: '#000000', bandInk: '#ffffff', price: '#000000', tag: '#000000', tagInk: '#ffffff', line: '#000000' } },
   { id: 'amarelo', name: 'Amarelo e vermelho', colors: { bg: '#ffd400', band: '#d50000', bandInk: '#ffffff', price: '#000000', tag: '#d50000', tagInk: '#ffffff', line: '#000000' } },
@@ -445,30 +394,6 @@ export const printPriceLabelsA4 = (labels: PriceLabel[]) => {
   </head>
   <body>${sheets.join('')}</body>
 </html>`);
-};
-
-// ─────────────────────────────────────────────
-// ETIQUETA NORMAL (HTML)
-// ─────────────────────────────────────────────
-
-export const printProductLabel = (product: any) => {
-  const price = product.sellPrice.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  });
-
-  runPrintInWindow(`
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <title>Etiqueta</title>
-      </head>
-      <body style="font-family: Arial, Helvetica, sans-serif; text-align: center; margin: 0; padding: 16px;">
-        <h3>${escapeHtml(product.name)}</h3>
-        <h1>${escapeHtml(price)}</h1>
-      </body>
-    </html>
-  `);
 };
 
 // ─────────────────────────────────────────────

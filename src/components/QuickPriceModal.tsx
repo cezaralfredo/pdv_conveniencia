@@ -13,7 +13,7 @@ import {
   Calculator
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Product, saveProductFast, getCurrentUser, getRoles } from '@/store/data';
+import { Product, saveProductFast, getCurrentUser, hasPermission } from '@/store/data';
 import { formatCurrency, parseCurrency, formatCurrencyInput } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -288,14 +288,9 @@ export function QuickPriceModal({
     if (!product) return;
 
     // Verificação de permissões
-    const user = getCurrentUser();
-    const roles = getRoles();
-    if (user) {
-      const role = roles.find(r => r.id === user.roleId);
-      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-        toast.error('Você não tem permissão para alterar preços. Peça a um gerente.');
-        return;
-      }
+    if (getCurrentUser() && !hasPermission('editar_produto')) {
+      toast.error('Você não tem permissão para alterar preços. Peça a um gerente.');
+      return;
     }
 
     const buyPrice = parseCurrency(buyPriceInput);

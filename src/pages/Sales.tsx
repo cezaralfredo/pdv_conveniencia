@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { getSales, saveSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, ProductReturn, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters, getSaleCardFeeInfo, getCashFlow, getOrders, CashFlow } from '@/store/data';
+import { getSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters, getCashFlow, getOrders, CashFlow } from '@/store/data';
 import type { User } from '@/store/data';
 import { useNavigate } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Search, Receipt, Eye, Printer, X, Edit2, Trash2, Check, Package, Plus, Minus, ArrowLeftRight, DollarSign, Wallet } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, generateId, matchesSearch } from '@/lib/utils';
-import { roundCurrency } from '@/lib/weight';
+import { isOrderPayment } from '@shared/registerTotals.js';
+import { getSaleCardFeeInfo } from '@shared/cardFee.js';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
@@ -53,7 +53,7 @@ export default function Sales() {
   const navigate = useNavigate();
   const [editSearch, setEditSearch] = useState('');
   const [showEditResults, setShowEditResults] = useState(false);
-  const [currentRegister, setCurrentRegister] = useState(getCurrentRegister());
+  const [, setCurrentRegister] = useState(getCurrentRegister());
   const [dataLoading, setDataLoading] = useState(() => !isSalesLoaded());
   const [loadingFull, setLoadingFull] = useState(false);
   const [salesWindowDays, setSalesWindowDays] = useState(() => getSalesWindowDays());
@@ -98,7 +98,7 @@ export default function Sales() {
   // Sinais/pagamentos parciais de pedido (lançamento de caixa com orderId):
   // entram no valor do período em que o dinheiro foi recebido.
   const readOrderDeposits = () =>
-    getCashFlow().filter((f: any) => f && f.type === 'in' && f.orderId && !f.voided && !f.reversalOf);
+    getCashFlow().filter((f: any) => f && isOrderPayment(f));
   const [orderDeposits, setOrderDeposits] = useState<CashFlow[]>(() => readOrderDeposits());
 
   useEffect(() => {
@@ -226,10 +226,6 @@ export default function Sales() {
       });
 
     if (selectedList.length === 0) return;
-
-    const returnedTotal = selectedList.reduce((sum, si) => sum + si.item.price * si.qty, 0);
-    const exchangeTotal = returnExchangeItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const balance = returnedTotal - exchangeTotal;
 
     // Id gerado uma única vez por tentativa (ver returnIdRef acima) — um
     // retry ou duplo clique reenvia o MESMO id, que o servidor reconhece

@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { PERMISSIONS } from '@shared/roles.js';
 import {
   getCompanySettings, saveCompanySettings, CompanySettings,
   getCategories, saveCategories, deleteCategory, Category, 
   getUnits, saveUnits, deleteUnit, Unit, 
-  getUsers, saveUsers, saveUser, deleteUser, User,
+  getUsers, saveUser, deleteUser, User,
   getRoles, saveRoles, deleteRole, Role, Permission,
-  clearTransactionData, syncInitialData, assignInternalCodes, deleteAllProducts, getProducts,
+  clearTransactionData, refreshAllData, assignInternalCodes, deleteAllProducts, getProducts,
   getIntegrationSettings, saveIntegrationSettings, IntegrationSettings,
-  parseCardFeesConfig, DEFAULT_TON_CARD_FEES_CONFIG, CardBrandId
 } from '@/store/data';
+import { parseCardFeesConfig, withBrandRate, withOfficialTonRates, DEFAULT_FLAT_CARD_FEES, type CardBrandId } from '@shared/cardFee.js';
 import { useDataSync } from '@/hooks/useDataSync';
 import { getElectronAPI } from '@/lib/electronBridge';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { 
   Save, Upload, Store, CheckCircle2, Tags, Ruler, Plus, Trash2,
   Edit, Database, AlertTriangle, X, Download, Loader2, Users, Shield, Lock, UserPlus, ShieldCheck,
-  Eye, EyeOff, Zap, Globe, RefreshCcw, ExternalLink, CreditCard, Clock, Printer, Truck, MapPin, Navigation
+  Eye, EyeOff, Zap, Globe, RefreshCcw, ExternalLink, Clock, Printer, Truck, MapPin, Navigation
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatPhone, formatCpfCnpj, formatCurrencyInput, parseCurrency } from '@/lib/utils';
@@ -103,55 +104,12 @@ export default function Settings() {
 
   const updateTonBrandRate = (brand: CardBrandId, field: 'debito' | 'creditoVista' | string, value: number) => {
     setIsDirty(true);
-    setSettings(prev => {
-      const currentCfg = parseCardFeesConfig(prev);
-      const targetBrand = { ...currentCfg.brands[brand], parcelado: { ...currentCfg.brands[brand].parcelado } };
-      if (field === 'debito') targetBrand.debito = value;
-      else if (field === 'creditoVista') targetBrand.creditoVista = value;
-      else targetBrand.parcelado[field] = value;
-
-      const nextCfg = {
-        ...currentCfg,
-        brands: {
-          ...currentCfg.brands,
-          [brand]: targetBrand,
-        },
-      };
-      const nextSettings: CompanySettings = {
-        ...prev,
-        cardFeesConfig: JSON.stringify(nextCfg),
-      };
-      if (brand === 'visa_master') {
-        if (field === 'debito') {
-          nextSettings.debitoFeeType = 'percent';
-          nextSettings.debitoFeeValue = value;
-        } else if (field === 'creditoVista') {
-          nextSettings.creditoFeeType = 'percent';
-          nextSettings.creditoFeeValue = value;
-        } else if (field === '2') {
-          nextSettings.parceladoFeeType = 'percent';
-          nextSettings.parceladoFeeValue = value;
-        }
-      }
-      return nextSettings;
-    });
+    setSettings(prev => withBrandRate(prev, brand, field, value));
   };
 
   const restoreOfficialTonRates = () => {
     setIsDirty(true);
-    setSettings(prev => ({
-      ...prev,
-      debitoFeeType: 'percent',
-      debitoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.debito,
-      creditoFeeType: 'percent',
-      creditoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.creditoVista,
-      parceladoFeeType: 'percent',
-      parceladoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.parcelado['2'],
-      cardFeesConfig: JSON.stringify({
-        ...DEFAULT_TON_CARD_FEES_CONFIG,
-        passCardFeeToCustomer: Boolean(prev.passCardFeeToCustomer),
-      }),
-    }));
+    setSettings(prev => withOfficialTonRates(prev));
     toast.success('Tabela Ton (R$ 6 mil a R$ 10 mil - Recebe na hora) aplicada! Clique em Salvar para confirmar.');
   };
 
@@ -247,20 +205,8 @@ export default function Settings() {
     setSettings(s => ({ ...s, acceptedPayments: next.join(',') }));
   };
 
-  const allPermissions: { id: Permission; label: string }[] = [
-    { id: 'dashboard', label: 'Início / Dashboard' },
-    { id: 'pdv', label: 'PDV (Vendas)' },
-    { id: 'produtos', label: 'Produtos' },
-    { id: 'clientes', label: 'Clientes' },
-    { id: 'pedidos', label: 'Pedidos' },
-    { id: 'caixa', label: 'Caixa' },
-    { id: 'relatorios', label: 'Relatórios' },
-    { id: 'consumo', label: 'Consumo Interno' },
-    { id: 'vendas', label: 'Vendas (Histórico)' },
-    { id: 'configuracoes', label: 'Configurações' },
-    { id: 'editar_produto', label: 'Editar Produto (Ação)' },
-    { id: 'taxas_cartao', label: 'Taxas de Cartão' },
-  ];
+  // Lista compartilhada com o servidor (shared/roles.js)
+  const allPermissions: readonly { id: Permission; label: string }[] = PERMISSIONS;
   
   // Safe access to build time
   const buildGeneratedAt = (() => {
@@ -618,7 +564,7 @@ export default function Settings() {
   const handleSyncData = async () => {
     setIsSyncing(true);
     try {
-      await syncInitialData();
+      await refreshAllData();
       setShowSyncModal(false);
       setSyncSuccess(true);
       setTimeout(() => setSyncSuccess(false), 3000);
@@ -1029,7 +975,7 @@ export default function Settings() {
                     const activeBrand = cardFeesCfg.brands[selectedCardBrandTab];
                     const sampleDebitoNet = 100 - activeBrand.debito;
                     const sampleCreditoNet = 100 - activeBrand.creditoVista;
-                    const sampleParcelado2x = activeBrand.parcelado['2'] ?? 7.18;
+                    const sampleParcelado2x = activeBrand.parcelado['2'] ?? DEFAULT_FLAT_CARD_FEES.parcelado;
                     const sampleParcelado2xNet = 100 - sampleParcelado2x;
 
                     return (

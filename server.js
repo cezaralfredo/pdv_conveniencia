@@ -8,73 +8,20 @@ import { Server } from 'socket.io';
 import fs from 'fs';
 import crypto from 'crypto';
 
-// ─── Grupo 1 — banco e debug ─────────────────────────────────────────────────
+// ─── Grupo 1 — banco ─────────────────────────────────────────────────────────
 import prisma from './server/db/client.js';
-import { reportCashierPerfDebug } from './server/utils/debug.js';
 
 // ─── Grupo 2 — cache de sync ──────────────────────────────────────────────────
 import { getSyncCache, setSyncCache } from './server/middleware/cache.js';
 
-// ─── Grupo 3A — sessões e cookies ─────────────────────────────────────────────
-import { getRequestSessionId } from './server/middleware/session.js';
-
-// ─── Grupo 3C — auth, permissões e auditoria ─────────────────────────────────
+// ─── Grupo 3C — auditoria ────────────────────────────────────────────────────
 import { auditLog } from './server/services/audit.js';
-import { requireAuth, getAccessScope, invalidateRoleCache } from './server/middleware/auth.js';
-
-// ─── Grupo 4A — serviço de estoque ───────────────────────────────────────────
-import { createStockMovement } from './server/services/stock.js';
 
 // ─── Grupo 5 — emissores Socket.io ───────────────────────────────────────────
 import { setupSocketEmitters } from './server/socket.js';
 
-// ─── Grupo 6 — rotas públicas ─────────────────────────────────────────────────
-import { registerPublicRoutes } from './server/routes/public.routes.js';
-
-// ─── Grupo 7 — rotas de mídia ─────────────────────────────────────────────────
-import { registerMediaRoutes } from './server/routes/media.routes.js';
-
-// ─── Grupo 8 — rotas de configurações ────────────────────────────────────────
-import { registerSettingsRoutes } from './server/routes/settings.routes.js';
-
-// ─── Grupo 9 — rotas de autenticação ─────────────────────────────────────────
-import { registerAuthRoutes } from './server/routes/auth.routes.js';
-import { registerManagerAuthRoutes } from './server/routes/managerAuth.routes.js';
-
-// ─── Grupo 10 — rotas de produtos ────────────────────────────────────────────
-import { registerProductRoutes } from './server/routes/products.routes.js';
-
-// ─── Grupo 11 — rotas de stock-movements ─────────────────────────────────────
-import { registerStockRoutes } from './server/routes/stock.routes.js';
-
-// ─── Grupo 12 — rotas de devoluções ──────────────────────────────────────────
-import { registerReturnsRoutes } from './server/routes/returns.routes.js';
-
-// ─── Grupo 13 — rotas de sincronização ───────────────────────────────────────
-import { registerSyncRoutes } from './server/routes/sync.routes.js';
-
-// ─── Grupo 14A — DELETE /api/sale/:id ────────────────────────────────────────
-import { registerSalesRoutes } from './server/routes/sales.routes.js';
-
-// ─── Grupo 14B — cashFlow routes ─────────────────────────────────────────────
-import { registerCashFlowRoutes } from './server/routes/cashFlow.routes.js';
-
-// ─── Grupo 15 — cashRegister close ───────────────────────────────────────────
-import { registerCashRegisterRoutes } from './server/routes/cashRegister.routes.js';
-
-// ─── Grupo 16 — checkout ─────────────────────────────────────────────────────
-import { registerCheckoutRoutes } from './server/routes/checkout.routes.js';
-
-// ─── Grupo 17 — admin (backup + transaction-data) ────────────────────────────
-import { registerAdminRoutes } from './server/routes/admin.routes.js';
-
-// ─── Grupo 18 — CRUD genérico (models.forEach) ───────────────────────────────
-import { registerCrudRoutes } from './server/routes/crud.routes.js';
-
-// ─── Grupo 18b — Contas a Pagar / Receber (ações atômicas) ───────────────────
-import { registerFinanceAccountsRoutes } from './server/routes/financeAccounts.routes.js';
-import { registerEmployeeRoutes } from './server/routes/employees.routes.js';
-import { registerPixRoutes } from './server/routes/pix.routes.js';
+// ─── Rotas da API (mesma lista usada pelos testes) ──────────────────────────────
+import { registerApiRoutes } from './server/routes/index.js';
 
 // ─── Grupo 19 — inicialização do banco ────────────────────────────────────────
 import { applyMigrations } from './server/db/migrations.js';
@@ -84,15 +31,7 @@ import { purgeCatalog } from './server/utils/cloudflare.js';
 import { startPromoExpiryJob } from './server/services/promoExpiry.js';
 
 // ─── Grupo 0 — utilitários puros extraídos para server/utils/ ────────────────
-import {
-  SYNC_FAST_CACHE_TTL_MS,
-  SIMPLE_PUSH_MODELS, ISOLATED_MODELS, FINANCIAL_MODELS,
-  CUSTOMER_SYNC_SELECT, models, HASHED_ASSET_RE,
-  DEFAULT_ROLES, DEFAULT_PKG,
-} from './server/utils/constants.js';
-import { safeParseFloat, safeParseInt } from './server/utils/parsing.js';
-import { hashPassword } from './server/utils/crypto.js';
-import { formatRecordWithItems, zodError, paymentToCashType, isOpenRegisterConflict } from './server/utils/formatting.js';
+import { HASHED_ASSET_RE } from './server/utils/constants.js';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -142,45 +81,7 @@ app.use((req, res, next) => {
 });
 
 
-// ──────────────────────────────────────────────────────────────────────────────
-
-// Estoque ANTES de produtos: GET /api/products/:id (produtos) engolia
-// GET /api/products/stock-levels ("stock-levels" virava um id → 404), e o PDV
-// nunca recebia o estoque atualizado por outro terminal. Mesma ordem do
-// server/routes/_testHarness.js.
-registerStockRoutes(app, { prisma, io, getSyncCache });
-
-registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
-
-registerSettingsRoutes(app, { prisma, emitPush, io });
-
-registerSyncRoutes(app, { prisma, getSyncCache, setSyncCache });
-registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCache, uploadsDir, warmImages: true });
-
-registerAuthRoutes(app, { prisma, auditLog });
-registerManagerAuthRoutes(app, { prisma });
-
-registerReturnsRoutes(app, { prisma, io });
-
-
-registerCheckoutRoutes(app, { prisma, io, getSyncCache });
-
-// ============================================================
-// LIVRO-CAIXA IMUTÁVEL
-// DELETE de cashFlow é bloqueado — use o endpoint de estorno
-registerCashFlowRoutes(app, { prisma, io });
-
-registerSalesRoutes(app, { prisma, io });
-
-
-registerCrudRoutes(app, { prisma, io, emitPush });
-registerFinanceAccountsRoutes(app, { prisma, io });
-registerEmployeeRoutes(app, { prisma, io });
-registerPixRoutes(app, { prisma, io });
-
-registerCashRegisterRoutes(app, { prisma, io });
-
-registerAdminRoutes(app, { prisma, io });
+registerApiRoutes(app, { prisma, io, emitPush, emitPushNoInvalidate, getSyncCache, setSyncCache, auditLog, uploadsDir, warmImages: true, recompressOnBoot: true });
 
 // ---------- VERSÃO DO BUILD ----------
 // Hash do index.html do build atual — muda a cada deploy. O frontend consulta
@@ -228,12 +129,6 @@ app.get('/api/app-version', (req, res) => {
   }
 });
 app.use('/releases', express.static(releasesDir));
-
-// ---------- UPLOAD DE IMAGENS ----------
-// /uploads é servido por registerMediaRoutes (disco primeiro, banco se o
-// container for novo), com o tipo real da foto (recompactadas viram WebP)
-
-registerMediaRoutes(app, { prisma, uploadsDir, recompressOnBoot: true });
 
 // ---------- MODO PRODUÇÃO ----------
 // Assets com hash no nome (ex: POS-BGP0huFO.js) são imutáveis enquanto o hash for o mesmo.

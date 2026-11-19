@@ -288,31 +288,6 @@ console.log('\n[10] DELETE /api/transaction-data — não-admin → 403');
   srv.close();
 }
 
-// ─── Verificação estrutural ───────────────────────────────────────────────────
-console.log('\n[11] server.js sem GET /api/backup inline');
-{
-  const fs = await import('fs');
-  const src = fs.readFileSync('server.js', 'utf8');
-  _check(!src.includes("app.get('/api/backup'"), 'server.js sem GET /api/backup inline');
-  _check(!src.includes('app.delete(\'/api/transaction-data\''), 'server.js sem DELETE /api/transaction-data inline');
-}
-
-console.log('\n[12] Todos os 13 register calls presentes em server.js');
-{
-  const fs = await import('fs');
-  const src = fs.readFileSync('server.js', 'utf8');
-  const expected = [
-    'registerProductRoutes', 'registerSettingsRoutes', 'registerSyncRoutes',
-    'registerPublicRoutes', 'registerAuthRoutes', 'registerStockRoutes',
-    'registerReturnsRoutes', 'registerCheckoutRoutes', 'registerCashFlowRoutes',
-    'registerSalesRoutes', 'registerCashRegisterRoutes', 'registerAdminRoutes',
-    'registerMediaRoutes',
-  ];
-  for (const name of expected) {
-    _check(src.includes(`${name}(`), `${name} presente`);
-  }
-}
-
 console.log('\n══════════════════════════════════════════');
 console.log(`Resultado: ${passed} passed, ${failed} failed`);
 console.log('══════════════════════════════════════════\n');

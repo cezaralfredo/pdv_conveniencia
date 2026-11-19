@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { X, FileText, Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { Product, getCompanySettings } from '@/store/data';

@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getProducts, adjustProductStock, getCurrentUser, getRoles, getCurrentRegister, Product } from '@/store/data';
+import { getProducts, adjustProductStock, getCurrentUser, hasPermission, getCurrentRegister, Product } from '@/store/data';
 import { formatCurrency, formatStockDisplay } from '@/lib/utils';
 import { useDataSync } from '@/hooks/useDataSync';
 import { toast } from 'sonner';
@@ -44,14 +44,9 @@ export default function Stock() {
   const [isCountSheetOpen, setIsCountSheetOpen] = useState(false);
 
   const openStockModal = (product: Product) => {
-    const user = getCurrentUser();
-    if (user) {
-      const roles = getRoles();
-      const role = roles.find(r => r.id === user.roleId);
-      if (role && !role.permissions.includes('editar_produto') && role.id !== 'admin' && role.id !== 'gerente') {
-        toast.error('Você não tem permissão para ajustar estoque. Peça a um gerente.');
-        return;
-      }
+    if (getCurrentUser() && !hasPermission('editar_produto')) {
+      toast.error('Você não tem permissão para ajustar estoque. Peça a um gerente.');
+      return;
     }
     setEditingProduct(product);
     setStockInput(String(product.stock));

@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  X, Copy, Download, Share2, Plus, Trash2, Check, Sparkles, 
-  MessageCircle, RefreshCw, Smartphone, Store, Phone, MapPin,
-  Tag, Layers, Settings2, Sliders, Eye, FileText, Calendar, Truck, Flame
+  X, Copy, Download, Plus, Trash2, Check, Sparkles,
+  MessageCircle, Eye, FileText, Calendar, Truck, Flame
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import html2canvas from 'html2canvas';
@@ -13,16 +12,16 @@ import { formatCurrency, companyLogoUrl, formatPhone, formatShortDate } from '@/
 import { isNativeApp, canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 import { toast } from 'sonner';
 
-export type PriceTier = 'retail' | 'wholesale' | 'box';
+type PriceTier = 'retail' | 'wholesale' | 'box';
 
-export interface CardItemConfig {
+interface CardItemConfig {
   product: Product;
   tier: PriceTier;
   customPrice?: number;
   customLabel?: string;
 }
 
-export type CardTheme = 'gold' | 'ice' | 'clean';
+type CardTheme = 'gold' | 'ice' | 'clean';
 
 interface SharePriceCardModalProps {
   isOpen: boolean;
@@ -33,7 +32,7 @@ interface SharePriceCardModalProps {
 }
 
 // Retorna o preço e rótulo efetivo para exibição no card
-export const getItemDisplayPrice = (item: CardItemConfig) => {
+const getItemDisplayPrice = (item: CardItemConfig) => {
   const p = item.product;
   if (item.customPrice != null && item.customPrice > 0) {
     return {
@@ -78,7 +77,7 @@ export const getItemDisplayPrice = (item: CardItemConfig) => {
   };
 };
 
-export const getCleanProductInfo = (item: CardItemConfig, display: ReturnType<typeof getItemDisplayPrice>) => {
+const getCleanProductInfo = (item: CardItemConfig, display: ReturnType<typeof getItemDisplayPrice>) => {
   const p = item.product;
   const rawName = (p.name || '').trim();
 
@@ -188,11 +187,7 @@ export const getCleanProductInfo = (item: CardItemConfig, display: ReturnType<ty
   };
 };
 
-export const getProductSubtitle = (item: CardItemConfig, display: ReturnType<typeof getItemDisplayPrice>) => {
-  return getCleanProductInfo(item, display).subtitle;
-};
-
-export const getCategoryEmoji = (category?: string) => {
+const getCategoryEmoji = (category?: string) => {
   const cat = (category || '').toLowerCase();
   if (cat.includes('cerveja') || cat.includes('chopp')) return '🍺';
   if (cat.includes('vinho') || cat.includes('espumante')) return '🍷';
@@ -208,7 +203,7 @@ export const getCategoryEmoji = (category?: string) => {
 // 3. Se o produto possui ID cadastrado no banco, a rota pública (/api/public/product-image/:id)
 //    é a fonte prioritária: entrega WebP otimizado pelo servidor, sem bloqueio de CORS e sem corromper o canvas.
 // 4. URL original direta serve de fallback.
-export const resolveProductImageUrl = (product?: Product | { id?: string; imageUrl?: string | null }): string => {
+const resolveProductImageUrl = (product?: Product | { id?: string; imageUrl?: string | null }): string => {
   if (!product) return '';
   const direct = product.imageUrl?.trim();
   if (direct && (direct.startsWith('data:') || direct.startsWith('blob:') || direct.startsWith('/uploads/'))) {
@@ -223,7 +218,7 @@ export const resolveProductImageUrl = (product?: Product | { id?: string; imageU
   return direct || '';
 };
 
-export const splitPriceParts = (price: number) => {
+const splitPriceParts = (price: number) => {
   const formatted = (Number(price) || 0).toFixed(2);
   const [intPart, decPart] = formatted.split('.');
   const intFormatted = Number(intPart).toLocaleString('pt-BR');
@@ -335,7 +330,6 @@ export function SharePriceCardModal({
   const [theme, setTheme] = useState<CardTheme>('clean');
   const [cardTitle, setCardTitle] = useState('Vai de quê hoje?');
   const [showPhone, setShowPhone] = useState(true);
-  const [showAddress, setShowAddress] = useState(false);
   const [showDate, setShowDate] = useState(true);
   const [isCapturing, setIsCapturing] = useState(false);
   const [copiedSuccess, setCopiedSuccess] = useState(false);
@@ -754,8 +748,6 @@ export function SharePriceCardModal({
   }[theme];
 
   const itemCount = items.length;
-  const isSingle = itemCount === 1;
-  const isFew = itemCount >= 2 && itemCount <= 4;
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">

@@ -163,7 +163,7 @@ model Presale {
   source          String? // E.g., 'pos', 'ze', 'ifood'
   externalId      String? // E.g., Order ID from Zé or iFood
   // Estoque dos itens já baixado ao salvar o pedido (só o PDV faz isso).
-  // null = pedido antigo: vale a origem (ver services/presaleStock.js)
+  // null = pedido antigo: vale a origem (ver shared/orders.js)
   stockReserved   Boolean?
   createdBy       String?
   operatorId      String?

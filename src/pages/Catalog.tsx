@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
-import { Product, CompanySettings, SaleItem, computeCardFee } from '@/store/data';
-import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronLeft, ChevronRight, Beer, Wine, Flame, Sparkles, Snowflake, CupSoda, LayoutGrid, Tag, Truck } from 'lucide-react';
+import { Product, CompanySettings, SaleItem } from '@/store/data';
+import { computeCardFee } from '@shared/cardFee.js';
+import { ShoppingBag, Search, Plus, Minus, Trash2, MapPin, Phone, User, Store, ArrowLeft, ArrowRight, X, Package, Info, CreditCard, DollarSign, Banknote, Zap, Bike, MessageCircle, ChevronRight, Beer, Wine, Sparkles, Snowflake, CupSoda, LayoutGrid, Tag, Truck } from 'lucide-react';
 import { formatCurrency, companyLogoUrl, formatPhone, saleUnitOf, matchesSearch } from '@/lib/utils';
 import { startUpdateWatcher } from '@/lib/appUpdate';
 import { BeerType, BEER_TYPE_OPTIONS, detectBeerType, getBeerTypeBadge } from '@/lib/beer';
 import { toast } from 'sonner';
+import { parseDeliveryUntil, isAfterDeliveryCutoff, parseDeliveryTiers, deliveryTierFor, freeDeliveryInfo, chargedDeliveryFee as computeChargedDeliveryFee } from '@shared/delivery.js';
 
 // Fontes do catálogo (só nesta página — o painel continua com as dele).
 const CATALOG_FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap';
@@ -18,17 +20,6 @@ const imgSrcSet = (url: string | undefined | null) =>
 // Mesmo "sizes" do card em todo lugar que mostra a foto pequena: o navegador
 // escolhe o MESMO arquivo e reaproveita o que já baixou (abre na hora)
 const CARD_IMG_SIZES = '(min-width: 1024px) 180px, 45vw';
-// Foto grande (800px) do detalhe: começa a baixar quando o dedo/mouse
-// encosta no produto, antes mesmo do clique terminar
-const prefetchedBig = new Set<string>();
-const prefetchBigImage = (url: string | undefined | null) => {
-  const big = withWidth(url, 800);
-  if (!big || prefetchedBig.has(big)) return;
-  prefetchedBig.add(big);
-  const img = new Image();
-  img.decoding = 'async';
-  img.src = big;
-};
 // Link de foto quebrado no cadastro: esconde o ícone de imagem quebrada do navegador
 const hideBrokenImg = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.visibility = 'hidden'; };
 
@@ -105,76 +96,6 @@ const getCatalogProductDisplay = (p: Product) => {
   };
 };
 
-// Faixa dos destaques de Ofertas
-const DEALS_AUTOPLAY_MS = 4000;
-function DealsCarousel({ count, children }: { count: number; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const pausedRef = useRef(false);
-  const [canPrev, setCanPrev] = useState(false);
-  const [canNext, setCanNext] = useState(false);
-
-  const updateArrows = () => {
-    const el = ref.current;
-    if (!el) return;
-    setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  };
-
-  const step = (dir: 1 | -1) => {
-    const el = ref.current;
-    const card = el?.querySelector('article') as HTMLElement | null;
-    if (!el || !card) return;
-    const gap = parseFloat(getComputedStyle(el).columnGap) || 12;
-    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
-    if (dir === 1 && atEnd) el.scrollTo({ left: 0, behavior: 'smooth' });
-    else el.scrollBy({ left: dir * (card.offsetWidth + gap), behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    updateArrows();
-    const onResize = () => updateArrows();
-    window.addEventListener('resize', onResize);
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const timer = reduce ? undefined : window.setInterval(() => {
-      const el = ref.current;
-      if (!el || pausedRef.current || document.visibilityState !== 'visible') return;
-      if (el.scrollWidth <= el.clientWidth + 4) return;
-      step(1);
-    }, DEALS_AUTOPLAY_MS);
-    return () => { window.removeEventListener('resize', onResize); if (timer) clearInterval(timer); };
-  }, [count]);
-
-  const pause = () => { pausedRef.current = true; };
-  const resume = () => { pausedRef.current = false; };
-  const arrow = 'absolute top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-zinc-900 shadow-[0_4px_14px_rgba(24,24,27,0.25)] transition-opacity hover:bg-amber-400 lg:flex';
-
-  return (
-    <div className="relative" onMouseEnter={pause} onMouseLeave={resume} onFocusCapture={pause} onBlurCapture={resume}>
-      <div
-        ref={ref}
-        onScroll={updateArrows}
-        onTouchStart={pause}
-        onTouchEnd={() => setTimeout(resume, 6000)}
-        className="cat-scroll flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 lg:scroll-px-0 lg:gap-4 lg:px-0"
-      >
-        {children}
-      </div>
-      <button type="button" aria-label="Ofertas anteriores" onClick={() => step(-1)} className={`${arrow} -left-4 ${canPrev ? '' : 'pointer-events-none opacity-0'}`}>
-        <ChevronLeft className="h-5 w-5" strokeWidth={2.6} />
-      </button>
-      <button type="button" aria-label="Próximas ofertas" onClick={() => step(1)} className={`${arrow} -right-4 ${canNext ? '' : 'pointer-events-none opacity-0'}`}>
-        <ChevronRight className="h-5 w-5" strokeWidth={2.6} />
-      </button>
-    </div>
-  );
-}
-
-const UnitTag = ({ product, dark = false }: { product: Product; dark?: boolean }) => (
-  <span className={`inline-block shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wide ${dark ? 'bg-white/10 text-stone-300 border border-white/10' : 'bg-white/95 text-zinc-800 shadow-sm border border-stone-200/60'}`}>
-    {saleUnitOf(product)}
-  </span>
-);
-
 const getCategoryIcon = (category: string) => {
   const norm = (category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (norm.includes('oferta') || norm.includes('promo')) return Tag;
@@ -205,7 +126,7 @@ export default function Catalog() {
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckout, setIsCheckout] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [, setScrolled] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [modalQty, setModalQty] = useState(1);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
@@ -402,8 +323,6 @@ export default function Catalog() {
     const checkOpen = (dayKey: string): boolean => {
       const day = parsedHours[dayKey];
       if (!day?.open || !day.from || !day.to) return false;
-      const openMins = parseInt(day.from) * 60 + parseInt(day.from.split(':')[1]);
-      const closeMins = parseInt(day.to) * 60 + parseInt(day.to.split(':')[1]);
       const [fh, fm] = day.from.split(':').map(Number);
       const [th, tm] = day.to.split(':').map(Number);
       const open = fh * 60 + fm;
@@ -465,17 +384,10 @@ export default function Catalog() {
 
   // Entrega só até deliveryUntil (ex.: 22:00). Depois disso o pedido ainda
   // sai, mas a entrega é combinada com o atendente (sem taxa automática).
-  // A madrugada (até 06:00) conta como "depois do horário".
-  const deliveryUntil = /^\d{1,2}:\d{2}$/.test((settings?.deliveryUntil || '').trim()) ? settings!.deliveryUntil!.trim() : null;
-  const isAfterDeliveryHours = useMemo(() => {
-    if (!deliveryUntil) return false;
-    const [h, m] = deliveryUntil.split(':').map(Number);
-    const limit = h * 60 + m;
-    const now = new Date();
-    const nowMins = now.getHours() * 60 + now.getMinutes();
-    const EARLY = 6 * 60;
-    return limit < EARLY ? (nowMins >= limit && nowMins < EARLY) : (nowMins >= limit || nowMins < EARLY);
-  }, [deliveryUntil, clockTick]);
+  // A madrugada (até 06:00) conta como "depois do horário". Hora da loja
+  // (shared/delivery.js); clockTick reavalia com o passar do tempo.
+  const deliveryUntil = parseDeliveryUntil(settings?.deliveryUntil);
+  const isAfterDeliveryHours = useMemo(() => isAfterDeliveryCutoff(deliveryUntil), [deliveryUntil, clockTick]);
 
   const offlineToast = () => {
     if (isOffline) {
@@ -658,13 +570,13 @@ export default function Catalog() {
   // Entrega grátis (faixa de taxa 0) só a partir do mínimo em produtos —
   // abaixo dele cobra a taxa da próxima faixa (o servidor aplica a mesma regra)
   const freeDeliveryMin = Math.max(0, Number(settings?.freeDeliveryMinOrder) || 0);
-  const sortedTiers = useMemo((): Array<{ maxKm: number; fee: number }> => {
-    try { return (JSON.parse(settings?.deliveryTiers || '[]') || []).map((t: { maxKm: unknown; fee: unknown }) => ({ maxKm: Number(t.maxKm) || 0, fee: Number(t.fee) || 0 })).sort((a: { maxKm: number }, b: { maxKm: number }) => a.maxKm - b.maxKm); } catch { return []; }
-  }, [settings?.deliveryTiers]);
-  const freeTier = sortedTiers.find(t => t.fee === 0);
-  const feeBelowFreeMin = freeTier ? (sortedTiers.find(t => t.fee > 0 && t.maxKm > freeTier.maxKm)?.fee ?? 0) : 0;
+  // Faixas ordenadas da mais perto para a mais longe (shared/delivery.js)
+  const deliveryTiers = useMemo(() => parseDeliveryTiers(settings?.deliveryTiers), [settings?.deliveryTiers]);
+  const { freeTier, feeBelowMinimum: feeBelowFreeMin } = useMemo(() => freeDeliveryInfo(deliveryTiers), [deliveryTiers]);
   const missingForFreeDelivery = freeTier && freeDeliveryMin > 0 ? Math.max(0, Math.round((freeDeliveryMin - cartSubtotal) * 100) / 100) : 0;
-  const deliveryFee = tierDeliveryFee === 0 && missingForFreeDelivery > 0.004 && feeBelowFreeMin > 0 ? feeBelowFreeMin : tierDeliveryFee;
+  const deliveryFee = tierDeliveryFee == null
+    ? tierDeliveryFee
+    : computeChargedDeliveryFee(tierDeliveryFee, cartSubtotal, deliveryTiers, settings?.freeDeliveryMinOrder);
   // Aviso "faltam R$ X para entrega grátis": só quando o cliente está (ou pode estar) na faixa grátis
   const freeDeliveryHint = freeTier && freeDeliveryMin > 0 && cart.length > 0 && missingForFreeDelivery > 0.004
     && (tierDeliveryFee === null || tierDeliveryFee === 0) && !(deliveryMethod === 'pickup') ? (
@@ -692,10 +604,6 @@ export default function Catalog() {
     : 0;
   const cartTotalWithFee = Math.round((cartTotal + cardFee) * 100) / 100;
   const cartItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-
-  const deliveryTiers = useMemo((): Array<{ maxKm: number; fee: number }> => {
-    try { return JSON.parse(settings?.deliveryTiers || '[]'); } catch { return []; }
-  }, [settings?.deliveryTiers]);
 
   const deliveryEnabled = !!(settings?.deliveryEnabled && settings.storeLatitude && settings.storeLongitude && deliveryTiers.length > 0);
 
@@ -771,8 +679,7 @@ export default function Catalog() {
 
         if (custLat && custLng) {
           const dist = haversineKm(settings!.storeLatitude!, settings!.storeLongitude!, custLat, custLng);
-          const sorted = [...deliveryTiers].sort((a, b) => a.maxKm - b.maxKm);
-          const tier = sorted.find(t => dist <= t.maxKm);
+          const tier = deliveryTierFor(deliveryTiers, dist);
           if (tier) {
             setDeliveryFee(tier.fee);
             setDeliveryOutOfRange(false);
@@ -1011,11 +918,10 @@ export default function Catalog() {
   }, [selectedCategory]);
 
   const firstDeliveryTier = useMemo(
-    () => (deliveryEnabled ? [...deliveryTiers].sort((a, b) => a.maxKm - b.maxKm)[0] : null),
+    () => (deliveryEnabled ? deliveryTiers[0] : null),
     [deliveryEnabled, deliveryTiers]
   );
   const whatsappHref = settings?.phone ? `https://wa.me/55${settings.phone.replace(/\D/g, '')}` : null;
-  const hasStoreInfo = !!(settings?.businessHours || settings?.acceptedPayments || settings?.businessDescription || settings?.address || settings?.phone);
   const gridTitle = `Resultados para "${deferredSearch.trim()}"`;
 
   const handleAddClick = (product: Product) => {
@@ -1024,36 +930,6 @@ export default function Catalog() {
   };
 
   const closeCart = () => { setIsCartOpen(false); setIsCheckout(false); };
-
-  const renderStatusPills = () => (
-    <div className="flex flex-wrap items-center gap-2">
-      {isOffline ? (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-xs font-extrabold text-amber-300 backdrop-blur-sm">
-          Pedidos pausados
-        </span>
-      ) : storeStatus && (
-        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-extrabold backdrop-blur-sm ${storeStatus.open ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/30' : 'bg-red-950/70 text-red-300 border border-red-500/30'}`}>
-          <span className="relative flex h-2 w-2">
-            {storeStatus.open && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />}
-            <span className={`relative inline-flex h-2 w-2 rounded-full ${storeStatus.open ? 'bg-emerald-400' : 'bg-red-400'}`} />
-          </span>
-          {storeStatus.text}
-        </span>
-      )}
-      {firstDeliveryTier && (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-200 border border-white/10 backdrop-blur-sm">
-          <Bike className="h-3.5 w-3.5 text-amber-400" />
-          {isAfterDeliveryHours
-            ? `Entrega após ${deliveryUntil}: combinar no WhatsApp`
-            : `Entrega ${firstDeliveryTier.fee > 0 ? formatCurrency(firstDeliveryTier.fee) : 'grátis'} até ${firstDeliveryTier.maxKm} km${firstDeliveryTier.fee === 0 && freeDeliveryMin > 0 ? ` acima de ${formatCurrency(freeDeliveryMin)}` : ''}${deliveryUntil ? ` · até as ${deliveryUntil}` : ''}`}
-        </span>
-      )}
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-200 border border-white/10 backdrop-blur-sm">
-        <Store className="h-3.5 w-3.5 text-amber-400" />
-        Retirada grátis
-      </span>
-    </div>
-  );
 
   const renderSearch = (className = '') => (
     <label className={`flex items-center px-4 text-stone-500 transition-all focus-within:ring-2 focus-within:ring-amber-400/40 focus-within:border-amber-400 bg-white ${className}`}>
@@ -1357,14 +1233,6 @@ export default function Catalog() {
       })}
     </div>
   );
-
-  const categoryChipClass = (category: string) => {
-    const active = selectedCategory === category;
-    if (category === 'Ofertas') {
-      return active ? 'border-amber-500 bg-amber-500 text-zinc-900' : 'border-amber-400 bg-amber-50 text-zinc-900';
-    }
-    return active ? 'border-zinc-900 bg-zinc-900 text-stone-50' : 'border-stone-200 bg-white text-zinc-900';
-  };
 
   return (
     <div className="cat-root min-h-screen bg-[#f8f9fa] text-zinc-900 antialiased">

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
+import { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   getProducts, getCompanySettings, CompanySettings, Product,

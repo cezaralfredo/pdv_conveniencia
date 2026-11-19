@@ -1,22 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Package, ShoppingCart, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet, Trophy, Unlock, AlertTriangle, RefreshCw, ChevronRight } from "lucide-react";
-import { AreaChart, Donut, Spark, SectionCard } from './dashboardCharts';
+import { AreaChart, Spark, SectionCard } from './dashboardCharts';
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole, getPayables, getReceivables } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatCurrency, filterSalesForRegister, getSaleCashNet } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
+import { computeRegisterTotals, isActiveFlow, isOrderPayment, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
 import { useDataSync } from '@/hooks/useDataSync';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import './Dashboard.css';
 
-
-const getProductColor = (name: string) => {
-  const palette = ['#e11d48','#7c3aed','#0284c7','#059669','#d97706','#db2777','#4f46e5','#0891b2'];
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
-  return palette[Math.abs(h) % palette.length];
-};
 
 const getProductInitials = (name: string) => {
   const words = name.trim().split(/\s+/);
@@ -62,9 +56,6 @@ export default function Dashboard() {
     hydrateDashboardStateFromStore();
   });
 
-  const safeStartsWith = (value: any, prefix: string) =>
-    typeof value === 'string' && value.startsWith(prefix);
-
   const userRole = useMemo(
     () => roles.find(r => r.id === currentUser?.roleId),
     [roles, currentUser?.roleId]
@@ -101,17 +92,6 @@ export default function Dashboard() {
     () => (isManagerUser ? openRegisters : currentRegister ? [currentRegister] : []),
     [isManagerUser, openRegisters, currentRegister]
   );
-  // Caixas que aparecem na faixa "Caixas de hoje": abertos agora + os que
-  // abriram ou fecharam hoje
-  const todayRegisters = useMemo(() => {
-    if (!isManagerUser) return scopeRegisters;
-    const dayStart = new Date();
-    dayStart.setHours(0, 0, 0, 0);
-    const isToday = (d?: string) => !!d && new Date(d) >= dayStart;
-    return registers
-      .filter(r => r.status === 'open' || isToday(r.closedAt) || isToday(r.openedAt))
-      .sort((a, b) => (a.status === b.status ? new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime() : a.status === 'open' ? -1 : 1));
-  }, [isManagerUser, scopeRegisters, registers]);
   const scopeRegisterIds = useMemo(() => new Set(scopeRegisters.map(r => r.id)), [scopeRegisters]);
 
   const shouldLoadHistoricalMetrics = !showStockDashboard && (isManagerUser || scopeRegisters.length > 0);
@@ -151,7 +131,7 @@ export default function Dashboard() {
     const seen = new Set<string>();
     const out: Sale[] = [];
     for (const reg of scopeRegisters) {
-      for (const s of filterSalesForRegister(sales, reg)) {
+      for (const s of salesForRegister(sales, reg)) {
         if (!s || (s as any).status === 'cancelled' || seen.has(s.id)) continue;
         seen.add(s.id);
         out.push(s);
@@ -168,70 +148,28 @@ export default function Dashboard() {
     // cartões. Operador (1 caixa só): mantém a regra de sempre.
     const regSales = (isManagerUser
       ? sales.filter((s: any) => s && s.registerId === reg.id)
-      : filterSalesForRegister(sales, reg)
+      : salesForRegister(sales, reg)
     ).filter((s: any) => s && s.status !== 'cancelled');
-    const flow = cashFlow.filter((f: any) => f?.registerId === reg.id && !f.voided && !f.reversalOf);
-    const inflow = flow.filter((f: any) => f.type === 'in').reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
-    const outflow = flow.filter((f: any) => f.type === 'out').reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
-    // Faturado por forma de pagamento (sem taxa de cartão; fiado à parte,
-    // porque não entrou dinheiro — mesma regra do getSaleCashNet)
-    const byMethod = { Dinheiro: 0, Pix: 0, 'Cartão': 0, Fiado: 0 } as Record<'Dinheiro' | 'Pix' | 'Cartão' | 'Fiado', number>;
-    const bucket = (m: string): keyof typeof byMethod | null =>
-      m === 'Dinheiro' ? 'Dinheiro' : m === 'Pix' ? 'Pix' : m === 'Pagar Depois' ? 'Fiado'
-        : /d[ée]bito|cr[ée]dito|cart[ãa]o/i.test(m) ? 'Cartão' : null;
-    for (const s of regSales as any[]) {
-      const pm = String(s.paymentMethod || '');
-      let fee = Number(s.cardFee) || 0;
-      const parts: [string, number][] = pm.includes(' + ')
-        ? pm.split(' + ').map((m, i) => [m, Number(i === 0 ? s.splitAmount1 : s.splitAmount2) || 0])
-        : [[pm, (Number(s.total) || 0) - (Number(s.prepaidAmount) || 0)]];
-      for (const [m, amt] of parts) {
-        const b = bucket(m);
-        if (!b) continue;
-        let value = amt;
-        if (b === 'Cartão' && fee > 0) { value -= fee; fee = 0; }
-        byMethod[b] += value;
-      }
-    }
-    // Pagamentos (parciais) de pedido recebidos neste caixa — lançamento com
-    // orderId. Já entravam no "Total no caixa", mas não apareciam em nenhuma
-    // forma de pagamento (ex.: sinal de R$ 300 no Pix sumia da divisão).
-    // Sem contagem dupla: a venda do pedido conta só total − prepaidAmount.
-    // A gaveta usa só o dinheiro das VENDAS (os pedidos em dinheiro entram
-    // nela pelo orderCashIn, logo abaixo).
-    const salesDinheiro = byMethod.Dinheiro;
-    for (const f of flow as any[]) {
-      if (f.type !== 'in' || !f.orderId) continue;
-      const b = bucket(String(f.paymentMethod || 'Dinheiro')) ?? 'Dinheiro';
-      byMethod[b] += Number(f.amount) || 0;
-    }
-    // Dinheiro físico na gaveta — mesma regra do fechamento (expectedDinheiro
-    // em cashRegister.routes.js): inicial + vendas em dinheiro + pedidos pagos
-    // em dinheiro + reforços em dinheiro − saídas em dinheiro. Pix e cartão
-    // entram no total do caixa, mas não estão na gaveta.
-    const isCashPm = (pm?: string) => !pm || pm === 'Dinheiro' || pm === 'Outros';
-    const isSaleFlow = (d?: string) => !!d && (d.startsWith('Venda ') || d.startsWith('Troca -') || d.startsWith('Ajuste Venda'));
-    const orderCashIn = flow
-      .filter((f: any) => f.type === 'in' && f.orderId && !/^(Pix|D[ée]bito|Cr[ée]dito)/i.test(f.paymentMethod || ''))
-      .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
-    const manualCashIn = flow
-      .filter((f: any) => f.type === 'in' && !f.orderId && !isSaleFlow(f.description) && isCashPm(f.paymentMethod))
-      .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
-    const cashOut = flow
-      .filter((f: any) => f.type === 'out' && !f.description?.startsWith('Estorno Venda') && !f.description?.startsWith('Troca -') && isCashPm(f.paymentMethod))
-      .reduce((a, f: any) => a + (Number(f.amount) || 0), 0);
-    const cashDrawer = (Number(reg.openingBalance) || 0) + salesDinheiro + orderCashIn + manualCashIn - cashOut;
+    const flow = cashFlow.filter((f: any) => f?.registerId === reg.id);
+    // Mesma conta do fechamento oficial (shared/registerTotals.js): formas de
+    // pagamento (vendas + sinais de pedido), dinheiro na gaveta e total do caixa.
+    const t = computeRegisterTotals({ openingBalance: reg.openingBalance, sales: regSales as any[], flows: flow as any[], costOf: () => 0 });
+    const byMethod: Record<'Dinheiro' | 'Pix' | 'Cartão' | 'Fiado', number> = {
+      Dinheiro: t.byPaymentMethod.dinheiro,
+      Pix: t.byPaymentMethod.pix,
+      'Cartão': t.byPaymentMethod.cartaoTotal,
+      Fiado: t.byPaymentMethod.pagarDepois,
+    };
     return {
       id: reg.id,
       operator: reg.operatorName || 'Caixa',
-      cashDrawer,
+      cashDrawer: t.expectedCash,
       openedAt: reg.openedAt,
-      sales: regSales.reduce((sum, s) => sum + getSaleCashNet(s as any), 0),
+      sales: regSales.reduce((sum, s) => sum + saleCashNet(s as any), 0),
       count: regSales.length,
-      drawer: (Number(reg.openingBalance) || 0) + inflow - outflow,
+      drawer: t.closingBalance,
       open: reg.status === 'open',
       closedAt: reg.closedAt,
-      closingBalance: reg.closingBalance,
       byMethod,
     };
   }), [openRegisters, sales, cashFlow, isManagerUser]);
@@ -246,7 +184,7 @@ export default function Dashboard() {
       registers.filter(r => r.status === 'open' || isToday(r.closedAt) || isToday(r.openedAt)).map(r => r.id)
     );
     const list = registerSales.filter((s: any) => !s.registerId || !allTodayRegisterIds.has(s.registerId));
-    return { count: list.length, total: list.reduce((sum, s) => sum + getSaleCashNet(s as any), 0) };
+    return { count: list.length, total: list.reduce((sum, s) => sum + saleCashNet(s as any), 0) };
   }, [isManagerUser, registers, registerSales]);
 
   // Vendas do caixa SEM a taxa de cartão (a taxa vai para a operadora, não é
@@ -254,24 +192,24 @@ export default function Dashboard() {
   const saleNet = (s: any) => (Number(s?.total) || 0) - (Number(s?.cardFee) || 0);
   // "Vendas Hoje" precisa bater com o caixa: sem a taxa de cartão E sem a
   // parte "Pagar Depois" (mesma regra do fechamento de caixa — ver
-  // getSaleCashNet). Sem isso, "Vendas Hoje" ficava maior que o dinheiro
+  // saleCashNet). Sem isso, "Vendas Hoje" ficava maior que o dinheiro
   // real no caixa sempre que havia venda fiada no dia.
   const totalToday = useMemo(() =>
-    registerSales.reduce((sum, s) => sum + getSaleCashNet(s as any), 0)
+    registerSales.reduce((sum, s) => sum + saleCashNet(s as any), 0)
   , [registerSales]);
 
   const totalOrdersToday = registerSales.length;
 
   // Sinais/pagamentos parciais de pedido recebidos HOJE (lançamento com
   // orderId). Contam no dia em que o dinheiro entrou: quando o pedido é
-  // finalizado, a venda já desconta o que foi pago antes (getSaleCashNet
+  // finalizado, a venda já desconta o que foi pago antes (saleCashNet
   // tira o prepaidAmount). Sem esta soma, o sinal nunca aparecia em
   // "Vendas hoje" — nem no dia do pagamento, nem no da finalização.
   const orderPaymentsToday = useMemo(() => {
     const dayStart = new Date();
     dayStart.setHours(0, 0, 0, 0);
     return cashFlow
-      .filter((f: any) => f && f.type === 'in' && f.orderId && !f.voided && !f.reversalOf
+      .filter((f: any) => f && isOrderPayment(f)
         && new Date(f.date) >= dayStart
         && (isManagerUser || scopeRegisterIds.has(f.registerId)))
       .reduce((sum, f: any) => sum + (Number(f.amount) || 0), 0);
@@ -288,10 +226,6 @@ export default function Dashboard() {
     }, 0);
     return totalToday - totalCost;
   }, [registerSales, productMap, totalToday]);
-
-  // Lucro é informação restrita: apenas admin/gerente (quem fecha o caixa).
-  // Operadores veem "Itens Vendidos" no lugar do card de lucro.
-  const canSeeProfit = isManagerUser;
 
   const itemsSoldToday = useMemo(() =>
     registerSales.reduce((sum, s) =>
@@ -320,22 +254,9 @@ export default function Dashboard() {
     return { total, ticket: ySales.length > 0 ? total / ySales.length : 0, profit, count: ySales.length };
   }, [sales, productMap]);
 
-  // Pill de comparação: verde/vermelho com % vs ontem; cai no rótulo padrão sem histórico
-  const deltaPill = (current: number, previous: number, fallback: React.ReactNode) => {
-    if (previous <= 0 || !metricsReady) return fallback;
-    const pct = Math.round(((current - previous) / previous) * 100);
-    const up = pct >= 0;
-    return (
-      <p className={`text-xs font-medium flex items-center mt-2 w-fit px-2 py-1 rounded-full ${up ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'}`}>
-        {up ? <ArrowUpRight className="w-3 h-3 mr-1" /> : <ArrowDownRight className="w-3 h-3 mr-1" />}
-        {up ? '+' : ''}{pct}% vs ontem
-      </p>
-    );
-  };
-
   const registerFlow = useMemo(() => {
     if (scopeRegisterIds.size === 0) return [];
-    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId) && !item.voided && !(item as any)?.reversalOf);
+    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId) && isActiveFlow(item as any));
   }, [cashFlow, scopeRegisterIds]);
 
   const totalIn = useMemo(() =>
@@ -345,8 +266,6 @@ export default function Dashboard() {
   const totalOut = useMemo(() =>
     registerFlow.filter(i => (i as any)?.type === 'out').reduce((acc, curr) => acc + (Number((curr as any)?.amount) || 0), 0)
   , [registerFlow]);
-
-  const balance = totalIn - totalOut;
 
   const lowStockProducts  = useMemo(() => products.filter(p => p.stock > 0 && p.stock < 10).sort((a, b) => a.stock - b.stock), [products]);
   const outOfStockProducts = useMemo(() => products.filter(p => p.stock <= 0), [products]);
@@ -415,13 +334,6 @@ export default function Dashboard() {
   }, [showStockDashboard, registerSales]);
 
   const averageTicket = registerSales.length > 0 ? totalToday / registerSales.length : 0;
-  // Hora de pico — usado pra destacar a barra mais alta e rotular só ela
-  // (nunca um valor em cima de cada barra, vira poluição visual)
-  const peakHourEntry = useMemo(() => {
-    if (chartData.length === 0) return null;
-    const peak = chartData.reduce((max, item) => (Number(item.total) > Number(max.total) ? item : max), chartData[0]);
-    return Number(peak.total) > 0 ? peak : null;
-  }, [chartData]);
   const metricsReady = historicalMetricsReady && (syncReady || products.length > 0 || registers.length > 0 || cashFlow.length > 0 || sales.length > 0 || !shouldLoadHistoricalMetrics);
   const productsReady = syncReady || products.length > 0;
 
@@ -708,61 +620,6 @@ export default function Dashboard() {
     );
   };
 
-  const registerCard = (r: (typeof perRegister)[number]) => {
-    const methods = (['Dinheiro', 'Pix', 'Cartão', 'Fiado'] as const).filter(m => r.byMethod[m] >= 0.005);
-    const methodsTotal = methods.reduce((sum, m) => sum + r.byMethod[m], 0);
-    return (
-      <SectionCard key={r.id} className="gs-reg" aria-label={`Caixa de ${r.operator}`}>
-        <div className="gs-reg-head">
-          <span className="gs-reg-av">{(r.operator || '?').trim().charAt(0).toUpperCase()}</span>
-          <div className="min-w-0">
-            <b className="block truncate">Caixa de {r.operator}</b>
-            <span className="gs-muted text-[13px] font-medium">Aberto {openedLabel(r.openedAt)} · {r.count} {r.count === 1 ? 'venda' : 'vendas'}</span>
-          </div>
-          <span className="gs-open"><i />Aberto</span>
-        </div>
-        {methods.length > 0 && methodsTotal > 0 ? (
-          <div className="gs-reg-body">
-            <Donut
-              parts={methods.map(m => ({ value: r.byMethod[m], color: METHOD_COLORS[m] }))}
-              center={formatCurrency(r.sales).replace('R$', '').trim()}
-              caption="Vendido"
-            />
-            <div className="gs-legend">
-              {methods.map(m => (
-                <div key={m} className="gs-lg">
-                  <i style={{ background: METHOD_COLORS[m] }} />
-                  <span>{m === 'Fiado' ? 'Pagar depois' : m}</span>
-                  <em>{Math.round((r.byMethod[m] / methodsTotal) * 100)}%</em>
-                  <b className="gs-num">{formatCurrency(r.byMethod[m])}</b>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <p className="gs-reg-none">Sem vendas neste caixa ainda</p>
-        )}
-        <div className="gs-reg-foot">
-          <div className="gs-reg-totals">
-            <div>
-              <div className="gs-label">Total no caixa</div>
-              <div className="gs-num text-[22px] font-semibold">{formatCurrency(r.drawer)}</div>
-            </div>
-            <div>
-              <div className="gs-label">Dinheiro na gaveta</div>
-              <div className="gs-num text-[22px] font-semibold" style={{ color: 'var(--gs-green)' }}>{formatCurrency(r.cashDrawer)}</div>
-            </div>
-          </div>
-          {hasPermission('caixa') && (
-            <button type="button" onClick={() => navigate('/painel/caixa')} className="gs-link inline-flex items-center gap-0.5 text-sm">
-              Ver caixa <ChevronRight className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </SectionCard>
-    );
-  };
-
   type Kpi = { label: string; value: string; sub: React.ReactNode; spark: number[]; color: string; soft: string; Icon: typeof TrendingUp; to: string | null };
   const kpis: Kpi[] = [
     isManagerUser ? {
@@ -878,8 +735,6 @@ export default function Dashboard() {
       )}
     </div>
   );
-
-  const singleRegisterLayout = isManagerUser && perRegister.length === 1;
 
   return (
     <div className="gs-dash">

@@ -2,6 +2,7 @@ import path from 'path';
 import { getPublicCatalog } from '../services/publicCatalog.js';
 import { getOptimizedProductImage, productImageVersion, snapWidth, warmProductImages } from '../services/productImages.js';
 import { assertSafeUrl } from './media.routes.js';
+import { chargedDeliveryFee, isAfterDeliveryCutoff, parseDeliveryTiers } from '../../shared/delivery.js';
 
 // Endpoints públicos são cacheáveis: o middleware global aplica no-store em tudo,
 // então removemos esses headers aqui para o browser e o Cloudflare poderem cachear.
@@ -40,20 +41,6 @@ const makeRateLimiter = (max, windowMs) => {
 const allowPublicOrder = makeRateLimiter(5, 10 * 60_000);
 const allowCustomerLookup = makeRateLimiter(20, 10 * 60_000);
 const allowCatalogOrder = makeRateLimiter(5, 10 * 60_000);
-
-// Mesma regra do catálogo (Catalog.tsx): depois de deliveryUntil, e na
-// madrugada até 06:00, a entrega é combinada com o atendente. Hora da loja
-// (o servidor roda em UTC).
-const isAfterDeliveryCutoff = (deliveryUntil, now = new Date()) => {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(deliveryUntil || '').trim());
-  if (!m) return false;
-  const limit = Number(m[1]) * 60 + Number(m[2]);
-  const [h, min] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .format(now).split(':').map(Number);
-  const nowMins = h * 60 + min;
-  const EARLY = 6 * 60;
-  return limit < EARLY ? (nowMins >= limit && nowMins < EARLY) : (nowMins >= limit || nowMins < EARLY);
-};
 
 const MAX_ORDER_ITEMS = 100;
 const MAX_ITEM_QTY = 10_000;
@@ -230,21 +217,14 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       const subtotal = Math.round(orderItems.reduce((s, i) => s + i.total, 0) * 100) / 100;
 
 
+      // A taxa pedida pelo catálogo só vale se for a de alguma faixa; a regra
+      // do mínimo para entrega grátis é a mesma da tela (não dá pra pedir
+      // grátis mandando 0 direto).
       let fee = 0;
       if (deliveryMethod === 'delivery' && !isAfterDeliveryCutoff(settings?.deliveryUntil)) {
-        let tiers = [];
-        try { tiers = (JSON.parse(settings?.deliveryTiers || '[]') || []).map(t => ({ maxKm: Number(t?.maxKm) || 0, fee: Math.round((Number(t?.fee) || 0) * 100) / 100 })); } catch {}
+        const tiers = parseDeliveryTiers(settings?.deliveryTiers);
         const asked = Math.round((Number(deliveryFee) || 0) * 100) / 100;
-        fee = tiers.some(t => t.fee === asked) ? asked : 0;
-        // Entrega grátis só a partir do mínimo em produtos: abaixo dele a faixa
-        // grátis paga a taxa da próxima faixa (mesma regra da tela — aqui
-        // garante que não dá pra pedir grátis mandando 0 direto)
-        const minFree = Number(settings?.freeDeliveryMinOrder) || 0;
-        if (fee === 0 && minFree > 0 && subtotal + 0.004 < minFree) {
-          const freeTier = tiers.filter(t => t.fee === 0).sort((a, b) => a.maxKm - b.maxKm)[0];
-          const next = tiers.filter(t => t.fee > 0 && (!freeTier || t.maxKm > freeTier.maxKm)).sort((a, b) => a.maxKm - b.maxKm)[0];
-          if (next) fee = next.fee;
-        }
+        fee = chargedDeliveryFee(tiers.some(t => t.fee === asked) ? asked : 0, subtotal, tiers, settings?.freeDeliveryMinOrder);
       }
 
       const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });

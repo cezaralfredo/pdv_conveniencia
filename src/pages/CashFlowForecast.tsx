@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   getCashFlow, getPayables, getReceivables, loadHistoricalData,
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Activity, Wallet, TrendingDown, TrendingUp, ArrowRight, CalendarClock } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
+import { isActiveFlow } from '@shared/registerTotals.js';
 
 const DAYS_BACK = 14;
 const DAYS_FORWARD = 30;
@@ -35,7 +36,7 @@ export default function CashFlowForecast() {
   // Saldo líquido histórico (entradas − saídas, não estornadas)
   const historicalBalance = useMemo(() => {
     return cashflow
-      .filter(cf => !(cf as any).voided)
+      .filter(cf => isActiveFlow(cf as any))
       .reduce((s, cf) => s + (cf.type === 'in' ? cf.amount : -cf.amount), 0);
   }, [cashflow]);
 
@@ -57,7 +58,7 @@ export default function CashFlowForecast() {
     }
     const dayIndex = new Map(days.map((d, i) => [d.date, i]));
     for (const cf of cashflow) {
-      if ((cf as any).voided) continue;
+      if (!isActiveFlow(cf as any)) continue;
       const key = new Date(cf.date).toISOString().slice(0, 10);
       const idx = dayIndex.get(key);
       if (idx == null) continue;

@@ -1,38 +1,26 @@
 import crypto from 'crypto';
-import { presaleReservesStock } from '../services/presaleStock.js';
+import { orderReservesStock } from '../../shared/orders.js';
 import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
 import { auditLog } from '../services/audit.js';
 import { runTradeTransaction } from '../services/tradeTransaction.js';
-import { assertOverridesAuthorized } from '../services/priceAuth.js';
+import { assertOverridesAuthorized, OFFICIAL_PRICE_SELECT, DISCOUNT_THRESHOLD_SELECT } from '../services/priceAuth.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { requireManagerApproval } from '../services/managerApproval.js';
-import { zodError, paymentToCashType, formatRecordWithItems } from '../utils/formatting.js';
+import { zodError, formatRecordWithItems } from '../utils/formatting.js';
+import { paymentToCashType } from '../../shared/paymentMethods.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
 
 // ─── Zod validation schemas ──────────────────────────────────────────────────
-const StockChangeSchema = z.object({
-  productId: z.string().min(1, 'productId obrigatório'),
-  delta: z.number().positive('delta deve ser positivo'),
-});
-
 const CashFlowEntrySchema = z.object({
   id: z.string().min(1),
   type: z.enum(['in', 'out']),
   amount: z.number().positive(),
   description: z.string(),
 }).passthrough();
-
-// Delta assinado — positivo devolve ao estoque, negativo retira (mesma
-// convenção de StockAdjustChange/stock-adjust), diferente do delta
-// sempre-positivo de StockChangeSchema usado pelo checkout normal.
-const TradeStockChangeSchema = z.object({
-  productId: z.string().min(1, 'productId obrigatório'),
-  delta: z.number().refine(v => v !== 0, 'delta não pode ser zero'),
-});
 
 const TradeCheckoutSchema = z.object({
   sale: z.object({
@@ -45,7 +33,6 @@ const TradeCheckoutSchema = z.object({
       unitPrice: z.union([z.number().min(0), z.undefined()]).optional(),
     }).passthrough()).optional().default([]),
   }).passthrough(),
-  stockChanges: z.array(TradeStockChangeSchema).default([]),
   cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
   managerApprovalToken: z.string().max(200).optional(),
 });
@@ -61,7 +48,6 @@ const CheckoutSchema = z.object({
       unitPrice: z.union([z.number().min(0), z.undefined()]).optional(),
     }).passthrough()).optional().default([]),
   }).passthrough(),
-  stockChanges: z.array(StockChangeSchema).default([]),
   cashFlowEntries: z.array(CashFlowEntrySchema).default([]),
   // Venda feita no app desktop SEM internet e enviada depois (fila offline).
   // A venda já aconteceu de verdade (o cliente levou o produto), então falta
@@ -83,9 +69,8 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     if (!parsed.success) {
       return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
     }
-    // `stockChanges` continua aceito no payload por compatibilidade com o
-    // frontend atual, mas não é mais usado: o servidor deriva a baixa de
-    // estoque sozinho a partir de `sale.items` (F14, ver abaixo).
+    // Um `stockChanges` enviado pelo cliente é descartado pelo schema: o
+    // servidor deriva a baixa de estoque sozinho a partir de `sale.items` (F14).
     const { sale, cashFlowEntries } = parsed.data;
     const isOfflineSale = parsed.data.offline === true;
     const session = req.sessionData;
@@ -211,7 +196,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
             where: { id: presaleIdForGuard },
             include: { items: true },
           });
-          if (presaleForDelta && presaleReservesStock(presaleForDelta)) {
+          if (presaleForDelta && orderReservesStock(presaleForDelta)) {
             presaleReserved = true;
             const alreadyReserved = await expandItemsToStockDelta(tx, presaleForDelta.items);
             for (const [productId, qty] of alreadyReserved) {
@@ -384,17 +369,13 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // a autorização nunca é aceita só porque o cliente afirma tê-la.
         const settingsForAuth = await tx.companySettings.findUnique({
           where: { id: 'company' },
-          select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+          select: DISCOUNT_THRESHOLD_SELECT,
         });
         const overrideProductIds = saleItems.filter(si => si.priceOverride?.mode).map(si => si.productId).filter(Boolean);
         const overrideProducts = overrideProductIds.length > 0
           ? await tx.product.findMany({
               where: { id: { in: overrideProductIds } },
-              select: {
-                id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
-                promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
-                pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
-              },
+              select: OFFICIAL_PRICE_SELECT,
             })
           : [];
         const productsById = new Map(overrideProducts.map(p => [p.id, p]));
@@ -639,10 +620,9 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     if (!parsed.success) {
       return res.status(400).json({ error: 'Payload inválido: ' + zodError(parsed.error) });
     }
-    // `stockChanges` continua aceito no payload por compatibilidade com o
-    // frontend atual, mas não decide mais nada: runTradeTransaction deriva
-    // o ajuste de estoque sozinho a partir dos itens reais (F14 estendido
-    // à troca — ver server/services/tradeTransaction.js).
+    // Um `stockChanges` enviado pelo cliente é descartado pelo schema:
+    // runTradeTransaction deriva o ajuste de estoque dos itens reais (F14
+    // estendido à troca — ver server/services/tradeTransaction.js).
     const { sale, cashFlowEntries } = parsed.data;
     const session = req.sessionData;
     const id = sale.id.toString();
@@ -921,7 +901,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // mesma expansão para devolver aos componentes certos.
         // Pedido que nunca reservou (catálogo/atacado/integrações) não tem
         // o que devolver — antes o cancelamento inflava o estoque.
-        const qtyByProduct = presaleReservesStock(presale)
+        const qtyByProduct = orderReservesStock(presale)
           ? await expandItemsToStockDelta(tx, presale.items)
           : new Map();
 

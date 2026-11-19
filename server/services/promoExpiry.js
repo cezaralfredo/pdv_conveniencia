@@ -9,12 +9,9 @@
 // Roda na subida do servidor e a cada 10 min (a virada do dia cai em até 10 min).
 import { invalidateSyncCache } from '../middleware/cache.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
+import { storeDay } from '../../shared/dates.js';
 
 const PROMO_CHECK_INTERVAL_MS = 10 * 60_000;
-
-// Data de hoje na loja (o servidor roda em UTC)
-export const storeToday = (now = new Date()) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
 // "AAAA-MM-DD" válido ou null (vazio/lixo apaga a data)
 export const normalizePromoDate = (value) => {
@@ -28,7 +25,7 @@ export const normalizePromoDate = (value) => {
 //  - oferta desligada À MÃO (início já chegou) perde as datas — senão o
 //    job abaixo religaria na próxima rodada. Agendada (início no futuro)
 //    mantém as datas.
-export const applyPromoSchedule = (data, today = storeToday()) => {
+export const applyPromoSchedule = (data, today = storeDay()) => {
   if (!('promoStart' in data) && !('promoEnd' in data)) return data;
   const { promoStart, promoEnd } = data;
   if (data.promoActive) {
@@ -40,7 +37,7 @@ export const applyPromoSchedule = (data, today = storeToday()) => {
 };
 
 export async function expirePromotions({ prisma, io, now = new Date() }) {
-  const today = storeToday(now);
+  const today = storeDay(now);
   // Datas no formato AAAA-MM-DD comparam certo como texto
   const expired = await prisma.product.updateMany({
     where: { promoActive: true, promoEnd: { not: null, lt: today } },

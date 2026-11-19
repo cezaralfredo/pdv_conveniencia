@@ -4,40 +4,17 @@ import {
   getProducts, saveProductFast, uploadProductImage, adjustProductStock, Product, getCategories, getCompanySettings, apiFetch, Category
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, parseCurrency, formatCurrencyInput, localToday, formatShortDate, formatTitleCase, matchesSearch } from '@/lib/utils';
-import { calcWeightedAvgCost, calcSimulatorPrice } from '@/lib/pricing';
+import { formatCurrency, parseCurrency, formatCurrencyInput, formatShortDate, formatTitleCase, matchesSearch } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 import { isBeerProduct, detectBeerType, getBeerTypeBadge } from '@/lib/beer';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Tag } from '@/components/ui/tag';
 import { toast } from 'sonner';
 import {
-  ChevronLeft, ChevronDown, ChevronRight, Package, Layers, DollarSign, Info, Upload, Plus, Edit2, Trash2, X, Calculator, Gift, Sparkles, Search, Check, AlertCircle, RefreshCw
+  ChevronLeft, ChevronDown, ChevronRight, Package, DollarSign, Info, Upload, Plus, Trash2, X, Calculator, Gift, Sparkles, Search, RefreshCw
 } from 'lucide-react';
 import { QuickPriceModal } from '@/components/QuickPriceModal';
-
-// #region debug-point product-save-runtime
-const reportProductSaveDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', msg: string, data: Record<string, unknown> = {}) => {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
-  const hostname = window.location.hostname;
-  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (!isLocalDebugHost) return;
-  fetch('http://127.0.0.1:7777/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: 'product-save-slow',
-      runId: 'pre-fix-frontend',
-      hypothesisId,
-      location: 'src/pages/ProductForm.tsx',
-      msg: `[DEBUG] ${msg}`,
-      data,
-      ts: Date.now(),
-    }),
-  }).catch(() => {});
-};
-// #endregion
 
 // �"��"��"� Types �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 type PackageRow = {
@@ -70,50 +47,24 @@ function parseGlobalPackages(json?: string | null): PackageRow[] {
   return DEFAULT_PACKAGES.map(d => ({ ...d }));
 }
 
-const STEPS = [
-  { id: 'dados',      label: 'Dados',      sub: 'Nome, categoria, unidade base', Icon: Package,    num: 1 },
-  { id: 'embalagens', label: 'Embalagens', sub: 'Conversões por embalagem',      Icon: Layers,     num: 2 },
-  { id: 'estoque',    label: 'Estoque',    sub: 'Entrada de mercadoria',         Icon: Info,       num: 3 },
-  { id: 'precos',     label: 'Preços',     sub: 'Configurar preços de venda',    Icon: DollarSign, num: 4, modal: true },
-  { id: 'resumo',     label: 'Resumo',     sub: 'Custo, margem e estoque',       Icon: Info,       num: 5 },
-];
-
-const BASE_UNITS = [
-  { value: 'UN',    label: 'Unidade (UN)',    desc: 'Lata, garrafa, unidade, peça⬦' },
-  { value: 'CX',    label: 'Caixa (CX)',      desc: 'Produtos controlados por caixa' },
-  { value: 'FD',    label: 'Fardo (FD)',      desc: 'Produtos controlados por fardo' },
-  { value: 'CTLA',  label: 'Cartela (CTLA)',  desc: 'Cartela, blister, pack⬦' },
-  { value: 'MRC',   label: 'Marca (MRC)',     desc: 'Caixinha/mark de cigarro, etc.' },
-  { value: 'KG',    label: 'Quilograma (KG)', desc: 'Linguiça, queijo, frios a granel⬦' },
-  { value: 'G',     label: 'Grama (G)',       desc: 'Especiarias, produtos leves⬦' },
-  { value: 'L',     label: 'Litro (L)',       desc: 'Bebidas a granel, água⬦' },
-  { value: 'ML',    label: 'Mililitro (ML)',  desc: 'Xaropes, bebidas medidas⬦' },
-] as const;
-
 // �"��"��"� Component �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"�
 export default function ProductForm() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isEdit = !!id;
-  const isInIframe = typeof window !== 'undefined' && window !== window.parent;
   const [formReady, setFormReady] = useState<boolean>(
     () => !isEdit || !!getProducts().find(p => p.id === id)
   );
 
   const closeOrNavigate = () => {
-    if (window !== window.parent) {
-      window.parent.postMessage({ type: 'productForm:done' }, '*');
-    } else {
-      navigate('/painel/produtos');
-    }
+    navigate('/painel/produtos');
   };
 
   const [products, setProducts] = useState<Product[]>(getProducts());
   const [categories, setCategories] = useState<Category[]>(getCategories());
 
-  // categoriesUpdated é essencial no modal iframe: lá as categorias chegam por
-  // fetch próprio DEPOIS dos eventos de produto/settings — sem esta inscrição
-  // o dropdown de categoria ficava vazio
+  // categoriesUpdated: as categorias podem chegar DEPOIS dos eventos de
+  // produto/settings — sem esta inscrição o dropdown de categoria ficava vazio
   useDataSync(['productsUpdated', 'settingsUpdated', 'categoriesUpdated'], useCallback(() => {
     setProducts(getProducts());
     setCategories(getCategories());
@@ -138,11 +89,11 @@ export default function ProductForm() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const hasPopulated = useRef(false);
   const [errorField, setErrorField] = useState<string | null>(null);
-  const [showConversaoPreview, setShowConversaoPreview] = useState(false);
-  const [showEmbalagens, setShowEmbalagens] = useState(false);
-  const [showAllEntryPkgs, setShowAllEntryPkgs] = useState(false);
-  const [entrySellPrices, setEntrySellPrices] = useState<Record<string, string>>({});
-  const [showEntrySellPrices, setShowEntrySellPrices] = useState(false);
+  const [, setShowConversaoPreview] = useState(false);
+  const [, setShowEmbalagens] = useState(false);
+  const [, setShowAllEntryPkgs] = useState(false);
+  const [, setEntrySellPrices] = useState<Record<string, string>>({});
+  const [, setShowEntrySellPrices] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const buyPriceRef = useRef<HTMLInputElement>(null);
   const sellPriceRef = useRef<HTMLInputElement>(null);
@@ -151,26 +102,26 @@ export default function ProductForm() {
   const [packages, setPackages] = useState<PackageRow[]>(() =>
     parseGlobalPackages(getCompanySettings().packagesGlobalConfig)
   );
-  const [isWeighted, setIsWeighted] = useState(false);
-  const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
-  const [newPkgLabel, setNewPkgLabel] = useState('');
-  const [newPkgQty, setNewPkgQty] = useState('6');
+  const [, setIsWeighted] = useState(false);
+  const [, setEditingPkgId] = useState<string | null>(null);
+  const [, setNewPkgLabel] = useState('');
+  const [, setNewPkgQty] = useState('6');
 
   // �"��"� Entrada state �"��"�
   const [entryType, setEntryType] = useState('Caixa');
-  const [entryQty, setEntryQty] = useState('1');
+  const [, setEntryQty] = useState('1');
   // Mapa pkg.id � ' quantidade informada (entrada multi-embalagem)
-  const [entryQtys, setEntryQtys] = useState<Record<string, string>>({});
-  const [entryTotalCost, setEntryTotalCost] = useState('');
-  const [entryCostMode, setEntryCostMode] = useState<'per_pkg' | 'total'>('per_pkg');
-  const [entryExtraUnits, setEntryExtraUnits] = useState('');
-  const [entryWholesaleInput, setEntryWholesaleInput] = useState('');
-  const [showAdjustStock, setShowAdjustStock] = useState(false);
-  const [adjustStockInput, setAdjustStockInput] = useState('');
-  const [adjustStockMode, setAdjustStockMode] = useState<'add' | 'sub' | 'set'>('add');
-  const [entrySupplier, setEntrySupplier] = useState('');
-  const [entryNotes, setEntryNotes] = useState('');
-  const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
+  const [, setEntryQtys] = useState<Record<string, string>>({});
+  const [, setEntryTotalCost] = useState('');
+  const [, setEntryCostMode] = useState<'per_pkg' | 'total'>('per_pkg');
+  const [, setEntryExtraUnits] = useState('');
+  const [, setEntryWholesaleInput] = useState('');
+  const [, setShowAdjustStock] = useState(false);
+  const [, setAdjustStockInput] = useState('');
+  const [, setAdjustStockMode] = useState<'add' | 'sub' | 'set'>('add');
+  const [, setEntrySupplier] = useState('');
+  const [, setEntryNotes] = useState('');
+  const [, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
   const [currentStock, setCurrentStock] = useState(0);
   const [purchaseHistory, setPurchaseHistory] = useState<any[]>([]);
 
@@ -378,7 +329,7 @@ export default function ProductForm() {
     }
     setPromoPriceInput(p.promoPrice ? p.promoPrice.toFixed(2).replace('.', ',') : '');
     // Agendada (desligada no cadastro, início no futuro) aparece como ligada
-    setPromoActive(!!p.promoActive || (!!p.promoStart && p.promoStart > localToday()));
+    setPromoActive(!!p.promoActive || (!!p.promoStart && p.promoStart > storeDay()));
     setPromoStart(p.promoStart || '');
     setPromoEnd(p.promoEnd || '');
     setSuperPromo(!!p.superPromo);
@@ -449,10 +400,7 @@ export default function ProductForm() {
   // �"��"� Derived values �"��"�
   const buyPrice = parseCurrency(buyPriceInput) || 0;
   const sellPrice = parseCurrency(sellPriceInput) || 0;
-  const boxPrice = parseCurrency(boxPriceInput) || 0;
-  const atacarejoPrice = parseCurrency(atacarejoPriceInput) || 0;
   const ifoodPrice = parseCurrency(ifoodPriceInput) || 0;
-  const promoPrice = parseCurrency(promoPriceInput) || 0;
 
   // ── Cálculos e Helpers do Kit ──
   const totalKitCost = useMemo(() => {
@@ -600,151 +548,12 @@ export default function ProductForm() {
     return { taxas, liquido, lucro: Math.round((liquido - buyPrice) * 100) / 100 };
   };
 
-  // Entry �" multi-embalagem: total em unidades base = Σ(qty[pkg.id] * pkg.qty)
-  const multiTotalUnits = packages.reduce((sum, pkg) => {
-    return sum + (parseFloat(entryQtys[pkg.id] || '0') || 0) * pkg.qty;
-  }, 0);
-  // entryPkg fica como a embalagem "Unidade" (qty=1) para que entryQtyNum já seja em base units
-  const entryPkg = packages.find(p => p.qty === 1) || packages[0];
-  const entryUnitsPerPkg = 1;
-  const entryQtyNum = multiTotalUnits;                      // total em unidades base
-  const entryTotalUnits = multiTotalUnits;
-  const entryCostRaw = parseCurrency(entryTotalCost) || 0;
-  // entryCostMode: 'per_pkg' � ' custo por unidade base; 'total' � ' custo total da compra
-  const entryTotalCostVal = entryCostMode === 'total' ? entryCostRaw : entryQtyNum * entryCostRaw;
-  const entryCostPerPkg = entryCostMode === 'total'
-    ? (entryQtyNum > 0 ? entryCostRaw / entryQtyNum : 0)
-    : entryCostRaw;
-  const entryUnitCost = entryTotalUnits > 0 && entryTotalCostVal > 0 ? entryTotalCostVal / entryTotalUnits : 0;
-  const entryExtraUnitsNum = parseFloat(entryExtraUnits) || 0;
-  const entryGrandTotalUnits = entryTotalUnits + entryExtraUnitsNum;
-  const entryGrandTotalCost = entryTotalCostVal + entryExtraUnitsNum * entryUnitCost;
-  const entryWholesaleVal = parseCurrency(entryWholesaleInput) || 0;
-  const entryWholesaleMargem = entryWholesaleVal > 0 && entryCostPerPkg > 0
-    ? ((entryWholesaleVal - entryCostPerPkg) / entryWholesaleVal) * 100
-    : 0;
-  const entryWholesaleLucro = entryWholesaleVal - entryCostPerPkg;
-
-  // �"��"� Weighted entry derived values (kept for compat) �"��"�
-  const weightedEntryPkgCount = parseFloat(entryQty) || 0;
-  const weightedEntryGramsPerPkg = parseFloat(packageWeightGramsInput) || 0;
-  const weightedEntryTotalGrams = weightedEntryPkgCount * weightedEntryGramsPerPkg;
-  const weightedEntryTotalKg = weightedEntryTotalGrams / 1000;
-  const weightedEntryCostPerPkg = parseCurrency(entryTotalCost) || 0;
-  const weightedEntryTotalCost = weightedEntryPkgCount * weightedEntryCostPerPkg;
-  const weightedEntryCostPerKg = weightedEntryTotalKg > 0 ? weightedEntryTotalCost / weightedEntryTotalKg : 0;
-
-  // Entry unified: total in base unit and cost per base unit (respects costMode)
-  const unifiedTotalBase = entryQtyNum * entryPkg.qty;
-  const unifiedCostPerBase = unifiedTotalBase > 0 && entryTotalCostVal > 0
-    ? entryTotalCostVal / unifiedTotalBase
-    : 0;
-
-  // �"��"� Custo médio ponderado (CMP) preview �"��"�
-  // Custo médio que o produto terá AP�"S esta entrada ser confirmada
-  const entryNewAvgCost = unifiedTotalBase > 0 && unifiedCostPerBase > 0
-    ? calcWeightedAvgCost(currentStock, buyPrice, unifiedTotalBase, unifiedCostPerBase)
-    : 0;
-  // Estoque e valor total em estoque após a entrada
-  const entryNewStockTotal = currentStock + unifiedTotalBase;
-  const entryNewStockValue = entryNewAvgCost > 0
-    ? Math.round(entryNewAvgCost * entryNewStockTotal * 100) / 100
-    : 0;
-
-
   // �"��"� Helpers �"��"�
   // Rounds stock to the appropriate precision for the base unit
   const roundStock = (v: number) =>
     baseUnit === 'UN' ? Math.round(v) : Math.round(v * 1000) / 1000;
 
   // �"��"� Handlers �"��"�
-  const handleAddStock = () => {
-    if (entryQtyNum <= 0) {
-      toast.warning('Informe a quantidade a adicionar.');
-      return;
-    }
-
-    // Rule 1: UN products cannot have decimal stock
-    const rawTotal = entryGrandTotalUnits;
-    if (baseUnit === 'UN' && !Number.isInteger(rawTotal)) {
-      toast.error(`Produto ${baseUnit} não aceita quantidade decimal. Use valores inteiros (ex: 10, 24, 48).`);
-      return;
-    }
-
-    const finalUnits = roundStock(rawTotal);
-    const finalCost = entryGrandTotalCost;
-    const finalUnitCost = finalUnits > 0 && finalCost > 0 ? finalCost / finalUnits : entryUnitCost;
-
-    // Custo médio ponderado: só atualiza se custo foi informado
-    const newAvgCost = finalCost > 0
-      ? calcWeightedAvgCost(currentStock, buyPrice, finalUnits, finalUnitCost)
-      : buyPrice;
-
-    const record = {
-      id: Date.now().toString(),
-      date: entryDate,
-      supplier: entrySupplier || 'Fornecedor não informado',
-      quantity: finalUnits,
-      totalValue: finalCost,
-      unitCost: finalUnitCost, // custo desta entrada (não o médio)
-    };
-    setCurrentStock(prev => roundStock(prev + finalUnits));
-    setPurchaseHistory(prev => [record, ...prev]);
-    if (finalCost > 0) setBuyPriceInput(newAvgCost.toFixed(2).replace('.', ','));
-
-    const priceSetterMap: Record<string, (v: string) => void> = {
-      sellPrice:        setSellPriceInput,
-      ifoodPrice:       setIfoodPriceInput,
-      boxPrice:         setBoxPriceInput,
-      promoPrice:       setPromoPriceInput,
-      wholesalePrice:   setWholesalePriceInput,
-      wholesaleMinQty:  setWholesaleMinQtyInput,
-      atacarejoPrice:   setAtacarejoPriceInput,
-      repricePrice:     setRepricePriceInput,
-    };
-    Object.entries(entrySellPrices).forEach(([key, val]) => {
-      if (val && priceSetterMap[key]) priceSetterMap[key](val as string);
-    });
-
-    setEntryQty('1');
-    setEntryQtys({});
-    setEntryTotalCost('');
-    setEntryExtraUnits('');
-    setEntryWholesaleInput('');
-    setEntrySupplier('');
-    setEntryNotes('');
-    setEntrySellPrices({});
-    const costMsg = finalCost > 0 ? `. Custo médio: ${formatCurrency(newAvgCost)}/${baseUnit}` : '';
-    toast.success(`+${finalUnits} ${baseUnit} adicionados${costMsg}`);
-  };
-
-  const handleAddStockWeighted = () => {
-    if (weightedEntryPkgCount <= 0 || weightedEntryGramsPerPkg <= 0) {
-      toast.warning('Preencha nº de pacotes e o peso por pacote.');
-      return;
-    }
-    const record = {
-      id: Date.now().toString(),
-      date: entryDate,
-      supplier: entrySupplier || 'Fornecedor não informado',
-      quantity: weightedEntryTotalKg,
-      totalValue: weightedEntryTotalCost,
-      unitCost: weightedEntryCostPerKg,
-    };
-    const weightedNewAvgCost = weightedEntryTotalCost > 0
-      ? calcWeightedAvgCost(currentStock, buyPrice, weightedEntryTotalKg, weightedEntryCostPerKg)
-      : buyPrice;
-    setCurrentStock(prev => Math.round((prev + weightedEntryTotalKg) * 1000) / 1000);
-    if (weightedEntryTotalCost > 0) setBuyPriceInput(weightedNewAvgCost.toFixed(2).replace('.', ','));
-    setPurchaseHistory(prev => [record, ...prev]);
-    setEntryQty('1');
-    setEntryTotalCost('');
-    setEntrySupplier('');
-    setEntryNotes('');
-    const costMsg = weightedEntryTotalCost > 0 ? `. Custo médio: ${formatCurrency(weightedNewAvgCost)}/${baseUnit}` : '';
-    toast.success(`+${weightedEntryTotalKg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${baseUnit} adicionados${costMsg}`);
-  };
-
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -779,28 +588,6 @@ export default function ProductForm() {
       URL.revokeObjectURL(objectUrl);
       setIsUploadingImage(false);
     }
-  };
-
-  const confirmAddPackage = () => {
-    const lbl = newPkgLabel.trim();
-    if (!lbl) return;
-    if (packages.some(p => p.label.toLowerCase() === lbl.toLowerCase())) {
-      toast.warning('Já existe uma embalagem com esse nome.');
-      return;
-    }
-    const qty = (baseUnit === 'UN' ? parseInt(newPkgQty) : parseFloat(newPkgQty)) || 0;
-    // Rule 4: no zero or negative conversion factors
-    if (qty <= 0) {
-      toast.error('O fator de conversão deve ser maior que zero.');
-      return;
-    }
-    if (baseUnit === 'UN' && !Number.isInteger(qty)) {
-      toast.error('Para produtos em UN, o fator de conversão deve ser um número inteiro.');
-      return;
-    }
-    setPackages(prev => [...prev, { id: `pkg-${Date.now()}`, label: lbl, qty, editable: true }]);
-    setNewPkgLabel('');
-    setNewPkgQty(baseUnit === 'UN' ? '6' : '5');
   };
 
   const focusField = (ref: React.RefObject<HTMLInputElement | null>, field: string) => {
@@ -908,28 +695,8 @@ export default function ProductForm() {
     }
 
     setIsSaving(true);
-    const saveStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    // #region debug-point product-save-start
-    void reportProductSaveDebug('A', 'product form save started', {
-      isEdit,
-      productId: product.id,
-      purchaseHistoryCount: Array.isArray(product.purchaseHistory) ? product.purchaseHistory.length : 0,
-      packagesCount: Array.isArray(packages) ? packages.length : 0,
-      payloadSize: JSON.stringify(product).length,
-      stockChanged: currentStock !== prevStock,
-      currentStock,
-      prevStock,
-    });
-    // #endregion
     try {
       const ok = await saveProductFast(product);
-      // #region debug-point product-save-finish
-      void reportProductSaveDebug(ok ? 'B' : 'E', 'product form save finished', {
-        ok,
-        productId: product.id,
-        durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - saveStartedAt),
-      });
-      // #endregion
       if (!ok) toast.error('Erro ao sincronizar com servidor. Dados salvos localmente.');
       toast.success(isEdit ? 'Produto atualizado!' : 'Produto cadastrado!');
       closeOrNavigate();
@@ -1001,14 +768,14 @@ export default function ProductForm() {
   // return
   return (
     <div className="min-h-screen -m-3 sm:-m-4 md:-m-6 pb-24">
-      <div className={`px-4 sm:px-6 lg:px-7 py-5 ${isInIframe ? 'pt-6' : ''}`}>
+      <div className="px-4 sm:px-6 lg:px-7 py-5">
 
-        {/* Voltar — só no celular e fora do iframe; no desktop o topo do
+        {/* Voltar — só no celular; no desktop o topo do
             sistema já mostra "Produtos / Editar produto" com link. */}
         <button
           type="button"
           onClick={() => closeOrNavigate()}
-          className={`md:hidden mb-3 flex items-center gap-1 text-sm font-bold text-stone-600 hover:text-zinc-900 ${isInIframe ? 'hidden' : ''}`}
+          className="md:hidden mb-3 flex items-center gap-1 text-sm font-bold text-stone-600 hover:text-zinc-900"
         >
           <ChevronLeft className="h-4 w-4" />
           Produtos
@@ -2108,7 +1875,7 @@ export default function ProductForm() {
                     </div>
                     <p className="text-[11px] text-stone-500 mt-2">
                       {(() => {
-                        const today = localToday();
+                        const today = storeDay();
                         if (promoEnd && promoEnd < today) return `Essa data já passou — ao salvar, a oferta fica desligada.`;
                         if (promoStart && promoStart > today) return `Agendada: liga sozinha em ${formatShortDate(promoStart)}${promoEnd ? ` e desliga depois de ${formatShortDate(promoEnd)}` : ''}.`;
                         if (promoEnd) return `Desliga sozinha depois de ${formatShortDate(promoEnd)}. Sai na etiqueta: "Oferta válida${promoStart ? ` de ${formatShortDate(promoStart)}` : ''} até ${formatShortDate(promoEnd)}".`;

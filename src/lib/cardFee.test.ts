@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCardFee, extractCardFeeFromGross, getSaleCardFeeInfo, isCigaretteProduct, DEFAULT_TON_CARD_FEES_CONFIG, CompanySettings } from '../store/data.js';
+import { computeCardFee, extractCardFeeFromGross, getSaleCardFeeInfo, isCigaretteProduct, DEFAULT_TON_CARD_FEES_CONFIG } from '../../shared/cardFee.js';
+import type { CompanySettings } from '../store/data.js';
 
 const mockSettings: CompanySettings = {
   name: 'Geladão Sul',

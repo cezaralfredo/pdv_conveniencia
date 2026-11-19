@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   getPayables, savePayableFast, deletePayable, payBill,
   loadHistoricalData, Payable, PayableCategory,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, generateId, matchesSearch } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 import { toast } from 'sonner';
 
 const CATEGORY_LABELS: Record<PayableCategory, string> = {
@@ -84,7 +85,7 @@ export default function PayablesPage() {
   const openNew = () => {
     setCurrent({});
     setDescInput(''); setSupplierInput(''); setCategoryInput('outro');
-    setAmountInput(''); setDueDateInput(new Date().toISOString().slice(0, 10)); setNotesInput('');
+    setAmountInput(''); setDueDateInput(storeDay()); setNotesInput('');
     setIsEditing(true);
   };
 

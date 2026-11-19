@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   fetchStockMovements, getProducts, getUsers,
-  type StockMovement, type StockMovementType, type Product, type User,
+  type StockMovement, type Product, type User,
 } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, matchesSearch } from '@/lib/utils';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { matchesSearch } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 import {
   Search, ChevronLeft, ChevronRight, RefreshCw,
   TrendingUp, TrendingDown, Package, ArrowUpDown,
@@ -20,27 +19,26 @@ type MovementConfig = {
   bg: string;
   text: string;
   dot: string;
-  sign: '+' | '-';
 };
 
 const MOVEMENT_CONFIGS: Record<string, MovementConfig> = {
-  sale:              { label: 'Venda',            bg: 'bg-red-100',    text: 'text-red-700',    dot: 'bg-red-500',    sign: '-' },
-  purchase_entry:    { label: 'Entrada',           bg: 'bg-green-100',  text: 'text-green-700',  dot: 'bg-green-500',  sign: '+' },
-  manual_adjustment: { label: 'Ajuste Manual',     bg: 'bg-yellow-100', text: 'text-yellow-700', dot: 'bg-yellow-500', sign: '+' },
-  loss:              { label: 'Perda/Quebra',      bg: 'bg-orange-100', text: 'text-orange-700', dot: 'bg-orange-500', sign: '-' },
-  consumption:       { label: 'Consumo Interno',   bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500', sign: '-' },
-  return:            { label: 'Devolução',         bg: 'bg-blue-100',   text: 'text-blue-700',   dot: 'bg-blue-500',   sign: '+' },
-  transfer:          { label: 'Transferência',     bg: 'bg-gray-100',   text: 'text-gray-700',   dot: 'bg-gray-500',   sign: '+' },
-  cancel_sale:       { label: 'Canc. de Venda',    bg: 'bg-teal-100',   text: 'text-teal-700',   dot: 'bg-teal-500',   sign: '+' },
-  cancel_purchase:   { label: 'Canc. de Entrada',  bg: 'bg-rose-100',   text: 'text-rose-700',   dot: 'bg-rose-500',   sign: '-' },
-  cancel_order:      { label: 'Canc. de Pedido',   bg: 'bg-cyan-100',   text: 'text-cyan-700',   dot: 'bg-cyan-500',   sign: '+' },
-  trade:             { label: 'Troca (PDV)',       bg: 'bg-indigo-100', text: 'text-indigo-700', dot: 'bg-indigo-500', sign: '+' },
-  edit_sale:         { label: 'Edição de Venda',   bg: 'bg-sky-100',    text: 'text-sky-700',    dot: 'bg-sky-500',    sign: '+' },
-  bulk_adjustment:   { label: 'Ajuste em Massa',   bg: 'bg-yellow-100', text: 'text-yellow-700', dot: 'bg-yellow-500', sign: '+' },
+  sale:              { label: 'Venda',            bg: 'bg-red-100',    text: 'text-red-700',    dot: 'bg-red-500' },
+  purchase_entry:    { label: 'Entrada',           bg: 'bg-green-100',  text: 'text-green-700',  dot: 'bg-green-500' },
+  manual_adjustment: { label: 'Ajuste Manual',     bg: 'bg-yellow-100', text: 'text-yellow-700', dot: 'bg-yellow-500' },
+  loss:              { label: 'Perda/Quebra',      bg: 'bg-orange-100', text: 'text-orange-700', dot: 'bg-orange-500' },
+  consumption:       { label: 'Consumo Interno',   bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500' },
+  return:            { label: 'Devolução',         bg: 'bg-blue-100',   text: 'text-blue-700',   dot: 'bg-blue-500' },
+  transfer:          { label: 'Transferência',     bg: 'bg-gray-100',   text: 'text-gray-700',   dot: 'bg-gray-500' },
+  cancel_sale:       { label: 'Canc. de Venda',    bg: 'bg-teal-100',   text: 'text-teal-700',   dot: 'bg-teal-500' },
+  cancel_purchase:   { label: 'Canc. de Entrada',  bg: 'bg-rose-100',   text: 'text-rose-700',   dot: 'bg-rose-500' },
+  cancel_order:      { label: 'Canc. de Pedido',   bg: 'bg-cyan-100',   text: 'text-cyan-700',   dot: 'bg-cyan-500' },
+  trade:             { label: 'Troca (PDV)',       bg: 'bg-indigo-100', text: 'text-indigo-700', dot: 'bg-indigo-500' },
+  edit_sale:         { label: 'Edição de Venda',   bg: 'bg-sky-100',    text: 'text-sky-700',    dot: 'bg-sky-500' },
+  bulk_adjustment:   { label: 'Ajuste em Massa',   bg: 'bg-yellow-100', text: 'text-yellow-700', dot: 'bg-yellow-500' },
 };
 
 const getMovementConfig = (type: string): MovementConfig =>
-  MOVEMENT_CONFIGS[type] ?? { label: type, bg: 'bg-gray-100', text: 'text-gray-600', dot: 'bg-gray-400', sign: '+' };
+  MOVEMENT_CONFIGS[type] ?? { label: type, bg: 'bg-gray-100', text: 'text-gray-600', dot: 'bg-gray-400' };
 
 const TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'Todos os tipos' },
@@ -65,11 +63,11 @@ const formatDateTime = (iso: string) => {
   return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = () => storeDay();
 const sevenDaysAgo = () => {
   const d = new Date();
   d.setDate(d.getDate() - 7);
-  return d.toISOString().slice(0, 10);
+  return storeDay(d);
 };
 
 // ── Componente principal ───────────────────────────────────────────────────
@@ -90,7 +88,7 @@ export default function StockLedger() {
 
   // Dados auxiliares
   const [products, setProducts] = useState<Product[]>([]);
-  const [users, setUsers]       = useState<User[]>([]);
+  const [, setUsers]            = useState<User[]>([]);
 
   useEffect(() => { setProducts(getProducts()); setUsers(getUsers()); }, []);
   useDataSync(['productsUpdated', 'usersUpdated'], () => {

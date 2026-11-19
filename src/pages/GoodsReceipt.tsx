@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Search, Plus, Trash2, CheckCircle, Truck, Package } from 'lucide-react';
+import { Search, Plus, Trash2, CheckCircle, Package } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProducts, saveProductFast, adjustProductStock, type Product, type PurchaseRecord } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, parseCurrency, formatCurrencyInput, matchesSearch } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 
 type PackageRow = { id: string; label: string; qty: number };
 
@@ -47,7 +48,7 @@ export default function GoodsReceipt() {
   const [qty, setQty] = useState('1');
   const [costInput, setCostInput] = useState('');
   const [supplier, setSupplier] = useState('');
-  const [entryDate, setEntryDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [entryDate, setEntryDate] = useState(() => storeDay());
   const [pendingItems, setPendingItems] = useState<PendingItem[]>([]);
   const [saving, setSaving] = useState(false);
 

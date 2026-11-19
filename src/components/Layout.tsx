@@ -33,13 +33,10 @@ export default function Layout() {
     () => typeof window !== 'undefined' && window.innerWidth < 1280,
   );
   const [isTogglingCatalog, setIsTogglingCatalog] = useState(false);
-  // Stores group IDs that are currently collapsed (groups default to open)
-  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  // Preferência antiga de grupos recolhidos (o menu não recolhe mais grupos):
+  // só é reenviada intacta ao salvar as preferências, para não apagá-la.
+  const collapsedGroupsRef = useRef<string[]>([]);
   const sidebarPrefsLoaded = useRef(false);
-  const isSidebarCollapsedRef = useRef(isSidebarCollapsed);
-  isSidebarCollapsedRef.current = isSidebarCollapsed;
-  const collapsedGroupsRef = useRef(collapsedGroups);
-  collapsedGroupsRef.current = collapsedGroups;
 
   const buildGeneratedAt = (() => {
     try {
@@ -64,16 +61,6 @@ export default function Layout() {
     }
   }, []);
 
-  const toggleGroupCollapse = useCallback((groupId: string) => {
-    setCollapsedGroups(prev => {
-      const next = prev.includes(groupId)
-        ? prev.filter(id => id !== groupId)
-        : [...prev, groupId];
-      saveUserSettings(isSidebarCollapsedRef.current, next);
-      return next;
-    });
-  }, [saveUserSettings]);
-
   const toggleSidebar = useCallback(() => {
     setIsSidebarCollapsed(prev => {
       const next = !prev;
@@ -94,7 +81,7 @@ export default function Layout() {
         if (!sidebarPrefsLoaded.current && user.settings) {
           const isCompact = typeof window !== 'undefined' && window.innerWidth < 1280;
           setIsSidebarCollapsed(user.settings.sidebarCollapsed !== undefined ? user.settings.sidebarCollapsed : isCompact);
-          setCollapsedGroups(user.settings.sidebarExpandedMenus || []);
+          collapsedGroupsRef.current = user.settings.sidebarExpandedMenus || [];
         } else if (!sidebarPrefsLoaded.current) {
           if (typeof window !== 'undefined' && window.innerWidth < 1280) {
             setIsSidebarCollapsed(true);
@@ -244,8 +231,6 @@ export default function Layout() {
           companySettings={companySettings}
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={toggleSidebar}
-          collapsedGroups={collapsedGroups}
-          onToggleGroup={toggleGroupCollapse}
           onLogout={handleLogout}
           buildGeneratedAt={buildGeneratedAt}
           badges={{ pedidos: awaitingConfirmationCount }}

@@ -36,9 +36,6 @@ export const SIMPLE_PUSH_MODELS = new Set(['product', 'customer', 'category', 'u
 // (nunca restringe por operatorId) — a isolação no GET era uma inconsistência.
 export const ISOLATED_MODELS = new Set(['sale', 'cashRegister', 'cashFlow']);
 
-// Modelos financeiros que exigem sessão para gravar/excluir
-export const FINANCIAL_MODELS = new Set(['sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'presale', 'payable', 'receivable']);
-
 // CRUD genérico — ordem importa para o forEach de rotas
 export const models = ['category', 'unit', 'customer', 'presale', 'sale', 'cashRegister', 'cashFlow', 'internalConsumption', 'user', 'role', 'purchaseRecord', 'companySettings', 'integrations', 'managerAuthLog', 'productReturn', 'userSettings', 'payable', 'receivable', 'purchaseOrder'];
 
@@ -54,14 +51,6 @@ export const CUSTOMER_SYNC_SELECT = {
 export const HASHED_ASSET_RE = /-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|ttf|eot|png|svg|ico|webp)$/;
 
 // ─── SEED ─────────────────────────────────────────────────────────────────────
-export const DEFAULT_ROLES = [
-  { id: 'admin',         name: 'Administrador',  permissions: ['dashboard','pdv','produtos','clientes','pedidos','caixa','relatorios','consumo','vendas','configuracoes','editar_produto','taxas_cartao'] },
-  { id: 'gerente',       name: 'Gerente',         permissions: ['dashboard','pdv','produtos','clientes','pedidos','caixa','relatorios','consumo','vendas','configuracoes','editar_produto','taxas_cartao'] },
-  { id: 'vendedor',      name: 'Vendedor',        permissions: ['pdv','pedidos','clientes'] },
-  { id: 'caixa_vendedor',name: 'Caixa Vendedor',  permissions: ['pdv','pedidos','clientes'] },
-  { id: 'estoquista',    name: 'Estoquista',      permissions: ['dashboard','produtos','editar_produto'] },
-];
-
 export const DEFAULT_PKG = JSON.stringify([
   {id:'un',   label:'Unidade', qty:1,  editable:false},
   {id:'fardo',label:'Fardo',   qty:6,  editable:true},

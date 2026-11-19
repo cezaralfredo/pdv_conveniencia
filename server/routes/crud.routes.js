@@ -2,8 +2,8 @@ import { requireAuth, requirePermission, getAccessScope, invalidateRoleCache } f
 import { auditLog } from '../services/audit.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { formatRecordWithItems, isOpenRegisterConflict, sanitizePresaleItem, withoutSettingsSecrets, withoutUserSecrets } from '../utils/formatting.js';
-import { reportCashierPerfDebug } from '../utils/debug.js';
-import { resolveSaleEditAuthorization } from '../services/priceAuth.js';
+import { resolveSaleEditAuthorization, OFFICIAL_PRICE_SELECT, DISCOUNT_THRESHOLD_SELECT } from '../services/priceAuth.js';
+import { OPEN_ORDER_STATUSES } from '../../shared/orders.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { hashPassword, looksHashed } from '../utils/crypto.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
@@ -86,9 +86,6 @@ models.forEach(modelName => {
   // Get All — modelos isolados aplicam filtro adicional por operador (ver abaixo)
   app.get(`/api/${modelName}`, requireAuth, ...readGuards, async (req, res) => {
     try {
-      const shouldReportPerf =
-        modelName === 'cashFlow' || modelName === 'cashRegister' || modelName === 'internalConsumption';
-      const perfStartedAt = performance.now();
       const include = {};
       if (modelName === 'sale' || modelName === 'presale' || modelName === 'internalConsumption' || modelName === 'purchaseOrder') {
         include.items = true;
@@ -137,7 +134,7 @@ models.forEach(modelName => {
         where = { ...where, openedAt: { gte: since90 } };
       } else if (modelName === 'presale') {
         // Presales: apenas status ativos — completados/cancelados não retornam para o frontend
-        const activeStatus = { status: { in: ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'] } };
+        const activeStatus = { status: { in: OPEN_ORDER_STATUSES } };
         where = Object.keys(where).length ? { AND: [where, activeStatus] } : activeStatus;
       }
 
@@ -163,24 +160,6 @@ models.forEach(modelName => {
         formattedData = data.map(formatRecordWithItems);
       }
 
-      if (shouldReportPerf) {
-        const recordsCount = Array.isArray(formattedData) ? formattedData.length : 0;
-        const nestedCount = modelName === 'cashRegister'
-          ? (Array.isArray(formattedData) ? formattedData.reduce((acc, r) => acc + (Array.isArray(r.flows) ? r.flows.length : 0), 0) : 0)
-          : modelName === 'internalConsumption'
-            ? (Array.isArray(formattedData) ? formattedData.reduce((acc, r) => acc + (Array.isArray(r.items) ? r.items.length : 0), 0) : 0)
-            : 0;
-        void reportCashierPerfDebug('A', 'cashier model list fetched', {
-          modelName,
-          recordsCount,
-          nestedCount,
-          includeFlows: modelName === 'cashRegister',
-          includeItems: modelName === 'internalConsumption',
-          queryMs: Math.round(queryFinishedAt - queryStartedAt),
-          handlerMsSoFar: Math.round(queryFinishedAt - perfStartedAt),
-        });
-      }
-
       if (
         modelName === 'cashFlow' ||
         modelName === 'cashRegister' ||
@@ -192,17 +171,8 @@ models.forEach(modelName => {
       }
 
       res.json(formattedData);
-
-      if (shouldReportPerf) {
-        void reportCashierPerfDebug('B', 'cashier model list responded', {
-          modelName,
-          handlerTotalMs: Math.round(performance.now() - perfStartedAt),
-        });
-      }
     } catch (error) { res.status(500).json({ error: error.message }); }
   });
-
-  // Sync / Upsert All
 
   // Sync / Upsert All
   app.post(`/api/${modelName}/sync`, requireAuth, ...writeGuards, async (req, res) => {
@@ -419,17 +389,13 @@ models.forEach(modelName => {
           const syncAuthProducts = syncAuthProductIds.length > 0
             ? await prisma.product.findMany({
                 where: { id: { in: syncAuthProductIds } },
-                select: {
-                  id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
-                  promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
-                  pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
-                },
+                select: OFFICIAL_PRICE_SELECT,
               })
             : [];
           const syncAuthProductsById = new Map(syncAuthProducts.map(p => [p.id, p]));
           const syncAuthSettings = await prisma.companySettings.findUnique({
             where: { id: 'company' },
-            select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+            select: DISCOUNT_THRESHOLD_SELECT,
           });
 
           try {
@@ -618,7 +584,7 @@ models.forEach(modelName => {
           hint: 'Feche o caixa atual antes de abrir um novo.',
         });
       }
-      console.error(`ERRO CRÍTICO NA SINCRONIZAÇÃO (${req.params.modelName}):`, error);
+      console.error(`ERRO CRÍTICO NA SINCRONIZAÇÃO (${modelName}):`, error);
       res.status(500).json({
         error: error.message,
         details: error.stack
@@ -783,17 +749,13 @@ models.forEach(modelName => {
         const saleAuthProducts = saleAuthProductIds.length > 0
           ? await prisma.product.findMany({
               where: { id: { in: saleAuthProductIds } },
-              select: {
-                id: true, sellPrice: true, wholesalePrice: true, atacarejoPrice: true,
-                promoPrice: true, promoActive: true, repricePrice: true, kitPrice: true,
-                pricePerKg: true, boxPrice: true, wholesaleBoxPrice: true, boxQuantity: true,
-              },
+              select: OFFICIAL_PRICE_SELECT,
             })
           : [];
         const saleAuthProductsById = new Map(saleAuthProducts.map(p => [p.id, p]));
         const saleAuthSettings = await prisma.companySettings.findUnique({
           where: { id: 'company' },
-          select: { discountAuthThresholdType: true, discountAuthThresholdValue: true },
+          select: DISCOUNT_THRESHOLD_SELECT,
         });
 
         try {
@@ -815,18 +777,6 @@ models.forEach(modelName => {
           await editTokens.commit(id);
         } catch (authError) {
           return res.status(403).json({ error: authError.message });
-        }
-      }
-      else if (modelName === 'products') {
-        cleanItem.buyPrice = safeParseFloat(cleanItem.buyPrice);
-        cleanItem.sellPrice = safeParseFloat(cleanItem.sellPrice);
-        cleanItem.wholesalePrice = safeParseFloat(cleanItem.wholesalePrice);
-        cleanItem.boxPrice = safeParseFloat(cleanItem.boxPrice);
-        cleanItem.stock = safeParseFloat(cleanItem.stock);
-        // Fix 7 — Estoque nunca negativo via API
-        if (cleanItem.stock < 0) {
-          console.warn(`[AUDITORIA] Produto ${id}: stock negativo bloqueado (${cleanItem.stock})`);
-          cleanItem.stock = 0;
         }
       }
       else if (modelName === 'payable') {
@@ -945,13 +895,6 @@ models.forEach(modelName => {
           newValue: { status: cleanItem.status, operatorId: cleanItem.operatorId },
           ip: req.ip
         });
-      } else if (modelName === 'product' && (cleanItem.sellPrice !== undefined || cleanItem.buyPrice !== undefined)) {
-        auditLog({
-          userId: session?.userId, username: session?.username,
-          action: 'PRICE_CHANGED', entityType: 'product', entityId: id,
-          newValue: { sellPrice: cleanItem.sellPrice, buyPrice: cleanItem.buyPrice },
-          ip: req.ip
-        });
       } else if (modelName === 'sale' && subItems) {
         auditLog({
           userId: session?.userId, username: session?.username,
@@ -1036,23 +979,6 @@ models.forEach(modelName => {
         }
         // Deleta itens filhos antes do pai (garante funcionamento mesmo sem cascade no DB)
         await prisma.presaleItem.deleteMany({ where: { presaleId: req.params.id } });
-      }
-      if (modelName === 'sale') {
-        // F8 (auditoria de estoque): uma venda ainda ATIVA (não cancelada)
-        // decrementou estoque de verdade no banco. Excluí-la direto apagava
-        // o registro sem nunca devolver esse estoque e sem deixar rastro de
-        // que a baixa aconteceu (a venda simplesmente sumia do histórico).
-        // Exige cancelar primeiro — /api/sales/:id/cancel já devolve o
-        // estoque corretamente (inclusive componentes de kit) antes de
-        // permitir a exclusão.
-        const saleToDelete = await prisma.sale.findUnique({ where: { id: req.params.id }, select: { status: true } });
-        if (saleToDelete && saleToDelete.status !== 'cancelled') {
-          return res.status(409).json({
-            error: 'Esta venda ainda está ativa e afeta o estoque. Cancele a venda antes de excluí-la.',
-            hint: 'Use POST /api/sales/:id/cancel para cancelar (devolve o estoque) e depois exclua.',
-          });
-        }
-        await prisma.saleItem.deleteMany({ where: { saleId: req.params.id } });
       }
       if (modelName === 'purchaseOrder') {
         await prisma.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: req.params.id } });

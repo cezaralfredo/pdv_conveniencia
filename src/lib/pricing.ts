@@ -481,78 +481,9 @@ export function applyTierSuggestion<T extends CartItemForPricing>(
   });
 }
 
-// ---------------------------------------------------------------------------
-// officialPriceForMode / priceDeviatesFromOfficial / discountExceedsThreshold
-// ---------------------------------------------------------------------------
-//
-// Controle de desconto e preço manual (Sprint 1 da auditoria do PDV,
-// Correção 3). Espelham exatamente server/services/priceAuth.js — usadas
-// aqui só para a checagem de UX (abrir o modal de autorização antes de
-// tentar o checkout); a validação que realmente vale é a do servidor, que
-// nunca confia no que o cliente afirma.
-
-/** Preço "oficial" por unidade de uma camada, direto dos campos do produto. */
-export function officialPriceForMode(product: ProductPricingData, mode: PriceMode): number | null {
-  switch (mode) {
-    case 'wholesale':
-      return n(product.wholesalePrice);
-    case 'atacarejo':
-      return n(product.atacarejoPrice);
-    case 'promo':
-      return product.promoActive ? n(product.promoPrice) : n(product.sellPrice);
-    case 'reprice':
-      return n(product.repricePrice);
-    case 'kit':
-      return n(product.kitPrice) || n(product.sellPrice);
-    case 'weight':
-      return n(product.pricePerKg) || n(product.sellPrice);
-    case 'box': {
-      const qty = n(product.boxQuantity) || 1;
-      return qty > 0 ? n(product.boxPrice) / qty : n(product.boxPrice);
-    }
-    case 'wholesaleBox': {
-      const qty = n(product.boxQuantity) || 1;
-      return qty > 0 ? n(product.wholesaleBoxPrice) / qty : n(product.wholesaleBoxPrice);
-    }
-    case 'unit':
-    default:
-      return n(product.sellPrice);
-  }
-}
-
-/** Diferença pequena por arredondamento (≤ R$0,01) nunca conta como desvio. */
-export function priceDeviatesFromOfficial(enteredPrice: number, officialPrice: number | null): boolean {
-  if (officialPrice == null) return false;
-  return Math.abs(n(enteredPrice) - n(officialPrice)) > 0.01;
-}
-
-/** Configuração mínima de CompanySettings necessária para checar o limite. */
-export type DiscountThresholdSettings = {
-  discountAuthThresholdType?: 'percent' | 'fixed' | string;
-  discountAuthThresholdValue?: number;
-};
-
-/**
- * Verifica se um desconto ultrapassa o limite configurado. Sem valor
- * configurado (0/ausente), a trava fica desligada por padrão.
- */
-export function discountExceedsThreshold(
-  discount: number,
-  subtotal: number,
-  settings: DiscountThresholdSettings | null | undefined,
-): boolean {
-  const value = n(settings?.discountAuthThresholdValue);
-  if (value <= 0) return false;
-  const d = n(discount);
-  if (d <= 0) return false;
-
-  if (settings?.discountAuthThresholdType === 'fixed') {
-    return d > value + 0.01;
-  }
-  const base = n(subtotal);
-  if (base <= 0) return false;
-  return (d / base) * 100 > value + 0.01;
-}
+// Travas de preço manual e desconto: as mesmas que o servidor confere antes de
+// gravar a venda. Aqui servem para abrir o pedido de senha do gerente antes.
+export { officialPriceForMode, priceDeviatesFromOfficial, discountExceedsThreshold, isPromoActive } from '@shared/pricing.js';
 
 // ---------------------------------------------------------------------------
 // calcSimulatorPrice

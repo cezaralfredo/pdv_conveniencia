@@ -1,76 +1,19 @@
-// Sprint 1 da auditoria do PDV — Correção 3 (controle de desconto/preço manual).
-//
-// Regras de negócio puras (sem Prisma, sem Express) — testáveis isoladamente.
-// Espelham o suficiente de src/lib/pricing.ts (TS, do lado do cliente) pra
-// verificar no SERVIDOR se um desconto/preço realmente destoa do esperado,
-// sem confiar em nenhum valor que o cliente afirme sobre si mesmo.
+// Autorização de desconto e preço manual no SERVIDOR: confere a venda contra
+// os preços do banco, sem confiar no que o cliente afirma. As regras de preço
+// são as mesmas do PDV (shared/pricing.js).
+import {
+  OFFICIAL_PRICE_FIELDS, discountExceedsThreshold, officialPriceForMode, priceDeviatesFromOfficial,
+} from '../../shared/pricing.js';
+
+export { discountExceedsThreshold, officialPriceForMode, priceDeviatesFromOfficial };
 
 const n = (v) => Number(v || 0);
 
-/**
- * Verifica se um desconto ultrapassa o limite configurado em CompanySettings.
- * `settings` pode ser null/parcial — sem valor configurado (0 ou ausente), a
- * trava fica desligada por padrão (não bloqueia ninguém sem configuração prévia).
- */
-export function discountExceedsThreshold(discount, subtotal, settings) {
-  const value = n(settings?.discountAuthThresholdValue);
-  if (value <= 0) return false;
-  const d = n(discount);
-  if (d <= 0) return false;
+/** `select` do Prisma com o id e os campos que a conferência de preço lê. */
+export const OFFICIAL_PRICE_SELECT = Object.fromEntries([['id', true], ...OFFICIAL_PRICE_FIELDS.map(f => [f, true])]);
 
-  if (settings?.discountAuthThresholdType === 'fixed') {
-    return d > value + 0.01;
-  }
-  // percentual (padrão)
-  const base = n(subtotal);
-  if (base <= 0) return false;
-  return (d / base) * 100 > value + 0.01;
-}
-
-/**
- * Preço "oficial" por unidade pra uma camada, calculado a partir dos campos
- * reais do produto no banco — nunca a partir do que o cliente enviou. Cobre
- * as mesmas camadas de src/lib/pricing.ts (PriceMode), exceto 'unit'/sem
- * modo (fallback = sellPrice).
- */
-export function officialPriceForMode(product, mode) {
-  if (!product) return null;
-  switch (mode) {
-    case 'wholesale':
-      return n(product.wholesalePrice);
-    case 'atacarejo':
-      return n(product.atacarejoPrice);
-    case 'promo':
-      return product.promoActive ? n(product.promoPrice) : n(product.sellPrice);
-    case 'reprice':
-      return n(product.repricePrice);
-    case 'kit':
-      return n(product.kitPrice) || n(product.sellPrice);
-    case 'weight':
-      return n(product.pricePerKg) || n(product.sellPrice);
-    case 'box': {
-      const qty = n(product.boxQuantity) || 1;
-      return qty > 0 ? n(product.boxPrice) / qty : n(product.boxPrice);
-    }
-    case 'wholesaleBox': {
-      const qty = n(product.boxQuantity) || 1;
-      return qty > 0 ? n(product.wholesaleBoxPrice) / qty : n(product.wholesaleBoxPrice);
-    }
-    case 'unit':
-    default:
-      return n(product.sellPrice);
-  }
-}
-
-/**
- * Diferença pequena por arredondamento (ex.: 6,999999999 vs 7,00) não conta
- * como desvio — só diferenças de verdade (pra mais ou pra menos) exigem
- * autorização.
- */
-export function priceDeviatesFromOfficial(enteredPrice, officialPrice) {
-  if (officialPrice == null) return false; // camada sem preço configurado — nada a comparar
-  return Math.abs(n(enteredPrice) - n(officialPrice)) > 0.01;
-}
+/** Configurações que a trava de desconto lê (select do Prisma em CompanySettings). */
+export const DISCOUNT_THRESHOLD_SELECT = { discountAuthThresholdType: true, discountAuthThresholdValue: true };
 
 /**
  * Checagem central de autorização — chamada de dentro de /api/checkout e

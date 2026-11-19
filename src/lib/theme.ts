@@ -18,15 +18,14 @@ export const getThemePref = (): ThemePref => {
 const systemDark = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
-export const resolveTheme = (pref: ThemePref = getThemePref()): 'light' | 'dark' =>
+const resolveTheme = (pref: ThemePref = getThemePref()): 'light' | 'dark' =>
   pref === 'system' ? (systemDark() ? 'dark' : 'light') : pref;
 
-export const applyTheme = (pref: ThemePref = getThemePref()) => {
+const applyTheme = (pref: ThemePref = getThemePref()) => {
   if (typeof document === 'undefined') return;
   const resolved = resolveTheme(pref);
   document.documentElement.dataset.theme = resolved;
   document.documentElement.style.colorScheme = resolved;
-  window.dispatchEvent(new CustomEvent('themeChanged', { detail: { pref, resolved } }));
 };
 
 export const setThemePref = (pref: ThemePref) => {

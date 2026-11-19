@@ -93,14 +93,6 @@
 .pos-neutral .pos-header-search > input::placeholder { color: var(--pos-muted); }
 .pos-neutral .pos-header-search > input:focus { background: var(--pos-card); border-color: var(--pos-amber); box-shadow: 0 0 0 4px var(--pos-amber-soft); outline: none; }
 .pos-neutral .pos-header-search > kbd { background: var(--pos-card); border: 1px solid var(--pos-line); color: var(--pos-faint); font-size: 11px; padding: 3px 7px; border-radius: 7px; }
-/* Filtro de cervejas */
-.pos-neutral .pos-beer-label { color: var(--pos-faint) !important; font-weight: 600; }
-.pos-neutral .pos-beer-chip {
-  border: 0 !important; background: var(--pos-fill) !important; color: var(--pos-ink) !important;
-  font-weight: 600 !important; box-shadow: none !important; --tw-ring-shadow: 0 0 #0000;
-}
-.pos-neutral .pos-beer-chip:hover { background: var(--pos-fill-2) !important; }
-.pos-neutral .pos-beer-chip.is-on { background: var(--pos-ink) !important; color: var(--pos-card) !important; }
 .pos-register-state {
   display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px;
   border-radius: 999px; background: var(--pos-fill); color: var(--pos-muted);

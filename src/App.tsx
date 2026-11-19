@@ -16,7 +16,7 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import OfflineStatus from './components/OfflineStatus';
-import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved, initializeIframeMode } from '@/store/data';
+import { initializeDataPolling, stopDataPolling, hasPermission, isDataReady, Permission, getCurrentUser, clearSession, fetchCompanyLogo, restoreSessionFromServer, isAuthResolved } from '@/store/data';
 import { startUpdateWatcher, applyUpdateAndReload } from '@/lib/appUpdate';
 import { startNativeUpdateWatcher, downloadAndInstallUpdate } from '@/lib/appUpdateNative';
 
@@ -52,7 +52,6 @@ const ManagerAuthLogs = lazyPage(() => import('./pages/ManagerAuthLogs'));
 const CardFees = lazyPage(() => import('./pages/CardFees'));
 const Orders = lazyPage(() => import('./pages/Orders'));
 const Catalog = lazyPage(() => import('./pages/Catalog'));
-const CatalogPreview = lazyPage(() => import('./pages/CatalogPreview'));
 const CatalogAtacado = lazyPage(() => import('./pages/CatalogAtacado'));
 const Stock = lazyPage(() => import('./pages/Stock'));
 const ProductForm = lazyPage(() => import('./pages/ProductForm'));
@@ -94,10 +93,6 @@ const PrivateRoute = ({ children, permission }: { children: React.ReactNode, per
 
   if (!authResolved) return <PageLoader />;
   if (!user) {
-    if (typeof window !== 'undefined' && window !== window.parent) {
-      window.parent.postMessage({ type: 'session:expired' }, window.location.origin);
-      return <PageLoader />;
-    }
     return <Navigate to="/login" />;
   }
   if (!user.active) {
@@ -143,30 +138,23 @@ const RootGate = () => {
 export default function App() {
   useEffect(() => {
     let cancelled = false;
-    const isInIframe = typeof window !== 'undefined' && window !== window.parent;
     void restoreSessionFromServer()
       .finally(() => {
         if (cancelled) return;
-        if (isInIframe) {
-          const productId = window.location.pathname.split('/').pop() ?? '';
-          void initializeIframeMode(productId);
-        } else {
-          void initializeDataPolling().then(() => { void fetchCompanyLogo(); });
-        }
+        void initializeDataPolling().then(() => { void fetchCompanyLogo(); });
       });
     return () => {
       cancelled = true;
-      if (!isInIframe) stopDataPolling();
+      stopDataPolling();
     };
   }, []);
 
   useEffect(() => {
     // Detecta deploy novo e oferece atualização via toast (reload manual — nunca
     // interrompe uma venda). Catálogos públicos têm watcher próprio com
-    // auto-reload; dentro de iframe não se recarrega nada.
+    // auto-reload.
     const path = window.location.pathname;
-    const isInIframe = window !== window.parent;
-    if (isInIframe || path.startsWith('/catalogo') || path.startsWith('/atacado')) return;
+    if (path.startsWith('/catalogo') || path.startsWith('/atacado')) return;
     return startUpdateWatcher({
       onUpdate: () => {
         toast.info('Nova versão do sistema disponível', {
@@ -199,11 +187,6 @@ export default function App() {
 
   useEffect(() => {
     const handleSessionExpired = () => {
-      if (window !== window.parent) {
-        // Dentro do iframe: delega ao parent para fechar modal e redirecionar
-        window.parent.postMessage({ type: 'session:expired' }, window.location.origin);
-        return;
-      }
       stopDataPolling();
       toast.error('Sessão expirada. Faça login novamente.');
       window.location.href = '/login';
@@ -226,9 +209,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/catalogo" element={<Suspense fallback={<PageLoader />}><Catalog /></Suspense>} />
-        <Route path="/catalogo-preview" element={<Suspense fallback={<PageLoader />}><CatalogPreview /></Suspense>} />
         <Route path="/atacado" element={<Suspense fallback={<PageLoader />}><CatalogAtacado /></Suspense>} />
-        <Route path="/painel/produto-modal/:id" element={<PrivateRoute permission="produtos"><ErrorBoundary pageLevel><Suspense fallback={<PageLoader />}><ProductForm /></Suspense></ErrorBoundary></PrivateRoute>} />
 
         <Route path="/" element={<RootGate />} />
 

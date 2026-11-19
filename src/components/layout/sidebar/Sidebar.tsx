@@ -16,8 +16,6 @@ type Props = {
   companySettings: CompanySettings;
   isSidebarCollapsed: boolean;
   onToggleSidebar: () => void;
-  collapsedGroups: string[];
-  onToggleGroup: (groupId: string) => void;
   onLogout: () => void;
   buildGeneratedAt: string;
   badges?: Record<string, number>;
@@ -27,8 +25,6 @@ export const Sidebar = memo(function Sidebar({
   companySettings,
   isSidebarCollapsed,
   onToggleSidebar,
-  collapsedGroups,
-  onToggleGroup,
   onLogout,
   buildGeneratedAt,
   badges,
@@ -98,8 +94,6 @@ export const Sidebar = memo(function Sidebar({
             key={group.id}
             group={group}
             isCollapsed={isSidebarCollapsed}
-            isGroupCollapsed={collapsedGroups.includes(group.id)}
-            onToggle={() => onToggleGroup(group.id)}
             badges={badges}
           />
         ))}

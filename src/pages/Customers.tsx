@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
-import { Plus, Search, Edit, Trash2, Users, Phone, MessageCircle, MapPin, User as UserIcon, History, X } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Users, Phone, MessageCircle, MapPin, History, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, formatCurrencyInput, formatPhone, parseCurrency, matchesSearch } from '@/lib/utils';
 import { CustomerHistoryPanel } from '@/components/CustomerHistoryPanel';

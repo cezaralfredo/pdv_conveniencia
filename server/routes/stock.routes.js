@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { z } from 'zod';
 import { requireAuth, getAccessScope } from '../middleware/auth.js';
 import { createStockMovement } from '../services/stock.js';
@@ -231,50 +230,6 @@ export function registerStockRoutes(app, { prisma, io, getSyncCache }) {
       res.json({ movements, total });
     } catch (error) {
       console.error('[StockMovements GET]', error.message);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Criação em lote — usado pelo consumo interno e ajustes externos
-  app.post('/api/stock-movements/batch', requireAuth, async (req, res) => {
-    try {
-      const { movements: items } = req.body;
-      if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ error: 'Array de movimentações é obrigatório.' });
-      }
-
-      const session = req.sessionData;
-      const valid = items.filter(m => m.productId && m.type && m.quantity != null && m.previousStock != null && m.newStock != null);
-      if (valid.length > 0) {
-        const placeholders = valid.map((_, i) => {
-          const b = i * 14;
-          return `($${b+1},$${b+2},$${b+3},$${b+4},$${b+5},$${b+6},$${b+7},$${b+8},$${b+9},$${b+10},$${b+11},$${b+12},$${b+13},$${b+14},NOW())`;
-        }).join(',');
-        const params = valid.flatMap(m => [
-          `sm_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
-          m.productId,
-          m.productName  || null,
-          m.operatorId   || session?.userId   || null,
-          m.operatorName || session?.username || null,
-          m.registerId   || null,
-          m.type,
-          m.quantity,
-          m.previousStock,
-          m.newStock,
-          m.unitCost   ?? null,
-          m.totalCost  ?? null,
-          m.reason     || null,
-          m.referenceId || null,
-        ]);
-        await prisma.$executeRawUnsafe(
-          `INSERT INTO "StockMovement" ("id","productId","productName","operatorId","operatorName","registerId","type","quantity","previousStock","newStock","unitCost","totalCost","reason","referenceId","createdAt") VALUES ${placeholders}`,
-          ...params
-        );
-      }
-
-      res.json({ success: true, count: valid.length });
-    } catch (error) {
-      console.error('[StockMovements BATCH]', error.message);
       res.status(500).json({ error: error.message });
     }
   });

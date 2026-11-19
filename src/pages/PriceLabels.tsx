@@ -2,7 +2,8 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getProducts, setPromoDates, type Product } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
-import { formatCurrency, saleUnitOf, formatShortDate, localToday, matchesSearch } from '@/lib/utils';
+import { formatCurrency, saleUnitOf, formatShortDate, matchesSearch } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 import { printPriceLabelsA4, LABELS_PER_SHEET, LABEL_THEMES, type PriceLabel, type LabelTheme } from '@/lib/print';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ export default function PriceLabels() {
   // productId → cópias
   const [copies, setCopies] = useState<Record<string, number>>({});
   // Validade em lote (ofertas marcadas)
-  const [bulkStart, setBulkStart] = useState(() => localToday());
+  const [bulkStart, setBulkStart] = useState(() => storeDay());
   const [bulkEnd, setBulkEnd] = useState('');
   // Validade de um produto (editor aberto na linha)
   const [editing, setEditing] = useState<{ id: string; start: string; end: string } | null>(null);
@@ -87,7 +88,7 @@ export default function PriceLabels() {
     const result = await setPromoDates(ids, start, end);
     setSaving(false);
     if (!result.ok) { toast.error(result.error || 'Não foi possível salvar a validade.'); return false; }
-    const today = localToday();
+    const today = storeDay();
     toast.success(
       start && start > today
         ? `Oferta agendada em ${result.count} produto(s): liga em ${formatShortDate(start)}.`
@@ -145,7 +146,7 @@ export default function PriceLabels() {
     setMakingPdf(true);
     try {
       const { downloadPriceLabelsPdf } = await import('@/lib/labelsPdf');
-      await downloadPriceLabelsPdf(buildLabels(), `etiquetas-${localToday()}.pdf`);
+      await downloadPriceLabelsPdf(buildLabels(), `etiquetas-${storeDay()}.pdf`);
       clearAfterOutput(`PDF com ${totalLabels} etiqueta(s) gerado.`);
     } catch (err) {
       console.error('PDF das etiquetas:', err);
@@ -284,7 +285,7 @@ export default function PriceLabels() {
                 {isPromo(p) && (
                   <button
                     type="button"
-                    onClick={() => setEditing(isEditing ? null : { id: p.id, start: p.promoStart || localToday(), end: p.promoEnd || '' })}
+                    onClick={() => setEditing(isEditing ? null : { id: p.id, start: p.promoStart || storeDay(), end: p.promoEnd || '' })}
                     title="Editar a validade desta oferta"
                     className={`mt-0.5 inline-flex items-center gap-1 rounded-lg border border-dashed px-1.5 py-0.5 text-[10px] font-extrabold ${p.promoEnd ? 'border-amber-500 text-amber-700' : 'border-stone-300 text-stone-500'} hover:bg-white`}
                   >

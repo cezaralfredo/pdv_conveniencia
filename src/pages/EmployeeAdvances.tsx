@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, formatPhone, generateId, matchesSearch } from '@/lib/utils';
+import { storeDay } from '@shared/dates.js';
 import { printEmployeeAdvanceReceipt } from '@/lib/print';
 import { toast } from 'sonner';
 
@@ -299,7 +300,7 @@ export default function EmployeeAdvances() {
     setSettleEmployeeId(employee.id);
     setSettleGross(toInputMoney(employee.baseSalary));
     setSettleCreatePayable(!!employee.baseSalary);
-    setSettleDueDate(new Date().toISOString().slice(0, 10));
+    setSettleDueDate(storeDay());
   };
 
   const settleEmployeeObj = settleEmployeeId ? employeeById.get(settleEmployeeId) : undefined;

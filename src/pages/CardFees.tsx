@@ -7,17 +7,15 @@ import {
   getCurrentRegister,
   Sale,
   CashRegister,
-  parseCardFeesConfig,
-  DEFAULT_TON_CARD_FEES_CONFIG,
-  CardBrandId,
-  getSaleCardFeeInfo,
 } from '@/store/data';
+import { parseCardFeesConfig, getSaleCardFeeInfo, withBrandRate, withOfficialTonRates, type CardBrandId } from '@shared/cardFee.js';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CreditCard, Save, CheckCircle2, RefreshCcw, Wallet } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import { salesForRegister } from '@shared/registerTotals.js';
 import { toast } from 'sonner';
 
 export default function CardFees() {
@@ -45,55 +43,12 @@ export default function CardFees() {
 
   const updateTonBrandRate = (brand: CardBrandId, field: 'debito' | 'creditoVista' | string, value: number) => {
     setIsDirty(true);
-    setSettings(prev => {
-      const currentCfg = parseCardFeesConfig(prev);
-      const targetBrand = { ...currentCfg.brands[brand], parcelado: { ...currentCfg.brands[brand].parcelado } };
-      if (field === 'debito') targetBrand.debito = value;
-      else if (field === 'creditoVista') targetBrand.creditoVista = value;
-      else targetBrand.parcelado[field] = value;
-
-      const nextCfg = {
-        ...currentCfg,
-        brands: {
-          ...currentCfg.brands,
-          [brand]: targetBrand,
-        },
-      };
-      const nextSettings: CompanySettings = {
-        ...prev,
-        cardFeesConfig: JSON.stringify(nextCfg),
-      };
-      if (brand === 'visa_master') {
-        if (field === 'debito') {
-          nextSettings.debitoFeeType = 'percent';
-          nextSettings.debitoFeeValue = value;
-        } else if (field === 'creditoVista') {
-          nextSettings.creditoFeeType = 'percent';
-          nextSettings.creditoFeeValue = value;
-        } else if (field === '2') {
-          nextSettings.parceladoFeeType = 'percent';
-          nextSettings.parceladoFeeValue = value;
-        }
-      }
-      return nextSettings;
-    });
+    setSettings(prev => withBrandRate(prev, brand, field, value));
   };
 
   const restoreOfficialTonRates = () => {
     setIsDirty(true);
-    setSettings(prev => ({
-      ...prev,
-      debitoFeeType: 'percent',
-      debitoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.debito,
-      creditoFeeType: 'percent',
-      creditoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.creditoVista,
-      parceladoFeeType: 'percent',
-      parceladoFeeValue: DEFAULT_TON_CARD_FEES_CONFIG.brands.visa_master.parcelado['2'],
-      cardFeesConfig: JSON.stringify({
-        ...DEFAULT_TON_CARD_FEES_CONFIG,
-        passCardFeeToCustomer: Boolean(prev.passCardFeeToCustomer),
-      }),
-    }));
+    setSettings(prev => withOfficialTonRates(prev));
     toast.success('Tabela Ton (R$ 6 mil a R$ 10 mil - Recebe na hora) aplicada! Clique em Salvar para confirmar.');
   };
 
@@ -113,11 +68,7 @@ export default function CardFees() {
         cardSalesCount: 0,
       };
     }
-    const regSales = sales.filter(s => {
-      if ((s as any).status === 'cancelled') return false;
-      if ((s as any).registerId) return (s as any).registerId === currentRegister.id;
-      return new Date(s.date).getTime() >= new Date(currentRegister.openedAt).getTime();
-    });
+    const regSales = salesForRegister(sales, currentRegister).filter(s => (s as any).status !== 'cancelled');
 
     let totalMachineFees = 0;
     let totalGrossCard = 0;

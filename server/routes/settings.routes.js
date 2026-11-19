@@ -133,6 +133,8 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         parceladoFeeType:      body.parceladoFeeType || existing.parceladoFeeType || 'percent',
         parceladoFeeValue:     body.parceladoFeeValue != null ? body.parceladoFeeValue : (existing.parceladoFeeValue ?? 0),
         passCardFeeToCustomer: body.passCardFeeToCustomer !== undefined ? Boolean(body.passCardFeeToCustomer) : (existing.passCardFeeToCustomer ?? false),
+        discountAuthThresholdType:  body.discountAuthThresholdType || existing.discountAuthThresholdType || 'percent',
+        discountAuthThresholdValue: body.discountAuthThresholdValue != null ? Number(body.discountAuthThresholdValue) || 0 : (existing.discountAuthThresholdValue ?? 0),
         cardFeesConfig:        keep('cardFeesConfig'),
         businessDescription:   keep('businessDescription'),
         businessHours:         keep('businessHours'),
@@ -178,22 +180,6 @@ export function registerSettingsRoutes(app, { prisma, emitPush, io }) {
         where: { id: 'company' },
         update: { packagesGlobalConfig: packagesGlobalConfig || null },
         create: { id: 'company', name: 'MR Bebidas', packagesGlobalConfig: packagesGlobalConfig || null }
-      });
-      purgeCatalog();
-      const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);
-      if (_updCfg) emitPush('companySettings', 'update', stripLogo(_updCfg));
-      io.emit('data:changed', { model: 'companySettings' });
-      res.json({ success: true });
-    } catch (error) { res.status(500).json({ error: error.message }); }
-  });
-
-  app.patch('/api/companySettings/priceFieldsConfig', requireAuth, requireConfigOrProducts, async (req, res) => {
-    try {
-      const { priceFieldsConfig } = req.body;
-      await prisma.companySettings.upsert({
-        where: { id: 'company' },
-        update: { priceFieldsConfig: priceFieldsConfig || null },
-        create: { id: 'company', name: 'MR Bebidas', priceFieldsConfig: priceFieldsConfig || null }
       });
       purgeCatalog();
       const _updCfg = await prisma.companySettings.findUnique({ where: { id: 'company' } }).catch(() => null);

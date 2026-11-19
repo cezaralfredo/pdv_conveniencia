@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { getOrders, saveOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, buildPaymentCashFlowEntries, adjustCustomerCredit, Sale, fetchCancelledOrders, isManagerialRole, type CancelledOrder } from '@/store/data';
+import { getOrders, saveOrderFast, cancelPresale, Order, OrderPayment, getCustomers, Customer, getProducts, getCurrentUser, addCashFlowEntry, getCurrentRegister, loadHistoricalData, isOrdersLoaded, submitCheckout, adjustCustomerCredit, Sale, fetchCancelledOrders, isManagerialRole, type CancelledOrder } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card } from '@/components/ui/card';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Zap, Globe, Truck, ChefHat, Printer, DollarSign, CreditCard, Share2, Eye, Phone, Package, MessageCircle, Image as ImageIcon
+  Truck, ChefHat, Printer, DollarSign, CreditCard, Eye, Phone, Package, MessageCircle, Image as ImageIcon
 } from 'lucide-react';
-import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice, parseCurrency, formatCurrencyInput, matchesSearch } from '@/lib/utils';
+import { formatCurrency, formatProductDisplay, getDisplayQuantity, parseCurrency, formatCurrencyInput, matchesSearch, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
 import { motion, AnimatePresence } from 'motion/react';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -18,10 +16,11 @@ import { printReceipt } from '@/lib/print';
 import { OrderReceiptBody, useOrderShare } from '@/components/OrderShare';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
+import { isOpenOrderStatus } from '@shared/orders.js';
+import { buildPaymentCashFlowEntries } from '@shared/cardFee.js';
 
-// Definida uma única vez — usada em todo o componente
-const isPending = (status: string) =>
-  ['pending', 'confirming', 'preparing', 'dispatched', 'awaiting_confirmation'].includes(status);
+// Pedido ainda em andamento (regra em shared/orders.js)
+const isPending = isOpenOrderStatus;
 
 
 const SOURCE_LABEL: Record<string, string> = { catalog: 'Catálogo', atacado: 'Atacado', ifood: 'iFood', ze: 'Zé Delivery', pos: 'PDV', local: 'PDV' };
@@ -226,7 +225,7 @@ export default function Orders() {
 
   const handleCancelOrder = (id: string) => {
     const user = getCurrentUser();
-    const isRestricted = user?.roleId !== 'admin' && user?.roleId !== 'gerente';
+    const isRestricted = !isManagerialRole(user?.roleId || '');
 
     setOrderToCancel(id);
     
@@ -410,6 +409,7 @@ export default function Orders() {
         registerId: currentRegister.id,
         companySettings,
         descriptionPrefix: 'Venda',
+        newId: generateId,
       });
 
       const result = await submitCheckout(sale, [], cashFlowEntries);
@@ -465,10 +465,6 @@ export default function Orders() {
     toast.success('Pagamento removido — pedido voltou para pendente.');
   };
 
-  // Botões de ação do cartão: secundários neutros, Cancelar em vermelho
-  // suave e a ação principal (Finalizar/Confirmar/Despachar) em grafite.
-  const orderBtn = 'flex-1 lg:flex-none h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl bg-[#f4f3ef] text-zinc-800 text-xs lg:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-[#e7e5df] transition-colors disabled:opacity-50 whitespace-nowrap';
-  const orderMainBtn = 'flex-1 lg:flex-none h-8 sm:h-9 px-3.5 sm:px-4 rounded-xl bg-zinc-900 text-stone-50 text-xs lg:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition-colors disabled:opacity-50 whitespace-nowrap';
 
   return (
     <div className="pg-page">

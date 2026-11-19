@@ -1,4 +1,5 @@
-import { DEFAULT_ROLES, CUSTOMER_SYNC_SELECT, SYNC_FAST_CACHE_TTL_MS } from '../utils/constants.js';
+import { CUSTOMER_SYNC_SELECT, SYNC_FAST_CACHE_TTL_MS } from '../utils/constants.js';
+import { DEFAULT_ROLES } from '../../shared/roles.js';
 import { hashPassword } from '../utils/crypto.js';
 import { setSyncCache } from '../middleware/cache.js';
 

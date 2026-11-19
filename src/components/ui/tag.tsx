@@ -1,13 +1,11 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-type Tone = "neutral" | "success" | "warning" | "danger" | "info"
+type Tone = "neutral" | "warning" | "info"
 
 const toneText: Record<Tone, string> = {
   neutral: "bg-[#f4f3ef] text-stone-700",
-  success: "bg-green-100 text-green-800",
   warning: "bg-amber-100 text-amber-800",
-  danger: "bg-red-100 text-red-700",
   info: "bg-blue-100 text-blue-800",
 }
 

@@ -8,7 +8,7 @@ import {
   createTestPresale, cleanupPresale,
 } from './_testHarness.js';
 import prisma from '../db/client.js';
-import { presaleReservesStock } from '../services/presaleStock.js';
+import { orderReservesStock } from '../../shared/orders.js';
 
 before(async () => { await startTestServer(); });
 after(async () => { await stopTestServer(); });
@@ -23,13 +23,13 @@ const reserve = (productId, qty) => api('POST', '/api/products/stock-adjust', {
 });
 
 test('regra: pedido do PDV reservou; catálogo/atacado/integrações não; campo explícito manda', () => {
-  assert.equal(presaleReservesStock({ source: null }), true);
-  assert.equal(presaleReservesStock({ source: 'local' }), true);
-  assert.equal(presaleReservesStock({ source: 'catalog' }), false);
-  assert.equal(presaleReservesStock({ source: 'atacado' }), false);
-  assert.equal(presaleReservesStock({ source: 'ifood' }), false);
-  assert.equal(presaleReservesStock({ source: 'catalog', stockReserved: true }), true, 'pedido do catálogo salvo de novo pelo PDV');
-  assert.equal(presaleReservesStock({ source: null, stockReserved: false }), false);
+  assert.equal(orderReservesStock({ source: null }), true);
+  assert.equal(orderReservesStock({ source: 'local' }), true);
+  assert.equal(orderReservesStock({ source: 'catalog' }), false);
+  assert.equal(orderReservesStock({ source: 'atacado' }), false);
+  assert.equal(orderReservesStock({ source: 'ifood' }), false);
+  assert.equal(orderReservesStock({ source: 'catalog', stockReserved: true }), true, 'pedido do catálogo salvo de novo pelo PDV');
+  assert.equal(orderReservesStock({ source: null, stockReserved: false }), false);
 });
 
 test('finalizar pedido do PDV com um item RETIRADO devolve a reserva desse item ao estoque', async () => {

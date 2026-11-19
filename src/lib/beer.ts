@@ -1,6 +1,6 @@
 export type BeerType = 'puro_malte' | 'ultra' | 'sem_gluten' | 'comum';
 
-export interface BeerTypeOption {
+interface BeerTypeOption {
   key: BeerType | 'all';
   label: string;
   badge: string;

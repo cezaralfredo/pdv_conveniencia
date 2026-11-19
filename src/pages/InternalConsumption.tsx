@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { getProducts, adjustProductStock, Product, SaleItem, getInternalConsumptions, saveInternalConsumptions, InternalConsumption, loadHistoricalData } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { Search, Plus, Minus, Trash2, CheckCircle2, Package, X, Coffee, History, ArrowLeft, Edit, DollarSign } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { formatCurrency, formatProductDisplay, getDisplayPrice, generateId, matchesSearch } from '@/lib/utils';
+import { formatCurrency, generateId, matchesSearch } from '@/lib/utils';
 import { addCashFlowEntry, getCurrentRegister, CashRegister } from '@/store/data';
 import { CreditCard, Wallet, Banknote, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -112,10 +112,6 @@ export default function InternalConsumptionPage() {
 
   // For internal consumption, we usually consider the cost price (buyPrice)
   const totalCost = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const totalPrice = cart.reduce((sum, item) => {
-    const product = products.find(p => p.id === item.productId);
-    return sum + ((product?.sellPrice || item.price) * item.quantity);
-  }, 0);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const activeTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);

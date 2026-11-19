@@ -20,6 +20,15 @@ export function registerSalesRoutes(app, { prisma, io }) {
         return res.status(403).json({ error: 'Você não tem permissão para excluir esta venda.' });
       }
 
+      // Venda ativa já baixou o estoque: apagar direto sumiria com a baixa sem
+      // devolver nada. Precisa cancelar antes (/api/sales/:id/cancel devolve).
+      if (sale.status !== 'cancelled') {
+        return res.status(409).json({
+          error: 'Esta venda ainda está ativa e afeta o estoque. Cancele a venda antes de excluí-la.',
+          hint: 'Use POST /api/sales/:id/cancel para cancelar (devolve o estoque) e depois exclua.',
+        });
+      }
+
       if (sale.registerId) {
         const register = await prisma.cashRegister.findUnique({ where: { id: sale.registerId } });
         if (register?.status === 'closed') {

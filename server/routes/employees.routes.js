@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { auditLog } from '../services/audit.js';
-import { zodError, paymentToCashType } from '../utils/formatting.js';
+import { zodError } from '../utils/formatting.js';
+import { paymentToCashType } from '../../shared/paymentMethods.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 
 // ============================================================

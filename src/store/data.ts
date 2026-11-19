@@ -1,34 +1,11 @@
-import { companyLogoUrl, generateId } from '@/lib/utils';
+import { companyLogoUrl } from '@/lib/utils';
+import { DEFAULT_ROLES as SHARED_DEFAULT_ROLES, isManagerialRole as isManagerialRoleShared, roleHasPermission, type PERMISSIONS } from '@shared/roles.js';
 import {
   isDesktopOffline, offlineGet, offlineSet, isNetworkError, isOnline, setOnlineState,
   canApproveOffline, desktopManagerApprove,
   onConnectivityChange, requestConnectivityProbe, initDesktopConnectivity, cacheProductImages, desktopHasCopy,
 } from '@/lib/desktopOffline';
-
-const genId = (): string =>
-  `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
-
-// #region debug-point system-perf-runtime
-const reportSystemPerfDebug = (hypothesisId: 'A' | 'B' | 'C' | 'D' | 'E', location: string, msg: string, data: Record<string, unknown> = {}) => {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
-  const hostname = window.location.hostname;
-  const isLocalDebugHost = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (!isLocalDebugHost) return;
-  fetch('http://127.0.0.1:7777/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: 'system-slow-flow',
-      runId: 'pre-fix',
-      hypothesisId,
-      location,
-      msg: `[DEBUG] ${msg}`,
-      data,
-      ts: Date.now(),
-    }),
-  }).catch(() => {});
-};
-// #endregion
+import { DEFAULT_FLAT_CARD_FEES, DEFAULT_TON_CARD_FEES_CONFIG, type CardBrandId } from '@shared/cardFee.js';
 
 export type Category = {
   id: string;
@@ -202,7 +179,7 @@ export type Order = {
   source?: 'local' | 'ifood' | 'ze' | 'catalog' | 'atacado';
   externalId?: string;
   // Estoque dos itens já baixado ao salvar (só pedido salvo pelo PDV).
-  // null/ausente = pedido antigo: vale a origem (ver orderReservesStock)
+  // null/ausente = pedido antigo: vale a origem (ver orderReservesStock em shared/orders.js)
   stockReserved?: boolean | null;
   payments?: OrderPayment[];
   // Pré-finalização (troco/maquininha pendente de confirmação) — dados para
@@ -218,14 +195,6 @@ export type Order = {
   createdBy?: string;
 };
 
-// Mesma regra do servidor (server/services/presaleStock.js): o pedido já
-// baixou o estoque dos itens? Só o PDV reserva; catálogo, atacado e
-// integrações gravam o pedido sem mexer no estoque.
-export const orderReservesStock = (order: Pick<Order, 'source' | 'stockReserved'> | null | undefined): boolean => {
-  if (!order) return false;
-  if (order.stockReserved === true || order.stockReserved === false) return order.stockReserved;
-  return !order.source || order.source === 'local' || (order.source as string) === 'pos';
-};
 
 export type IntegrationSettings = {
   ifood: {
@@ -458,30 +427,8 @@ export type ManagerAuthValidationResult = {
   networkError?: boolean;
 };
 
-export type UserSettings = {
-  id: string;
-  userId: string;
-  sidebarCollapsed?: boolean;
-  sidebarExpandedMenus?: string[];
-  darkMode?: boolean;
-  compactView?: boolean;
-};
-
-export type Permission =
-  | 'dashboard'
-  | 'pdv'
-  | 'produtos'
-  | 'clientes'
-  | 'pedidos'
-  | 'caixa'
-  | 'relatorios'
-  | 'consumo'
-  | 'vendas'
-  | 'configuracoes'
-  | 'editar_produto'
-  | 'taxas_cartao'
-  | 'pedido_compra'
-  | 'vales';
+// Os ids vêm da lista compartilhada (shared/roles.js) — mesma do servidor.
+export type Permission = (typeof PERMISSIONS)[number]['id'];
 
 export type Role = {
   id: string;
@@ -498,124 +445,7 @@ export type User = {
   active: boolean;
 };
 
-const DEFAULT_ROLES: Role[] = [
-  { id: 'admin', name: 'Administrador', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto', 'taxas_cartao'] },
-  { id: 'gerente', name: 'Gerente', permissions: ['dashboard', 'pdv', 'produtos', 'clientes', 'pedidos', 'caixa', 'relatorios', 'consumo', 'vendas', 'configuracoes', 'editar_produto', 'taxas_cartao'] },
-  { id: 'vendedor', name: 'Vendedor', permissions: ['pdv', 'pedidos', 'clientes'] },
-  { id: 'caixa_vendedor', name: 'Caixa Vendedor', permissions: ['pdv', 'pedidos', 'clientes'] },
-  { id: 'estoquista', name: 'Estoquista', permissions: ['dashboard', 'produtos', 'editar_produto'] }
-];
-
-export type CardBrandId = 'visa_master' | 'elo_amex';
-
-export type CardBrandRates = {
-  label: string;
-  debito: number;
-  creditoVista: number;
-  parcelado: Record<string, number>;
-};
-
-export type CardFeesConfig = {
-  provider: string;
-  planName: string;
-  passCardFeeToCustomer?: boolean;
-  defaultBrand?: CardBrandId;
-  brands: Record<CardBrandId, CardBrandRates>;
-};
-
-export const TON_6K_10K_RATES: Record<CardBrandId, CardBrandRates> = {
-  visa_master: {
-    label: 'Mastercard e Visa',
-    debito: 1.34,
-    creditoVista: 3.31,
-    parcelado: {
-      '2': 7.18, '3': 8.56, '4': 9.44, '5': 10.31, '6': 11.17,
-      '7': 12.00, '8': 12.50, '9': 12.55, '10': 12.58, '11': 12.61,
-      '12': 12.66, '13': 13.80, '14': 14.75, '15': 15.65, '16': 17.15,
-      '17': 17.98, '18': 18.98, '19': 19.48, '20': 19.98, '21': 20.48,
-    },
-  },
-  elo_amex: {
-    label: 'Elo e Amex',
-    debito: 2.63,
-    creditoVista: 4.60,
-    parcelado: {
-      '2': 8.62, '3': 10.00, '4': 10.88, '5': 11.75, '6': 12.61,
-      '7': 13.44, '8': 13.94, '9': 13.99, '10': 14.17, '11': 14.86,
-      '12': 14.95, '13': 16.09, '14': 17.04, '15': 17.94, '16': 19.44,
-      '17': 20.27, '18': 21.27, '19': 21.77, '20': 22.27, '21': 22.77,
-    },
-  },
-};
-
-export const DEFAULT_TON_CARD_FEES_CONFIG: CardFeesConfig = {
-  provider: 'Ton',
-  planName: 'De R$ 6 mil a R$ 10 mil (Recebe na hora)',
-  passCardFeeToCustomer: false,
-  defaultBrand: 'visa_master',
-  brands: TON_6K_10K_RATES,
-};
-
-export const parseCardFeesConfig = (settings?: Partial<CompanySettings> | null): CardFeesConfig => {
-  const raw = settings?.cardFeesConfig;
-  if (raw && typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && parsed.brands) {
-        return {
-          provider: parsed.provider || DEFAULT_TON_CARD_FEES_CONFIG.provider,
-          planName: parsed.planName || DEFAULT_TON_CARD_FEES_CONFIG.planName,
-          passCardFeeToCustomer:
-            settings?.passCardFeeToCustomer !== undefined
-              ? Boolean(settings.passCardFeeToCustomer)
-              : Boolean(parsed.passCardFeeToCustomer),
-          defaultBrand: parsed.defaultBrand === 'elo_amex' ? 'elo_amex' : 'visa_master',
-          brands: {
-            visa_master: {
-              label: parsed.brands.visa_master?.label || TON_6K_10K_RATES.visa_master.label,
-              debito: Number(parsed.brands.visa_master?.debito ?? TON_6K_10K_RATES.visa_master.debito),
-              creditoVista: Number(parsed.brands.visa_master?.creditoVista ?? TON_6K_10K_RATES.visa_master.creditoVista),
-              parcelado: {
-                ...TON_6K_10K_RATES.visa_master.parcelado,
-                ...(parsed.brands.visa_master?.parcelado || {}),
-              },
-            },
-            elo_amex: {
-              label: parsed.brands.elo_amex?.label || TON_6K_10K_RATES.elo_amex.label,
-              debito: Number(parsed.brands.elo_amex?.debito ?? TON_6K_10K_RATES.elo_amex.debito),
-              creditoVista: Number(parsed.brands.elo_amex?.creditoVista ?? TON_6K_10K_RATES.elo_amex.creditoVista),
-              parcelado: {
-                ...TON_6K_10K_RATES.elo_amex.parcelado,
-                ...(parsed.brands.elo_amex?.parcelado || {}),
-              },
-            },
-          },
-        };
-      }
-    } catch {
-      // fallback below
-    }
-  }
-  return {
-    ...DEFAULT_TON_CARD_FEES_CONFIG,
-    passCardFeeToCustomer: Boolean(settings?.passCardFeeToCustomer),
-    brands: {
-      visa_master: {
-        ...TON_6K_10K_RATES.visa_master,
-        debito: settings?.debitoFeeValue && settings.debitoFeeValue > 0 ? settings.debitoFeeValue : TON_6K_10K_RATES.visa_master.debito,
-        creditoVista: settings?.creditoFeeValue && settings.creditoFeeValue > 0 ? settings.creditoFeeValue : TON_6K_10K_RATES.visa_master.creditoVista,
-        parcelado: {
-          ...TON_6K_10K_RATES.visa_master.parcelado,
-          ...(settings?.parceladoFeeValue && settings.parceladoFeeValue > 0 ? { '2': settings.parceladoFeeValue } : {}),
-        },
-      },
-      elo_amex: {
-        ...TON_6K_10K_RATES.elo_amex,
-        parcelado: { ...TON_6K_10K_RATES.elo_amex.parcelado },
-      },
-    },
-  };
-};
+const DEFAULT_ROLES = SHARED_DEFAULT_ROLES as Role[];
 
 const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   name: 'MR Bebidas',
@@ -632,11 +462,11 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   atacarejoEnabled: true,
   repricePriceLabel: 'Repreço',
   debitoFeeType: 'percent',
-  debitoFeeValue: 1.34,
+  debitoFeeValue: DEFAULT_FLAT_CARD_FEES.debito,
   creditoFeeType: 'percent',
-  creditoFeeValue: 3.31,
+  creditoFeeValue: DEFAULT_FLAT_CARD_FEES.credito,
   parceladoFeeType: 'percent',
-  parceladoFeeValue: 7.18,
+  parceladoFeeValue: DEFAULT_FLAT_CARD_FEES.parcelado,
   passCardFeeToCustomer: false,
   cardFeesConfig: JSON.stringify(DEFAULT_TON_CARD_FEES_CONFIG),
   autoPrint: false,
@@ -648,301 +478,6 @@ const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   ifoodPaymentFeePct: 3.2,
 };
 
-export type CardFeeCalcOptions = {
-  brand?: CardBrandId | null;
-  installments?: number | null;
-};
-
-export const getCardFeeRateInfo = (
-  method: string,
-  settings: CompanySettings | null,
-  options?: CardFeeCalcOptions
-): { type: 'percent' | 'fixed'; val: number; brand: CardBrandId; brandLabel: string; installments: number } => {
-  const brand: CardBrandId = options?.brand === 'elo_amex' ? 'elo_amex' : 'visa_master';
-  const brandLabel = brand === 'elo_amex' ? 'Elo / Amex' : 'Visa / Master';
-  const m = (method || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const inst = m === 'credito parcelado' ? Math.min(21, Math.max(2, Number(options?.installments) || 2)) : 1;
-
-  if (!settings) {
-    return { type: 'percent', val: 0, brand, brandLabel, installments: inst };
-  }
-
-  const hasTonConfig = Boolean(settings.cardFeesConfig);
-  const hasExplicitOptions = Boolean(options?.brand || options?.installments);
-
-  if (hasTonConfig || hasExplicitOptions) {
-    const cfg = parseCardFeesConfig(settings);
-    const brandRates = cfg.brands[brand] || cfg.brands.visa_master;
-    if (m === 'debito') {
-      if (!hasExplicitOptions && settings.debitoFeeType === 'fixed') {
-        return { type: 'fixed', val: settings.debitoFeeValue || 0, brand, brandLabel, installments: 1 };
-      }
-      const val = brand === 'visa_master' && !hasTonConfig && settings.debitoFeeValue != null
-        ? settings.debitoFeeValue
-        : brandRates.debito;
-      return { type: 'percent', val: Number(val) || 0, brand, brandLabel, installments: 1 };
-    }
-    if (m === 'credito' || m === 'cartao') {
-      if (!hasExplicitOptions && settings.creditoFeeType === 'fixed') {
-        return { type: 'fixed', val: settings.creditoFeeValue || 0, brand, brandLabel, installments: 1 };
-      }
-      const val = brand === 'visa_master' && !hasTonConfig && settings.creditoFeeValue != null
-        ? settings.creditoFeeValue
-        : brandRates.creditoVista;
-      return { type: 'percent', val: Number(val) || 0, brand, brandLabel, installments: 1 };
-    }
-    if (m === 'credito parcelado') {
-      if (!hasExplicitOptions && settings.parceladoFeeType === 'fixed') {
-        return { type: 'fixed', val: settings.parceladoFeeValue || 0, brand, brandLabel, installments: inst };
-      }
-      const val = brand === 'visa_master' && !hasTonConfig && inst === 2 && settings.parceladoFeeValue != null
-        ? settings.parceladoFeeValue
-        : (brandRates.parcelado[String(inst)] ?? brandRates.parcelado['2'] ?? 0);
-      return { type: 'percent', val: Number(val) || 0, brand, brandLabel, installments: inst };
-    }
-    return { type: 'percent', val: 0, brand, brandLabel, installments: 1 };
-  }
-
-  if (m === 'debito') {
-    return { type: settings.debitoFeeType || 'percent', val: settings.debitoFeeValue || 0, brand, brandLabel, installments: 1 };
-  }
-  if (m === 'credito' || m === 'cartao') {
-    return { type: settings.creditoFeeType || 'percent', val: settings.creditoFeeValue || 0, brand, brandLabel, installments: 1 };
-  }
-  if (m === 'credito parcelado') {
-    return { type: settings.parceladoFeeType || 'percent', val: settings.parceladoFeeValue || 0, brand, brandLabel, installments: inst };
-  }
-  return { type: 'percent', val: 0, brand, brandLabel, installments: 1 };
-};
-
-export const computeCardFee = (
-  baseAmount: number,
-  method: string,
-  settings: CompanySettings | null,
-  options?: CardFeeCalcOptions
-): number => {
-  if (!settings || baseAmount <= 0) return 0;
-  const { type, val } = getCardFeeRateInfo(method, settings, options);
-  if (val <= 0) return 0;
-  if (type === 'fixed') return val;
-  const raw = (baseAmount * val) / 100;
-  return Math.max(0.01, parseFloat(raw.toFixed(2)));
-};
-
-/**
- * Identifica se um produto ou item de venda é cigarro/tabacaria
- * (tanto vendido na unidade avulsa quanto na carteira/maço/caixa).
- * Cigarros sempre repassam a taxa do cartão (Débito, Crédito, Crédito Parcelado)
- * ao cliente, mesmo quando `passCardFeeToCustomer` geral da loja está desativado.
- */
-export const isCigaretteProduct = (item?: {
-  name?: string | null;
-  category?: string | null;
-  unit?: string | null;
-  boxType?: string | null;
-} | null): boolean => {
-  if (!item) return false;
-  const norm = (s?: string | null) =>
-    String(s || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
-
-  const cat = norm(item.category);
-  if (cat.includes('cigarro') || cat.includes('tabacaria') || cat.includes('tabaco') || cat.includes('fumigeno') || cat.includes('fumo')) {
-    return true;
-  }
-
-  const unit = norm(item.unit);
-  const boxType = norm(item.boxType);
-  if (unit === 'mrc' || unit === 'maco' || unit === 'carteira' || boxType === 'mrc' || boxType === 'maco' || boxType === 'carteira') {
-    return true;
-  }
-
-  const name = norm(item.name);
-  return /\b(cigarro|cigarros|carteira|maco|dunhill|carlton|marlboro|malboro|rothmans|lucky\s*strike|hollywood|minister|derby|kent|chesterfield|gudang|sampoerna|palheiro|paieiro|camel)\b/i.test(name);
-};
-
-/**
- * Extrai a taxa de cartão que está embutida num valor bruto (repasse simples adicionado ao cliente).
- * Se o valor bruto é G = B + (B * v / 100) = B * (1 + v / 100),
- * então B = G / (1 + v / 100), e a taxa é G - B = G * (v / (100 + v)).
- */
-export const extractCardFeeFromGross = (
-  grossAmount: number,
-  method: string,
-  settings: CompanySettings | null,
-  options?: CardFeeCalcOptions
-): number => {
-  if (!settings || grossAmount <= 0) return 0;
-  const { type, val } = getCardFeeRateInfo(method, settings, options);
-  if (val <= 0) return 0;
-  if (type === 'fixed') return Math.min(val, grossAmount);
-  const fee = grossAmount * (val / (100 + val));
-  return parseFloat(fee.toFixed(2));
-};
-
-export const isCardPaymentMethod = (method: string) =>
-  method === 'Débito' || method === 'Crédito' || method === 'Crédito Parcelado' || method === 'Cartão';
-
-export type SaleCardFeeInfo = {
-  hasCard: boolean;
-  cardMethods: string[];
-  brand: CardBrandId;
-  brandLabel: string;
-  installments: number;
-  ratePct: number;
-  passedToCustomer: boolean;
-  customerFee: number;     // Taxa repassada ao cliente (embutida em sale.total)
-  machineFee: number;      // Taxa descontada pela maquininha (Ton)
-  cardGrossAmount: number; // Valor passado na maquininha
-  netFromMachine: number;  // Valor líquido que a loja recebe da maquininha
-  saleNetTotal: number;    // Total líquido da venda após taxa da maquininha
-};
-
-/**
- * Calcula para qualquer venda (com ou sem repasse de taxa ao cliente) o valor
- * cobrado na maquininha, a taxa da maquininha Ton e o valor líquido a receber.
- */
-export const getSaleCardFeeInfo = (
-  sale: {
-    total: number;
-    paymentMethod?: string | null;
-    cardFee?: number | null;
-    cardMachineFee?: number | null;
-    cardBrand?: CardBrandId | string | null;
-    cardInstallments?: number | null;
-    splitAmount1?: number | null;
-    splitAmount2?: number | null;
-    prepaidAmount?: number | null;
-  },
-  settings: CompanySettings | null
-): SaleCardFeeInfo => {
-  const pm = String(sale.paymentMethod || '');
-  const methods = pm.includes(' + ') ? pm.split(' + ').map(s => s.trim()) : [pm];
-  const cardMethods = methods.filter(isCardPaymentMethod);
-  const brand: CardBrandId = sale.cardBrand === 'elo_amex' ? 'elo_amex' : 'visa_master';
-  const brandLabel = brand === 'elo_amex' ? 'Elo / Amex' : 'Visa / Master';
-  const installments = Number(sale.cardInstallments) || (cardMethods.includes('Crédito Parcelado') ? 2 : 1);
-  const total = Number(sale.total) || 0;
-  const customerFee = Math.round((Number(sale.cardFee) || 0) * 100) / 100;
-
-  if (cardMethods.length === 0) {
-    return {
-      hasCard: false,
-      cardMethods: [],
-      brand,
-      brandLabel,
-      installments: 1,
-      ratePct: 0,
-      passedToCustomer: false,
-      customerFee: 0,
-      machineFee: 0,
-      cardGrossAmount: 0,
-      netFromMachine: 0,
-      saleNetTotal: total,
-    };
-  }
-
-  let cardGrossAmount = 0;
-  let computedMachineFee = 0;
-  let primaryRatePct = 0;
-
-  if (pm.includes(' + ') && (sale.splitAmount1 != null || sale.splitAmount2 != null)) {
-    const amounts = [Number(sale.splitAmount1) || 0, Number(sale.splitAmount2) || 0];
-    methods.forEach((m, idx) => {
-      if (isCardPaymentMethod(m)) {
-        const legAmt = Math.max(0, amounts[idx] || 0);
-        cardGrossAmount += legAmt;
-        const rateInfo = getCardFeeRateInfo(m, settings, { brand, installments });
-        if (primaryRatePct === 0) primaryRatePct = rateInfo.val;
-        computedMachineFee += computeCardFee(legAmt, m, settings, { brand, installments });
-      }
-    });
-  } else {
-    const due = Math.max(0, total - (Number(sale.prepaidAmount) || 0));
-    cardGrossAmount = due;
-    const primaryMethod = cardMethods[0];
-    const rateInfo = getCardFeeRateInfo(primaryMethod, settings, { brand, installments });
-    primaryRatePct = rateInfo.val;
-    computedMachineFee = computeCardFee(due, primaryMethod, settings, { brand, installments });
-  }
-
-  cardGrossAmount = Math.round(cardGrossAmount * 100) / 100;
-  const savedMachineFee = Number(sale.cardMachineFee) || 0;
-  // Venda anterior ao controle Ton (sem bandeira e sem taxa da máquina gravadas):
-  // não recalcula com a tabela atual — usa só a taxa que foi gravada na época.
-  // Assim relatórios e caixas de meses passados não mudam.
-  const isLegacySale = !sale.cardBrand && savedMachineFee <= 0;
-  const machineFee = Math.round(
-    (savedMachineFee > 0 ? savedMachineFee
-      : customerFee > 0 ? customerFee
-      : isLegacySale ? 0
-      : computedMachineFee) * 100
-  ) / 100;
-  if (isLegacySale && machineFee === 0) primaryRatePct = 0;
-  const netFromMachine = Math.max(0, Math.round((cardGrossAmount - machineFee) * 100) / 100);
-  const saleNetTotal = Math.max(0, Math.round((total - machineFee) * 100) / 100);
-
-  return {
-    hasCard: true,
-    cardMethods,
-    brand,
-    brandLabel,
-    installments,
-    ratePct: primaryRatePct,
-    passedToCustomer: customerFee > 0,
-    customerFee,
-    machineFee,
-    cardGrossAmount,
-    netFromMachine,
-    saleNetTotal,
-  };
-};
-
-// Reconstrói os lançamentos de caixa (CashFlow) a partir dos dados de pagamento
-// gravados numa Sale ou num Presale pré-finalizado. Usado tanto ao concluir uma
-// venda na hora (POS) quanto ao confirmar depois um pedido pré-finalizado
-// (troco/maquininha pendente) — mesma convenção de "paymentMethod.split(' + ')"
-// já usada para exibir pagamentos divididos em Sales.tsx.
-export const buildPaymentCashFlowEntries = (params: {
-  paymentMethod: string;
-  total: number;
-  cardFee?: number;
-  splitAmount1?: number | null;
-  splitAmount2?: number | null;
-  registerId?: string | null;
-  companySettings: CompanySettings | null;
-  descriptionPrefix?: string;
-}): CashFlow[] => {
-  const { paymentMethod, total, cardFee = 0, splitAmount1, splitAmount2, registerId, companySettings, descriptionPrefix = 'Venda' } = params;
-  if (!registerId || !paymentMethod || paymentMethod === 'Pagar Depois') return [];
-  const now = new Date().toISOString();
-
-  if (splitAmount1 != null && splitAmount2 != null) {
-    const parts = paymentMethod.split(' + ');
-    const legs: Array<[string, number]> = [[parts[0] || paymentMethod, splitAmount1], [parts[1] || paymentMethod, splitAmount2]];
-    const shouldExtractFee = cardFee > 0 || (companySettings?.passCardFeeToCustomer ?? (companySettings?.cardFeesConfig ? false : true));
-    return legs
-      .filter(([, amt]) => amt > 0)
-      .map(([method, amt]) => ({
-        id: generateId(),
-        type: 'in',
-        amount: isCardPaymentMethod(method) && shouldExtractFee
-          ? Math.round((amt - extractCardFeeFromGross(amt, method, companySettings)) * 100) / 100
-          : amt,
-        description: `${descriptionPrefix} - ${method}`,
-        date: now,
-        registerId,
-        paymentMethod: method,
-      }));
-  }
-
-  const net = isCardPaymentMethod(paymentMethod) ? Math.round((total - cardFee) * 100) / 100 : total;
-  return [{ id: generateId(), type: 'in', amount: net, description: `${descriptionPrefix} - ${paymentMethod}`, date: now, registerId, paymentMethod }];
-};
-
 const withCompanySettingsDefaults = (settings?: Partial<CompanySettings> | null): CompanySettings => {
   const merged: CompanySettings = {
     ...DEFAULT_COMPANY_SETTINGS,
@@ -951,9 +486,9 @@ const withCompanySettingsDefaults = (settings?: Partial<CompanySettings> | null)
   if (!merged.cardFeesConfig) {
     merged.cardFeesConfig = DEFAULT_COMPANY_SETTINGS.cardFeesConfig;
   }
-  if (!merged.debitoFeeValue && merged.debitoFeeValue === 0) merged.debitoFeeValue = 1.34;
-  if (!merged.creditoFeeValue && merged.creditoFeeValue === 0) merged.creditoFeeValue = 3.31;
-  if (!merged.parceladoFeeValue && merged.parceladoFeeValue === 0) merged.parceladoFeeValue = 7.18;
+  if (!merged.debitoFeeValue && merged.debitoFeeValue === 0) merged.debitoFeeValue = DEFAULT_FLAT_CARD_FEES.debito;
+  if (!merged.creditoFeeValue && merged.creditoFeeValue === 0) merged.creditoFeeValue = DEFAULT_FLAT_CARD_FEES.credito;
+  if (!merged.parceladoFeeValue && merged.parceladoFeeValue === 0) merged.parceladoFeeValue = DEFAULT_FLAT_CARD_FEES.parcelado;
   return merged;
 };
 
@@ -1103,7 +638,7 @@ export const offlineApprovalPayload = {
 };
 
 type OfflineOpBase = { queuedAt: string; operatorName?: string; error?: string };
-export type OfflineSaleOp = OfflineOpBase & {
+type OfflineSaleOp = OfflineOpBase & {
   kind?: 'sale'; // filas da v1.1 não têm `kind`: são vendas
   sale: Sale;
   stockChanges: CheckoutStockChange[];
@@ -1118,8 +653,6 @@ export type OfflineOp =
       closedBy: string; closedAt: string; approval: OfflineApproval;
     })
   | (OfflineOpBase & { kind: 'customer'; customer: Customer });
-/** @deprecated nome da v1.1 — use OfflineOp */
-export type OfflineQueuedSale = OfflineSaleOp;
 
 export const isOfflineSaleOp = (op: OfflineOp): op is OfflineSaleOp => !op.kind || op.kind === 'sale';
 const offlineOpKey = (op: OfflineOp): string => {
@@ -1196,7 +729,7 @@ const saveOfflineSession = async () => {
 // online (no login, ao abrir e quando a conexão volta), no máximo a cada 10 min.
 let bundleFetchedAt = 0;
 let bundleFetching = false;
-export const refreshOfflineApprovalBundle = async (force = false) => {
+const refreshOfflineApprovalBundle = async (force = false) => {
   if (!canApproveOffline() || !isOnline() || !currentSessionId || bundleFetching) return;
   if (!force && Date.now() - bundleFetchedAt < 10 * 60_000) return;
   bundleFetching = true;
@@ -1600,7 +1133,6 @@ const initOfflineMode = async () => {
   });
 };
 
-export const getSessionId = () => currentSessionId;
 
 type ApiFetchInit = RequestInit & {
   timeoutMs?: number;
@@ -1631,21 +1163,7 @@ export const apiFetch = async (input: RequestInfo | URL, init: ApiFetchInit = {}
     timeoutMs && timeoutMs > 0
       ? fetchWithTimeout(input, { ...requestInit, headers }, timeoutMs)
       : fetch(input, { ...requestInit, headers });
-  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const response = await doFetch();
-  // #region debug-point system-perf-apiFetch
-  try {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    reportSystemPerfDebug('A', 'data.ts:apiFetch', 'apiFetch finished', {
-      url,
-      method: (requestInit.method || 'GET').toString().toUpperCase(),
-      status: response.status,
-      ok: response.ok,
-      timeoutMs: timeoutMs || 0,
-      durationMs: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
-    });
-  } catch {}
-  // #endregion
   if (response.status === 401) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     // Login/logout não entram nessa proteção (não há sessão válida a defender ali),
@@ -1769,20 +1287,6 @@ const deleteFromPrisma = async (collection: string, id: string) => {
   }
 };
 
-const fetchFromPrisma = async (collection: string) => {
-  try {
-    const res = await fetchWithTimeout(`/api/${collection}`, {}, 15000);
-    if (res.ok) return await res.json();
-  } catch (err) {
-    if (isAbortError(err)) {
-      logFriendlyTimeout(`buscar ${collection}`, 15000);
-      return null;
-    }
-    console.error(`Falha ao buscar ${collection}:`, err);
-  }
-  return null;
-};
-
 // --- SOCKET.IO + POLLING DE BACKUP PARA TEMPO REAL ---
 const REALTIME_POLLING_INTERVAL_MS = 30000; // 30s — rede de fallback caso um evento de socket se perca durante uma micro-queda; o socket segue sendo o caminho principal em tempo real
 let pollingInterval: NodeJS.Timeout | null = null;
@@ -1830,7 +1334,7 @@ const pendingRefresh = new Map<string, ReturnType<typeof setTimeout>>();
 // Estoque atual de todos os produtos (só id+stock, poucos KB). Atualiza o
 // estado local e avisa as telas só se algo mudou.
 let _stockLevelsInFlight: Promise<void> | null = null;
-export const refreshStockLevels = (): Promise<void> => {
+const refreshStockLevels = (): Promise<void> => {
   if (!currentSessionId) return Promise.resolve();
   if (_stockLevelsInFlight) return _stockLevelsInFlight;
   _stockLevelsInFlight = (async () => {
@@ -1975,7 +1479,6 @@ const refreshLoadedLazyModels = () => {
 
 const connectSocket = () => {
   if (_socket) return;
-  if (typeof window !== 'undefined' && window !== window.parent) return; // nunca em iframe
   // Dynamic import so socket.io-client doesn't break SSR/build
   import('socket.io-client').then(({ io }) => {
     // A sessão vai no handshake: sem ela o servidor trata a conexão como
@@ -2091,53 +1594,6 @@ export const initializeDataPolling = async () => {
   }
 };
 
-export const initializeIframeMode = async (productId: string): Promise<void> => {
-  console.log('[ProductEdit] opening product', productId);
-
-  // Dispara dataReady imediatamente — restoreSessionFromServer já validou a sessão antes desta
-  // chamada. O formulário é exibido instantaneamente; dados carregam em background via eventos.
-  if (!_dataReady) {
-    _dataReady = true;
-    window.dispatchEvent(new Event('dataReady'));
-  }
-  if (!_initialSyncComplete) {
-    _initialSyncComplete = true;
-    window.dispatchEvent(new Event('initialSyncComplete'));
-  }
-
-  try {
-    const [pRes, sRes, cRes] = await Promise.all([
-      apiFetch(`/api/products/${productId}`),
-      apiFetch('/api/companySettings'),
-      apiFetch('/api/category'),
-    ]);
-
-    if (pRes.ok) {
-      const product = await pRes.json() as Product;
-      state.products = [product];
-      window.dispatchEvent(new Event('productsUpdated'));
-      console.log('[ProductEdit] product loaded', product?.name);
-    } else {
-      console.error('[ProductEdit] failed to load product — HTTP', pRes.status);
-    }
-
-    if (sRes.ok) {
-      const data = await sRes.json();
-      state.settings = withCompanySettingsDefaults(Array.isArray(data) ? data[0] : data);
-      window.dispatchEvent(new Event('settingsUpdated'));
-    }
-
-    if (cRes.ok) {
-      state.categories = await cRes.json() as Category[];
-      window.dispatchEvent(new Event('categoriesUpdated'));
-    }
-
-    console.log('[ProductEdit] dependencies loaded');
-  } catch (error) {
-    console.error('[ProductEdit] failed', error);
-  }
-};
-
 export const stopDataPolling = () => {
   if (pollingInterval) {
     clearInterval(pollingInterval);
@@ -2152,10 +1608,6 @@ export const stopDataPolling = () => {
     _socket.disconnect();
     _socket = null;
   }
-};
-
-export const syncInitialData = async () => {
-  await refreshAllData();
 };
 
 // Busca logoUrl separadamente (não vem no sync/fast para evitar 2 MB por polling).
@@ -2254,7 +1706,7 @@ const applyFastSync = async (): Promise<boolean> => {
 
 // --- CARREGAMENTO LAZY (sob demanda por tela) ---
 
-export type HistoricalDataSection = 'sales' | 'orders' | 'cashflow' | 'logs' | 'returns' | 'finance';
+type HistoricalDataSection = 'sales' | 'orders' | 'cashflow' | 'logs' | 'returns' | 'finance';
 
 export const loadHistoricalData = async (
   sections: HistoricalDataSection[] = ['sales', 'orders', 'cashflow', 'logs', 'returns'],
@@ -2323,7 +1775,7 @@ export const loadFullSalesHistory = async (): Promise<void> => {
  * dias da listagem geral): vendas dele + contas a receber pendentes.
  * Devolve null sem internet ou em erro — a tela cai no que já está carregado.
  */
-export type CustomerHistory = { sales: Sale[]; receivables: Receivable[] };
+type CustomerHistory = { sales: Sale[]; receivables: Receivable[] };
 export const fetchCustomerHistory = async (customerId: string): Promise<CustomerHistory | null> => {
   try {
     const res = await apiFetch(`/api/customer-history/${encodeURIComponent(customerId)}`, { timeoutMs: 20000 });
@@ -2339,7 +1791,6 @@ export const fetchCustomerHistory = async (customerId: string): Promise<Customer
 };
 
 export const getSalesWindowDays = () => _salesWindowDays;
-export const isSalesFullyLoaded = () => _salesWindowDays >= 90;
 
 export const ensureReturnsLoaded = async (force = false) => {
   if (_returnsLoaded && !force) return;
@@ -2468,8 +1919,6 @@ export const ensureEmployeesLoaded = async (force = false) => {
 };
 
 export const isEmployeesLoaded = () => _employeesLoaded;
-export const isPayablesLoaded = () => _payablesLoaded;
-export const isReceivablesLoaded = () => _receivablesLoaded;
 
 export const ensureLogsLoaded = async (force = false) => {
   if (_logsLoaded && !force) return;
@@ -2510,7 +1959,6 @@ export const ensureProductImagesLoaded = async (force = false) => {
 };
 
 export const isSalesLoaded = () => _salesLoaded;
-export const isReturnsLoaded = () => _returnsLoaded;
 export const isOrdersLoaded = () => _ordersLoaded;
 export const isCashFlowDataLoaded = () => _cashflowLoaded;
 export const isLogsDataLoaded = () => _logsLoaded;
@@ -2786,20 +2234,7 @@ export const deleteCustomer = async (id: string) => {
 
 export const getSales = (): Sale[] => state.sales;
 
-export const saveSale = async (sale: Sale): Promise<boolean> => {
-  state.sales = state.sales.map((s: any) => s.id === sale.id ? sale : s);
-  window.dispatchEvent(new Event('salesUpdated'));
-  return upsertOne('sale', sale);
-};
-
-// Adiciona UMA venda nova ao estado + persiste via PUT (não envia histórico todo)
-export const addSale = async (sale: Sale): Promise<boolean> => {
-  state.sales = [...state.sales, sale];
-  window.dispatchEvent(new Event('salesUpdated'));
-  return upsertOne('sale', sale);
-};
-
-export const saveSales = (sales: Sale[]) => {
+const saveSales = (sales: Sale[]) => {
   state.sales = sales;
   const promise = syncWithPrisma('sale', sales);
   window.dispatchEvent(new Event('salesUpdated'));
@@ -2994,7 +2429,7 @@ export const submitTradeCheckout = async (
 };
 
 // Tipos de movimentação aceitos pelo ajuste atômico (StockMovement.type).
-export type StockAdjustType =
+type StockAdjustType =
   | 'cancel_sale' | 'cancel_order' | 'cancel_purchase' | 'return' | 'trade'
   | 'edit_sale' | 'consumption' | 'purchase_entry' | 'manual_adjustment'
   | 'bulk_adjustment' | 'loss' | 'transfer';
@@ -3245,15 +2680,6 @@ export const voidCashFlowEntry = async (
   }
 };
 
-export const deleteSale = async (id: string) => {
-  const success = await deleteFromPrisma('sale', id);
-  if (success) {
-    state.sales = state.sales.filter((s: any) => s.id !== id);
-    window.dispatchEvent(new Event('salesUpdated'));
-  }
-  return success;
-};
-
 // --- INTEGRATION HELPERS ---
 export const getIntegrationSettings = (): IntegrationSettings => state.integrations;
 
@@ -3265,7 +2691,7 @@ export const saveIntegrationSettings = (settings: IntegrationSettings) => {
 };
 
 export const getCashFlow = (): CashFlow[] => state.cashflow;
-export const saveCashFlow = (flow: CashFlow[]) => {
+const saveCashFlow = (flow: CashFlow[]) => {
   state.cashflow = flow;
   const promise = syncWithPrisma('cashFlow', flow);
   window.dispatchEvent(new Event('cashflowUpdated'));
@@ -3333,12 +2759,6 @@ export const saveRegisters = (registers: CashRegister[]) => {
   return promise;
 };
 
-export const saveRegister = (register: CashRegister): Promise<boolean> => {
-  state.registers = state.registers.map(r => r.id === register.id ? register : r);
-  window.dispatchEvent(new Event('registersUpdated'));
-  return upsertOne('cashRegister', register);
-};
-
 export const getCurrentRegister = (): CashRegister | null => {
   const user = getCurrentUser();
   if (!user) return state.registers.find((r: any) => r.status === 'open') || null;
@@ -3376,14 +2796,8 @@ export const saveCompanySettings = (settings: CompanySettings) => {
 export const getManagerAuthLogs = (): ManagerAuthLog[] =>
   [...state.managerAuthLogs].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-export const saveManagerAuthLogs = (logs: ManagerAuthLog[]) => {
-  state.managerAuthLogs = logs;
-  syncWithPrisma('managerAuthLog', logs);
-  window.dispatchEvent(new Event('managerAuthLogsUpdated'));
-};
-
 export const getOrders = (): Order[] => state.orders;
-export const saveOrders = (orders: Order[]) => {
+const saveOrders = (orders: Order[]) => {
   state.orders = orders;
   syncWithPrisma('presale', orders);
   window.dispatchEvent(new Event('ordersUpdated'));
@@ -3505,14 +2919,9 @@ const getRoleName = (roleId: string) => {
   return role?.name?.toLowerCase() || '';
 };
 
-export const isManagerialRole = (roleId: string) => {
-  const normalizedId = (roleId || '').toLowerCase();
-  const roleName = getRoleName(roleId);
-  return normalizedId === 'admin' ||
-    normalizedId === 'gerente' ||
-    roleName.includes('admin') ||
-    roleName.includes('gerente');
-};
+// Admin/gerente pelo id ou pelo nome do perfil (regra em shared/roles.js).
+export const isManagerialRole = (roleId: string) =>
+  isManagerialRoleShared({ id: roleId, name: getRoleName(roleId) });
 
 // Verificado NO SERVIDOR — ver POST /api/manager-auth/verify-basic em
 // managerAuth.routes.js. A versão antiga comparava a senha digitada com
@@ -3572,7 +2981,7 @@ export const validateManagerAuthorization = async (
   }
 };
 
-export type OverrideAuthResult = {
+type OverrideAuthResult = {
   ok: boolean;
   token?: string;
   authorizerName: string;
@@ -3611,10 +3020,8 @@ export const requestOverrideAuthorization = async (
 export const hasPermission = (permission: Permission): boolean => {
   const user = getCurrentUser();
   if (!user) return false;
-  if (user.roleId === 'admin') return true;
-  // Vales: admin e gerente sempre (igual ao requirePermission do servidor,
-  // que trata os dois como admin) — sem depender de 'vales' gravado no papel.
-  if (permission === 'vales' && isManagerialRole(user.roleId)) return true;
+  // Admin/gerente têm todas as permissões (mesma regra do servidor).
+  if (isManagerialRole(user.roleId)) return true;
 
   // Perfis ainda não chegaram do servidor: libera até sincronizar (o servidor
   // continua exigindo a permissão em cada rota). Olha o estado cru — getRoles()
@@ -3624,7 +3031,7 @@ export const hasPermission = (permission: Permission): boolean => {
   const roles = getRoles();
 
   const role = roles.find(r => r.id === user.roleId);
-  return role?.permissions.includes(permission) || false;
+  return roleHasPermission(role, permission);
 };
 
 export const clearTransactionData = async (): Promise<boolean> => {
@@ -3669,44 +3076,6 @@ export type ProductReturn = {
   refundMethod?: 'Pix' | 'Dinheiro' | 'Cartão';
   notes?: string;
   registerId?: string;
-};
-
-export const getReturns = (): ProductReturn[] => state.returns;
-
-export const fetchReturns = async (): Promise<ProductReturn[]> => {
-  try {
-    const res = await apiFetch('/api/returns');
-    if (res.ok) {
-      const returns = await res.json();
-      state.returns = returns;
-      return returns;
-    }
-  } catch (error) {
-    console.error('Erro ao buscar devoluções:', error);
-  }
-  return state.returns;
-};
-
-// Retorna true/false — o chamador PRECISA checar o resultado antes de
-// prosseguir com ações dependentes (creditar cliente, imprimir recibo).
-// Antes, uma falha aqui era só logada no console e o resto do fluxo
-// seguia como se a devolução tivesse sido salva.
-export const saveReturn = async (ret: ProductReturn): Promise<boolean> => {
-  try {
-    const res = await apiFetch('/api/returns', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(ret)
-    });
-    if (!res.ok) return false;
-    const saved = await res.json();
-    state.returns = [saved, ...state.returns.filter(r => r.id !== saved.id)];
-    window.dispatchEvent(new Event('returnsUpdated'));
-    return true;
-  } catch (error) {
-    console.error('Erro ao salvar devolução:', error);
-    return false;
-  }
 };
 
 // F11 (auditoria de estoque) — devolução/troca atômica no servidor: valida a
