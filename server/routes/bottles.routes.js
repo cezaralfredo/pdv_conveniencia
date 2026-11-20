@@ -10,6 +10,7 @@ import { auditLog } from '../services/audit.js';
 import { zodError } from '../utils/formatting.js';
 import { paymentToCashType } from '../../shared/paymentMethods.js';
 import { loanPending, refundFor } from '../../shared/bottles.js';
+import { BOTTLE_DEPOSIT_OUT_PREFIX } from '../../shared/registerTotals.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 
 const ReturnSchema = z.object({
@@ -75,7 +76,7 @@ export function registerBottleRoutes(app, { prisma, io }) {
               id: `cf_caucao_dev_${id}_${crypto.randomBytes(4).toString('hex')}`,
               type: 'out',
               amount: refund,
-              description: `Devolução de caução - ${loan.customerName || 'cliente'}`,
+              description: `${BOTTLE_DEPOSIT_OUT_PREFIX} - ${loan.customerName || 'cliente'}`,
               registerId: register.id,
               operatorId: session?.userId || null,
               paymentMethod: refundMethod,

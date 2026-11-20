@@ -11,6 +11,7 @@ import { requireManagerApproval } from '../services/managerApproval.js';
 import { zodError, formatRecordWithItems } from '../utils/formatting.js';
 import { paymentToCashType, paymentBucket } from '../../shared/paymentMethods.js';
 import { depositTotal } from '../../shared/bottles.js';
+import { BOTTLE_DEPOSIT_IN_PREFIX, BOTTLE_DEPOSIT_OUT_PREFIX } from '../../shared/registerTotals.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
@@ -558,7 +559,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
                 id:            `${id}_caucao`,
                 type:          'in',
                 amount:        bottleDepositCharged,
-                description:   `Caução de cascos - ${customerLabel}`,
+                description:   `${BOTTLE_DEPOSIT_IN_PREFIX} - ${customerLabel}`,
                 registerId:    cleanSale.registerId,
                 operatorId:    session?.userId || null,
                 paymentMethod: depositMethod,
@@ -897,7 +898,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
                   id: `cf_bottle_cancel_${id}_${crypto.randomBytes(6).toString('hex')}`,
                   type: 'out',
                   amount,
-                  description: `Devolução de caução - ${who} (venda cancelada)`,
+                  description: `${BOTTLE_DEPOSIT_OUT_PREFIX} - ${who} (venda cancelada)`,
                   paymentMethod: method,
                   cashType: paymentToCashType(method),
                   registerId,

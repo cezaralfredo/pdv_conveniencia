@@ -4538,6 +4538,9 @@ export default function POS() {
               <p className="text-2xl font-bold text-white tabular-nums leading-none truncate">
                 {formatCurrency(footerTotal)}
               </p>
+              {bottleDepositDue > 0 && (
+                <p className="text-[10px] font-semibold text-amber-200 tabular-nums leading-none mt-1 truncate">+ Caução {formatCurrency(bottleDepositDue)}</p>
+              )}
             </div>
           </div>
         </div>
@@ -4605,8 +4608,13 @@ export default function POS() {
               </div>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="pos-floating-total font-black text-lg tabular-nums tracking-tight">
-                {formatCurrency(footerTotal)}
+              <span className="flex flex-col items-end leading-tight">
+                <span className="pos-floating-total font-black text-lg tabular-nums tracking-tight">
+                  {formatCurrency(footerTotal)}
+                </span>
+                {bottleDepositDue > 0 && (
+                  <span className="pos-floating-subtitle text-[10px] font-semibold tabular-nums">+ Caução {formatCurrency(bottleDepositDue)}</span>
+                )}
               </span>
               <span className="pos-floating-btn px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm active:scale-95 transition-transform">
                 Ver Venda <ArrowRight className="w-3.5 h-3.5" />

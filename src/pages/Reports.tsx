@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { formatCurrency } from '@/lib/utils';
-import { isRealOut, salesForRegister } from '@shared/registerTotals.js';
+import { isBottleDepositFlow, isRealOut, salesForRegister } from '@shared/registerTotals.js';
 import { printA4Section } from '@/lib/print';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -120,10 +120,12 @@ export default function Reports() {
     });
   }, [sales, registerSales, startDate, endDate, byRegister]);
 
+  // Caução de cascos não é dinheiro da loja: fica fora de todo relatório.
   const filteredCashFlow = useMemo(() => {
-    if (byRegister) return cashFlow.filter(cf => (cf as any).registerId === currentRegister!.id);
-    if (!startDate || !endDate) return cashFlow;
-    return cashFlow.filter(cf => {
+    const storeFlow = cashFlow.filter(cf => !isBottleDepositFlow(cf as any));
+    if (byRegister) return storeFlow.filter(cf => (cf as any).registerId === currentRegister!.id);
+    if (!startDate || !endDate) return storeFlow;
+    return storeFlow.filter(cf => {
       const date = toLocalDateStr(cf.date);
       return date >= startDate && date <= endDate;
     });

@@ -10,7 +10,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, parseCurrency, formatCurrencyInput, generateId } from '@/lib/utils';
-import { computeRegisterTotals, isOrderPayment, round2, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
+import { computeRegisterTotals, isBottleDepositFlow, isOrderPayment, round2, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
 import { printReceipt } from '@/lib/print';
 import { AdminAuthModal } from '@/components/AdminAuthModal';
 import { toast } from 'sonner';
@@ -347,6 +347,9 @@ export default function Cashier() {
         cashOut: targetTotals.totalCashOut,
         // Sinais/pagamentos parciais de pedido recebidos neste caixa (já somados nas formas acima)
         orderPayments: targetTotals.orderPaymentsTotal ?? 0,
+        // Caução de cascos: fora do resultado, mas a parte em dinheiro está na gaveta
+        bottleDepositsInDrawer: snap?.bottleDepositsInDrawer ?? targetTotals.bottleDepositsInDrawer,
+        bottleDepositsHeld: snap?.bottleDepositsHeld ?? targetTotals.bottleDepositsHeld,
       };
 
       setLastClosedData(receiptData);
@@ -520,7 +523,7 @@ export default function Cashier() {
     orderPaymentFlow, totalOut, currentFin,
     totalPagarDepois, totalIn, totalPix, totalCartao, totalDebito,
     totalCredito, totalParcelado, totalDinheiroIn,
-    expectedDinheiro, expectedTotal,
+    expectedDinheiro, expectedTotal, bottleDepositsHeld, bottleDepositsInDrawer,
     totalVarejo, profitVarejo, totalAtacado, profitAtacado,
     totalMachineCardFees, totalNetFromCardMachine,
   } = useMemo(() => {
@@ -548,6 +551,7 @@ export default function Cashier() {
       totalPix: bpm.pix, totalCartao: bpm.cartaoTotal, totalDebito: bpm.debito,
       totalCredito: bpm.credito, totalParcelado: bpm.parcelado, totalCardFees: t.totalCardFees,
       totalDinheiroIn, expectedDinheiro: t.expectedCash, balance: t.netTotal, expectedTotal: t.closingBalance,
+      bottleDepositsHeld: t.bottleDepositsHeld, bottleDepositsInDrawer: t.bottleDepositsInDrawer,
       totalVarejo: t.totalVarejo, profitVarejo: t.profitVarejo, totalAtacado: t.totalAtacado,
       profitAtacado: t.profitAtacado, totalFardo: t.totalFardo, profitFardo: t.profitFardo,
       totalMachineCardFees, totalNetFromCardMachine,
@@ -595,6 +599,8 @@ export default function Cashier() {
         cashSales: snap.byPaymentMethod?.dinheiro ?? 0,
         cashOut: registerCashOut,
         orderPayments: rt.orderPaymentsTotal,
+        bottleDepositsInDrawer: snap.bottleDepositsInDrawer ?? rt.bottleDepositsInDrawer,
+        bottleDepositsHeld: snap.bottleDepositsHeld ?? rt.bottleDepositsHeld,
       });
     } else {
       // Fallback para caixas antigos sem closingSnapshot
@@ -624,6 +630,8 @@ export default function Cashier() {
         cashSales: rt.byPaymentMethod.dinheiro,
         cashOut: rt.totalCashOut,
         orderPayments: rt.orderPaymentsTotal,
+        bottleDepositsInDrawer: rt.bottleDepositsInDrawer,
+        bottleDepositsHeld: rt.bottleDepositsHeld,
       });
     }
 
@@ -841,6 +849,9 @@ export default function Cashier() {
                   <div className={`bg-white p-2 sm:p-4 rounded-xl border ${expectedDinheiro < 0 ? 'border-red-400 bg-red-50' : 'border-red-100'}`}>
                     <p className="text-[10px] text-gray-500 uppercase font-bold leading-tight">Gaveta (esperado)</p>
                     <p className={`text-sm sm:text-lg font-bold mt-1 ${expectedDinheiro < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(expectedDinheiro)}</p>
+                    {Math.abs(bottleDepositsInDrawer) > 0.004 && (
+                      <p className="text-[10px] font-semibold text-stone-500 mt-1">inclui {formatCurrency(bottleDepositsInDrawer)} de caução</p>
+                    )}
                   </div>
                   <div className="bg-white p-2 sm:p-4 rounded-xl border border-red-100">
                     <p className="text-[10px] text-gray-500 uppercase font-bold leading-tight">Pix</p>
@@ -919,6 +930,9 @@ export default function Cashier() {
                         />
                         <div className="flex-1 text-[13px] font-bold text-stone-600">
                           Esperado na gaveta: <span className="text-zinc-900 tabular-nums">{formatCurrency(expectedDinheiro)}</span>
+                          {Math.abs(bottleDepositsInDrawer) > 0.004 && (
+                            <span className="ml-1 text-[11px] font-semibold text-stone-500">(inclui {formatCurrency(bottleDepositsInDrawer)} de caução)</span>
+                          )}
                           {typed && (
                             <span className={`ml-2 inline-flex rounded-md px-2 py-0.5 text-xs font-extrabold ${ok ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                               {ok ? 'Caixa confere' : `${diff > 0 ? 'Sobra' : 'Falta'} ${formatCurrency(Math.abs(diff))}`}
@@ -967,6 +981,12 @@ export default function Cashier() {
                   <span>Dinheiro na gaveta</span>
                   <b>{formatCurrency(expectedDinheiro)}</b>
                 </div>
+                {Math.abs(bottleDepositsHeld) > 0.004 && (
+                  <div className="cx-fact" title="Dinheiro dos clientes pelos cascos emprestados. Não é da loja: fica fora das entradas e do total. A parte em dinheiro já está somada na gaveta.">
+                    <span>Caução guardada</span>
+                    <b>{formatCurrency(bottleDepositsHeld)}</b>
+                  </div>
+                )}
                 <div className="cx-fact is-in">
                   <span>Entradas</span>
                   <b>{formatCurrency(totalIn)}</b>
@@ -1121,7 +1141,8 @@ export default function Cashier() {
                     const isCancelledSale = cancelledFlowIds.has(item.id);
                     const isVoided = !!(item as any).voided;
                     const isReversal = !!(item as any).reversalOf;
-                    const isManual = !item.description.startsWith('Venda ') && !(item as any).orderId && !item.description.startsWith('Troca -') && !item.description.startsWith('Ajuste Venda') && !item.description.startsWith('Estorno Venda') && !isReversal;
+                    const isDeposit = isBottleDepositFlow(item as any);
+                    const isManual = !isDeposit && !item.description.startsWith('Venda ') && !(item as any).orderId && !item.description.startsWith('Troca -') && !item.description.startsWith('Ajuste Venda') && !item.description.startsWith('Estorno Venda') && !isReversal;
                     const off = isCancelledSale || isVoided;
                     return (
                       <div key={item.id} className="cx-row">
@@ -1132,6 +1153,7 @@ export default function Cashier() {
                           {isCancelledSale && <span className="cx-tag is-red">Cancelada</span>}
                           {isVoided && <span className="cx-tag is-orange">Estornado</span>}
                           {isReversal && <span className="cx-tag is-blue">Estorno</span>}
+                          {isDeposit && <span className="cx-tag is-orange">Caução (fora do caixa)</span>}
                           {(item as any).paymentMethod && !off && (
                             <span className="cx-tag">{(item as any).paymentMethod}</span>
                           )}
@@ -1371,7 +1393,9 @@ export default function Cashier() {
             const cashSales = Number(d.cashSales) || 0;
             const cashOut = Number(d.cashOut) || 0;
             const expected = Number(d.totalInCash) || 0;
-            const otherCashIn = Math.max(0, expected - opening - cashSales + cashOut);
+            const depositInDrawer = Number(d.bottleDepositsInDrawer) || 0;
+            const depositHeld = Number(d.bottleDepositsHeld) || 0;
+            const otherCashIn = Math.max(0, expected - opening - cashSales + cashOut - depositInDrawer);
             const confere = diff != null && Math.abs(diff) < 0.005;
             // Resumo: o que não é item (entrega, taxa de cartão, desconto) fecha a conta com o total
             const itemsTotal = (Number(d.totalVarejo) || 0) + (Number(d.totalAtacado) || 0) + (Number(d.totalFardo) || 0);
@@ -1431,9 +1455,15 @@ export default function Cashier() {
                   <RcptRow label="+ Recebido em dinheiro" value={formatCurrency(cashSales)} />
                   <RcptRow label="+ Outras entradas" value={formatCurrency(otherCashIn)} />
                   <RcptRow label="− Sangrias / saídas" value={formatCurrency(cashOut)} />
+                  {Math.abs(depositInDrawer) > 0.004 && (
+                    <RcptRow label={`${depositInDrawer < 0 ? '−' : '+'} Caução guardada (dinheiro)`} value={formatCurrency(Math.abs(depositInDrawer))} />
+                  )}
                   <div className="border-t border-black pt-0.5">
                     <RcptRow label={<span className="font-black">= Esperado na gaveta</span>} value={<span className="font-black">{formatCurrency(expected)}</span>} />
                   </div>
+                  {Math.abs(depositHeld) > 0.004 && (
+                    <p className="text-[10px] font-bold">Caução de cascos guardada: {formatCurrency(depositHeld)} (não é da loja; fora dos totais)</p>
+                  )}
                 </RcptSection>
 
                 <RcptSection title="4. Fechamento">
@@ -1822,6 +1852,9 @@ export default function Cashier() {
                       <p className="text-[10px] font-black text-blue-700 uppercase">Total Caixa</p>
                       <p className="text-base font-black text-blue-700 mt-1">{formatCurrency(vrTotal)}</p>
                       <p className="text-[9px] text-blue-400">Troco: {formatCurrency(vr.openingBalance)}</p>
+                      {Math.abs(vrT.bottleDepositsHeld) > 0.004 && (
+                        <p className="text-[9px] text-blue-400">Caução guardada: {formatCurrency(vrT.bottleDepositsHeld)}</p>
+                      )}
                     </div>
                   </div>
 
@@ -1834,6 +1867,9 @@ export default function Cashier() {
                           <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <p className="text-[10px] text-gray-500 uppercase font-bold">Dinheiro</p>
                             <p className="text-sm font-black text-gray-900 mt-1">{formatCurrency(vrDinheiro)}</p>
+                            {Math.abs(vrT.bottleDepositsInDrawer) > 0.004 && (
+                              <p className="text-[9px] text-gray-400">inclui {formatCurrency(vrT.bottleDepositsInDrawer)} de caução</p>
+                            )}
                           </div>
                         )}
                         {vrPix > 0 && (
@@ -1901,7 +1937,7 @@ export default function Cashier() {
                               </div>
                               <div>
                                 <p className="text-sm text-gray-800">{item.description}</p>
-                                <p className="text-[10px] text-gray-400">{format(new Date(item.date), 'HH:mm')}</p>
+                                <p className="text-[10px] text-gray-400">{format(new Date(item.date), 'HH:mm')}{isBottleDepositFlow(item as any) ? ' · Caução (fora do caixa)' : ''}</p>
                               </div>
                             </div>
                             <span className={`font-bold text-sm ${item.type === 'in' ? 'text-green-600' : 'text-red-600'}`}>

@@ -5,7 +5,7 @@ import { AreaChart, Spark, SectionCard } from './dashboardCharts';
 import { getSales, getProducts, Sale, Product, getCashFlow, CashFlow, getCurrentUser, getRoles, Role, hasPermission, getCurrentRegister, getRegisters, CashRegister, isInitialSyncComplete, loadHistoricalData, isManagerialRole, getPayables, getReceivables } from '@/store/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/utils';
-import { computeRegisterTotals, isActiveFlow, isOrderPayment, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
+import { computeRegisterTotals, isActiveFlow, isBottleDepositFlow, isOrderPayment, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
 import { useDataSync } from '@/hooks/useDataSync';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -256,7 +256,8 @@ export default function Dashboard() {
 
   const registerFlow = useMemo(() => {
     if (scopeRegisterIds.size === 0) return [];
-    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId) && isActiveFlow(item as any));
+    // Caução de cascos não é dinheiro da loja: fora das entradas/saídas.
+    return cashFlow.filter(item => scopeRegisterIds.has((item as any)?.registerId) && isActiveFlow(item as any) && !isBottleDepositFlow(item as any));
   }, [cashFlow, scopeRegisterIds]);
 
   const totalIn = useMemo(() =>

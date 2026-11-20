@@ -28,22 +28,40 @@ export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 10
 const SALE_LINKED_IN_PREFIXES = ['Venda ', 'Troca -', 'Ajuste Venda'];
 const SALE_LINKED_OUT_PREFIXES = ['Estorno Venda', 'Troca -'];
 
+// Caução de cascos: dinheiro do cliente guardado até ele devolver os cascos —
+// NÃO é dinheiro da loja e fica fora de todo número financeiro. Só aparece na
+// gaveta ("Caução guardada"). O servidor grava as descrições com estes prefixos
+// (checkout.routes, bottles.routes); fonte única para quem grava e quem lê.
+export const BOTTLE_DEPOSIT_IN_PREFIX = 'Caução de cascos';
+export const BOTTLE_DEPOSIT_OUT_PREFIX = 'Devolução de caução';
+
+/**
+ * Lançamento de caução de cascos (cobrança, devolução ou o estorno de um deles).
+ * @param {CashFlowLike} f
+ */
+export const isBottleDepositFlow = (f) => {
+  const d = String(f.description || '').replace(/^ESTORNO:\s*/, '');
+  return d.startsWith(BOTTLE_DEPOSIT_IN_PREFIX) || d.startsWith(BOTTLE_DEPOSIT_OUT_PREFIX);
+};
+
 /** Lançamento que vale: não estornado e não é o próprio estorno. @param {CashFlowLike} f */
 export const isActiveFlow = (f) => !f.voided && !f.reversalOf;
 
 /** Sinal/pagamento parcial de pedido recebido no caixa. @param {CashFlowLike} f */
-export const isOrderPayment = (f) => f.type === 'in' && !!f.orderId && isActiveFlow(f);
+export const isOrderPayment = (f) => f.type === 'in' && !!f.orderId && isActiveFlow(f) && !isBottleDepositFlow(f);
 
 /** Entrada manual (reforço, recebimento avulso) — não espelha venda nem pedido. @param {CashFlowLike} f */
 export const isManualIn = (f) => {
   const d = f.description || '';
-  return f.type === 'in' && !f.orderId && isActiveFlow(f) && !SALE_LINKED_IN_PREFIXES.some(p => d.startsWith(p));
+  return f.type === 'in' && !f.orderId && isActiveFlow(f) && !isBottleDepositFlow(f)
+    && !SALE_LINKED_IN_PREFIXES.some(p => d.startsWith(p));
 };
 
 /** Saída real do caixa (despesa, sangria, devolução). @param {CashFlowLike} f */
 export const isRealOut = (f) => {
   const d = f.description || '';
-  return f.type === 'out' && isActiveFlow(f) && !SALE_LINKED_OUT_PREFIXES.some(p => d.startsWith(p));
+  return f.type === 'out' && isActiveFlow(f) && !isBottleDepositFlow(f)
+    && !SALE_LINKED_OUT_PREFIXES.some(p => d.startsWith(p));
 };
 
 /** Saída que tira dinheiro da gaveta. @param {CashFlowLike} f */
@@ -163,7 +181,13 @@ export const computeRegisterTotals = ({ openingBalance, sales, flows, costOf }) 
   const totalCashOut = sum(flows.filter(isDrawerCashOut));
   const totalCardFees = round2(sales.reduce((a, s) => a + (Number(s.cardFee) || 0), 0));
   const opening = Number(openingBalance) || 0;
-  const expectedCash = round2(opening + byPaymentMethod.dinheiro + manualCashIn - totalCashOut);
+  const depositFlows = flows.filter(f => isActiveFlow(f) && isBottleDepositFlow(f));
+  const signed = (/** @type {CashFlowLike} */ f) => (f.type === 'in' ? 1 : -1) * (Number(f.amount) || 0);
+  const bottleDepositsHeld = round2(depositFlows.reduce((a, f) => a + signed(f), 0));
+  const bottleDepositsInDrawer = round2(depositFlows
+    .filter(f => isCashDrawerMethod(f.paymentMethod)).reduce((a, f) => a + signed(f), 0));
+  // Gaveta: a caução paga em dinheiro está fisicamente lá (fora do resultado).
+  const expectedCash = round2(opening + byPaymentMethod.dinheiro + manualCashIn - totalCashOut + bottleDepositsInDrawer);
   const netTotal = round2(totalIn - totalOut);
 
   return {
@@ -178,6 +202,8 @@ export const computeRegisterTotals = ({ openingBalance, sales, flows, costOf }) 
     totalCardFees,
     openingBalance: opening,
     expectedCash,
+    bottleDepositsHeld,
+    bottleDepositsInDrawer,
     netTotal,
     closingBalance: round2(opening + netTotal),
     totalVarejo: round2(tiers.varejo.total),

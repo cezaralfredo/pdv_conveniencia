@@ -6,7 +6,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { roundCurrency } from '../lib/weight';
-import { computeRegisterTotals, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
+import { BOTTLE_DEPOSIT_IN_PREFIX, BOTTLE_DEPOSIT_OUT_PREFIX, computeRegisterTotals, isBottleDepositFlow, saleCashNet, salesForRegister } from '@shared/registerTotals.js';
 
 // Shim mínimo de matchers estilo Jest/Vitest sobre node:assert/strict —
 // evita reescrever as ~30 asserções abaixo linha a linha.
@@ -219,6 +219,53 @@ describe('Sangria por tipo de pagamento', () => {
     const t = totals([cashSale], [{ type: 'out', amount: 50, description: 'Sangria', paymentMethod: 'Pix' }], 100);
     expect(t.expectedCash).toBe(300); // PIX não afeta caixa físico
     expect(t.totalOut).toBe(50);      // mas é saída do caixa
+  });
+});
+
+// ─────────────────────────────────────────────
+// 7a. CAUÇÃO DE CASCOS (fora dos totais, só na gaveta)
+// ─────────────────────────────────────────────
+describe('Caução de cascos', () => {
+  const cashSale: SaleIn = { total: 100, paymentMethod: 'Dinheiro' };
+  const depIn = (amount: number, paymentMethod: string): Flow =>
+    ({ type: 'in', amount, description: `${BOTTLE_DEPOSIT_IN_PREFIX} - Cliente`, paymentMethod });
+  const depOut = (amount: number, paymentMethod: string): Flow =>
+    ({ type: 'out', amount, description: `${BOTTLE_DEPOSIT_OUT_PREFIX} - Cliente`, paymentMethod });
+
+  it('caução em dinheiro: fora das entradas, mas está na gaveta', () => {
+    const t = totals([cashSale], [depIn(30, 'Dinheiro')], 50);
+    expect(t.totalIn).toBe(100);
+    expect(t.manualFlowIn).toBe(0);
+    expect(t.netTotal).toBe(100);
+    expect(t.closingBalance).toBe(150);
+    expect(t.bottleDepositsInDrawer).toBe(30);
+    expect(t.bottleDepositsHeld).toBe(30);
+    expect(t.expectedCash).toBe(180); // 50 + 100 + 30 de caução
+  });
+
+  it('devolução em dinheiro: fora das saídas, reduz a gaveta', () => {
+    const t = totals([cashSale], [depIn(30, 'Dinheiro'), depOut(20, 'Dinheiro')], 50);
+    expect(t.totalOut).toBe(0);
+    expect(t.totalCashOut).toBe(0);
+    expect(t.bottleDepositsInDrawer).toBe(10);
+    expect(t.bottleDepositsHeld).toBe(10);
+    expect(t.expectedCash).toBe(160);
+  });
+
+  it('caução no Pix: não entra na gaveta, mas conta como guardada', () => {
+    const t = totals([cashSale], [depIn(40, 'Pix')], 50);
+    expect(t.totalIn).toBe(100);
+    expect(t.byPaymentMethod.pix).toBe(0);
+    expect(t.bottleDepositsInDrawer).toBe(0);
+    expect(t.bottleDepositsHeld).toBe(40);
+    expect(t.expectedCash).toBe(150);
+  });
+
+  it('isBottleDepositFlow reconhece cobrança, devolução e estorno', () => {
+    expect(isBottleDepositFlow(depIn(1, 'Pix'))).toBe(true);
+    expect(isBottleDepositFlow(depOut(1, 'Pix'))).toBe(true);
+    expect(isBottleDepositFlow({ description: `ESTORNO: ${BOTTLE_DEPOSIT_IN_PREFIX} - X — erro` })).toBe(true);
+    expect(isBottleDepositFlow({ description: 'Sangria' })).toBe(false);
   });
 });
 

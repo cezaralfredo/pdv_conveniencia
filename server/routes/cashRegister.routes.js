@@ -102,6 +102,8 @@ export function registerCashRegisterRoutes(app, { prisma, io }) {
         profitVarejo,
         profitAtacado,
         profitFardo,
+        bottleDepositsHeld: totals.bottleDepositsHeld,
+        bottleDepositsInDrawer: totals.bottleDepositsInDrawer,
         closedAt,
         closedBy: closedByBody || scope.username || 'desconhecido',
         salesCount: dbSales.length,
