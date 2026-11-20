@@ -1255,8 +1255,16 @@ export default function POS() {
         p.code?.toString() === raw
       );
     }
-    return list
+    // Ordem: código/código de barras digitado exato primeiro; depois o que dá
+    // para vender (com estoque), depois sem estoque e por último desativados.
+    const exact = (p: Product) => !!raw && (p.code?.toString() === raw || p.barcode === raw);
+    const availability = (p: Product) => p.isActive === false ? 2 : getEffectiveStock(p) <= 0 ? 1 : 0;
+    return [...list]
       .sort((a, b) => {
+        const ea = exact(a) ? 0 : 1, eb = exact(b) ? 0 : 1;
+        if (ea !== eb) return ea - eb;
+        const aa = availability(a), ab = availability(b);
+        if (aa !== ab) return aa - ab;
         if (a.code !== b.code) return (a.code || 0) - (b.code || 0);
         return a.name.localeCompare(b.name);
       })
