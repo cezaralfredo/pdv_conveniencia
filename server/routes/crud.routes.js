@@ -15,6 +15,29 @@ import {
 
 const CONFIG_MODELS = new Set(['user', 'role', 'companySettings', 'integrations', 'userSettings']);
 
+/**
+ * Item que chega com um id que já é de OUTRO registro (outro pedido/venda):
+ * o upsert por id trocaria o dono e o item SUMIRIA do registro original
+ * (pedido ficava com "0 itens"). Esses ganham um id novo.
+ * @returns {Promise<Set<string>>} ids que pertencem a outro registro
+ */
+async function subItemIdsOwnedByOthers(prisma, subModel, parentField, parentId, subItems) {
+  const ids = subItems.filter(si => si.id).map(si => si.id.toString());
+  if (ids.length === 0) return new Set();
+  const found = await prisma[subModel].findMany({ where: { id: { in: ids } }, select: { id: true, [parentField]: true } });
+  return new Set(found.filter(r => r[parentField] && r[parentField] !== parentId).map(r => r.id));
+}
+
+/** Número do pedido: o servidor decide. Pedido existente mantém o número;
+ * pedido novo recebe o próximo (o PDV calculava com a lista que tinha
+ * carregada — às vezes vazia — e gravava "#1" repetido). */
+async function resolveOrderNumber(prisma, id) {
+  const existing = await prisma.presale.findUnique({ where: { id }, select: { orderNumber: true } });
+  if (existing?.orderNumber) return existing.orderNumber;
+  const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
+  return (maxOrder._max.orderNumber || 0) + 1;
+}
+
 const denyImmutableWrite = (req, res) =>
   res.status(403).json({ error: 'O log de autorizações é imutável e só é gravado pelo servidor.' });
 
@@ -222,7 +245,7 @@ models.forEach(modelName => {
         let saleSyncOverrides = [];
 
         // Separa itens aninhados (SaleItem, PresaleItem, etc.)
-        const { items: subItems, flows, ...cleanItem } = item;
+        let { items: subItems, flows, ...cleanItem } = item;
 
         // Converte campos de data de string para Date
         if (cleanItem.date) cleanItem.date = new Date(cleanItem.date);
@@ -437,15 +460,7 @@ models.forEach(modelName => {
           if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
         }
         else if (modelName === 'presale') {
-          if (!cleanItem.orderNumber) {
-            const existing = await prisma.presale.findUnique({ where: { id }, select: { orderNumber: true } });
-            if (existing?.orderNumber) {
-              cleanItem.orderNumber = existing.orderNumber;
-            } else {
-              const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
-              cleanItem.orderNumber = (maxOrder._max.orderNumber || 0) + 1;
-            }
-          }
+          cleanItem.orderNumber = await resolveOrderNumber(prisma, id);
         }
         // --- FIM SANITIZAÇÃO ---
 
@@ -468,6 +483,9 @@ models.forEach(modelName => {
                                modelName === 'presale' ? 'presaleId' :
                                modelName === 'purchaseOrder' ? 'purchaseOrderId' :
                                'internalConsumptionId';
+
+            const foreignIds = await subItemIdsOwnedByOthers(prisma, subModel, parentField, id, subItems);
+            if (foreignIds.size > 0) subItems = subItems.map(si => si.id && foreignIds.has(si.id.toString()) ? { ...si, id: undefined } : si);
 
             // Delete existing sub-items that are not in the current sync
             const incomingSubIds = subItems.filter(si => si.id).map(si => si.id.toString());
@@ -795,15 +813,7 @@ models.forEach(modelName => {
         if (req.sessionData?.username && !cleanItem.createdBy) cleanItem.createdBy = req.sessionData.username;
       }
       else if (modelName === 'presale') {
-        if (!cleanItem.orderNumber) {
-          const existing = await prisma.presale.findUnique({ where: { id }, select: { orderNumber: true } });
-          if (existing?.orderNumber) {
-            cleanItem.orderNumber = existing.orderNumber;
-          } else {
-            const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
-            cleanItem.orderNumber = (maxOrder._max.orderNumber || 0) + 1;
-          }
-        }
+        cleanItem.orderNumber = await resolveOrderNumber(prisma, id);
       }
 
       // Usuário existente editado sem trocar a senha: a tela nunca recebe o
@@ -826,8 +836,9 @@ models.forEach(modelName => {
       if (subItems && Array.isArray(subItems) && (modelName === 'sale' || modelName === 'presale' || modelName === 'purchaseOrder')) {
         const subModel = modelName === 'sale' ? 'saleItem' : modelName === 'presale' ? 'presaleItem' : 'purchaseOrderItem';
         const parentField = modelName === 'sale' ? 'saleId' : modelName === 'presale' ? 'presaleId' : 'purchaseOrderId';
+        const foreignIds = await subItemIdsOwnedByOthers(prisma, subModel, parentField, id, subItems);
         const subItemOps = subItems.map(si => {
-          const subId = si.id ? si.id.toString() : `${id}_${si.productId}_${Math.random().toString(36).slice(2,7)}`;
+          const subId = si.id && !foreignIds.has(si.id.toString()) ? si.id.toString(): `${id}_${si.productId}_${Math.random().toString(36).slice(2,7)}`;
 
           // PurchaseOrderItem não tem preço/peso/embalagem — só produto + quantidade
           if (subModel === 'purchaseOrderItem') {
