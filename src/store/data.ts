@@ -77,6 +77,10 @@ export type Product = {
   /** Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal */
   hideFromCatalog?: boolean;
   beerType?: 'puro_malte' | 'ultra' | 'sem_gluten' | 'comum' | null;
+  /** Garrafa retornável (casco) — ver shared/bottles.js */
+  isReturnable?: boolean | null;
+  /** Caução cobrada por casco não devolvido (R$) */
+  bottleDeposit?: number | null;
 };
 
 export type Customer = {
@@ -148,6 +152,8 @@ export type Sale = {
   // configurado (ver server/services/priceAuth.js). Sem ele, acima do
   // limite, o checkout é rejeitado.
   discountOverrideToken?: string;
+  /** Observação da venda (sai no comprovante) */
+  notes?: string | null;
 };
 
 export type OrderPayment = {
@@ -193,6 +199,8 @@ export type Order = {
   registerId?: string;
   operatorId?: string;
   createdBy?: string;
+  /** Observação do pedido (volta pro PDV quando o pedido é carregado) */
+  notes?: string | null;
 };
 
 
@@ -643,6 +651,7 @@ type OfflineSaleOp = OfflineOpBase & {
   sale: Sale;
   stockChanges: CheckoutStockChange[];
   cashFlowEntries: CashFlow[];
+  bottles?: CheckoutBottles;
 };
 export type OfflineOp =
   | OfflineSaleOp
@@ -951,11 +960,12 @@ const enqueueOfflineSale = async (
   sale: Sale,
   stockChanges: CheckoutStockChange[],
   cashFlowEntries: CashFlow[],
+  bottles?: CheckoutBottles,
 ): Promise<{ ok: boolean; error?: string; total?: number; offline?: boolean }> => {
   const blocked = getOfflineBlockReason(sale as any);
   if (blocked) return { ok: false, error: `Sem internet. ${blocked}` };
   if (offlineQueue.some(q => isOfflineSaleOp(q) && q.sale.id === sale.id)) return { ok: true, total: sale.total, offline: true };
-  const saved = await enqueueOfflineOp({ ...opBase(), kind: 'sale', sale, stockChanges, cashFlowEntries });
+  const saved = await enqueueOfflineOp({ ...opBase(), kind: 'sale', sale, stockChanges, cashFlowEntries, ...(bottles ? { bottles } : {}) });
   if (!saved) return { ok: false, error: 'Sem internet e não foi possível guardar a venda neste computador.' };
   applyCheckoutLocally(sale, stockChanges, cashFlowEntries, sale.total);
   return { ok: true, total: sale.total, offline: true };
@@ -1023,6 +1033,7 @@ const sendOfflineOp = (op: OfflineOp): Promise<Response> => {
     default:
       return json('/api/checkout', {
         sale: op.sale, stockChanges: op.stockChanges, cashFlowEntries: op.cashFlowEntries,
+        ...(op.bottles ? { bottles: op.bottles } : {}),
         offline: true, offlineQueuedAt: op.queuedAt,
       });
   }
@@ -1399,6 +1410,10 @@ const refreshSingleModel = async (model: string) => {
   }
   if (model === 'managerAuthLog') {
     if (_logsLoaded) void ensureLogsLoaded(true); else _logsLoaded = false;
+    return;
+  }
+  if (model === 'bottleLoan') {
+    if (_bottleLoansLoaded) void ensureBottleLoansLoaded(true); else _bottleLoansLoaded = false;
     return;
   }
   if (model === 'employee' || model === 'employeeAdvance') {
@@ -1920,6 +1935,87 @@ export const ensureEmployeesLoaded = async (force = false) => {
 
 export const isEmployeesLoaded = () => _employeesLoaded;
 
+// ─── Cascos (garrafas retornáveis) ───────────────────────────────────────────
+// Empréstimos de casco em aberto (cliente levou cheio e não trouxe o vazio).
+// Carregados sob demanda (tela Cascos, PDV, histórico do cliente) e
+// recarregados no 'data:changed' de bottleLoan.
+export type BottleLoan = {
+  id: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  saleId?: string | null;
+  productId?: string | null;
+  productName: string;
+  quantity: number;
+  returnedQty: number;
+  depositPerUnit: number;
+  depositTotal: number;
+  depositPaymentMethod?: string | null;
+  status: 'open' | 'returned' | 'kept';
+  notes?: string | null;
+  registerId?: string | null;
+  operatorId?: string | null;
+  createdAt: string;
+  closedAt?: string | null;
+};
+
+/** Cascos enviados no checkout (o servidor relê a caução do produto). */
+export type CheckoutBottles = {
+  loans: { productId: string; productName: string; quantity: number; depositPerUnit: number }[];
+  depositTotal: number;
+  depositPaymentMethod?: string | null;
+  notes?: string | null;
+};
+
+let _bottleLoans: BottleLoan[] = [];
+let _bottleLoansLoaded = false;
+
+export const getOpenBottleLoans = (): BottleLoan[] => _bottleLoans;
+
+export const ensureBottleLoansLoaded = async (force = false) => {
+  if (_bottleLoansLoaded && !force) return;
+  _bottleLoansLoaded = true;
+  try {
+    const res = await apiFetch('/api/bottle-loans?status=open', { timeoutMs: 15000 });
+    if (!res.ok) { _bottleLoansLoaded = false; return; }
+    _bottleLoans = await res.json();
+    window.dispatchEvent(new Event('bottleLoansUpdated'));
+  } catch {
+    _bottleLoansLoaded = false;
+  }
+};
+
+/** Cascos ainda pendentes do cliente (por id; sem id, pelo nome). */
+export const getCustomerPendingBottles = (customerId?: string | null, customerName?: string | null): number => {
+  const name = (customerName || '').trim().toLowerCase();
+  return _bottleLoans.reduce((sum, l) => {
+    const match = customerId ? l.customerId === customerId : (!!name && !l.customerId && (l.customerName || '').trim().toLowerCase() === name);
+    return match ? sum + Math.max(0, l.quantity - (l.returnedQty || 0)) : sum;
+  }, 0);
+};
+
+const postBottleAction = async (url: string, payload: unknown, fallbackError: string): Promise<{ ok: boolean; error?: string }> => {
+  try {
+    const res = await apiFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || fallbackError };
+    void ensureBottleLoansLoaded(true);
+    void ensureCashFlowLoaded(true);
+    return { ok: true };
+  } catch (err) {
+    console.error(url, err);
+    return { ok: false, error: 'Erro de conexão com o servidor' };
+  }
+};
+
+/** Cliente trouxe `quantity` cascos — devolve a caução proporcional (refundMethod). */
+export const returnBottleLoan = (id: string, quantity: number, refundMethod: string) =>
+  postBottleAction(`/api/bottle-loans/${id}/return`, { quantity, refundMethod }, 'Erro ao registrar devolução dos cascos');
+
+/** Cliente ficou com os cascos — a caução fica com a loja, sem mexer no caixa. */
+export const keepBottleLoan = (id: string) =>
+  postBottleAction(`/api/bottle-loans/${id}/keep`, {}, 'Erro ao encerrar cascos');
+
 export const ensureLogsLoaded = async (force = false) => {
   if (_logsLoaded && !force) return;
   _logsLoaded = true;
@@ -2309,18 +2405,19 @@ export interface CheckoutStockChange {
 export const submitCheckout = async (
   sale: Sale,
   stockChanges: CheckoutStockChange[],
-  cashFlowEntries: CashFlow[] = []
+  cashFlowEntries: CashFlow[] = [],
+  bottles?: CheckoutBottles,
 ): Promise<{ ok: boolean; error?: string; total?: number; offline?: boolean }> => {
   const offlineCapable = isDesktopOffline();
   // App desktop já sabe que está sem internet: nem tenta (evita esperar o timeout)
   if (offlineCapable && !isOnline()) {
-    return enqueueOfflineSale(sale, stockChanges, cashFlowEntries);
+    return enqueueOfflineSale(sale, stockChanges, cashFlowEntries, bottles);
   }
   try {
     const res = await apiFetch('/api/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sale, stockChanges, cashFlowEntries }),
+      body: JSON.stringify({ sale, stockChanges, cashFlowEntries, ...(bottles ? { bottles } : {}) }),
       // No app desktop, sem resposta em 20 s a venda vai pra fila (reenvio é
       // seguro: o servidor ignora o mesmo sale.id se já tiver processado)
       ...(offlineCapable ? { timeoutMs: 20000 } : {}),
@@ -2333,12 +2430,13 @@ export const submitCheckout = async (
 
     const body = await res.json();
     applyCheckoutLocally(sale, stockChanges, cashFlowEntries, body.total ?? sale.total);
+    if (bottles) void ensureBottleLoansLoaded(true);
     return { ok: true, total: body.total };
   } catch (err) {
     if (offlineCapable && isNetworkError(err)) {
       setOnlineState(false);
       requestConnectivityProbe();
-      return enqueueOfflineSale(sale, stockChanges, cashFlowEntries);
+      return enqueueOfflineSale(sale, stockChanges, cashFlowEntries, bottles);
     }
     console.error('submitCheckout:', err);
     return { ok: false, error: 'Erro de conexão com o servidor' };

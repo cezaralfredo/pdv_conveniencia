@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ShoppingBag, ChevronDown, Calendar, Receipt, AlertCircle, Loader2 } from 'lucide-react';
-import { fetchCustomerHistory, getSales, Sale, Receivable } from '@/store/data';
+import { ShoppingBag, ChevronDown, Calendar, Receipt, AlertCircle, Loader2, Wine } from 'lucide-react';
+import { fetchCustomerHistory, getSales, Sale, Receivable, ensureBottleLoansLoaded, getCustomerPendingBottles } from '@/store/data';
+import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency } from '@/lib/utils';
 
 // Histórico de compras de um cliente: resumo, contas a receber em aberto e a
@@ -26,6 +27,13 @@ export function CustomerHistoryPanel({ customerId, customerName }: Props) {
   const [receivables, setReceivables] = useState<Receivable[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
+  // Cascos (garrafas retornáveis) que o cliente ainda não devolveu
+  const [pendingBottles, setPendingBottles] = useState(() => getCustomerPendingBottles(customerId, customerName));
+  useEffect(() => {
+    setPendingBottles(getCustomerPendingBottles(customerId, customerName));
+    void ensureBottleLoansLoaded();
+  }, [customerId, customerName]);
+  useDataSync(['bottleLoansUpdated'], () => setPendingBottles(getCustomerPendingBottles(customerId, customerName)));
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +109,13 @@ export function CustomerHistoryPanel({ customerId, customerName }: Props) {
           hint={summary.first && summary.count > 1 ? `Cliente desde ${new Date(summary.first).toLocaleDateString('pt-BR')}` : undefined}
         />
       </div>
+
+      {pendingBottles > 0 && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">
+          <Wine className="w-4 h-4 shrink-0" />
+          {pendingBottles} casco{pendingBottles === 1 ? '' : 's'} pendente{pendingBottles === 1 ? '' : 's'}
+        </div>
+      )}
 
       {/* Contas a receber em aberto */}
       {receivables.length > 0 && (

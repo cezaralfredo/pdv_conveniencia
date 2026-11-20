@@ -62,6 +62,10 @@ model Product {
   // Some só dos catálogos públicos (/catalogo e /atacado); no PDV segue normal
   hideFromCatalog    Boolean  @default(false)
   beerType           String?  // 'puro_malte' | 'ultra' | 'sem_gluten' | 'comum'
+  // Garrafa retornável (casco): o cliente que não traz o vazio fica devendo o
+  // casco (BottleLoan), com caução opcional de `bottleDeposit` por garrafa.
+  isReturnable       Boolean? @default(false)
+  bottleDeposit      Float?   @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -170,6 +174,7 @@ model Presale {
   registerId      String?
   payments        Json?
   pinned          Boolean  @default(false)
+  notes           String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -262,6 +267,7 @@ model Sale {
   createdBy      String?
   operatorId     String?
   registerId     String?
+  notes          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -784,4 +790,30 @@ model EmployeeSettlement {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId])
+}
+
+// Casco (garrafa retornável) que o cliente levou cheio e ainda não devolveu
+// vazio. Caução opcional: depositTotal entrou no caixa como "Caução de
+// cascos" e volta ao cliente ("Devolução de caução") quando ele traz os cascos.
+model BottleLoan {
+  id                   String    @id
+  customerId           String?
+  customerName         String?
+  saleId               String?
+  productId            String?
+  productName          String
+  quantity             Int
+  returnedQty          Int       @default(0)
+  depositPerUnit       Float     @default(0)
+  depositTotal         Float     @default(0)
+  depositPaymentMethod String?
+  status               String    @default("open") // open | returned | kept | cancelled
+  notes                String?
+  registerId           String?
+  operatorId           String?
+  createdAt            DateTime  @default(now())
+  closedAt             DateTime?
+
+  @@index([status])
+  @@index([customerId])
 }

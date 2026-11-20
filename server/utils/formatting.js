@@ -64,6 +64,9 @@ export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
   if (cleanItem.stockReserved !== undefined) {
     cleanItem.stockReserved = cleanItem.stockReserved == null ? null : !!cleanItem.stockReserved;
   }
+  if (cleanItem.notes !== undefined) {
+    cleanItem.notes = cleanItem.notes == null ? null : (String(cleanItem.notes).trim().slice(0, 1000) || null);
+  }
   if (cleanItem.orderNumber !== undefined) {
     cleanItem.orderNumber = cleanItem.orderNumber == null ? null : parseInt(cleanItem.orderNumber, 10);
   }

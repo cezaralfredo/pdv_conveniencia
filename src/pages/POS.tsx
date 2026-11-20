@@ -15,6 +15,8 @@ import { PosOrdersDrawer } from '@/components/PosOrdersDrawer';
 import { loadHistoricalData } from '@/store/data';
 import { isOpenOrderStatus, orderReservesStock } from '@shared/orders.js';
 import { isCardMethod } from '@shared/paymentMethods.js';
+import { returnableLines, pendingBottles, bottleCount, depositTotal } from '@shared/bottles.js';
+import { BottlesPanel } from '@/components/BottlesPanel';
 import { computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, isCigaretteProduct, type CardBrandId } from '@shared/cardFee.js';
 
 const ORDERS_SYNC_EVENTS = ['ordersUpdated'];
@@ -95,6 +97,14 @@ export default function POS() {
   // Saldo de crédito do cliente depois da venda — só pro cupom
   const [receiptCreditBalance, setReceiptCreditBalance] = useState<number | null>(null);
   const [orderPreviouslyPaid, setOrderPreviouslyPaid] = useState(0);
+  // Cascos: quantos o cliente trouxe por produto (sem entrada = trouxe todos),
+  // cobrar caução (null = padrão: cobra), observação dos cascos e da venda.
+  const [bottleBrought, setBottleBrought] = useState<Record<string, number>>({});
+  const [chargeBottleDeposit, setChargeBottleDeposit] = useState<boolean | null>(null);
+  const [bottleNotes, setBottleNotes] = useState('');
+  const [saleNotes, setSaleNotes] = useState('');
+  // Fotografia dos cascos da venda finalizada — pro comprovante
+  const [receiptBottles, setReceiptBottles] = useState<{ count: number; deposit: number } | null>(null);
   // Trava síncrona de "salvar pedido" (o state só muda no próximo render —
   // dois cliques/atalhos no mesmo instante passavam pela checagem)
   const saveOrderLockRef = useRef(false);
@@ -233,16 +243,33 @@ export default function POS() {
   }, [paymentEntries, isSplitPayment, netSaleBase, baseTotal, paymentMethod, companySettings, cardFeeOpts, passFeeToCustomer, feeBearingTotal]);
 
   const total = useMemo(() => roundCurrency(Math.max(0, baseTotal + cardFee - usedCredit)), [baseTotal, cardFee, usedCredit]);
-  const totalToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
+  // Valor da VENDA ainda a pagar (sem a caução dos cascos)
+  const saleToPay = useMemo(() => roundCurrency(Math.max(0, total - orderPreviouslyPaid)), [total, orderPreviouslyPaid]);
+
+  // Cascos (garrafas retornáveis) — shared/bottles.js. A caução não é receita:
+  // fica fora de `total`, mas o cliente paga junto (entra em `totalToPay`).
+  const productsById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+  const bottleLines = useMemo(
+    () => (tradeFromSaleId ? [] : returnableLines(cart, productsById)),
+    [cart, productsById, tradeFromSaleId]
+  );
+  const pendingBottleLines = useMemo(() => pendingBottles(bottleLines, bottleBrought), [bottleLines, bottleBrought]);
+  const pendingBottleCount = bottleCount(pendingBottleLines);
+  const bottleDepositPending = depositTotal(pendingBottleLines);
+  const chargeDeposit = chargeBottleDeposit ?? true;
+  const bottleDepositDue = !isFiado && chargeDeposit ? bottleDepositPending : 0;
+  // O que o cliente paga agora: venda + caução
+  const totalToPay = roundCurrency(saleToPay + bottleDepositDue);
+
   // Total mostrado no rodapé/barra do carrinho: só inclui a taxa de cartão
   // depois que a forma de pagamento é escolhida (janela de pagamento aberta
   // ou pagamento rápido clicado). Antes disso a forma marcada pode ser só a
   // que sobrou de uma tentativa anterior, e o total ficava com centavos a mais.
   const footerTotal = useMemo(() => {
-    const t = orderPreviouslyPaid > 0 ? totalToPay : total;
+    const t = orderPreviouslyPaid > 0 ? saleToPay : total;
     if (isPaymentModalOpen || pendingQuickPay) return t;
     return roundCurrency(Math.max(0, t - cardFee));
-  }, [orderPreviouslyPaid, totalToPay, total, isPaymentModalOpen, pendingQuickPay, cardFee]);
+  }, [orderPreviouslyPaid, saleToPay, total, isPaymentModalOpen, pendingQuickPay, cardFee]);
 
   // Valor passado na maquininha e valor líquido que a loja vai receber da Ton (uso interno)
   const hasParceladoSelected = useMemo(
@@ -259,11 +286,11 @@ export default function POS() {
       return { netFromMachine: 0, activeCardRateInfo: rateInfo };
     }
     const gross = !isSplitPayment
-      ? (orderPreviouslyPaid > 0 ? totalToPay : total)
+      ? (orderPreviouslyPaid > 0 ? saleToPay : total)
       : roundCurrency(paymentEntries.reduce((s, e) => isCardMethod(e.method) ? s + parseCurrency(e.amount) : s, 0));
     const net = Math.max(0, roundCurrency(gross - cardMachineFee));
     return { netFromMachine: net, activeCardRateInfo: rateInfo };
-  }, [paymentEntries, paymentMethod, isSplitPayment, orderPreviouslyPaid, totalToPay, total, cardMachineFee, companySettings, cardFeeOpts, cardBrand, cardInstallments]);
+  }, [paymentEntries, paymentMethod, isSplitPayment, orderPreviouslyPaid, saleToPay, total, cardMachineFee, companySettings, cardFeeOpts, cardBrand, cardInstallments]);
   // Sprint Visual: valor SÓ PARA EXIBIÇÃO no rodapé do carrinho (soma dos
   // itens, sem entrega/desconto/taxa) — nunca é lido de volta em nenhum
   // cálculo de checkout, desconto ou total real da venda.
@@ -600,6 +627,10 @@ export default function POS() {
     setDeliveryAddress(order.customerAddress || '');
     setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
     setEditingOrderId(order.id);
+    setSaleNotes(order.notes || '');
+    setBottleBrought({});
+    setChargeBottleDeposit(null);
+    setBottleNotes('');
     // Pré-seleciona a forma combinada no pedido — no cartão, a taxa é
     // recalculada sobre o total e bate com o valor salvo no pedido.
     // Se o pedido já tinha valor recebido/troco anotado (pré-finalização ou
@@ -1060,6 +1091,27 @@ export default function POS() {
     setAmountReceived('');
     setPaymentEntries(prev => [{ method: prev[0].method, amount: '' }]);
   };
+
+  // Cascos + observação da venda (coluna da direita e carrinho mobile)
+  const renderBottlesPanel = (variant: 'light' | 'dark') => (
+    <BottlesPanel
+      variant={variant}
+      lines={bottleLines}
+      brought={bottleBrought}
+      onBroughtChange={(productId, qty) => setBottleBrought(prev => ({ ...prev, [productId]: qty }))}
+      pendingCount={pendingBottleCount}
+      depositPending={bottleDepositPending}
+      chargeDeposit={chargeDeposit}
+      onChargeDepositChange={setChargeBottleDeposit}
+      depositBlocked={isFiado}
+      bottleNotes={bottleNotes}
+      onBottleNotesChange={setBottleNotes}
+      saleNotes={saleNotes}
+      onSaleNotesChange={setSaleNotes}
+      customerId={selectedCustomer}
+      customerName={customerName}
+    />
+  );
 
   const renderCustomerCredit = (variant: 'side' | 'modal') => {
     if (!selectedCustomer || selectedCustomerCredit <= 0 || tradeFromSaleId) return null;
@@ -1886,6 +1938,12 @@ export default function POS() {
       return;
     }
 
+    // Casco pendente fica no nome de alguém
+    if (pendingBottleCount > 0 && !selectedCustomer && !customerName.trim()) {
+      showAlert(`Ficaram ${pendingBottleCount} casco(s) pendente(s). Selecione ou digite o nome do cliente antes de finalizar.`, 6000);
+      return;
+    }
+
     const breakdown = computePaymentBreakdown();
     if (breakdown.error !== null) {
       showAlert(breakdown.error);
@@ -2054,6 +2112,19 @@ export default function POS() {
     // === VENDA NORMAL — checkout atômico (estoque + venda + cashflow em 1 transação) ===
     const activeRegister = getCurrentRegister();
 
+    // Caução dos cascos: paga na 1ª forma (ou na 2ª, se a 1ª não cobre o
+    // valor). O servidor grava como "Caução de cascos" nessa forma; a venda
+    // e os lançamentos dela ficam só com o valor da venda.
+    const depositLeg = (() => {
+      if (bottleDepositDue <= 0 || !isSplitPayment) return 0;
+      const amt1 = parseCurrency(splitAmount1);
+      const change1 = paymentEntries[0]?.method === 'Dinheiro' ? Math.min(splitCashChange, amt1) : 0;
+      return roundCurrency(amt1 - change1) >= bottleDepositDue ? 0 : 1;
+    })();
+    const depositMethod = isSplitPayment
+      ? (paymentEntries[depositLeg]?.method || paymentMethod)
+      : (effectivePaymentMethod as string);
+
     const newSale: Sale = {
       id: generateId(),
       date: new Date().toISOString(),
@@ -2076,12 +2147,15 @@ export default function POS() {
       ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
       ...(deliveryAddress.trim() ? { deliveryAddress: deliveryAddress.trim() } : {}),
       ...(editingOrderId ? { presaleId: editingOrderId } : {}),
+      ...(saleNotes.trim() ? { notes: saleNotes.trim() } : {}),
       ...(isSplitPayment ? (() => {
         // Se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
         const amt1 = parseCurrency(splitAmount1);
         const change1 = paymentEntries[0]?.method === 'Dinheiro' ? Math.min(splitCashChange, amt1) : 0;
         const s1 = roundCurrency(amt1 - change1);
-        return { splitAmount1: s1, splitAmount2: roundCurrency(totalToPay - s1) };
+        // A caução sai da forma em que foi paga — a venda grava só o dela
+        const s1Sale = depositLeg === 0 ? roundCurrency(s1 - bottleDepositDue) : s1;
+        return { splitAmount1: s1Sale, splitAmount2: roundCurrency(saleToPay - s1Sale) };
       })() : {}),
     } as any;
 
@@ -2094,6 +2168,7 @@ export default function POS() {
         // O troco sai da parte em Dinheiro — o caixa registra só o líquido.
         // Se o troco vira crédito do cliente, o dinheiro fica no caixa.
         let changeLeft = addChangeAsCredit ? 0 : splitCashChange;
+        let depositLeft = bottleDepositDue;
         const { fees: legFees } = walkCardLegs(activeEntries);
         for (const [legIdx, entry] of activeEntries.entries()) {
           let amt = parseCurrency(entry.amount);
@@ -2102,6 +2177,12 @@ export default function POS() {
             const deducted = Math.min(amt, changeLeft);
             amt = roundCurrency(amt - deducted);
             changeLeft = roundCurrency(changeLeft - deducted);
+            if (amt <= 0) continue;
+          }
+          if (legIdx === depositLeg && depositLeft > 0) {
+            const deducted = Math.min(amt, depositLeft);
+            amt = roundCurrency(amt - deducted);
+            depositLeft = roundCurrency(depositLeft - deducted);
             if (amt <= 0) continue;
           }
           const net = isCardMethod(entry.method) && hasFeePassThrough
@@ -2115,7 +2196,7 @@ export default function POS() {
         // pra essa forma de pagamento, então não registra lançamento (o
         // servidor rejeita CashFlow com amount <= 0; sem essa checagem a
         // venda inteira falhava e o crédito nunca chegava a ser debitado).
-        const net = isCardMethod(effectivePaymentMethod) ? roundCurrency(totalToPay - cardFee) : totalToPay;
+        const net = isCardMethod(effectivePaymentMethod) ? roundCurrency(saleToPay - cardFee) : saleToPay;
         if (net > 0) {
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${effectivePaymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
         }
@@ -2125,7 +2206,12 @@ export default function POS() {
     setIsCheckoutProcessing(true);
     let checkoutResult: Awaited<ReturnType<typeof submitCheckout>>;
     try {
-      checkoutResult = await submitCheckout(newSale, stockChangesArray, cashFlowEntries);
+      checkoutResult = await submitCheckout(newSale, stockChangesArray, cashFlowEntries, pendingBottleLines.length > 0 ? {
+        loans: pendingBottleLines.map(l => ({ productId: l.productId, productName: l.productName, quantity: l.quantity, depositPerUnit: l.depositPerUnit })),
+        depositTotal: bottleDepositDue,
+        depositPaymentMethod: bottleDepositDue > 0 ? depositMethod : null,
+        notes: bottleNotes.trim() || null,
+      } : undefined);
     } finally {
       setIsCheckoutProcessing(false);
     }
@@ -2133,6 +2219,7 @@ export default function POS() {
       toast.error(checkoutResult.error || 'Erro ao finalizar venda');
       return;
     }
+    setReceiptBottles(pendingBottleCount > 0 ? { count: pendingBottleCount, deposit: bottleDepositDue } : null);
     if (checkoutResult.offline) {
       toast.warning('Sem internet: venda guardada neste computador. Ela será enviada sozinha quando a conexão voltar.', { duration: 6000 });
     }
@@ -2184,6 +2271,10 @@ export default function POS() {
   const handlePreFinalize = async () => {
     if (cart.length === 0 || isCheckoutProcessing || tradeFromSaleId || paymentMethod === 'Pagar Depois') return;
     if (isOfflineNow()) { showAlert('Sem internet. Pré-finalizar pedido precisa de internet.', 6000); return; }
+    if (pendingBottleCount > 0) {
+      showAlert('Venda com cascos pendentes não pode ser pré-finalizada. Finalize a venda normalmente (ou marque que o cliente trouxe os cascos).', 7000);
+      return;
+    }
 
     const breakdown = computePaymentBreakdown();
     if (breakdown.error !== null) {
@@ -2268,6 +2359,7 @@ export default function POS() {
         registerId: activeRegister?.id,
         status: 'awaiting_confirmation',
         stockReserved: true,
+        notes: saleNotes.trim() || null,
         ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
         ...(isSplitPayment ? (() => {
           // Mesma convenção da Sale: se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
@@ -2411,6 +2503,8 @@ export default function POS() {
       ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
       status: 'pending',
       stockReserved: true,
+      // Cascos só são registrados quando o pedido é finalizado no PDV
+      notes: saleNotes.trim() || null,
     };
 
     if (selectedCustomer) {
@@ -2474,6 +2568,11 @@ export default function POS() {
     setSaveOrderCashStep(false);
     setSaveOrderCashAmount('');
     setPendingQuickPay(null);
+    setBottleBrought({});
+    setChargeBottleDeposit(null);
+    setBottleNotes('');
+    setSaleNotes('');
+    setReceiptBottles(null);
   };
 
   const handleBluetoothPrint = async () => {
@@ -2498,6 +2597,9 @@ export default function POS() {
         creditBalance: selectedCustomer && receiptCreditBalance != null ? receiptCreditBalance : undefined,
         orderPreviouslyPaid: orderPreviouslyPaid > 0 ? orderPreviouslyPaid : undefined,
         orderPreviousPaymentsLabel: orderPreviouslyPaid > 0 ? orderPreviousPaymentsLabel : undefined,
+        pendingBottles: receiptBottles?.count,
+        bottleDeposit: receiptBottles?.deposit,
+        notes: saleNotes.trim() || undefined,
       });
       await printViaBluetooth(lines);
       setBtStatus('done');
@@ -2530,6 +2632,9 @@ export default function POS() {
         creditBalance: selectedCustomer && receiptCreditBalance != null ? receiptCreditBalance : undefined,
         orderPreviouslyPaid: orderPreviouslyPaid > 0 ? orderPreviouslyPaid : undefined,
         orderPreviousPaymentsLabel: orderPreviouslyPaid > 0 ? orderPreviousPaymentsLabel : undefined,
+        pendingBottles: receiptBottles?.count,
+        bottleDeposit: receiptBottles?.deposit,
+        notes: saleNotes.trim() || undefined,
       });
       await printViaUSBSerial(lines);
       setUsbStatus('done');
@@ -2715,9 +2820,16 @@ export default function POS() {
                 </div>
                 <div className="flex justify-between font-black text-[13px] mt-0.5">
                   <span>RESTANTE A PAGAR:</span>
-                  <span>{formatCurrency(totalToPay)}</span>
+                  <span>{formatCurrency(saleToPay)}</span>
                 </div>
               </>
+            )}
+
+            {receiptBottles && (
+              <div className="flex justify-between text-[11px] font-bold mt-0.5">
+                <span>Cascos pendentes: {receiptBottles.count}</span>
+                {receiptBottles.deposit > 0 && <span>caução +{formatCurrency(receiptBottles.deposit)}</span>}
+              </div>
             )}
 
             <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-bold">
@@ -2762,6 +2874,12 @@ export default function POS() {
               )}
             </div>
           </div>
+
+          {saleNotes.trim() && (
+            <div className="mt-2 pt-1 border-t border-dashed border-black text-[11px] font-bold whitespace-pre-wrap break-words">
+              OBS: {saleNotes.trim()}
+            </div>
+          )}
 
           {isPreFinalized && (
             <div className="flex justify-center mt-2">
@@ -3994,6 +4112,9 @@ export default function POS() {
                         </div>
                       )}
                     </div>
+
+                    {/* Cascos + Observação */}
+                    {renderBottlesPanel('light')}
                   </div>
 
                   {/* Resumo Financeiro */}
@@ -4328,6 +4449,9 @@ export default function POS() {
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Cascos + Observação */}
+            {renderBottlesPanel('dark')}
           </div>
 
           {/* Atalhos — antes era uma faixa preta no rodapé da tela
@@ -4736,7 +4860,12 @@ export default function POS() {
 
               {/* Total centralizado */}
               <div className="text-center px-4 pb-2 shrink-0">
-                <p className="pos-pay-total"><span>Total a pagar</span><strong>{formatCurrency(orderPreviouslyPaid > 0 ? totalToPay : total)}</strong></p>
+                <p className="pos-pay-total"><span>Total a pagar</span><strong>{formatCurrency(roundCurrency((orderPreviouslyPaid > 0 ? saleToPay : total) + bottleDepositDue))}</strong></p>
+                {bottleDepositDue > 0 && (
+                  <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
+                    Venda {formatCurrency(orderPreviouslyPaid > 0 ? saleToPay : total)} · Caução de cascos +{formatCurrency(bottleDepositDue)}
+                  </p>
+                )}
                 {orderPreviouslyPaid > 0 && (
                   <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
                     Total pedido: {formatCurrency(total)} · Pago anteriormente: {formatCurrency(orderPreviouslyPaid)}

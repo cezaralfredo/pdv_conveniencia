@@ -147,6 +147,8 @@ export default function ProductForm() {
   const [isActive,    setIsActive]    = useState(true);
   const [hideFromCatalog, setHideFromCatalog] = useState(false);
   const [beerType, setBeerType] = useState<string>('');
+  const [isReturnable, setIsReturnable] = useState(false);
+  const [bottleDepositInput, setBottleDepositInput] = useState('');
   const [minStockInput, setMinStockInput] = useState('0');
   const [boxQuantityInput, setBoxQuantityInput] = useState('1');
   const [boxTypeInput, setBoxTypeInput] = useState<'fardo' | 'caixa' | 'maço'>('fardo');
@@ -336,6 +338,8 @@ export default function ProductForm() {
     setIsActive(p.isActive !== false); // default true
     setHideFromCatalog(!!p.hideFromCatalog);
     setBeerType(p.beerType || '');
+    setIsReturnable(!!p.isReturnable);
+    setBottleDepositInput(p.bottleDeposit ? p.bottleDeposit.toFixed(2).replace('.', ',') : '');
     setMinStockInput(p.minStock ? String(p.minStock) : '0');
     setBoxQuantityInput(p.boxQuantity ? String(p.boxQuantity) : '1');
     setPricePerKgInput(p.pricePerKg ? p.pricePerKg.toFixed(2).replace('.', ',') : '');
@@ -674,6 +678,8 @@ export default function ProductForm() {
       isActive,
       hideFromCatalog,
       beerType: (beerType as any) || undefined,
+      isReturnable: !isKit && isReturnable,
+      bottleDeposit: !isKit && isReturnable ? (parseCurrency(bottleDepositInput) || 0) : 0,
       stock: isKit ? kitVirtualStock : finalStock,
       minStock: parseFloat(minStockInput.replace(',', '.')) || 0,
       barcode: barcode || undefined,
@@ -851,6 +857,36 @@ export default function ProductForm() {
             <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${!hideFromCatalog && isActive ? 'left-[22px]' : 'left-0.5'}`} />
           </button>
         </div>
+
+        {/* Garrafa retornável: o cliente que não traz o vazio fica devendo o casco */}
+        {!isKit && (
+          <div className="mt-3 rounded-2xl border border-[#e7e5df] bg-white px-4 py-3 space-y-3">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isReturnable}
+                onChange={e => setIsReturnable(e.target.checked)}
+                className="mt-0.5 h-5 w-5 accent-green-600"
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-extrabold text-zinc-900">Produto retornável (casco)</span>
+                <span className="block text-xs font-semibold text-stone-500">
+                  No PDV, o cliente informa quantos cascos trouxe; os que faltarem ficam pendentes no nome dele.
+                </span>
+              </span>
+            </label>
+            {isReturnable && (
+              <div className="max-w-[220px]">
+                <label className="text-[11px] font-extrabold text-stone-500 uppercase tracking-wider block mb-1">Caução por casco (R$)</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-bold pointer-events-none">R$</span>
+                  <Input value={bottleDepositInput} onChange={e => setBottleDepositInput(formatCurrencyInput(e.target.value))} placeholder="0,00" className="h-11 pl-9 text-base font-bold tabular-nums" />
+                </div>
+                <p className="text-xs mt-1 font-semibold text-stone-500">0,00 = sem caução (só controla os cascos).</p>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Seletor Tipo: Produto Individual vs Kit / Combo */}
         <div className="mt-3 flex items-center justify-between flex-wrap gap-3 p-3.5 bg-white rounded-2xl border border-[#e7e5df]">

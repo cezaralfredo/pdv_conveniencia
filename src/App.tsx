@@ -59,6 +59,7 @@ const GoodsReceipt = lazyPage(() => import('./pages/GoodsReceipt'));
 const StockLedger = lazyPage(() => import('./pages/StockLedger'));
 const Payables = lazyPage(() => import('./pages/Payables'));
 const EmployeeAdvances = lazyPage(() => import('./pages/EmployeeAdvances'));
+const Bottles = lazyPage(() => import('./pages/Bottles'));
 const Receivables = lazyPage(() => import('./pages/Receivables'));
 const CashFlowForecast = lazyPage(() => import('./pages/CashFlowForecast'));
 const PurchaseOrder = lazyPage(() => import('./pages/PurchaseOrder'));
@@ -228,6 +229,7 @@ export default function App() {
           <Route path="pedido-compra" element={<PrivateRoute permission="pedido_compra">{wrap(<Suspense fallback={<PageLoader />}><PurchaseOrder /></Suspense>)}</PrivateRoute>} />
           <Route path="clientes" element={<PrivateRoute permission="clientes">{wrap(<Suspense fallback={<PageLoader />}><Customers /></Suspense>)}</PrivateRoute>} />
           <Route path="pedidos" element={<PrivateRoute permission="pedidos">{wrap(<Suspense fallback={<PageLoader />}><Orders /></Suspense>)}</PrivateRoute>} />
+          <Route path="cascos" element={<PrivateRoute permission="pdv">{wrap(<Suspense fallback={<PageLoader />}><Bottles /></Suspense>)}</PrivateRoute>} />
           <Route path="caixa" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Cashier /></Suspense>)}</PrivateRoute>} />
           <Route path="contas-pagar" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Payables /></Suspense>)}</PrivateRoute>} />
           <Route path="contas-receber" element={<PrivateRoute permission="caixa">{wrap(<Suspense fallback={<PageLoader />}><Receivables /></Suspense>)}</PrivateRoute>} />

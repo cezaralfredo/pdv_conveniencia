@@ -137,6 +137,8 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
             // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
             ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
             ...(item.beerType !== undefined && { beerType: item.beerType || null }),
+            ...(item.isReturnable !== undefined && { isReturnable: !!item.isReturnable }),
+            ...(item.bottleDeposit !== undefined && { bottleDeposit: Math.max(0, safeParseFloat(item.bottleDeposit)) }),
             // Idem validade da oferta: quem salva sem os campos não apaga as datas
             ...(item.promoStart !== undefined && { promoStart: normalizePromoDate(item.promoStart) }),
             ...(item.promoEnd !== undefined && { promoEnd: normalizePromoDate(item.promoEnd) }),
@@ -431,6 +433,8 @@ export function registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalid
         // Só grava quando veio no payload — quem salva sem o campo não reexibe o produto
         ...(item.hideFromCatalog !== undefined && { hideFromCatalog: !!item.hideFromCatalog }),
         ...(item.beerType !== undefined && { beerType: item.beerType || null }),
+            ...(item.isReturnable !== undefined && { isReturnable: !!item.isReturnable }),
+            ...(item.bottleDeposit !== undefined && { bottleDeposit: Math.max(0, safeParseFloat(item.bottleDeposit)) }),
         // Idem validade da oferta: quem salva sem os campos não apaga as datas
         ...(item.promoStart !== undefined && { promoStart: normalizePromoDate(item.promoStart) }),
         ...(item.promoEnd !== undefined && { promoEnd: normalizePromoDate(item.promoEnd) }),

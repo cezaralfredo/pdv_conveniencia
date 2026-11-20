@@ -5,7 +5,7 @@ import {
   Wallet, TrendingDown, TrendingUp, Activity, Coffee, HandCoins,
   FileText, BarChart2,
   CreditCard, Settings as SettingsIcon, Shield,
-  Globe, Store, Server, ClipboardPlus, QrCode,
+  Globe, Store, Server, ClipboardPlus, QrCode, Wine,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Permission } from '@/store/data';
@@ -41,6 +41,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
       { id: 'pdv',      label: 'PDV',      path: '/painel/pdv',      icon: ShoppingCart, permission: 'pdv'     },
       { id: 'pedidos',  label: 'Pedidos',  path: '/painel/pedidos',  icon: ShoppingBag,  permission: 'pedidos' },
       { id: 'vendas',   label: 'Vendas',   path: '/painel/vendas',   icon: Receipt,      permission: 'vendas'  },
+      { id: 'cascos',   label: 'Cascos',   path: '/painel/cascos',   icon: Wine,         permission: 'pdv'     },
       { id: 'clientes', label: 'Clientes', path: '/painel/clientes', icon: Users,        permission: 'clientes'},
     ],
   },

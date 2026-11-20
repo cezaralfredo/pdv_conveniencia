@@ -249,6 +249,13 @@ export function OrderReceiptBody({
         })()}
       </div>
 
+      {order.notes && order.notes.trim() && (
+        <>
+          <SolidDivider spacing={3} />
+          <p className="text-[11px] font-bold whitespace-pre-wrap break-words">OBS: {order.notes.trim()}</p>
+        </>
+      )}
+
       {order.status === 'awaiting_confirmation' && (
         <div className="flex justify-center mt-3">
           <div style={{ transform: 'rotate(-22deg)', border: '3px solid black', borderRadius: '4px', padding: '2px 10px', display: 'inline-block', opacity: 0.75 }}>

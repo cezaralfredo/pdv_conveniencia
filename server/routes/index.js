@@ -19,6 +19,7 @@ import { registerCheckoutRoutes } from './checkout.routes.js';
 import { registerCashFlowRoutes } from './cashFlow.routes.js';
 import { registerSalesRoutes } from './sales.routes.js';
 import { registerCrudRoutes } from './crud.routes.js';
+import { registerBottleRoutes } from './bottles.routes.js';
 import { registerFinanceAccountsRoutes } from './financeAccounts.routes.js';
 import { registerEmployeeRoutes } from './employees.routes.js';
 import { registerPixRoutes } from './pix.routes.js';
@@ -45,6 +46,7 @@ export function registerApiRoutes(app, deps) {
   registerCheckoutRoutes(app, { prisma, io, getSyncCache });
   registerCashFlowRoutes(app, { prisma, io });
   registerSalesRoutes(app, { prisma, io });
+  registerBottleRoutes(app, { prisma, io });
   registerCrudRoutes(app, { prisma, io, emitPush });
   registerFinanceAccountsRoutes(app, { prisma, io });
   registerEmployeeRoutes(app, { prisma, io });

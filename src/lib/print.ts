@@ -595,6 +595,12 @@ export const buildReceiptLines = (data: {
   orderPreviouslyPaid?: number;
   /** Rótulo das formas pagas anteriormente */
   orderPreviousPaymentsLabel?: string;
+  /** Cascos que ficaram pendentes com o cliente */
+  pendingBottles?: number;
+  /** Caução cobrada pelos cascos (fora do total da venda) */
+  bottleDeposit?: number;
+  /** Observação da venda */
+  notes?: string;
 }): string[] => {
   const width = 32;
   const sep = '='.repeat(width);
@@ -628,7 +634,14 @@ export const buildReceiptLines = (data: {
   }
   lines.push(`${credit > 0 ? 'A PAGAR' : 'TOTAL'}: ${data.total.toFixed(2).replace('.', ',')}`);
 
-  const dueToPay = Math.max(0, data.total - (data.orderPreviouslyPaid || 0));
+  const deposit = data.bottleDeposit && data.bottleDeposit > 0 ? data.bottleDeposit : 0;
+  if (data.pendingBottles && data.pendingBottles > 0) {
+    lines.push(`CASCOS PENDENTES: ${data.pendingBottles}`);
+  }
+  if (deposit > 0) {
+    lines.push(`CAUCAO CASCOS: +${deposit.toFixed(2).replace('.', ',')}`);
+  }
+  const dueToPay = Math.max(0, data.total - (data.orderPreviouslyPaid || 0)) + deposit;
   if (data.orderPreviouslyPaid && data.orderPreviouslyPaid > 0) {
     const prevLbl = data.orderPreviousPaymentsLabel ? ` (${data.orderPreviousPaymentsLabel.toUpperCase().slice(0, 15)})` : '';
     lines.push(`PAGO ANTERIOR${prevLbl}: ${data.orderPreviouslyPaid.toFixed(2).replace('.', ',')}`);
@@ -645,6 +658,10 @@ export const buildReceiptLines = (data: {
   }
   if (data.creditBalance != null && (credit > 0 || data.creditBalance > 0)) {
     lines.push(`SALDO CREDITO: ${data.creditBalance.toFixed(2).replace('.', ',')}`);
+  }
+  if (data.notes && data.notes.trim()) {
+    const text = `OBS: ${data.notes.trim().replace(/\s+/g, ' ')}`.toUpperCase();
+    for (let i = 0; i < text.length && i < width * 6; i += width) lines.push(text.slice(i, i + width));
   }
 
   lines.push(sep);

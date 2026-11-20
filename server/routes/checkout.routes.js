@@ -9,7 +9,8 @@ import { assertOverridesAuthorized, OFFICIAL_PRICE_SELECT, DISCOUNT_THRESHOLD_SE
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { requireManagerApproval } from '../services/managerApproval.js';
 import { zodError, formatRecordWithItems } from '../utils/formatting.js';
-import { paymentToCashType } from '../../shared/paymentMethods.js';
+import { paymentToCashType, paymentBucket } from '../../shared/paymentMethods.js';
+import { depositTotal } from '../../shared/bottles.js';
 import { safeParseFloat } from '../utils/parsing.js';
 import { withSerializableRetry } from '../utils/dbRetry.js';
 import { expandItemsToStockDelta } from '../services/kits.js';
@@ -55,6 +56,20 @@ const CheckoutSchema = z.object({
   // e registra a divergência para conferência — ver passo 1.
   offline: z.boolean().optional(),
   offlineQueuedAt: z.string().max(40).optional(),
+  // Cascos que o cliente levou e não devolveu (ver shared/bottles.js). A
+  // caução por casco vem SEMPRE do produto no banco; do cliente só vale a
+  // decisão de cobrar (depositTotal > 0) e a forma de pagamento.
+  bottles: z.object({
+    loans: z.array(z.object({
+      productId: z.string().min(1),
+      productName: z.string().max(200).optional(),
+      quantity: z.number().int().positive().max(100000),
+      depositPerUnit: z.number().min(0).optional(),
+    })).max(200),
+    depositTotal: z.number().min(0).optional().default(0),
+    depositPaymentMethod: z.string().max(60).optional().nullable(),
+    notes: z.string().max(1000).optional().nullable(),
+  }).optional(),
 });
 
 export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
@@ -72,8 +87,14 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     // Um `stockChanges` enviado pelo cliente é descartado pelo schema: o
     // servidor deriva a baixa de estoque sozinho a partir de `sale.items` (F14).
     const { sale, cashFlowEntries } = parsed.data;
+    const bottles = parsed.data.bottles && parsed.data.bottles.loans.length > 0 ? parsed.data.bottles : null;
     const isOfflineSale = parsed.data.offline === true;
     const session = req.sessionData;
+
+    // Casco pendente fica no nome de alguém — sem cliente não há de quem cobrar.
+    if (bottles && !sale.customerId && !String(sale.customerName || '').trim()) {
+      return res.status(400).json({ error: 'Cascos pendentes exigem um cliente na venda.' });
+    }
 
     // Venda só gera ENTRADA no caixa. Uma "saída" junto com a venda baixaria o
     // dinheiro esperado na gaveta sem aprovação nenhuma (o PDV nunca manda saída
@@ -329,6 +350,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           operatorId:    session?.userId   || null,   // Sprint 3B: vínculo definitivo por userId
           source:        saleData.source || 'pos',
           date:          saleData.date ? new Date(saleData.date) : new Date(),
+          notes:         saleData.notes ? String(saleData.notes).trim().slice(0, 1000) || null : null,
         };
 
         // Recalculo server-side contra manipulação do frontend. Desconta
@@ -488,6 +510,65 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           });
         }
 
+        // 5.5. Cascos pendentes + caução (shared/bottles.js). Caução por casco
+        // lida do produto no banco; o total é recalculado aqui. A caução não
+        // entra no total da venda (não é receita): vira um lançamento de
+        // entrada próprio, contado como entrada avulsa no fechamento.
+        let bottleLoansCreated = 0;
+        let bottleDepositCharged = 0;
+        if (bottles) {
+          const bottleProducts = await tx.product.findMany({
+            where: { id: { in: [...new Set(bottles.loans.map(l => l.productId))] } },
+            select: { id: true, name: true, isReturnable: true, bottleDeposit: true },
+          });
+          const bottleById = new Map(bottleProducts.map(p => [p.id, p]));
+          const depositMethod = bottles.depositPaymentMethod || String(cleanSale.paymentMethod || '').split(' + ')[0] || 'Dinheiro';
+          // Caução "fiado" não entra no caixa — o casco fica pendente sem caução.
+          const charge = (bottles.depositTotal || 0) > 0 && paymentBucket(depositMethod) !== 'pagarDepois';
+          const loanRows = bottles.loans.map(l => {
+            const product = bottleById.get(l.productId);
+            if (!product || !product.isReturnable) throw new Error('Produto não é retornável: ' + (product?.name || l.productName || l.productId));
+            const lines = [{ productId: product.id, productName: product.name, quantity: l.quantity, depositPerUnit: Math.max(0, Number(product.bottleDeposit) || 0) }];
+            const total = charge ? depositTotal(lines) : 0;
+            return { ...lines[0], depositPerUnit: charge ? lines[0].depositPerUnit : 0, depositTotal: total };
+          });
+          bottleDepositCharged = Math.round(loanRows.reduce((s, r) => s + r.depositTotal, 0) * 100) / 100;
+          const customerLabel = cleanSale.customerName || 'cliente';
+          await tx.bottleLoan.createMany({
+            data: loanRows.map(r => ({
+              id: `${id}_bt_${crypto.randomBytes(6).toString('hex')}`,
+              customerId: cleanSale.customerId,
+              customerName: cleanSale.customerName,
+              saleId: id,
+              productId: r.productId,
+              productName: r.productName,
+              quantity: r.quantity,
+              depositPerUnit: r.depositPerUnit,
+              depositTotal: r.depositTotal,
+              depositPaymentMethod: r.depositTotal > 0 ? depositMethod : null,
+              notes: bottles.notes ? String(bottles.notes).trim() || null : null,
+              registerId: cleanSale.registerId,
+              operatorId: session?.userId || null,
+            })),
+          });
+          bottleLoansCreated = loanRows.length;
+          if (bottleDepositCharged > 0) {
+            await tx.cashFlow.create({
+              data: {
+                id:            `${id}_caucao`,
+                type:          'in',
+                amount:        bottleDepositCharged,
+                description:   `Caução de cascos - ${customerLabel}`,
+                registerId:    cleanSale.registerId,
+                operatorId:    session?.userId || null,
+                paymentMethod: depositMethod,
+                cashType:      paymentToCashType(depositMethod),
+                date:          cleanSale.date,
+              },
+            });
+          }
+        }
+
         // 6. Se a venda originou de um pedido (presale), marca como completed na mesma transação
         const presaleId = sale.presaleId ? sale.presaleId.toString() : null;
         if (presaleId) {
@@ -505,7 +586,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // Agora o sinal continua no caixa e na forma em que foi pago, e a venda
         // grava `prepaidAmount` — o caixa conta só total − prepaidAmount.
 
-        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0, appliedOverrides, stockChangesApplied, stockShortages };
+        return { id, total: cleanSale.total, presaleId, creditConsumed: isNewSale ? cleanSale.usedCredit : 0, appliedOverrides, stockChangesApplied, stockShortages, bottleLoansCreated, bottleDepositCharged };
       }, { isolationLevel: 'Serializable', timeout: 15000 }));
 
       // F1 — venda repetida (mesmo sale.id já processado antes): nenhum
@@ -527,7 +608,8 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
       auditLog({
         userId: session?.userId, username: session?.username,
         action: 'SALE_CREATED', entityType: 'sale', entityId: result.id,
-        newValue: { total: result.total, items: sale.items?.length, stockChanges: result.stockChangesApplied.length, creditConsumed: result.creditConsumed },
+        newValue: { total: result.total, items: sale.items?.length, stockChanges: result.stockChangesApplied.length, creditConsumed: result.creditConsumed,
+          ...(result.bottleLoansCreated > 0 ? { bottleLoans: result.bottleLoansCreated, bottleDeposit: result.bottleDepositCharged } : {}) },
         ...(isOfflineSale ? { meta: { offline: true, soldAt: sale.date || null, queuedAt: parsed.data.offlineQueuedAt || null } } : {}),
         ip: req.ip
       });
@@ -561,6 +643,7 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
       io.emit('data:changed', { model: 'cashFlow' });
       if (result.presaleId) io.emit('data:changed', { model: 'presale' });
       if (result.creditConsumed > 0) io.emit('data:changed', { model: 'customer' });
+      if (result.bottleLoansCreated > 0) io.emit('data:changed', { model: 'bottleLoan' });
 
       // Atualiza estoque no fast_shared cache em vez de limpar — outros terminais servem do cache atualizado
       // sem precisar recarregar todos os produtos do banco a cada venda. Usa
@@ -788,8 +871,46 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
           }
         }
 
+        // Cascos da venda: encerra os pendentes e devolve a caução dos que
+        // ainda não voltaram (sai do caixa aberto de quem cancela).
+        let depositRefunded = 0;
+        const openLoans = await tx.bottleLoan.findMany({ where: { saleId: id, status: 'open' } });
+        if (openLoans.length > 0) {
+          await tx.bottleLoan.updateMany({ where: { saleId: id, status: 'open' }, data: { status: 'cancelled', closedAt: new Date() } });
+          const refundByMethod = new Map();
+          for (const loan of openLoans) {
+            const amount = Math.round((Number(loan.depositPerUnit) || 0) * Math.max(0, loan.quantity - loan.returnedQty) * 100) / 100;
+            if (amount <= 0) continue;
+            const method = loan.depositPaymentMethod || 'Dinheiro';
+            refundByMethod.set(method, Math.round(((refundByMethod.get(method) || 0) + amount) * 100) / 100);
+          }
+          if (refundByMethod.size > 0) {
+            const openRegister = await tx.cashRegister.findFirst({
+              where: { operatorId: session?.userId || '__none__', status: 'open' },
+              select: { id: true },
+            });
+            const registerId = openRegister?.id || sale.registerId || null;
+            const who = openLoans[0].customerName || 'cliente';
+            for (const [method, amount] of refundByMethod) {
+              await tx.cashFlow.create({
+                data: {
+                  id: `cf_bottle_cancel_${id}_${crypto.randomBytes(6).toString('hex')}`,
+                  type: 'out',
+                  amount,
+                  description: `Devolução de caução - ${who} (venda cancelada)`,
+                  paymentMethod: method,
+                  cashType: paymentToCashType(method),
+                  registerId,
+                  operatorId: session?.userId || null,
+                },
+              });
+              depositRefunded += amount;
+            }
+          }
+        }
+
         await tx.sale.update({ where: { id }, data: { status: 'cancelled' } });
-        return { alreadyCancelled: false, restoredStock, creditRestored };
+        return { alreadyCancelled: false, restoredStock, creditRestored, depositRefunded };
       }, { isolationLevel: 'Serializable', timeout: 15000 }));
 
       if (!result.alreadyCancelled) {
