@@ -38,6 +38,14 @@ export function BottlesPanel(p: Props) {
     ? getCustomerPendingBottles(p.customerId || null, p.customerName)
     : 0;
   const totalBottles = p.lines.reduce((s, l) => s + l.quantity, 0);
+  // Recolhido por padrão: a maioria dos clientes traz os cascos. Abre sozinho
+  // quando já há pendência (ex.: pedido carregado de volta no PDV).
+  const [leftBottles, setLeftBottles] = useState(p.pendingCount > 0);
+  useEffect(() => { if (p.pendingCount > 0) setLeftBottles(true); }, [p.pendingCount]);
+  const toggleLeftBottles = (on: boolean) => {
+    setLeftBottles(on);
+    for (const l of p.lines) p.onBroughtChange(l.productId, on ? 0 : l.quantity);
+  };
   const hasDeposit = p.lines.some(l => l.depositPerUnit > 0);
 
   const card = dark
@@ -64,9 +72,13 @@ export function BottlesPanel(p: Props) {
               <Wine className={`w-4 h-4 ${dark ? 'text-amber-300' : 'text-amber-600'}`} />
               <span className="text-xs font-black uppercase tracking-wider">Cascos</span>
             </div>
-            <span className={`text-xs font-bold ${muted}`}>{totalBottles} na venda</span>
+            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <span className={muted}>{totalBottles} na venda · deixou cascos?</span>
+              <input type="checkbox" checked={leftBottles} onChange={e => toggleLeftBottles(e.target.checked)} className="h-4 w-4 accent-amber-500" aria-label="Cliente deixou cascos pendentes" />
+            </label>
           </div>
 
+          {leftBottles && (<>
           <div className="mt-2 space-y-1.5">
             {p.lines.map(line => {
               const raw = p.brought[line.productId];
@@ -136,6 +148,7 @@ export function BottlesPanel(p: Props) {
               />
             </div>
           )}
+          </>)}
         </div>
       )}
 
