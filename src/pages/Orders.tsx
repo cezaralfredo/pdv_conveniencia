@@ -14,6 +14,7 @@ const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').th
 import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
 import { OrderReceiptBody, useOrderShare } from '@/components/OrderShare';
+import { parseBottlesInfo } from '@shared/bottles.js';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
 import { isOpenOrderStatus } from '@shared/orders.js';
@@ -536,6 +537,7 @@ export default function Orders() {
                   : order.status === 'preparing' ? { label: 'Preparando', cls: 'is-orange', Icon: ChefHat }
                   : order.status === 'dispatched' ? { label: 'Despachado', cls: 'is-purple', Icon: Truck }
                   : null;
+                const bottles = parseBottlesInfo(order.bottlesInfo);
                 return (
                   <article key={order.id} className="od-card">
                     <div className="od-top">
@@ -546,6 +548,12 @@ export default function Orders() {
                       {/* Selo de origem: só para as origens conhecidas */}
                       {source && <span className={`pg-tag ${source.cls}`}>{source.label}</span>}
                       {status && <span className={`pg-tag ${status.cls}`}><status.Icon className="w-3.5 h-3.5" />{status.label}</span>}
+                      {bottles && (
+                        <span className="pg-tag is-orange">
+                          {bottles.pendingCount} {bottles.pendingCount === 1 ? 'casco' : 'cascos'}
+                          {bottles.depositTotal > 0 ? ` · caução ${formatCurrency(bottles.depositTotal)}` : ''}
+                        </span>
+                      )}
                     </div>
 
                     <div className="od-mid">

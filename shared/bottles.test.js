@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { returnableLines, pendingBottles, depositTotal, refundFor, bottleCount, loanPending } from './bottles.js';
+import { returnableLines, pendingBottles, depositTotal, refundFor, bottleCount, loanPending, buildBottlesInfo, parseBottlesInfo, broughtFromBottlesInfo } from './bottles.js';
 
 const products = new Map([
   ['skol', { id: 'skol', name: 'Skol Retornável 300ml', isReturnable: true, bottleDeposit: 1.5 }],
@@ -57,4 +57,32 @@ test('refundFor devolve só o que ainda está pendente', () => {
   assert.equal(refundFor(loan, 10), 4.5);
   assert.equal(refundFor({ quantity: 5, depositPerUnit: 0 }, 5), 0);
   assert.equal(refundFor(loan, -1), 0);
+});
+
+test('buildBottlesInfo/parseBottlesInfo guardam os cascos pendentes do pedido e voltam pro PDV', () => {
+  const lines = returnableLines([
+    { productId: 'skol', quantity: 12 },
+    { productId: 'brahma', quantity: 2 },
+  ], products);
+  assert.equal(buildBottlesInfo(lines, {}), null); // sem marcar nada = trouxe todos
+
+  const info = buildBottlesInfo(lines, { skol: 2, brahma: 0 }, { chargeDeposit: true, notes: '  volta sábado ' });
+  assert.equal(info?.pendingCount, 12);
+  assert.equal(info?.depositTotal, 15); // 10 × 1,50 (Brahma sem caução)
+  assert.equal(info?.notes, 'volta sábado');
+  assert.deepEqual(info?.lines.map(l => [l.productId, l.quantity, l.pending]), [['skol', 12, 10], ['brahma', 2, 2]]);
+
+  // Caução desligada (ou fiado): cascos pendentes, caução zero
+  assert.equal(buildBottlesInfo(lines, { skol: 2 }, { chargeDeposit: false })?.depositTotal, 0);
+  assert.equal(buildBottlesInfo(lines, { skol: 2 }, { depositBlocked: true })?.depositTotal, 0);
+
+  // Ida e volta pelo banco (string JSON) e restauração do "Trouxe"
+  const parsed = parseBottlesInfo(JSON.stringify(info));
+  assert.deepEqual(parsed, info);
+  assert.deepEqual(broughtFromBottlesInfo(parsed), { skol: 2, brahma: 0 });
+
+  // Lixo / sem pendência / caução maior que o possível
+  assert.equal(parseBottlesInfo('não é json'), null);
+  assert.equal(parseBottlesInfo({ lines: [{ productId: 'skol', quantity: 3, pending: 0 }] }), null);
+  assert.equal(parseBottlesInfo({ lines: [{ productId: 'skol', quantity: 3, pending: 9, depositPerUnit: 1 }], depositTotal: 999 })?.depositTotal, 3);
 });

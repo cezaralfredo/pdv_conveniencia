@@ -652,6 +652,9 @@ export async function applyMigrations(prisma) {
     // ── Pedido: estoque já reservado? (null = regra antiga pela origem) ─────
     await prisma.$executeRawUnsafe(`ALTER TABLE "Presale" ADD COLUMN IF NOT EXISTS "stockReserved" BOOLEAN`)
       .catch(err => console.warn('⚠️ Presale.stockReserved:', err.message));
+    // ── Pedido: cascos pendentes/caução combinados ao salvar (JSON) ─────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Presale" ADD COLUMN IF NOT EXISTS "bottlesInfo" TEXT`)
+      .catch(err => console.warn('⚠️ Presale.bottlesInfo:', err.message));
 
     // ── Pix recebidos lidos das notificações do app do banco (celular) ──────
     await prisma.$executeRawUnsafe(`

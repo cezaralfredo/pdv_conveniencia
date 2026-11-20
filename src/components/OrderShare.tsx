@@ -8,6 +8,7 @@ import { Order, Customer, CompanySettings, getCompanySettings, getCustomers, get
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPrice } from '@/lib/utils';
 import { isNativeApp, canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 import { getElectronAPI } from '@/lib/electronBridge';
+import { parseBottlesInfo } from '@shared/bottles.js';
 
 // Comprovante de pedido + "copiar imagem pro WhatsApp", compartilhado entre a
 // tela de Pedidos e o PDV. Antes vivia só dentro de Orders.tsx.
@@ -248,6 +249,43 @@ export function OrderReceiptBody({
           );
         })()}
       </div>
+
+      {/* Cascos combinados ao salvar o pedido. A caução não faz parte do
+          TOTAL PEDIDO: é devolvida quando o cliente traz os cascos. */}
+      {(() => {
+        const bottles = parseBottlesInfo(order.bottlesInfo);
+        if (!bottles) return null;
+        return (
+          <>
+            <SolidDivider spacing={3} />
+            <div className="text-[11px] font-bold">
+              <div className="flex justify-between">
+                <span>CASCOS PENDENTES:</span>
+                <span>{bottles.pendingCount}</span>
+              </div>
+              {bottles.lines.length > 1 && bottles.lines.map(l => (
+                <div key={l.productId} className="flex justify-between" style={{ paddingLeft: '8px' }}>
+                  <span className="uppercase break-words" style={{ paddingRight: '4px' }}>{l.productName}</span>
+                  <span>{l.pending}</span>
+                </div>
+              ))}
+              {bottles.depositTotal > 0 && (
+                <>
+                  <div className="flex justify-between">
+                    <span>CAUÇÃO (devolvível):</span>
+                    <span>{formatCurrency(bottles.depositTotal)}</span>
+                  </div>
+                  <div className="flex justify-between font-black text-[12px]">
+                    <span>TOTAL COM CAUÇÃO:</span>
+                    <span>{formatCurrency(order.total + bottles.depositTotal)}</span>
+                  </div>
+                </>
+              )}
+              {bottles.notes && <p className="whitespace-pre-wrap break-words">CASCOS OBS: {bottles.notes}</p>}
+            </div>
+          </>
+        );
+      })()}
 
       {order.notes && order.notes.trim() && (
         <>

@@ -201,6 +201,8 @@ export type Order = {
   createdBy?: string;
   /** Observação do pedido (volta pro PDV quando o pedido é carregado) */
   notes?: string | null;
+  /** Cascos pendentes/caução combinados ao salvar (JSON — ler com parseBottlesInfo de @shared/bottles.js) */
+  bottlesInfo?: string | null;
 };
 
 

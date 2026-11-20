@@ -175,6 +175,9 @@ model Presale {
   payments        Json?
   pinned          Boolean  @default(false)
   notes           String?
+  // Cascos pendentes/caução combinados ao salvar o pedido (JSON — ver
+  // parseBottlesInfo em shared/bottles.js). Os BottleLoan só nascem ao finalizar.
+  bottlesInfo     String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

@@ -1,3 +1,5 @@
+import { parseBottlesInfo } from '../../shared/bottles.js';
+
 // stripImageUrl: quando true, omite imageUrl dos itens no payload (Fase 3B — sync only).
 // O campo continua salvo no banco; o frontend resolve via productId → state.products.
 export const formatRecordWithItems = (record, { stripImageUrl = false } = {}) => {
@@ -66,6 +68,10 @@ export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
   }
   if (cleanItem.notes !== undefined) {
     cleanItem.notes = cleanItem.notes == null ? null : (String(cleanItem.notes).trim().slice(0, 1000) || null);
+  }
+  if (cleanItem.bottlesInfo !== undefined) {
+    const info = parseBottlesInfo(cleanItem.bottlesInfo);
+    cleanItem.bottlesInfo = info ? JSON.stringify(info) : null;
   }
   if (cleanItem.orderNumber !== undefined) {
     cleanItem.orderNumber = cleanItem.orderNumber == null ? null : parseInt(cleanItem.orderNumber, 10);

@@ -15,7 +15,7 @@ import { PosOrdersDrawer } from '@/components/PosOrdersDrawer';
 import { loadHistoricalData } from '@/store/data';
 import { isOpenOrderStatus, orderReservesStock } from '@shared/orders.js';
 import { isCardMethod } from '@shared/paymentMethods.js';
-import { returnableLines, pendingBottles, bottleCount, depositTotal } from '@shared/bottles.js';
+import { returnableLines, pendingBottles, bottleCount, depositTotal, buildBottlesInfo, parseBottlesInfo, broughtFromBottlesInfo } from '@shared/bottles.js';
 import { BottlesPanel } from '@/components/BottlesPanel';
 import { computeCardFee, extractCardFeeFromGross, getCardFeeRateInfo, isCigaretteProduct, type CardBrandId } from '@shared/cardFee.js';
 
@@ -628,9 +628,12 @@ export default function POS() {
     setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
     setEditingOrderId(order.id);
     setSaleNotes(order.notes || '');
-    setBottleBrought({});
-    setChargeBottleDeposit(null);
-    setBottleNotes('');
+    // Cascos combinados ao salvar o pedido: volta o "Trouxe", a caução e a
+    // observação — ao finalizar, o checkout grava os BottleLoan como sempre.
+    const savedBottles = parseBottlesInfo(order.bottlesInfo);
+    setBottleBrought(broughtFromBottlesInfo(savedBottles));
+    setChargeBottleDeposit(savedBottles ? savedBottles.chargeDeposit : null);
+    setBottleNotes(savedBottles?.notes || '');
     // Pré-seleciona a forma combinada no pedido — no cartão, a taxa é
     // recalculada sobre o total e bate com o valor salvo no pedido.
     // Se o pedido já tinha valor recebido/troco anotado (pré-finalização ou
@@ -2360,6 +2363,8 @@ export default function POS() {
         status: 'awaiting_confirmation',
         stockReserved: true,
         notes: saleNotes.trim() || null,
+        // Pré-finalização não aceita casco pendente (checado acima)
+        bottlesInfo: null,
         ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
         ...(isSplitPayment ? (() => {
           // Mesma convenção da Sale: se a 1ª forma é Dinheiro com excedente, grava o líquido (sem o troco)
@@ -2405,6 +2410,10 @@ export default function POS() {
     // estoque baixava 2x
     if (cart.length === 0 || isCheckoutProcessing || saveOrderLockRef.current) return;
     if (isOfflineNow()) { showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000); return; }
+    if (pendingBottleCount > 0 && !selectedCustomer && !customerName.trim()) {
+      showAlert(`Ficaram ${pendingBottleCount} casco(s) pendente(s). Selecione ou digite o nome do cliente antes de salvar o pedido.`, 6000);
+      return;
+    }
 
     // Taxa de cartão do pedido quando a forma combinada é débito/crédito
     const orderMachineFee = orderPayMethod === 'Débito' || orderPayMethod === 'Crédito'
@@ -2503,8 +2512,13 @@ export default function POS() {
       ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
       status: 'pending',
       stockReserved: true,
-      // Cascos só são registrados quando o pedido é finalizado no PDV
       notes: saleNotes.trim() || null,
+      // Cascos: só o combinado (comprovante + reabrir no PDV). Os BottleLoan
+      // são registrados quando o pedido é finalizado no PDV.
+      bottlesInfo: (() => {
+        const info = buildBottlesInfo(bottleLines, bottleBrought, { chargeDeposit, depositBlocked: isFiado, notes: bottleNotes });
+        return info ? JSON.stringify(info) : null;
+      })(),
     };
 
     if (selectedCustomer) {

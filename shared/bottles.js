@@ -81,6 +81,99 @@ export const bottleCount = (lines) => (lines || []).reduce((s, l) => s + toBottl
 export const depositTotal = (pendingLines) =>
   round2((pendingLines || []).reduce((s, l) => s + toBottles(l.quantity) * (Number(l.depositPerUnit) || 0), 0));
 
+/**
+ * @typedef {{ productId: string, productName: string, quantity: number, pending: number, depositPerUnit: number }} BottlesInfoLine
+ * @typedef {{ lines: BottlesInfoLine[], pendingCount: number, depositTotal: number,
+ *   chargeDeposit: boolean, notes: string|null }} BottlesInfo
+ */
+
+/**
+ * Cascos combinados ao salvar um pedido (Presale.bottlesInfo). Os BottleLoan
+ * só são gravados quando o pedido é finalizado no PDV; isto guarda o que foi
+ * combinado pro comprovante e pra restaurar o card "Cascos" ao reabrir.
+ * Volta null quando não há casco pendente.
+ * @param {BottleLine[]} lines  linhas vendidas (returnableLines)
+ * @param {Record<string, number>} broughtByProduct
+ * @param {{ chargeDeposit?: boolean, depositBlocked?: boolean, notes?: string|null }} [opts]
+ * @returns {BottlesInfo|null}
+ */
+export const buildBottlesInfo = (lines, broughtByProduct, opts = {}) => {
+  const pending = pendingBottles(lines, broughtByProduct);
+  if (pending.length === 0) return null;
+  const chargeDeposit = opts.chargeDeposit !== false;
+  const pendingById = new Map(pending.map(l => [l.productId, l.quantity]));
+  const notes = String(opts.notes || '').trim() || null;
+  return {
+    lines: (lines || [])
+      .filter(l => pendingById.has(l.productId))
+      .map(l => ({
+        productId: l.productId,
+        productName: l.productName,
+        quantity: toBottles(l.quantity),
+        pending: pendingById.get(l.productId) || 0,
+        depositPerUnit: Math.max(0, round2(Number(l.depositPerUnit) || 0)),
+      })),
+    pendingCount: bottleCount(pending),
+    depositTotal: chargeDeposit && !opts.depositBlocked ? depositTotal(pending) : 0,
+    chargeDeposit,
+    notes,
+  };
+};
+
+/**
+ * Lê/normaliza o bottlesInfo de um pedido (string JSON ou objeto). Volta null
+ * se vazio, inválido ou sem casco pendente.
+ * @param {unknown} raw
+ * @returns {BottlesInfo|null}
+ */
+export const parseBottlesInfo = (raw) => {
+  let v = raw;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch { return null; }
+  }
+  if (!v || typeof v !== 'object') return null;
+  const obj = /** @type {Record<string, any>} */ (v);
+  /** @type {BottlesInfoLine[]} */
+  const lines = (Array.isArray(obj.lines) ? obj.lines : [])
+    .filter((/** @type {any} */ l) => l && typeof l === 'object' && l.productId)
+    .slice(0, 100)
+    .map((/** @type {any} */ l) => {
+      const quantity = toBottles(l.quantity);
+      return {
+        productId: String(l.productId),
+        productName: String(l.productName || '').slice(0, 200),
+        quantity,
+        pending: Math.min(quantity, toBottles(l.pending)),
+        depositPerUnit: Math.max(0, round2(Number(l.depositPerUnit) || 0)),
+      };
+    })
+    .filter((/** @type {BottlesInfoLine} */ l) => l.pending > 0);
+  const pendingCount = lines.reduce((s, l) => s + l.pending, 0);
+  if (pendingCount <= 0) return null;
+  const chargeDeposit = obj.chargeDeposit !== false;
+  const maxDeposit = round2(lines.reduce((s, l) => s + l.pending * l.depositPerUnit, 0));
+  return {
+    lines,
+    pendingCount,
+    depositTotal: chargeDeposit ? Math.min(maxDeposit, Math.max(0, round2(Number(obj.depositTotal) || 0))) : 0,
+    chargeDeposit,
+    notes: obj.notes ? String(obj.notes).trim().slice(0, 500) || null : null,
+  };
+};
+
+/**
+ * Inverso de buildBottlesInfo: quantos cascos o cliente "trouxe" por produto,
+ * pra restaurar o card "Cascos" ao carregar o pedido no PDV.
+ * @param {BottlesInfo|null} info
+ * @returns {Record<string, number>}
+ */
+export const broughtFromBottlesInfo = (info) => {
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const l of info?.lines || []) out[l.productId] = Math.max(0, l.quantity - l.pending);
+  return out;
+};
+
 /** Cascos ainda na rua de um empréstimo. @param {LoanLike} loan */
 export const loanPending = (loan) => Math.max(0, toBottles(loan.quantity) - toBottles(loan.returnedQty));
 
