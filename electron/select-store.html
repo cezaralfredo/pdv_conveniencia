@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geladão Sul — Selecionar Loja</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #09090b;
+      color: #fafafa;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      gap: 40px;
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+
+    .header {
+      text-align: center;
+    }
+
+    .logo {
+      font-size: 48px;
+      margin-bottom: 12px;
+    }
+
+    .title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #fafafa;
+      letter-spacing: -0.3px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #71717a;
+      margin-top: 4px;
+    }
+
+    .stores {
+      display: flex;
+      gap: 16px;
+      -webkit-app-region: no-drag;
+    }
+
+    .store-card {
+      background: #18181b;
+      border: 1.5px solid #27272a;
+      border-radius: 16px;
+      padding: 28px 36px;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+      min-width: 180px;
+      outline: none;
+    }
+
+    .store-card:hover {
+      border-color: #f59e0b;
+      background: #1c1917;
+      transform: translateY(-3px);
+    }
+
+    .store-card:active {
+      transform: translateY(-1px);
+    }
+
+    .store-icon {
+      font-size: 42px;
+      line-height: 1;
+      margin-bottom: 14px;
+    }
+
+    .store-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fafafa;
+      margin-bottom: 6px;
+    }
+
+    .store-url {
+      font-size: 11px;
+      color: #52525b;
+    }
+
+    .loading {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      color: #a1a1aa;
+      font-size: 14px;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid #27272a;
+      border-top-color: #f59e0b;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">🍦</div>
+    <div class="title">Geladão Sul</div>
+    <div class="subtitle">Selecione a loja para conectar</div>
+  </div>
+
+  <div class="stores" id="stores"></div>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <span>Conectando...</span>
+  </div>
+
+  <script>
+    const stores = window.__STORES__ || [
+      { id: 'geladaosul', name: 'Geladão Sul', url: 'https://geladaosul.com.br/painel', icon: '🍦' },
+    ];
+
+    const container = document.getElementById('stores');
+    const loading   = document.getElementById('loading');
+
+    stores.forEach(store => {
+      const card = document.createElement('div');
+      card.className = 'store-card';
+      card.tabIndex = 0;
+      card.innerHTML = `
+        <div class="store-icon">${store.icon}</div>
+        <div class="store-name">${store.name}</div>
+        <div class="store-url">${store.url.replace('https://', '')}</div>
+      `;
+      const select = () => {
+        container.style.display = 'none';
+        loading.style.display = 'flex';
+        if (window.electronSelectStore) {
+          window.electronSelectStore(store.url);
+        }
+      };
+      card.onclick = select;
+      card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') select(); };
+      container.appendChild(card);
+    });
+  </script>
+</body>
+</html>
