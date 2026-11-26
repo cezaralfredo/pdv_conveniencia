@@ -2773,11 +2773,11 @@ export default function POS() {
 
           <div className="border-t border-black mt-1 pt-1">
             <div className="flex font-bold text-[11px] border-b border-black pb-1">
-              <span className="w-[15%]">CÓD</span>
-              <span className="w-[38%]">DESCRIÇÃO</span>
-              <span className="w-[12%] text-center">QT</span>
-              <span className="w-[15%] text-right">UN</span>
-              <span className="w-[20%] text-right">TOTAL</span>
+              <span className="w-[10%]">CÓD</span>
+              <span className="w-[34%]">DESCRIÇÃO</span>
+              <span className="w-[13%] text-center">QT</span>
+              <span className="w-[20%] text-right">UN</span>
+              <span className="w-[23%] text-right">TOTAL</span>
             </div>
           </div>
 
@@ -2789,11 +2789,11 @@ export default function POS() {
               return a.name.localeCompare(b.name);
             }).map((item, idx) => (
               <div key={idx} className="flex items-start py-1 border-b border-dashed border-black text-[11px] font-bold">
-                <span className="w-[15%] break-all pr-1">{item.code ?? '---'}</span>
-                <span className="w-[38%] uppercase break-words pr-1">{formatProductDisplay(item.name || (item as any).productName || '', item.unit, item.boxQuantity)}</span>
-                <span className="w-[12%] text-center">{getItemQuantityLabel(item)}</span>
-                <span className="w-[15%] text-right">{getItemUnitPriceLabel(item)}</span>
-                <span className="w-[20%] text-right font-black">{getItemLineTotal(item).toFixed(2).replace('.', ',')}</span>
+                <span className="w-[10%] break-all pr-1">{item.code ?? '---'}</span>
+                <span className="w-[34%] uppercase break-words pr-1">{formatProductDisplay(item.name || (item as any).productName || '', item.unit, item.boxQuantity)}</span>
+                <span className="w-[13%] text-center">{getItemQuantityLabel(item)}</span>
+                <span className="w-[20%] text-right whitespace-nowrap">R$ {getItemUnitPriceLabel(item)}</span>
+                <span className="w-[23%] text-right whitespace-nowrap font-black">R$ {getItemLineTotal(item).toFixed(2).replace('.', ',')}</span>
               </div>
             ))}
           </div>

@@ -115,7 +115,7 @@ export function OrderReceiptBody({
           ver comentário de SolidDivider sobre por que não há linhas. */}
       <SolidDivider spacing={2} />
       <div style={{ fontSize: '11px', fontWeight: 'bold' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '10% 38% 14% 18% 20%', padding: '1px 0 4px', backgroundColor: '#e5e5e5' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '9% 34% 13% 20% 24%', padding: '1px 0 4px', backgroundColor: '#e5e5e5' }}>
           <div style={{ textAlign: 'left' }}>CÓD</div>
           <div style={{ textAlign: 'left' }}>DESCRIÇÃO</div>
           <div style={{ textAlign: 'center' }}>QT</div>
@@ -127,13 +127,13 @@ export function OrderReceiptBody({
           return (
             <div
               key={idx}
-              style={{ display: 'grid', gridTemplateColumns: '10% 38% 14% 18% 20%', alignItems: 'center', padding: '1px 0 4px', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
+              style={{ display: 'grid', gridTemplateColumns: '9% 34% 13% 20% 24%', alignItems: 'center', padding: '1px 0 4px', backgroundColor: idx % 2 === 1 ? '#f0f0f0' : 'transparent' }}
             >
               <div style={{ textAlign: 'left', paddingRight: '2px', wordBreak: 'break-all' }}>{item.code || '---'}</div>
               <div style={{ textAlign: 'left', padding: '0 2px', wordBreak: 'break-word', textTransform: 'uppercase' }}>{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</div>
               <div style={{ textAlign: 'center', padding: '0 2px' }}>{getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}</div>
-              <div style={{ textAlign: 'right', padding: '0 2px' }}>{getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2).replace('.', ',')}</div>
-              <div style={{ textAlign: 'right', paddingLeft: '2px', fontWeight: 900 }}>{(item.price * item.quantity).toFixed(2).replace('.', ',')}</div>
+              <div style={{ textAlign: 'right', padding: '0 2px', whiteSpace: 'nowrap' }}>R$ {getDisplayPrice(item.price, item.quantity, item.boxQuantity, item.isBox).toFixed(2).replace('.', ',')}</div>
+              <div style={{ textAlign: 'right', paddingLeft: '2px', fontWeight: 900, whiteSpace: 'nowrap' }}>R$ {(item.price * item.quantity).toFixed(2).replace('.', ',')}</div>
             </div>
           );
         })}
