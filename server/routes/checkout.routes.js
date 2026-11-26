@@ -71,6 +71,13 @@ const CheckoutSchema = z.object({
     depositPaymentMethod: z.string().max(60).optional().nullable(),
     notes: z.string().max(1000).optional().nullable(),
   }).optional(),
+  // Pedido que o cliente JÁ PAGOU ANTES (e ninguém deu baixa): vira venda e
+  // baixa o estoque, mas não entra nada no caixa de hoje. Exige senha do
+  // gerente (token de aprovação, conferido aqui) e só vale para pedido.
+  paidBefore: z.object({
+    method: z.string().min(1).max(60),
+    managerApprovalToken: z.string().max(200).optional(),
+  }).optional(),
 });
 
 export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
@@ -91,6 +98,14 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
     const bottles = parsed.data.bottles && parsed.data.bottles.loans.length > 0 ? parsed.data.bottles : null;
     const isOfflineSale = parsed.data.offline === true;
     const session = req.sessionData;
+    const paidBefore = parsed.data.paidBefore || null;
+
+    if (paidBefore) {
+      if (!sale.presaleId) return res.status(400).json({ error: '"Já foi pago antes" só vale para pedido.' });
+      if (isOfflineSale) return res.status(400).json({ error: '"Já foi pago antes" precisa de internet.' });
+      if (cashFlowEntries.length > 0) return res.status(400).json({ error: 'Pedido pago antes não lança entrada no caixa.' });
+      if ((Number(bottles?.depositTotal) || 0) > 0) return res.status(400).json({ error: 'Pedido pago antes não pode cobrar caução agora.' });
+    }
 
     // Casco pendente fica no nome de alguém — sem cliente não há de quem cobrar.
     if (bottles && !sale.customerId && !String(sale.customerName || '').trim()) {
@@ -383,6 +398,21 @@ export function registerCheckoutRoutes(app, { prisma, io, getSyncCache }) {
         // final. Limitado ao total (sinal maior que a venda não vira negativo).
         const prepaid = Math.round(priorOrderPayments.reduce((a, f) => a + (Number(f.amount) || 0), 0) * 100) / 100;
         cleanSale.prepaidAmount = Math.min(prepaid, Math.max(0, cleanSale.total));
+
+        // Pago antes: o valor inteiro conta como já recebido (o caixa de hoje
+        // soma total − prepaidAmount = 0). Sem taxa de cartão nem troco.
+        if (paidBefore) {
+          await requireManagerApproval(tx, { userId: session?.userId, token: paidBefore.managerApprovalToken, entityId: id });
+          cleanSale.cardFee = 0;
+          cleanSale.cardMachineFee = 0;
+          cleanSale.amountReceived = null;
+          cleanSale.splitAmount1 = null;
+          cleanSale.splitAmount2 = null;
+          cleanSale.paymentMethod = String(paidBefore.method).slice(0, 60);
+          cleanSale.prepaidAmount = Math.max(0, cleanSale.total);
+          const mark = `Pago antes (${cleanSale.paymentMethod}) — não entrou no caixa do dia`;
+          cleanSale.notes = cleanSale.notes ? `${mark}\n${cleanSale.notes}`.slice(0, 1000) : mark;
+        }
 
         // 2.6. Sprint 1 da auditoria do PDV — Correção 3: desconto acima do
         // limite configurado ou item com preço fora da camada oficial exige

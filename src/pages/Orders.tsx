@@ -121,6 +121,7 @@ function CancelledOrdersList({ search }: { search: string }) {
 export default function Orders() {
   const [tab, setTab] = useState<'open' | 'cancelled'>('open');
   // Aba "Cancelados" só para administrador e gerente (o servidor também barra)
+  // Admin/gerente logado: vê cancelados e dá baixa em "já pago" sem senha
   const canSeeCancelled = isManagerialRole(getCurrentUser()?.roleId || '');
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -142,6 +143,10 @@ export default function Orders() {
   const receivingPaymentRef = useRef(false);
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
+  // "Já pago": pedido que o cliente pagou antes e ninguém deu baixa
+  const [paidBeforeOrder, setPaidBeforeOrder] = useState<Order | null>(null);
+  const [paidBeforeMethod, setPaidBeforeMethod] = useState('Pix');
+  const [isPaidBeforeAuthOpen, setIsPaidBeforeAuthOpen] = useState(false);
   const [dataLoading, setDataLoading] = useState(() => !isOrdersLoaded());
 
   useEffect(() => {
@@ -441,6 +446,55 @@ export default function Orders() {
     }
   };
 
+  // Pedido que o cliente JÁ PAGOU ANTES: vira venda e baixa o estoque, mas
+  // nada entra no caixa de hoje (o servidor grava o valor inteiro como já
+  // recebido e confere o token da senha do gerente — ver checkout.routes).
+  const finalizePaidBefore = async (order: Order, method: string, managerApprovalToken?: string) => {
+    if (confirmingOrderId) return;
+    setConfirmingOrderId(order.id);
+    try {
+      const cardFee = Number(order.cardFee) || 0;
+      const sale: Sale = {
+        id: generateId(),
+        date: new Date().toISOString(),
+        items: order.items,
+        // Sem taxa de cartão: nada passa na maquininha agora
+        total: roundCurrency(Math.max(0, order.total - cardFee)),
+        paymentMethod: method as Sale['paymentMethod'],
+        deliveryFee: order.deliveryFee,
+        discount: order.discount,
+        usedCredit: order.usedCredit,
+        registerId: getCurrentRegister()?.id,
+        customerId: order.customerId,
+        customerName: order.customerName,
+        deliveryAddress: order.customerAddress,
+        presaleId: order.id,
+        notes: order.notes || undefined,
+      } as any;
+      // Cascos combinados no pedido continuam pendentes no nome do cliente
+      // (sem caução — não há cobrança agora).
+      const bottles = parseBottlesInfo(order.bottlesInfo);
+      const pendingLines = (bottles?.lines || []).filter(l => l.pending > 0);
+      const hasCustomer = !!order.customerId || !!String(order.customerName || '').trim();
+      const bottlesPayload = pendingLines.length > 0 && hasCustomer ? {
+        loans: pendingLines.map(l => ({ productId: l.productId, productName: l.productName, quantity: l.pending, depositPerUnit: 0 })),
+        depositTotal: 0,
+        depositPaymentMethod: null,
+        notes: bottles?.notes || null,
+      } : undefined;
+
+      const result = await submitCheckout(sale, [], [], bottlesPayload, { method, managerApprovalToken });
+      if (!result.ok) {
+        toast.error(result.error || 'Erro ao dar baixa no pedido.');
+        return;
+      }
+      setOrders(prev => prev.filter(o => o.id !== order.id));
+      toast.success(`Pedido #${getOrderNumber(order)} concluído como pago antes (${method}). Não entrou no caixa de hoje.`);
+    } finally {
+      setConfirmingOrderId(null);
+    }
+  };
+
   // Desfaz uma pré-finalização feita por engano: volta o pedido para 'pending'
   // e apaga os dados de pagamento (troco/maquininha). Os itens e o estoque já
   // baixado NÃO são mexidos — só o pagamento é removido.
@@ -650,6 +704,16 @@ export default function Orders() {
                         </button>
                       )}
                     </div>
+                    {(order.status === 'pending' || order.status === 'dispatched') && (
+                      <button
+                        type="button"
+                        className="-mt-1 self-start text-[12.5px] font-bold text-zinc-500 hover:text-zinc-900 underline underline-offset-2 disabled:opacity-50"
+                        disabled={confirmingOrderId === order.id}
+                        onClick={() => { setPaidBeforeMethod('Pix'); setPaidBeforeOrder(order); }}
+                      >
+                        {confirmingOrderId === order.id ? 'Dando baixa...' : 'Cliente já pagou antes? Dar baixa sem entrar no caixa'}
+                      </button>
+                    )}
                   </article>
                 );
               })}
@@ -1085,6 +1149,80 @@ export default function Orders() {
           message="Vendedores não podem cancelar pedidos sem autorização."
           actionLabel="Cancelar Pedido"
           actionDetails={orderToCancel ? `Cancelamento do pedido #${getOrderNumber(orders.find(o => o.id === orderToCancel) || { id: orderToCancel } as any)}` : 'Cancelamento de pedido'} 
+          actionLocation="Pedidos"
+        />
+      </React.Suspense>
+
+      {/* "Já pago": escolhe como o cliente pagou e pede a senha do gerente */}
+      {paidBeforeOrder && !isPaidBeforeAuthOpen && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4" onClick={() => setPaidBeforeOrder(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl space-y-4" role="dialog" aria-modal="true" aria-labelledby="paid-before-title" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="paid-before-title" className="text-lg font-black text-zinc-900">Pedido já pago</h2>
+                <p className="text-sm text-zinc-600">
+                  #{getOrderNumber(paidBeforeOrder)} · {paidBeforeOrder.customerName || 'Cliente'} · <strong>{formatCurrency(roundCurrency(Math.max(0, paidBeforeOrder.total - (Number(paidBeforeOrder.cardFee) || 0))))}</strong>
+                </p>
+              </div>
+              <button type="button" className="pg-iconbtn" aria-label="Fechar" onClick={() => setPaidBeforeOrder(null)}><X /></button>
+            </div>
+            <p className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-[13px] text-sky-900 leading-snug">
+              Baixa o estoque e conclui o pedido, mas <strong>não entra no caixa de hoje</strong>. Use quando o cliente pagou antes e ninguém deu baixa.
+            </p>
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">Como o cliente pagou?</p>
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Como o cliente pagou">
+                {['Pix', 'Dinheiro', 'Débito', 'Crédito'].map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={paidBeforeMethod === m}
+                    onClick={() => setPaidBeforeMethod(m)}
+                    className={`h-10 rounded-xl border text-sm font-bold transition-colors ${paidBeforeMethod === m ? 'bg-zinc-900 border-zinc-900 text-white' : 'border-zinc-200 text-zinc-700 hover:border-zinc-400'}`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setPaidBeforeOrder(null)}>Voltar</Button>
+              {/* Admin/gerente logado não precisa digitar senha (o servidor também libera direto) */}
+              {canSeeCancelled ? (
+                <Button
+                  className="flex-[2] bg-zinc-900 hover:bg-zinc-800 text-white font-bold"
+                  onClick={() => { const order = paidBeforeOrder; setPaidBeforeOrder(null); void finalizePaidBefore(order, paidBeforeMethod); }}
+                >
+                  Dar baixa
+                </Button>
+              ) : (
+                <Button className="flex-[2] bg-zinc-900 hover:bg-zinc-800 text-white font-bold" onClick={() => setIsPaidBeforeAuthOpen(true)}>
+                  Dar baixa · senha do gerente
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <React.Suspense fallback={null}>
+        <AdminAuthModal
+          isOpen={isPaidBeforeAuthOpen}
+          onClose={() => setIsPaidBeforeAuthOpen(false)}
+          onSuccess={(result) => {
+            const order = paidBeforeOrder;
+            const method = paidBeforeMethod;
+            const token = result.approvalToken;
+            setIsPaidBeforeAuthOpen(false);
+            setPaidBeforeOrder(null);
+            // Fora da sessão do gerente: a venda fica no nome do operador
+            // (o token de aprovação é o que libera no servidor).
+            if (order) setTimeout(() => { void finalizePaidBefore(order, method, token); }, 0);
+          }}
+          title="Pedido já pago"
+          message={`Dar baixa no pedido sem entrar no caixa de hoje (pago em ${paidBeforeMethod}). Digite a senha do Gerente/Admin.`}
+          actionLabel="Pedido pago antes (fora do caixa)"
+          actionDetails={paidBeforeOrder ? `Pedido #${getOrderNumber(paidBeforeOrder)} · ${paidBeforeOrder.customerName || 'Cliente'} · ${formatCurrency(paidBeforeOrder.total)} · pago em ${paidBeforeMethod}` : ''}
           actionLocation="Pedidos"
         />
       </React.Suspense>

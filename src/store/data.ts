@@ -2409,8 +2409,13 @@ export const submitCheckout = async (
   stockChanges: CheckoutStockChange[],
   cashFlowEntries: CashFlow[] = [],
   bottles?: CheckoutBottles,
+  /** Pedido já pago antes: vira venda sem entrar no caixa do dia (exige senha do gerente). */
+  paidBefore?: { method: string; managerApprovalToken?: string },
 ): Promise<{ ok: boolean; error?: string; total?: number; offline?: boolean }> => {
   const offlineCapable = isDesktopOffline();
+  if (paidBefore && offlineCapable && !isOnline()) {
+    return { ok: false, error: '"Já foi pago antes" precisa de internet.' };
+  }
   // App desktop já sabe que está sem internet: nem tenta (evita esperar o timeout)
   if (offlineCapable && !isOnline()) {
     return enqueueOfflineSale(sale, stockChanges, cashFlowEntries, bottles);
@@ -2419,10 +2424,10 @@ export const submitCheckout = async (
     const res = await apiFetch('/api/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sale, stockChanges, cashFlowEntries, ...(bottles ? { bottles } : {}) }),
+      body: JSON.stringify({ sale, stockChanges, cashFlowEntries, ...(bottles ? { bottles } : {}), ...(paidBefore ? { paidBefore } : {}) }),
       // No app desktop, sem resposta em 20 s a venda vai pra fila (reenvio é
       // seguro: o servidor ignora o mesmo sale.id se já tiver processado)
-      ...(offlineCapable ? { timeoutMs: 20000 } : {}),
+      ...(offlineCapable && !paidBefore ? { timeoutMs: 20000 } : {}),
     });
 
     if (!res.ok) {
@@ -2435,7 +2440,7 @@ export const submitCheckout = async (
     if (bottles) void ensureBottleLoansLoaded(true);
     return { ok: true, total: body.total };
   } catch (err) {
-    if (offlineCapable && isNetworkError(err)) {
+    if (offlineCapable && isNetworkError(err) && !paidBefore) {
       setOnlineState(false);
       requestConnectivityProbe();
       return enqueueOfflineSale(sale, stockChanges, cashFlowEntries, bottles);
