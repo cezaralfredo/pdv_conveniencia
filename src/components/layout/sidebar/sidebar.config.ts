@@ -5,7 +5,7 @@ import {
   Wallet, TrendingDown, TrendingUp, Activity, Coffee, HandCoins,
   FileText, BarChart2,
   CreditCard, Settings as SettingsIcon, Shield,
-  Globe, Store, Server, ClipboardPlus, QrCode, Wine,
+  Globe, Store, Server, ClipboardPlus, QrCode, Wine, Image as ImageIcon,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Permission } from '@/store/data';
@@ -54,6 +54,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
       { id: 'estoque',         label: 'Estoque',           path: '/painel/estoque',         icon: Layers,        permission: 'produtos' },
       { id: 'estoque-extrato', label: 'Extrato de Estoque', path: '/painel/estoque/extrato', icon: ClipboardList, permission: 'produtos' },
       { id: 'pedido-compra', label: 'Pedido de Compra', path: '/painel/pedido-compra', icon: ClipboardPlus, permission: 'pedido_compra' },
+      { id: 'artes',         label: 'Artes',            path: '/painel/artes',         icon: ImageIcon,     permission: 'produtos' },
     ],
   },
   {
