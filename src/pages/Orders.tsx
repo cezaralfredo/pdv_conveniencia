@@ -608,6 +608,31 @@ export default function Orders() {
                           {bottles.depositTotal > 0 ? ` · caução ${formatCurrency(bottles.depositTotal)}` : ''}
                         </span>
                       )}
+                      {/* Ações secundárias no canto de cima; embaixo ficam só os botões principais */}
+                      <div className="od-icons">
+                        <button type="button" className="pg-iconbtn" title="Ver pedido" aria-label="Ver pedido" onClick={() => setViewingOrder(order)}>
+                          <Eye />
+                        </button>
+                        <button type="button" className="pg-iconbtn" title="Imprimir" aria-label="Imprimir" onClick={() => handlePrint(order)}>
+                          <Printer />
+                        </button>
+                        <button
+                          type="button"
+                          className="pg-iconbtn is-whatsapp"
+                          title={sharingOrderId === order.id ? 'Gerando...' : `${shareButtonLabel} do pedido para o WhatsApp`}
+                          aria-label={`${shareButtonLabel} do pedido para o WhatsApp`}
+                          disabled={sharingOrderId === order.id}
+                          onClick={() => handleShare(order, getOrderNumber(order))}
+                        >
+                          <MessageCircle />
+                        </button>
+                        <button type="button" className="pg-iconbtn" title="Editar no PDV" aria-label="Editar no PDV" onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
+                          <Edit />
+                        </button>
+                        <button type="button" className="pg-iconbtn is-danger" title="Cancelar pedido" aria-label="Cancelar pedido" onClick={() => handleCancelOrder(order.id)}>
+                          <Trash2 />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="od-mid">
@@ -636,30 +661,17 @@ export default function Orders() {
                       <button type="button" className="pg-btn is-green" onClick={() => openPaymentModal(order)}>
                         <DollarSign /> Receber
                       </button>
-                      <div className="od-icons">
-                        <button type="button" className="pg-iconbtn" title="Ver pedido" aria-label="Ver pedido" onClick={() => setViewingOrder(order)}>
-                          <Eye />
-                        </button>
-                        <button type="button" className="pg-iconbtn" title="Imprimir" aria-label="Imprimir" onClick={() => handlePrint(order)}>
-                          <Printer />
-                        </button>
+                      {(order.status === 'pending' || order.status === 'dispatched') && (
                         <button
                           type="button"
-                          className="pg-iconbtn is-whatsapp"
-                          title={sharingOrderId === order.id ? 'Gerando...' : `${shareButtonLabel} do pedido para o WhatsApp`}
-                          aria-label={`${shareButtonLabel} do pedido para o WhatsApp`}
-                          disabled={sharingOrderId === order.id}
-                          onClick={() => handleShare(order, getOrderNumber(order))}
+                          className="pg-btn od-paid"
+                          title="O cliente já pagou antes: dar baixa sem entrar no caixa de hoje"
+                          disabled={confirmingOrderId === order.id}
+                          onClick={() => { setPaidBeforeMethod('Pix'); setPaidBeforeOrder(order); }}
                         >
-                          <MessageCircle />
+                          <CheckCircle2 /> {confirmingOrderId === order.id ? 'Dando baixa...' : 'Já pago'}
                         </button>
-                        <button type="button" className="pg-iconbtn" title="Editar no PDV" aria-label="Editar no PDV" onClick={() => navigate('/painel/pdv', { state: { editOrder: order } })}>
-                          <Edit />
-                        </button>
-                        <button type="button" className="pg-iconbtn is-danger" title="Cancelar pedido" aria-label="Cancelar pedido" onClick={() => handleCancelOrder(order.id)}>
-                          <Trash2 />
-                        </button>
-                      </div>
+                      )}
                       {order.status === 'confirming' && (
                         <button
                           type="button"
@@ -820,19 +832,6 @@ export default function Orders() {
                     <CheckCircle2 className="w-5 h-5 mr-2" />
                     {receivingPayment ? 'Registrando…' : `Confirmar Recebimento — ${paymentAmount}`}
                   </Button>
-                  {(order.status === 'pending' || order.status === 'dispatched') && (
-                    <button
-                      type="button"
-                      className="mt-2 w-full rounded-xl border-2 border-sky-200 bg-sky-50 px-3 py-2 text-left hover:border-sky-400 transition-colors disabled:opacity-50"
-                      disabled={receivingPayment || confirmingOrderId === order.id}
-                      onClick={() => { setPaymentOrderId(null); setPaidBeforeMethod('Pix'); setPaidBeforeOrder(order); }}
-                    >
-                      <span className="flex items-center gap-2 text-sm font-bold text-sky-900">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" /> Cliente já pagou tudo antes
-                      </span>
-                      <span className="block pl-6 text-xs text-sky-800">Dá baixa no pedido sem entrar no caixa de hoje</span>
-                    </button>
-                  )}
                 </div>
               </motion.div>
             </motion.div>

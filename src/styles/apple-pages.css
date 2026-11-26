@@ -165,17 +165,24 @@ input.pg-segb { color-scheme: light; }
 .od-total em { font-style: normal; font-weight: 600; }
 .od-total em.is-green { color: var(--gs-green); }
 .od-total em.is-orange { color: var(--gs-accent-ink); }
-.od-actions { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--gs-hair); }
-.od-icons { display: flex; align-items: center; gap: 2px; }
-.od-main { margin-left: auto; min-width: 120px; }
+/* Embaixo só os botões principais (Receber · Já pago · Finalizar), do mesmo
+   tamanho; os ícones (ver, imprimir, WhatsApp, editar, excluir) ficam no topo. */
+.od-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; padding-top: 12px; border-top: 1px solid var(--gs-hair); }
+.od-actions .pg-btn { justify-content: center; min-width: 0; white-space: nowrap; }
+.od-icons { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.od-main { min-width: 0; }
+.od-paid { background: #e0f2fe; color: #0369a1; border-color: transparent; }
+.od-paid:hover { background: #bae6fd; }
+.od-paid svg { color: inherit; }
+:root[data-theme="dark"] .od-paid { background: #0c2a3a; color: #7dd3fc; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .od-paid { background: #0c2a3a; color: #7dd3fc; } }
 @media (max-width: 760px) {
   .od-grid { grid-template-columns: 1fr; }
   .od-body { padding: 12px; }
   .od-search { margin-left: 0; max-width: none; }
   .od-mid { flex-direction: column; gap: 6px; }
   .od-total { text-align: left; }
-  .od-actions { flex-wrap: wrap; }
-  .od-main { flex: 1 1 100%; margin-left: 0; height: 40px; }
+  .od-actions .pg-btn { height: 40px; }
 }
 
 /* Alinhamento dos títulos da tabela igual ao das células (uma regra antiga centralizava) */
