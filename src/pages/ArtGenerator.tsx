@@ -5,7 +5,7 @@ import { Download, Share2, Search, Upload, ImageOff, RotateCcw } from 'lucide-re
 import { getProducts, getCompanySettings, ensureProductImagesLoaded, Product } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { formatCurrency, companyLogoUrl } from '@/lib/utils';
-import { fileToDataUrl, processArtImage, splitProductName, ProcessedImage } from '@/lib/artImage';
+import { fileToDataUrl, processArtImage, imageSize, sameOriginProductImage, splitProductName, ProcessedImage } from '@/lib/artImage';
 import { canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 
 // ─── Tema aprovado: story 9:16 "Geladão" ────────────────────────────────────
@@ -14,6 +14,10 @@ import { canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 
 const ART_W = 1080;
 const ART_H = 1920;
+// Logo do tema (PNG sem fundo) — usada por padrão quando a loja é o Geladão Sul
+const THEME_LOGO = '/artes/logo-geladao-sul.png';
+const defaultLogo = () => (/gelad/i.test(getCompanySettings().name || '') ? THEME_LOGO : getCompanySettings().logoUrl);
+
 const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;800;900&display=swap';
 
 type Layout = 'alto' | 'largo';
@@ -202,9 +206,11 @@ export default function ArtGenerator() {
 
   // Fontes das imagens (originais) e versões processadas (sem fundo, recortadas)
   const [productSrc, setProductSrc] = useState<string | undefined>();
-  const [logoSrc, setLogoSrc] = useState<string | undefined>(() => getCompanySettings().logoUrl);
+  const [productUploaded, setProductUploaded] = useState(false);
+  const [logoSrc, setLogoSrc] = useState<string | undefined>(defaultLogo);
   const [removeProductBg, setRemoveProductBg] = useState(true);
-  const [removeLogoBg, setRemoveLogoBg] = useState(true);
+  const [bgStrength, setBgStrength] = useState(20);
+  const [removeLogoBg, setRemoveLogoBg] = useState(false);
   const [productImg, setProductImg] = useState<ProcessedImage | undefined>();
   const [logoImg, setLogoImg] = useState<ProcessedImage | undefined>();
   const [exporting, setExporting] = useState(false);
@@ -217,7 +223,7 @@ export default function ArtGenerator() {
   const logoUploaded = useRef(false);
   useDataSync(['settingsUpdated', 'companySettingsUpdated'], () => {
     // Logo enviada manualmente nesta tela tem prioridade sobre a das Configurações
-    if (!logoUploaded.current) setLogoSrc(getCompanySettings().logoUrl);
+    if (!logoUploaded.current) setLogoSrc(defaultLogo());
   });
 
   useEffect(() => { void ensureProductImagesLoaded(); }, []);
@@ -263,17 +269,23 @@ export default function ArtGenerator() {
   useEffect(() => {
     let alive = true;
     if (!productSrc) { setProductImg(undefined); return; }
-    processArtImage(productSrc, { removeBackground: removeProductBg, minLight: 240, maxChroma: 14 })
-      .then(r => { if (alive) setProductImg(r); })
-      .catch(() => { if (alive) { setProductImg({ dataUrl: productSrc, width: 0, height: 0 }); } });
-    return () => { alive = false; };
-  }, [productSrc, removeProductBg]);
+    const t = setTimeout(() => {
+      processArtImage(productSrc, { removeBackground: removeProductBg, strength: bgStrength })
+        .then(r => { if (alive) setProductImg(r); })
+        .catch(async () => {
+          // Foto de outro site sem permissão de edição: mostra como está
+          const size = await imageSize(productSrc).catch(() => ({ width: 0, height: 0 }));
+          if (alive) setProductImg({ dataUrl: productSrc, ...size, unprocessed: true });
+        });
+    }, 120);
+    return () => { alive = false; clearTimeout(t); };
+  }, [productSrc, removeProductBg, bgStrength]);
 
   // Processa logo
   useEffect(() => {
     let alive = true;
     if (!logoSrc) { setLogoImg(undefined); return; }
-    processArtImage(logoSrc, { removeBackground: removeLogoBg, minLight: 222, maxChroma: 14 })
+    processArtImage(logoSrc, { removeBackground: removeLogoBg, strength: 20 })
       .then(r => { if (alive) setLogoImg(r); })
       .catch(() => { if (alive) setLogoImg({ dataUrl: logoSrc, width: 0, height: 0 }); });
     return () => { alive = false; };
@@ -315,7 +327,18 @@ export default function ArtGenerator() {
       unitLabel: first?.unitLabel ?? 'UNIDADE',
       pricePrefix: first?.prefix ?? 'SÓ',
     }));
-    setProductSrc(p.imageUrl);
+    setProductUploaded(false);
+    if (!p.imageUrl) { setProductSrc(undefined); return; }
+    // Links externos passam pelo servidor (mesma origem) para poder editar e exportar
+    if (/^https?:\/\//i.test(p.imageUrl)) void sameOriginProductImage(p.id, p.imageUrl).then(setProductSrc);
+    else setProductSrc(p.imageUrl);
+  };
+
+  const selectProductImageOnly = (p: Product) => {
+    setProductUploaded(false);
+    if (!p.imageUrl) return;
+    if (/^https?:\/\//i.test(p.imageUrl)) void sameOriginProductImage(p.id, p.imageUrl).then(setProductSrc);
+    else setProductSrc(p.imageUrl);
   };
 
   const set = <K extends keyof ArtData>(k: K, v: ArtData[K]) => setData(d => ({ ...d, [k]: v }));
@@ -323,13 +346,16 @@ export default function ArtGenerator() {
   const onUploadProduct = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
-    if (f) setProductSrc(await fileToDataUrl(f));
+    if (!f) return;
+    setProductUploaded(true);
+    setProductSrc(await fileToDataUrl(f));
   };
   const onUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
     logoUploaded.current = true;
+    setRemoveLogoBg(true);
     setLogoSrc(await fileToDataUrl(f));
   };
 
@@ -481,16 +507,30 @@ export default function ArtGenerator() {
                 <Upload size={14} /> Foto do produto
                 <input type="file" accept="image/*" className="sr-only" onChange={onUploadProduct} />
               </label>
-              {selected?.imageUrl && productSrc !== selected.imageUrl && (
-                <button onClick={() => setProductSrc(selected.imageUrl)} className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50">
+              {selected?.imageUrl && productUploaded && (
+                <button onClick={() => selectProductImageOnly(selected)} className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50">
                   <RotateCcw size={14} /> Usar foto do cadastro
                 </button>
               )}
             </div>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={removeProductBg} onChange={e => setRemoveProductBg(e.target.checked)} />
-              Remover fundo branco da foto
+              Remover fundo da foto
             </label>
+            {removeProductBg && (
+              <label className="block">
+                <span className="flex justify-between text-[11px] font-bold text-gray-500 uppercase mb-1">
+                  <span>Intensidade da remoção</span><span>{bgStrength}</span>
+                </span>
+                <input type="range" min={0} max={100} value={bgStrength} onChange={e => setBgStrength(Number(e.target.value))} className="w-full accent-red-600" />
+                <span className="block text-[11px] text-gray-400">Sobrou fundo ou sombra? Aumente. Comeu parte do produto? Diminua.</span>
+              </label>
+            )}
+            {productImg?.unprocessed && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2">
+                Não foi possível tratar esta foto (vem de outro site). Envie a foto pelo botão acima para remover o fundo.
+              </p>
+            )}
             {lowRes && (
               <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2">
                 A foto do cadastro é pequena ({productImg!.height}px de altura) e pode sair borrada. Envie uma foto maior acima — de preferência fundo branco ou PNG sem fundo.
@@ -501,6 +541,11 @@ export default function ArtGenerator() {
                 <Upload size={14} /> Trocar logo
                 <input type="file" accept="image/*" className="sr-only" onChange={onUploadLogo} />
               </label>
+              {logoUploaded.current && (
+                <button onClick={() => { logoUploaded.current = false; setRemoveLogoBg(false); setLogoSrc(defaultLogo()); }} className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50">
+                  <RotateCcw size={14} /> Logo padrão
+                </button>
+              )}
               <label className="flex items-center gap-2 text-sm text-gray-700">
                 <input type="checkbox" checked={removeLogoBg} onChange={e => setRemoveLogoBg(e.target.checked)} />
                 Remover fundo do logo

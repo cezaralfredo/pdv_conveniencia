@@ -5,6 +5,8 @@ export type ProcessedImage = {
   dataUrl: string;
   width: number;
   height: number;
+  /** true quando a foto não pôde ser tratada (outro site, sem CORS) */
+  unprocessed?: boolean;
 };
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
@@ -27,17 +29,20 @@ export const fileToDataUrl = (file: File): Promise<string> =>
   });
 
 /**
- * Remove o fundo claro (branco, cinza claro ou "xadrez" de PNG falso) que
- * encosta nas bordas da imagem, por preenchimento a partir das bordas — o
- * miolo do produto (inclusive partes claras cercadas por contorno) é mantido.
- * Depois recorta a imagem no limite do conteúdo.
+ * Remove o fundo da foto por preenchimento a partir das bordas.
  *
- * @param minLight  canal mais escuro do pixel precisa ser >= isto para contar como fundo
- * @param maxChroma diferença máx. entre canais (fundo é neutro, sem cor)
+ * A cor do fundo é detectada pela mediana dos pixels da borda (branco, cinza,
+ * amarelo… não precisa ser branco puro). O preenchimento avança enquanto o
+ * pixel estiver perto da cor do fundo E não houver um "degrau" forte em
+ * relação ao vizinho — sombras e degradês suaves somem, mas o contorno do
+ * produto segura o preenchimento (o miolo claro de uma garrafa transparente
+ * é mantido). Depois recorta a imagem no limite do conteúdo.
+ *
+ * @param strength 0–100: quanto maior, mais agressiva a remoção (padrão 20)
  */
 export async function processArtImage(
   src: string,
-  opts: { removeBackground: boolean; minLight?: number; maxChroma?: number; maxDimension?: number },
+  opts: { removeBackground: boolean; strength?: number; maxDimension?: number },
 ): Promise<ProcessedImage> {
   const img = await loadImage(src);
   const maxDim = opts.maxDimension ?? 1600;
@@ -53,38 +58,65 @@ export async function processArtImage(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, w, h);
 
+  // Lança SecurityError se a imagem for de outro site sem CORS — quem chama
+  // trata e mostra a foto original.
   const imageData = ctx.getImageData(0, 0, w, h);
   const px = imageData.data;
 
   if (opts.removeBackground) {
-    const minLight = opts.minLight ?? 240;
-    const maxChroma = opts.maxChroma ?? 14;
-    const isBg = (i: number) => {
-      const r = px[i], g = px[i + 1], b = px[i + 2], a = px[i + 3];
-      if (a < 16) return true;
-      const mn = Math.min(r, g, b);
-      const mx = Math.max(r, g, b);
-      return mn >= minLight && mx - mn <= maxChroma;
+    const strength = Math.max(0, Math.min(100, opts.strength ?? 20));
+    const maxDist = 20 + strength * 1.2;   // distância máx. até a cor do fundo
+    const maxStep = 16 + strength * 0.45;  // degrau máx. entre vizinhos
+
+    // Cor do fundo = mediana da borda (ignora pixels já transparentes)
+    const rs: number[] = [], gs: number[] = [], bs: number[] = [];
+    let transparentBorder = 0, borderCount = 0;
+    const sample = (p: number) => {
+      borderCount++;
+      const i = p * 4;
+      if (px[i + 3] < 16) { transparentBorder++; return; }
+      rs.push(px[i]); gs.push(px[i + 1]); bs.push(px[i + 2]);
+    };
+    for (let x = 0; x < w; x++) { sample(x); sample((h - 1) * w + x); }
+    for (let y = 1; y < h - 1; y++) { sample(y * w); sample(y * w + w - 1); }
+    const median = (a: number[]) => { const s = a.sort((x, y) => x - y); return s[Math.floor(s.length / 2)] ?? 255; };
+    const bgR = median(rs), bgG = median(gs), bgB = median(bs);
+    const alreadyCut = transparentBorder > borderCount * 0.6;
+
+    const distBg = (i: number) => {
+      const dr = px[i] - bgR, dg = px[i + 1] - bgG, db = px[i + 2] - bgB;
+      return Math.sqrt(dr * dr + dg * dg + db * db);
+    };
+    const distPx = (i: number, j: number) => {
+      const dr = px[i] - px[j], dg = px[i + 1] - px[j + 1], db = px[i + 2] - px[j + 2];
+      return Math.sqrt(dr * dr + dg * dg + db * db);
     };
 
     const bg = new Uint8Array(w * h);
     const stack = new Int32Array(w * h);
     let top = 0;
-    const push = (p: number) => {
+    const seed = (p: number) => {
       if (bg[p]) return;
-      if (!isBg(p * 4)) return;
-      bg[p] = 1;
-      stack[top++] = p;
+      const i = p * 4;
+      if (px[i + 3] < 16 || (!alreadyCut && distBg(i) <= maxDist)) { bg[p] = 1; stack[top++] = p; }
     };
-    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
-    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+
+    const visit = (from: number, p: number) => {
+      if (bg[p]) return;
+      const i = p * 4;
+      if (px[i + 3] < 16) { bg[p] = 1; stack[top++] = p; return; }
+      if (alreadyCut) return;
+      if (distBg(i) <= maxDist && distPx(i, from * 4) <= maxStep) { bg[p] = 1; stack[top++] = p; }
+    };
     while (top > 0) {
       const p = stack[--top];
       const x = p % w;
-      if (x > 0) push(p - 1);
-      if (x < w - 1) push(p + 1);
-      if (p >= w) push(p - w);
-      if (p < w * (h - 1)) push(p + w);
+      if (x > 0) visit(p, p - 1);
+      if (x < w - 1) visit(p, p + 1);
+      if (p >= w) visit(p, p - w);
+      if (p < w * (h - 1)) visit(p, p + w);
     }
 
     for (let p = 0; p < w * h; p++) {
@@ -120,6 +152,30 @@ export async function processArtImage(
   out.height = ch;
   out.getContext('2d')!.drawImage(canvas, minX, minY, cw, ch, 0, 0, cw, ch);
   return { dataUrl: out.toDataURL('image/png'), width: cw, height: ch };
+}
+
+/** Só as dimensões (quando a foto não pôde ser processada). */
+export async function imageSize(src: string): Promise<{ width: number; height: number }> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  return { width: img.naturalWidth, height: img.naturalHeight };
+}
+
+/**
+ * URL da foto do produto servida pelo próprio sistema (mesma origem, WebP
+ * 800px). A foto cadastrada costuma ser link de outro site, que o navegador
+ * não deixa editar no canvas (sem remoção de fundo, sem exportar o PNG).
+ * O "v" é o mesmo hash do servidor (sha1 da URL, 12 caracteres) — com ele a
+ * resposta vem com cache longo.
+ */
+export async function sameOriginProductImage(productId: string, imageUrl: string): Promise<string> {
+  let v = '';
+  try {
+    const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(imageUrl));
+    v = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 12);
+  } catch { /* contexto sem crypto.subtle: segue sem versão */ }
+  return `/api/public/product-image/${encodeURIComponent(productId)}?w=800${v ? `&v=${v}` : ''}`;
 }
 
 /** Separa volume (350ml, 1L…) e tipo de embalagem do nome do produto. */
