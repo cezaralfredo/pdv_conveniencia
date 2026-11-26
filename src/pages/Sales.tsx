@@ -10,6 +10,7 @@ import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPri
 import { isOrderPayment } from '@shared/registerTotals.js';
 import { getSaleCardFeeInfo } from '@shared/cardFee.js';
 import { printReceipt, printReturnReceipt } from '@/lib/print';
+import { SaleDetailView, Chip } from '@/components/SaleDetailView';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 const AdminAuthModal = React.lazy(() => import('@/components/AdminAuthModal').then(module => ({ default: module.AdminAuthModal })));
@@ -894,98 +895,57 @@ export default function Sales() {
                 </button>
               </div>
 
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-sm">
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
-                    <span className="text-gray-500 block mb-1">Data e Hora</span>
-                    <span className="font-medium text-gray-900">{new Date(selectedSale.date).toLocaleString('pt-BR')}</span>
+                    <span className="text-gray-500 block mb-0.5 text-xs">Data e hora</span>
+                    <span className="font-semibold text-gray-900">{new Date(selectedSale.date).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
-                  <div>
-                    <span className="text-gray-500 block mb-1">Cliente</span>
-                    <span className="font-medium text-gray-900">{getCustomerName(selectedSale)}</span>
-                  </div>
-                  <div>
-                    <span className="text-gray-500 block mb-1">Forma de Pagamento</span>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                      {selectedSale.paymentMethod}
-                    </span>
-                    {selectedSale.splitAmount1 != null && selectedSale.splitAmount2 != null && (() => {
-                      const parts = selectedSale.paymentMethod.split(' + ');
-                      return (
-                        <div className="mt-1.5 text-xs text-gray-600 space-y-0.5">
-                          <div>{parts[0]}: <span className="font-semibold text-gray-800">{formatCurrency(selectedSale.splitAmount1!)}</span></div>
-                          <div>{parts[1]}: <span className="font-semibold text-gray-800">{formatCurrency(selectedSale.splitAmount2!)}</span></div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                  <div>
-                    <span className="text-gray-500 block mb-1">Total</span>
-                    <span className="font-bold text-mr-red text-lg">{formatCurrency(selectedSale.total)}</span>
+                  <div className="min-w-0">
+                    <span className="text-gray-500 block mb-0.5 text-xs">Cliente</span>
+                    <span className="font-semibold text-gray-900 block truncate">{getCustomerName(selectedSale)}</span>
                   </div>
                 </div>
 
-                <div>
-                  <h4 className="font-semibold text-gray-900 mb-3 border-b pb-2">Itens da Venda</h4>
-                  <div className="space-y-3">
-                    {selectedSale.items.map((rawItem, idx) => {
-                      const item = resolveItemData(rawItem);
-                      return (
-                        <div key={idx} className="flex justify-between items-center text-sm">
-                          <div className="flex items-center gap-2">
-                            <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded-md text-xs font-medium">
-                              {getDisplayQuantity(item.quantity, item.boxQuantity, item.isBox)}
-                            </span>
-                            <span className="text-gray-900">{formatProductDisplay(item.name, item.unit, item.boxQuantity)}</span>
-                          </div>
-                          <span className="text-gray-600 font-medium">
-                            {formatCurrency(item.price * item.quantity)}
+                <SaleDetailView
+                  sale={selectedSale}
+                  hideSaleChip
+                  showProfit={isManagerialUser}
+                  extraChips={(() => {
+                    const reg = selectedSale.registerId ? registers.find(r => r.id === selectedSale.registerId) : undefined;
+                    return reg ? <Chip>Caixa <b>{new Date(reg.openedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}{reg.operatorName ? ` · ${reg.operatorName}` : ''}</b></Chip> : null;
+                  })()}
+                >
+                  {(() => {
+                    const feeInfo = getSaleCardFeeInfo(selectedSale, companySettings);
+                    // Sem valor passado na máquina (ex.: pedido já pago antes) não há o que mostrar
+                    if (!feeInfo.hasCard || feeInfo.cardGrossAmount <= 0) return null;
+                    return (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-black uppercase tracking-wider text-[10px] text-emerald-800">
+                            Maquininha Ton ({feeInfo.brandLabel}{feeInfo.installments > 1 ? ` · ${feeInfo.installments}x` : ''})
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-emerald-800 border border-emerald-200 shrink-0">
+                            Taxa {feeInfo.ratePct.toFixed(2).replace('.', ',')}%
                           </span>
                         </div>
-                      );
-                    })}
-                    {selectedSale.deliveryFee ? (
-                      <div className="flex justify-between items-center text-sm pt-2 border-t border-gray-100 mt-2">
-                        <span className="text-gray-600">Taxa de Entrega</span>
-                        <span className="text-gray-600 font-medium">{formatCurrency(selectedSale.deliveryFee)}</span>
-                      </div>
-                    ) : null}
-                    {(selectedSale as any).cardFee ? (
-                      <div className="flex justify-between items-center text-sm pt-2 border-t border-gray-100 mt-2">
-                        <span className="text-purple-600 font-semibold">Taxa {selectedSale.paymentMethod} (repassada ao cliente)</span>
-                        <span className="text-purple-600 font-bold">+{formatCurrency((selectedSale as any).cardFee)}</span>
-                      </div>
-                    ) : null}
-                    {(() => {
-                      const feeInfo = getSaleCardFeeInfo(selectedSale, companySettings);
-                      if (!feeInfo.hasCard) return null;
-                      return (
-                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1.5 text-xs">
-                          <div className="flex items-center justify-between">
-                            <span className="font-black uppercase tracking-wider text-[10px] text-emerald-800">
-                              Controle Interno — Maquininha Ton ({feeInfo.brandLabel}{feeInfo.installments > 1 ? ` · ${feeInfo.installments}x` : ''})
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-emerald-800 border border-emerald-200">
-                              Taxa {feeInfo.ratePct.toFixed(2).replace('.', ',')}%
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-gray-600">
-                            <span>Valor passado na máquina:</span>
-                            <span className="font-bold text-gray-900 tabular-nums">{formatCurrency(feeInfo.cardGrossAmount)}</span>
-                          </div>
-                          <div className="flex justify-between text-red-600">
-                            <span>Taxa descontada pela Ton:</span>
-                            <span className="font-bold tabular-nums">− {formatCurrency(feeInfo.machineFee)}</span>
-                          </div>
-                          <div className="flex justify-between items-center pt-1.5 border-t border-emerald-200 text-sm font-black text-emerald-900">
-                            <span>Você recebe da máquina (líquido):</span>
-                            <span className="text-emerald-700 text-base tabular-nums">{formatCurrency(feeInfo.netFromMachine)}</span>
-                          </div>
+                        <div className="flex justify-between text-gray-600">
+                          <span>Valor passado na máquina</span>
+                          <span className="font-bold text-gray-900 tabular-nums">{formatCurrency(feeInfo.cardGrossAmount)}</span>
                         </div>
-                      );
-                    })()}
-                  </div>
-                </div>
+                        <div className="flex justify-between text-red-600">
+                          <span>Taxa descontada pela Ton</span>
+                          <span className="font-bold tabular-nums">− {formatCurrency(feeInfo.machineFee)}</span>
+                        </div>
+                        <div className="flex justify-between items-center pt-1.5 border-t border-emerald-200 text-sm font-black text-emerald-900">
+                          <span>Você recebe (líquido)</span>
+                          <span className="text-emerald-700 tabular-nums">{formatCurrency(feeInfo.netFromMachine)}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </SaleDetailView>
 
                 <div className="flex gap-3 pt-4 border-t border-gray-100">
                   <Button 
