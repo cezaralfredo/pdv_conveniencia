@@ -503,7 +503,10 @@ export default function ArtGenerator() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
             <h3 className="text-sm font-black text-gray-800">Imagens</h3>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 cursor-pointer hover:bg-gray-50">
+              {/* relative: o input sr-only (absolute) fica preso no botão — sem isso ele
+                  se posicionava no <main overflow-hidden> do layout e, ao receber foco,
+                  rolava o <main> e a tela "travava" deslocada */}
+              <label className="relative inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 cursor-pointer hover:bg-gray-50">
                 <Upload size={14} /> Foto do produto
                 <input type="file" accept="image/*" className="sr-only" onChange={onUploadProduct} />
               </label>
@@ -537,7 +540,10 @@ export default function ArtGenerator() {
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 cursor-pointer hover:bg-gray-50">
+              {/* relative: o input sr-only (absolute) fica preso no botão — sem isso ele
+                  se posicionava no <main overflow-hidden> do layout e, ao receber foco,
+                  rolava o <main> e a tela "travava" deslocada */}
+              <label className="relative inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 cursor-pointer hover:bg-gray-50">
                 <Upload size={14} /> Trocar logo
                 <input type="file" accept="image/*" className="sr-only" onChange={onUploadLogo} />
               </label>
