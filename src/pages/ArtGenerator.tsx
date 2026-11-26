@@ -84,9 +84,19 @@ const SnowIcon = () => (
   </svg>
 );
 
-const StoryArt = React.forwardRef<HTMLDivElement, { data: ArtData; productImg?: string; logoImg?: string }>(
+const StoryArt = React.forwardRef<HTMLDivElement, { data: ArtData; productImg?: ProcessedImage; logoImg?: string }>(
   ({ data, productImg, logoImg }, ref) => {
     const tall = data.layout === 'alto';
+    // Área reservada ao produto. A foto é AMPLIADA/reduzida para preencher essa
+    // área (sem isso cada produto saía no tamanho original do arquivo: 245px
+    // num, 794px noutro). Garrafas e latas ficam todas com a mesma altura.
+    const box = tall ? { left: 90, top: 335, width: 490, height: 1085 } : { left: 60, top: 340, width: 960, height: 700 };
+    let prodW = box.width, prodH = box.height;
+    if (productImg && productImg.width > 0 && productImg.height > 0) {
+      const k = Math.min(box.width / productImg.width, box.height / productImg.height);
+      prodW = Math.round(productImg.width * k);
+      prodH = Math.round(productImg.height * k);
+    }
     const priceLen = data.price.replace(/\D/g, '').length;
     const priceSize = priceLen <= 3 ? 196 : priceLen === 4 ? 160 : 132;
     const titleSize = data.title.length <= 12 ? 96 : data.title.length <= 18 ? 80 : 64;
@@ -116,15 +126,13 @@ const StoryArt = React.forwardRef<HTMLDivElement, { data: ArtData; productImg?: 
           <div
             style={{
               position: 'absolute', display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-              ...(tall
-                ? { left: 90, top: 335, width: 490, height: 1085 }
-                : { left: 60, top: 340, width: 960, height: 700 }),
+              ...box,
             }}
           >
             <img
-              src={productImg}
+              src={productImg.dataUrl}
               alt=""
-              style={{ maxWidth: '100%', maxHeight: '100%', display: 'block', filter: 'drop-shadow(0 34px 36px rgba(0,0,0,0.4))' }}
+              style={{ width: prodW, height: prodH, objectFit: 'contain', display: 'block', filter: 'drop-shadow(0 34px 36px rgba(0,0,0,0.4))' }}
             />
           </div>
         )}
@@ -596,7 +604,7 @@ export default function ArtGenerator() {
               style={{ width: ART_W * scale, height: ART_H * scale }}
             >
               <div style={{ width: ART_W, height: ART_H, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                <StoryArt ref={artRef} data={data} productImg={productImg?.dataUrl} logoImg={logoImg?.dataUrl} />
+                <StoryArt ref={artRef} data={data} productImg={productImg} logoImg={logoImg?.dataUrl} />
               </div>
             </div>
           </div>
