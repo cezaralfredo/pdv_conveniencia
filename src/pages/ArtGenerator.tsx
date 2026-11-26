@@ -90,7 +90,7 @@ const StoryArt = React.forwardRef<HTMLDivElement, { data: ArtData; productImg?: 
     // Área reservada ao produto. A foto é AMPLIADA/reduzida para preencher essa
     // área (sem isso cada produto saía no tamanho original do arquivo: 245px
     // num, 794px noutro). Garrafas e latas ficam todas com a mesma altura.
-    const box = tall ? { left: 90, top: 335, width: 490, height: 1085 } : { left: 60, top: 340, width: 960, height: 700 };
+    const box = tall ? { left: 100, top: 335, width: 440, height: 1085 } : { left: 60, top: 340, width: 960, height: 700 };
     let prodW = box.width, prodH = box.height;
     if (productImg && productImg.width > 0 && productImg.height > 0) {
       const k = Math.min(box.width / productImg.width, box.height / productImg.height);
@@ -536,6 +536,11 @@ export default function ArtGenerator() {
                 <input type="range" min={0} max={100} value={bgStrength} onChange={e => setBgStrength(Number(e.target.value))} className="w-full accent-red-600" />
                 <span className="block text-[11px] text-gray-400">Sobrou fundo ou sombra? Aumente. Comeu parte do produto? Diminua.</span>
               </label>
+            )}
+            {productImg?.bgKept && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2">
+                Produto claro em fundo claro: o fundo foi mantido para não apagar o produto. Para recortar, envie a foto em PNG sem fundo.
+              </p>
             )}
             {productImg?.unprocessed && (
               <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2">

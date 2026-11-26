@@ -7,6 +7,8 @@ export type ProcessedImage = {
   height: number;
   /** true quando a foto não pôde ser tratada (outro site, sem CORS) */
   unprocessed?: boolean;
+  /** true quando a remoção comeria o produto e o fundo foi mantido */
+  bgKept?: boolean;
 };
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
@@ -42,7 +44,7 @@ export const fileToDataUrl = (file: File): Promise<string> =>
  */
 export async function processArtImage(
   src: string,
-  opts: { removeBackground: boolean; strength?: number; maxDimension?: number },
+  opts: { removeBackground: boolean; strength?: number; removeShadow?: boolean; maxDimension?: number },
 ): Promise<ProcessedImage> {
   const img = await loadImage(src);
   const maxDim = opts.maxDimension ?? 1600;
@@ -68,6 +70,8 @@ export async function processArtImage(
   // trata e mostra a foto original.
   const imageData = ctx.getImageData(0, 0, w, h);
   const px = imageData.data;
+  const original = new Uint8ClampedArray(px);
+  let bgKept = false;
 
   if (opts.removeBackground) {
     const strength = Math.max(0, Math.min(100, opts.strength ?? 20));
@@ -125,6 +129,41 @@ export async function processArtImage(
       if (p < w * (h - 1)) visit(p, p + w);
     }
 
+    // Sombra / reflexo no "chão": manchas cinza ou levemente coloridas logo
+    // abaixo do produto (comum em foto de garrafa). Só na faixa de baixo do
+    // produto (15% da altura), para não comer rótulos brancos nem garrafas
+    // transparentes; e só quando o fundo é claro.
+    if (opts.removeShadow !== false && !alreadyCut && Math.min(bgR, bgG, bgB) >= 200) {
+      let minY = h, maxY = -1;
+      for (let p = 0; p < w * h; p++) if (!bg[p]) { const y = (p / w) | 0; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+      if (maxY > minY) {
+        const zoneTop = minY + (maxY - minY) * 0.85;
+        const minLight = 200 - strength * 2;
+        const maxChroma = 20 + strength;
+        const isShadow = (i: number, p: number) => {
+          if ((p / w) < zoneTop) return false;
+          const mn = Math.min(px[i], px[i + 1], px[i + 2]);
+          const mx = Math.max(px[i], px[i + 1], px[i + 2]);
+          return mn >= minLight && mx - mn <= maxChroma;
+        };
+        top = 0;
+        for (let p = 0; p < w * h; p++) if (bg[p]) stack[top++] = p;
+        const visitShadow = (from: number, p: number) => {
+          if (bg[p]) return;
+          const i = p * 4;
+          if (isShadow(i, p) && distPx(i, from * 4) <= maxStep) { bg[p] = 1; stack[top++] = p; }
+        };
+        while (top > 0) {
+          const p = stack[--top];
+          const x = p % w;
+          if (x > 0) visitShadow(p, p - 1);
+          if (x < w - 1) visitShadow(p, p + 1);
+          if (p >= w) visitShadow(p, p - w);
+          if (p < w * (h - 1)) visitShadow(p, p + w);
+        }
+      }
+    }
+
     for (let p = 0; p < w * h; p++) {
       if (bg[p]) { px[p * 4 + 3] = 0; continue; }
       // Suaviza o contorno: pixel de conteúdo encostado no fundo fica semitransparente
@@ -141,6 +180,14 @@ export async function processArtImage(
   // do produto: fica só o que tiver pelo menos 3% da área da maior peça.
   if (opts.removeBackground) {
     dropSmallSpecks(px, w, h, 0.03);
+    // Produto claro em fundo claro (ex.: maço branco): a remoção "come" o
+    // próprio produto e sobram só contornos. Detecta pelo preenchimento das
+    // linhas (produto inteiro ≈ 0,9–1,0; combos lado a lado ≈ 0,7; maço comido
+    // ≈ 0,6) e, nesse caso, mantém a foto original com fundo.
+    if (rowFill(px, w, h) < 0.65) {
+      px.set(original);
+      bgKept = true;
+    }
     ctx.putImageData(imageData, 0, 0);
   }
 
@@ -156,7 +203,7 @@ export async function processArtImage(
       }
     }
   }
-  if (maxX < 0) return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h };
+  if (maxX < 0) return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h, bgKept };
 
   const cw = maxX - minX + 1;
   const ch = maxY - minY + 1;
@@ -164,7 +211,20 @@ export async function processArtImage(
   out.width = cw;
   out.height = ch;
   out.getContext('2d')!.drawImage(canvas, minX, minY, cw, ch, 0, 0, cw, ch);
-  return { dataUrl: out.toDataURL('image/png'), width: cw, height: ch };
+  return { dataUrl: out.toDataURL('image/png'), width: cw, height: ch, bgKept };
+}
+
+/** Quanto de cada linha, entre o primeiro e o último pixel visível, está preenchido. */
+function rowFill(px: Uint8ClampedArray, w: number, h: number): number {
+  let opaque = 0, span = 0;
+  for (let y = 0; y < h; y++) {
+    let l = -1, r = -1, n = 0;
+    for (let x = 0; x < w; x++) {
+      if (px[(y * w + x) * 4 + 3] > 12) { if (l < 0) l = x; r = x; n++; }
+    }
+    if (l >= 0) { opaque += n; span += r - l + 1; }
+  }
+  return span ? opaque / span : 1;
 }
 
 function dropSmallSpecks(px: Uint8ClampedArray, w: number, h: number, minRatio: number) {
