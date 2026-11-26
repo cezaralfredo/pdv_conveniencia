@@ -47,8 +47,14 @@ export async function processArtImage(
   const img = await loadImage(src);
   const maxDim = opts.maxDimension ?? 1600;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight, 1));
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const fullW = Math.max(1, Math.round(img.naturalWidth * scale));
+  const fullH = Math.max(1, Math.round(img.naturalHeight * scale));
+  // Descarta uma moldura fina das bordas: muitas fotos copiadas de sites vêm
+  // com linha escura de 1–2px na borda, que impedia a remoção do fundo e
+  // deixava o recorte do tamanho da foto inteira (produto pequeno na arte).
+  const frame = fullW > 120 && fullH > 120 ? 3 : 0;
+  const w = fullW - frame * 2;
+  const h = fullH - frame * 2;
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -56,7 +62,7 @@ export async function processArtImage(
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return { dataUrl: src, width: img.naturalWidth, height: img.naturalHeight };
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, -frame, -frame, fullW, fullH);
 
   // Lança SecurityError se a imagem for de outro site sem CORS — quem chama
   // trata e mostra a foto original.
@@ -131,6 +137,13 @@ export async function processArtImage(
     ctx.putImageData(imageData, 0, 0);
   }
 
+  // Remove manchas soltas (marca d'água, linhas, sujeira) que não fazem parte
+  // do produto: fica só o que tiver pelo menos 3% da área da maior peça.
+  if (opts.removeBackground) {
+    dropSmallSpecks(px, w, h, 0.03);
+    ctx.putImageData(imageData, 0, 0);
+  }
+
   // Recorta no limite do conteúdo visível
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) {
@@ -152,6 +165,39 @@ export async function processArtImage(
   out.height = ch;
   out.getContext('2d')!.drawImage(canvas, minX, minY, cw, ch, 0, 0, cw, ch);
   return { dataUrl: out.toDataURL('image/png'), width: cw, height: ch };
+}
+
+function dropSmallSpecks(px: Uint8ClampedArray, w: number, h: number, minRatio: number) {
+  const label = new Int32Array(w * h).fill(-1);
+  const sizes: number[] = [];
+  const stack = new Int32Array(w * h);
+  for (let start = 0; start < w * h; start++) {
+    if (label[start] !== -1 || px[start * 4 + 3] <= 12) continue;
+    const id = sizes.length;
+    let top = 0, size = 0;
+    label[start] = id;
+    stack[top++] = start;
+    while (top > 0) {
+      const p = stack[--top];
+      size++;
+      const x = p % w;
+      const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < w * (h - 1) ? p + w : -1];
+      for (const q of nb) {
+        if (q < 0 || label[q] !== -1 || px[q * 4 + 3] <= 12) continue;
+        label[q] = id;
+        stack[top++] = q;
+      }
+    }
+    sizes.push(size);
+  }
+  if (sizes.length < 2) return;
+  let largest = 0;
+  for (const n of sizes) if (n > largest) largest = n;
+  const min = largest * minRatio;
+  for (let p = 0; p < w * h; p++) {
+    const id = label[p];
+    if (id >= 0 && sizes[id] < min) px[p * 4 + 3] = 0;
+  }
 }
 
 /** Só as dimensões (quando a foto não pôde ser processada). */
