@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { getSales, cancelSale, editSaleAtomic, Sale, SaleItem, getCustomers, Customer, getCompanySettings, CompanySettings, getProducts, Product, getCurrentUser, getCurrentRegister, processReturn, loadHistoricalData, isSalesLoaded, loadFullSalesHistory, getSalesWindowDays, isManagerialRole, getUsers, getRegisters, getCashFlow, getOrders, CashFlow } from '@/store/data';
 import type { User } from '@/store/data';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useDataSync } from '@/hooks/useDataSync';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -68,6 +68,16 @@ export default function Sales() {
   // Sempre abre já filtrado em "Hoje" — o operador quer ver o resumo do dia
   // corrente por padrão, não o histórico completo.
   const [selectedDate, setSelectedDate] = useState<string>(() => todayStr());
+  // Vindo do histórico do cliente ("Abrir em Vendas"): abre o dia da venda e
+  // o detalhe dela (de onde dá para imprimir, editar, devolver).
+  const location = useLocation();
+  useEffect(() => {
+    const sale = (location.state as { openSale?: Sale } | null)?.openSale;
+    if (!sale) return;
+    setSelectedDate(toLocalDateStr(new Date(sale.date)));
+    setSelectedSale(sale);
+    window.history.replaceState({}, document.title);
+  }, [location.state]);
   // Filtros do administrador: vendedor (operatorId) e caixa (registerId)
   const [sellerFilter, setSellerFilter] = useState('');
   const [registerFilter, setRegisterFilter] = useState('');
