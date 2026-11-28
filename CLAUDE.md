@@ -77,7 +77,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - RBAC: roles com permissões granulares por tela
 - Override de gerente para operações sensíveis (requer senha do gerente)
 - Log imutável de autorizações (`/autorizacoes`)
-- Sessões com TTL de 24 h persistidas no banco
+- Sessões de 30 dias (janela deslizante) persistidas no banco, em cookie HttpOnly
 
 ---
 
@@ -110,8 +110,8 @@ src/
 
 **`src/store/data.ts`** é a peça central do frontend. Contém:
 - Todos os tipos TypeScript (`Product`, `Sale`, `Order`, `CashRegister`, `CashFlow`, `User`, `Role`, …)
-- AppState em memória (única fonte de verdade — nunca localStorage, exceto `sessionId` + usuário atual)
-- `apiFetch()` — wrapper que injeta `X-Session-Id` automaticamente em todas as requisições
+- AppState em memória (única fonte de verdade — sem localStorage; a sessão vive no cookie HttpOnly `geladao_sid` e é restaurada por `/api/auth/me`)
+- `apiFetch()` — wrapper de todas as requisições (manda o cookie e, quando houver, o header `X-Session-Id` — usado pelo app desktop/Android)
 - Getters (`getProducts()`, `getSales()`, …) e mutators (`saveProduct()`, `addSale()`, …)
 - `initializeDataPolling()` / `stopDataPolling()` — chamados uma vez em `App.tsx`
 
@@ -121,8 +121,9 @@ Componentes se inscrevem a eventos via **`useDataSync(events[], callback)`**. O 
 React component
   └─ useDataSync(['productsUpdated'], callback)
        └─ store/data.ts  (in-memory AppState)
-            ├─ Socket.io push   → server emite 'data:changed' → refresh pontual do modelo
-            └─ HTTP polling     → GET /api/sync/all a cada 30 s (fallback de reconexão)
+            ├─ Socket.io push   → 'data:push' (registro completo, só para sessões logadas)
+            │                     ou 'data:changed' (só o nome do modelo, conexões públicas)
+            └─ HTTP polling     → GET /api/sync/fast a cada 30 s (fallback; após o 1º sync usa ?light=1)
 ```
 
 ### Tipos-chave
@@ -152,9 +153,22 @@ Varejo (`sellPrice`) → Atacado (`wholesalePrice`, mín: `wholesaleMinQty`) →
 
 **Stack**: Node.js, Express 4, Socket.io 4, Prisma 5, PostgreSQL.
 
-### Servidor (`server.js`)
+### Servidor
 
-Arquivo único. Padrão de rotas para todos os recursos:
+`server.js` é só o ponto de entrada (Express, Socket.io, arquivos estáticos, boot). O resto fica em `server/`:
+
+```
+server/
+├── routes/      # *.routes.js por área; index.js registra TODAS na ordem certa
+│                #   (usado também pelos testes — a ordem importa, ver comentário lá)
+├── services/    # regras de negócio (estoque, kits, trocas, autorizações, nº de pedido…)
+├── middleware/  # auth/RBAC (requireAuth, requirePermission), sessão, rate limit, cache
+├── utils/       # constantes, crypto (scrypt), IP do cliente, formatação, Cloudflare
+└── db/          # client Prisma, migrations.js (SQL extra no boot), seed
+shared/          # lógica usada no front E no back (preços, taxa de cartão, totais do caixa)
+```
+
+CRUD genérico (`server/routes/crud.routes.js`, modelos em `utils/constants.js`):
 
 | Método | Rota | Ação |
 |--------|------|------|
@@ -163,17 +177,22 @@ Arquivo único. Padrão de rotas para todos os recursos:
 | `PUT` | `/api/{model}/:id` | Atualizar um |
 | `DELETE` | `/api/{model}/:id` | Deletar um |
 
-Após cada mutação, o servidor emite `socket.emit('data:changed', modelName)` para todos os clientes conectados.
+Após cada mutação o servidor faz push via `emitPush` (`server/socket.js`): sessões logadas recebem o registro (`data:push`), conexões públicas só o aviso (`data:changed`).
 
-`GET /api/sync/all` retorna todos os modelos em um único payload — usado no carregamento inicial.
+`GET /api/sync/fast` retorna produtos, clientes, configurações e caixa num único payload (com cache em memória) — usado no carregamento inicial.
+
+Rotas dedicadas (checkout, caixa, estoque, devoluções, Pix, funcionários…) ficam antes do CRUD genérico. Venda finalizada passa por `POST /api/checkout` (`checkout.routes.js`) (preço recalculado no servidor, transação Serializable).
 
 ### Autenticação
 
-- `POST /api/auth/login` → `{ sessionId, user }`
-- Middleware `requireAuth` valida o header `X-Session-Id` (memória → DB `Session`)
-- TTL: 24 h; sessões persistidas na tabela `Session` para sobreviver restart
-- Rate limiting: 5 tentativas falhas → bloqueio de 5 min
-- Override de gerente: hash SHA-256 client-side comparado com `CompanySettings.managerPassword`
+- `POST /api/auth/login` → `{ sessionId, user }` + cookie HttpOnly `geladao_sid`
+- Middleware `requireAuth` aceita o cookie ou o header `X-Session-Id` (memória → DB `Session`); `requirePermission('<tela>')` aplica o RBAC na API
+- TTL: 30 dias com janela deslizante; sessões na tabela `Session` para sobreviver restart
+- Senhas: scrypt com sal (`server/utils/crypto.js`); formatos antigos (SHA-256/texto) são aceitos e regravados no próximo login
+- Rate limiting de login (`server/middleware/rateLimit.js`): 5 erros do mesmo usuário+IP → 5 min só para aquele IP; 30 erros do usuário somando IPs em 15 min → 15 min
+- Override de gerente: senha validada no servidor (`POST /api/manager-auth/verify`), que devolve um token de uso único (tabela `OverrideToken`) exigido pelo checkout
+- IP do cliente: `req.ip` é corrigido por `server/utils/clientIp.js` (usa `CF-Connecting-IP` só quando o salto anterior é do Cloudflare). Use sempre `req.ip`, nunca leia `X-Forwarded-For` direto
+- Número de pedido: sempre por `nextOrderNumber()` (`server/services/orderNumber.js`), nunca `max + 1` na rota
 
 ### Schema do banco (Prisma)
 
@@ -190,7 +209,7 @@ Modelos principais em `prisma/schema.prisma`:
 | `InternalConsumption` | Consumo interno / perdas |
 | `User` + `Role` | Usuários com RBAC |
 | `CompanySettings` | Singleton `id='company'` com todas as configurações |
-| `Session` | Sessões persistidas (TTL 24 h) |
+| `Session` | Sessões persistidas (30 dias, janela deslizante) |
 | `AuditLog` | Log imutável de ações sensíveis |
 | `PurchaseRecord` | Histórico de compras por produto |
 | `ProductReturn` | Devoluções e trocas |
@@ -201,8 +220,18 @@ Modelos principais em `prisma/schema.prisma`:
 ## Variáveis de ambiente
 
 ```env
-DATABASE_URL=    # String de conexão PostgreSQL (obrigatória)
-GEMINI_API_KEY=  # Google Gemini AI (funcionalidades opcionais)
+DATABASE_URL=          # String de conexão PostgreSQL (obrigatória)
+APP_URL=               # URL pública (purge do Cloudflare)
+CLOUDFLARE_ZONE_ID=    # opcional — purge automático do catálogo
+CLOUDFLARE_API_TOKEN=  # opcional — token "Cache Purge"
+BACKUP_SECRET=         # opcional — GET /api/backup com header X-Backup-Secret
+SYNC_CACHE_TTL_MS=     # opcional — padrão 300000
 ```
 
-Firebase (`VITE_FIREBASE_*`) só é necessário para o script de importação `importar_dados.js`.
+Firebase (`VITE_FIREBASE_*`) só é necessário para o script de importação `importar_dados.js` (o pacote `firebase` fica em devDependencies).
+
+## Testes e validação
+
+- `npm run lint` — type-check (`tsc --noEmit`)
+- `npm test` — testes unitários + integração. As suítes de integração em `server/routes/*.test.*` usam um Postgres **de teste** em `DATABASE_URL` (criam e apagam dados — nunca apontar para produção)
+- Arquivos com CRLF (Windows) e LF convivem no repo: preservar a quebra de linha existente ao editar

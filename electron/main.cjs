@@ -314,10 +314,22 @@ function recoverStuckLoad() {
   if (url.startsWith('file:')) return;
   wc.stop();
   if (offline.isIntercepting() || offline.goOfflineForLoad()) {
-    mainWindow.loadURL(url && isPanel(url) ? url : START_URL);
+    loadFromDisk(url);
   } else {
     showOffline(url);
   }
+}
+
+// Abre o sistema pela cópia do disco (modo offline já ligado).
+// Conta as tentativas: se a própria cópia falhar 2 vezes em 20 s, desiste e
+// mostra "sem conexão" (evita recarregar em loop).
+let diskLoads = [];
+function loadFromDisk(url) {
+  const now = Date.now();
+  diskLoads = diskLoads.filter(t => now - t < 20000);
+  if (diskLoads.length >= 2) { showOffline(url); return; }
+  diskLoads.push(now);
+  mainWindow.loadURL(url && isPanel(url) ? url : START_URL);
 }
 
 // ─── janela principal ─────────────────────────────────────────────────────────
@@ -392,7 +404,18 @@ function createMainWindow() {
     // Sem internet mas com cópia do sistema no disco → abre a cópia (PDV
     // continua vendendo, vendas vão pra fila). Sem cópia → tela "sem conexão".
     if (offline && offline.goOfflineForLoad()) {
-      mainWindow.loadURL(url && isPanel(url) ? url : START_URL);
+      loadFromDisk(url);
+      return;
+    }
+    // Modo offline JÁ ligado e com cópia: este erro quase sempre é o da
+    // tentativa ONLINE que chegou atrasado. Ao abrir sem internet, o teste de
+    // conexão falha primeiro, liga o modo offline e já manda abrir a cópia;
+    // seguem uns milissegundos e chega o erro de DNS da primeira tentativa.
+    // Antes isso trocava a tela para "sem conexão" por cima da cópia que já
+    // estava carregando, e o app ficava preso ali.
+    if (offline && offline.isIntercepting() && offline.hasShell()) {
+      if (mainWindow.webContents.isLoadingMainFrame()) return; // a cópia já está carregando
+      loadFromDisk(url);
       return;
     }
     showOffline(url);
@@ -478,6 +501,8 @@ function createMainWindow() {
 // ─── IPC: "tentar de novo" na tela sem conexão ───────────────────────────────
 ipcMain.on('retry-load', (_e, url) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Pedido de quem está olhando a tela: libera novas tentativas pela cópia
+  diskLoads = [];
   mainWindow.loadURL(isPanel(url) ? url : START_URL);
 });
 

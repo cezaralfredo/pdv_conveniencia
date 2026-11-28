@@ -7,6 +7,7 @@ import { OPEN_ORDER_STATUSES } from '../../shared/orders.js';
 import { prepareOverrideTokens, collectOverrideTokens } from '../services/overrideAuth.js';
 import { hashPassword, looksHashed } from '../utils/crypto.js';
 import { purgeCatalog } from '../utils/cloudflare.js';
+import { nextOrderNumber } from '../services/orderNumber.js';
 import {
   models,
   ISOLATED_MODELS,
@@ -34,8 +35,7 @@ async function subItemIdsOwnedByOthers(prisma, subModel, parentField, parentId, 
 async function resolveOrderNumber(prisma, id) {
   const existing = await prisma.presale.findUnique({ where: { id }, select: { orderNumber: true } });
   if (existing?.orderNumber) return existing.orderNumber;
-  const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
-  return (maxOrder._max.orderNumber || 0) + 1;
+  return nextOrderNumber(prisma);
 }
 
 const denyImmutableWrite = (req, res) =>

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zodError } from '../utils/formatting.js';
-import { checkLoginRateLimit, registerLoginFailure, clearLoginAttempts } from '../middleware/rateLimit.js';
+import { checkUserLogin, registerUserLoginFailure, clearUserLoginAttempts } from '../middleware/rateLimit.js';
 import { activeSessions, createSession, destroySession, getRequestSessionId, setSessionCookie, clearSessionCookie } from '../middleware/session.js';
 import { verifyPassword, hashPassword, needsRehash } from '../utils/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -23,10 +23,10 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
       return res.status(400).json({ error: 'Dados inválidos: ' + zodError(parsed.error) });
     }
     const { username, password } = parsed.data;
-    const ip = req.ip || req.headers['x-forwarded-for'];
+    const ip = req.ip;
 
     // Rate limiting: bloqueia após 5 tentativas por 5 minutos
-    const rateCheck = checkLoginRateLimit(username);
+    const rateCheck = checkUserLogin(username, ip);
     if (!rateCheck.allowed) {
       auditLog({ username, action: 'LOGIN_BLOCKED', meta: { remaining: rateCheck.remaining }, ip });
       return res.status(429).json({
@@ -46,7 +46,7 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
           setSessionCookie(req, res, sessionId);
           return res.json({ user: defaultAdmin, sessionId });
         }
-        registerLoginFailure(username);
+        registerUserLoginFailure(username, ip);
         auditLog({ username, action: 'LOGIN_FAILED', meta: { reason: 'no_users_or_wrong_default' }, ip });
         return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
       }
@@ -54,7 +54,7 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
       const user = await prisma.user.findUnique({ where: { username }, include: { role: true, settings: true } });
 
       if (!user) {
-        registerLoginFailure(username);
+        registerUserLoginFailure(username, ip);
         auditLog({ username, action: 'LOGIN_FAILED', meta: { reason: 'user_not_found' }, ip });
         return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
       }
@@ -64,7 +64,7 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
       }
 
       if (!verifyPassword(password, user.password)) {
-        registerLoginFailure(username);
+        registerUserLoginFailure(username, ip);
         auditLog({ userId: user.id, username, action: 'LOGIN_FAILED', meta: { reason: 'wrong_password' }, ip });
         return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
       }
@@ -75,7 +75,7 @@ export function registerAuthRoutes(app, { prisma, auditLog }) {
         await prisma.user.update({ where: { id: user.id }, data: { password: hashPassword(password) } });
       }
 
-      clearLoginAttempts(username);
+      clearUserLoginAttempts(username, ip);
       const sessionId = await createSession(user.id, user.username, ip);
       auditLog({ userId: user.id, username: user.username, action: 'LOGIN', sessionId, ip });
 

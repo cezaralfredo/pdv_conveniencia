@@ -16,6 +16,7 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { Sidebar } from './layout/sidebar/Sidebar';
 import { SIDEBAR_GROUPS } from './layout/sidebar/sidebar.config';
 import { useDataSync } from '@/hooks/useDataSync';
+import { OfflineStatusTopbar } from './OfflineStatus';
 
 export default function Layout() {
   const location = useLocation();
@@ -370,7 +371,11 @@ export default function Layout() {
               <b className="truncate font-semibold">{pageTitle}</b>
             )}
           </nav>
-          <div className="flex items-center gap-2 lg:gap-3">
+          {/* Aviso "sem internet" do app desktop — só aparece quando a conexão cai */}
+          <div className="flex min-w-0 flex-1 justify-center">
+            <OfflineStatusTopbar />
+          </div>
+          <div className="flex shrink-0 items-center gap-2 lg:gap-3">
             <div className="gs-seg" role="group" aria-label="Tema">
               {themeOptions.map(({ id, label, Icon }) => (
                 <button key={id} type="button" aria-pressed={themePref === id} onClick={() => chooseTheme(id)} title={`Tema ${label.toLowerCase()}`} style={{ padding: '5px 9px' }}>

@@ -2,6 +2,7 @@ import path from 'path';
 import { getPublicCatalog } from '../services/publicCatalog.js';
 import { getOptimizedProductImage, productImageVersion, snapWidth, warmProductImages } from '../services/productImages.js';
 import { assertSafeUrl } from './media.routes.js';
+import { nextOrderNumber } from '../services/orderNumber.js';
 import { chargedDeliveryFee, isAfterDeliveryCutoff, parseDeliveryTiers } from '../../shared/delivery.js';
 
 // Endpoints públicos são cacheáveis: o middleware global aplica no-store em tudo,
@@ -14,12 +15,9 @@ const setPublicCache = (res, maxAge, swr = 300) => {
   res.set('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=${swr}`);
 };
 
-// IP real do cliente: atrás do Traefik o req.ip é o do proxy; o último item
-// do X-Forwarded-For é o que o Traefik anotou (não dá pra forjar pelo cliente).
-const clientIp = (req) => {
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
-  return xff.pop() || req.ip || 'unknown';
-};
+// IP real do cliente: req.ip já vem corrigido pelo clientIpMiddleware
+// (server/utils/clientIp.js), que considera Cloudflare + Traefik.
+const clientIp = (req) => req.ip || 'unknown';
 
 // Limite simples por IP (memória) pras rotas públicas que gravam/consultam
 // dados — sem ele dava pra lotar a fila de pedidos ou varrer telefones.
@@ -126,12 +124,11 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
       }
       const total = Math.round(orderItems.reduce((s, i) => s + i.total, 0) * 100) / 100;
 
-      const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
-      const nextOrderNumber = (maxOrder._max.orderNumber || 0) + 1;
+      const orderNumber = await nextOrderNumber(prisma);
 
       const presale = await prisma.presale.create({
         data: {
-          orderNumber: nextOrderNumber,
+          orderNumber,
           status: 'pending',
           source: 'atacado',
           customerName: String(customerName).slice(0, 200),
@@ -227,12 +224,11 @@ export function registerPublicRoutes(app, { prisma, io, getSyncCache, setSyncCac
         fee = chargedDeliveryFee(tiers.some(t => t.fee === asked) ? asked : 0, subtotal, tiers, settings?.freeDeliveryMinOrder);
       }
 
-      const maxOrder = await prisma.presale.aggregate({ _max: { orderNumber: true } });
-      const nextOrderNumber = (maxOrder._max.orderNumber || 0) + 1;
+      const orderNumber = await nextOrderNumber(prisma);
 
       const presale = await prisma.presale.create({
         data: {
-          orderNumber: nextOrderNumber,
+          orderNumber,
           status: 'pending',
           source: 'catalog',
           stockReserved: false,

@@ -798,8 +798,24 @@ const writeOfflineSnapshot = () => {
     users: state.users,
     roles: state.roles,
   }).then(ok => { if (ok) markOfflineReady('data'); });
-  // Fotos dos produtos: o app baixa só as que ainda não tem
-  if (isOnline()) cacheProductImages(state.products.filter(p => p.imageUrl).map(p => ({ id: p.id, url: p.imageUrl! })));
+  scheduleImageCache();
+};
+
+// Fotos dos produtos no disco do app (para aparecerem sem internet). Separado
+// do snapshot de propósito: o snapshot não é gravado enquanto há operações na
+// fila (estoque), mas as fotos não dependem disso — antes, com uma venda
+// offline presa na fila, produto novo ou foto trocada ficava sem imagem
+// offline. O app só baixa as que ainda não tem.
+let imageCacheTimer: ReturnType<typeof setTimeout> | null = null;
+const scheduleImageCache = () => {
+  if (!isDesktopOffline() || imageCacheTimer) return;
+  imageCacheTimer = setTimeout(() => {
+    imageCacheTimer = null;
+    if (!isOnline()) return;
+    const items = state.products.filter(p => p.imageUrl).map(p => ({ id: p.id, url: p.imageUrl! }));
+    // Lista vazia = fotos ainda não carregadas (o app apagaria as guardadas)
+    if (items.length > 0) cacheProductImages(items);
+  }, 3_000);
 };
 const scheduleOfflineSnapshot = () => {
   if (!isDesktopOffline() || snapshotTimer) return;
@@ -1119,6 +1135,7 @@ const initOfflineMode = async () => {
   for (const ev of ['productsUpdated', 'customersUpdated', 'registersUpdated', 'settingsUpdated', 'categoriesUpdated']) {
     window.addEventListener(ev, () => { if (isOnline() && offlineQueue.length === 0) scheduleOfflineSnapshot(); });
   }
+  window.addEventListener('productsUpdated', () => { if (isOnline() && _productImagesLoaded) scheduleImageCache(); });
   for (const k of LAZY_KEYS) window.addEventListener(`${k}Updated`, () => scheduleLazySave(k));
   // Com internet, já baixa o histórico das telas (vendas, pedidos, caixa,
   // financeiro) para elas abrirem sem internet mesmo sem terem sido visitadas.
@@ -2051,6 +2068,7 @@ export const ensureProductImagesLoaded = async (force = false) => {
       imageUrl: imageMap.get(p.id) ?? p.imageUrl,
     }));
     window.dispatchEvent(new Event('productsUpdated'));
+    scheduleImageCache();
   } catch {
     _productImagesLoaded = false;
   }

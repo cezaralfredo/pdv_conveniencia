@@ -55,7 +55,10 @@
     let n = 10;
     setInterval(() => {
       n -= 1;
-      if (n <= 0) { n = 10; if (navigator.onLine) retry(); }
+      // Tenta mesmo com navigator.onLine = false: sem internet é justamente
+      // quando o app precisa abrir a cópia do disco. Antes, com o cabo fora ou
+      // o Wi-Fi desligado, esta tela nunca tentava de novo sozinha.
+      if (n <= 0) { n = 10; retry(); }
       count.textContent = String(n);
     }, 1000);
     window.addEventListener('online', retry);

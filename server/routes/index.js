@@ -26,6 +26,7 @@ import { registerPixRoutes } from './pix.routes.js';
 import { registerCashRegisterRoutes } from './cashRegister.routes.js';
 import { registerAdminRoutes } from './admin.routes.js';
 import { registerMediaRoutes } from './media.routes.js';
+import { clientIpMiddleware } from '../utils/clientIp.js';
 
 /**
  * @param {import('express').Express} app
@@ -35,6 +36,9 @@ import { registerMediaRoutes } from './media.routes.js';
  */
 export function registerApiRoutes(app, deps) {
   const { prisma, io, emitPush, emitPushNoInvalidate, getSyncCache, setSyncCache, auditLog, uploadsDir } = deps;
+  // Antes de qualquer rota: req.ip passa a ser o IP real do cliente (atrás do
+  // Cloudflare + Traefik) — vale para limites, sessões e auditoria.
+  app.use(clientIpMiddleware);
   registerStockRoutes(app, { prisma, io, getSyncCache });
   registerProductRoutes(app, { prisma, emitPush, emitPushNoInvalidate, io });
   registerSettingsRoutes(app, { prisma, emitPush, io });
