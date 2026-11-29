@@ -60,3 +60,13 @@ test('formatTitleCase trata casos extremos e valores vazios', () => {
   assert.equal(formatTitleCase('   '), '');
   assert.equal(formatTitleCase('   BRAHMA   CHOPP   '), 'Brahma Chopp');
 });
+
+test('sanitizePresaleItem: paymentDueDate só aceita AAAA-MM-DD válido', async () => {
+  const { sanitizePresaleItem } = await import('./formatting.js');
+  const num = (v) => Number(v) || 0;
+  assert.equal(sanitizePresaleItem({ paymentDueDate: '2026-12-05' }, num).paymentDueDate, '2026-12-05');
+  assert.equal(sanitizePresaleItem({ paymentDueDate: '31/12/2026' }, num).paymentDueDate, null);
+  assert.equal(sanitizePresaleItem({ paymentDueDate: null }, num).paymentDueDate, null);
+  // Não enviado: não mexe na coluna
+  assert.equal('paymentDueDate' in sanitizePresaleItem({ total: 1 }, num), false);
+});

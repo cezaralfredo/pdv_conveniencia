@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, Search, ClipboardList, MessageCircle, Download as LoadIcon, Phone, Package, MapPin } from 'lucide-react';
+import { X, Search, ClipboardList, MessageCircle, Download as LoadIcon, Phone, Package, MapPin, CalendarClock } from 'lucide-react';
 import { getOrders, getCustomers, loadHistoricalData, Order, Customer } from '@/store/data';
 import { useDataSync } from '@/hooks/useDataSync';
 import { isOpenOrderStatus } from '@shared/orders.js';
+import { dueInfo } from '@shared/paymentDue.js';
 import { formatCurrency, matchesSearch } from '@/lib/utils';
 import { useOrderShare, getOrderCustomerPhone } from '@/components/OrderShare';
 
@@ -142,6 +143,16 @@ export function PosOrdersDrawer({ open, onClose, onLoad, currentOrderId }: Props
                           {STATUS_LABEL[order.status] || order.status}
                         </span>
                         {isCurrent && <span className="text-[10px] font-black uppercase" style={{ color: 'var(--gs-accent-ink, #c26a00)' }}>No PDV agora</span>}
+                        {(() => {
+                          const due = order.total - paid > 0.005 ? dueInfo(order.paymentDueDate) : null;
+                          if (!due) return null;
+                          const late = due.status === 'late';
+                          return (
+                            <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${late ? 'bg-red-100 text-red-700' : due.status === 'today' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>
+                              <CalendarClock className="w-3 h-3" />{due.label}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <p className="mt-1 font-bold truncate">{name}</p>
                       <p className="text-xs font-semibold flex items-center gap-2 flex-wrap" style={{ color: 'var(--gs-ink-2, #6e6e73)' }}>

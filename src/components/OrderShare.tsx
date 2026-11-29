@@ -9,6 +9,7 @@ import { formatCurrency, formatProductDisplay, getDisplayQuantity, getDisplayPri
 import { isNativeApp, canShareNatively, shareFileNatively } from '@/lib/nativeShare';
 import { getElectronAPI } from '@/lib/electronBridge';
 import { parseBottlesInfo } from '@shared/bottles.js';
+import { normalizeDueDate, formatDueDate } from '@shared/paymentDue.js';
 
 // Comprovante de pedido + "copiar imagem pro WhatsApp", compartilhado entre a
 // tela de Pedidos e o PDV. Antes vivia só dentro de Orders.tsx.
@@ -107,6 +108,10 @@ export function OrderReceiptBody({
           return phone ? <p>Tel: {phone}</p> : null;
         })()}
         {order.customerAddress && <p className="break-words">End: {order.customerAddress}</p>}
+        {(() => {
+          const due = normalizeDueDate(order.paymentDueDate);
+          return due ? <p>Pagar em: {formatDueDate(due)}</p> : null;
+        })()}
         {order.source && <p>Origem: {order.source.toUpperCase()}</p>}
       </div>
 

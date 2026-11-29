@@ -1,4 +1,5 @@
 import { parseBottlesInfo } from '../../shared/bottles.js';
+import { normalizeDueDate } from '../../shared/paymentDue.js';
 
 // stripImageUrl: quando true, omite imageUrl dos itens no payload (Fase 3B — sync only).
 // O campo continua salvo no banco; o frontend resolve via productId → state.products.
@@ -72,6 +73,10 @@ export const sanitizePresaleItem = (cleanItem, safeParseFloat) => {
   if (cleanItem.bottlesInfo !== undefined) {
     const info = parseBottlesInfo(cleanItem.bottlesInfo);
     cleanItem.bottlesInfo = info ? JSON.stringify(info) : null;
+  }
+  if (cleanItem.paymentDueDate !== undefined) {
+    // Só "AAAA-MM-DD" válido; qualquer outra coisa vira null (sem data)
+    cleanItem.paymentDueDate = normalizeDueDate(cleanItem.paymentDueDate);
   }
   if (cleanItem.orderNumber !== undefined) {
     cleanItem.orderNumber = cleanItem.orderNumber == null ? null : parseInt(cleanItem.orderNumber, 10);

@@ -178,6 +178,9 @@ model Presale {
   // Cascos pendentes/caução combinados ao salvar o pedido (JSON — ver
   // parseBottlesInfo em shared/bottles.js). Os BottleLoan só nascem ao finalizar.
   bottlesInfo     String?
+  // "Cliente vai pagar em": dia combinado ao Salvar Pedido ("AAAA-MM-DD",
+  // dia da loja, sem hora). Ver shared/paymentDue.js.
+  paymentDueDate  String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

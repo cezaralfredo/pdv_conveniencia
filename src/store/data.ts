@@ -203,6 +203,8 @@ export type Order = {
   notes?: string | null;
   /** Cascos pendentes/caução combinados ao salvar (JSON — ler com parseBottlesInfo de @shared/bottles.js) */
   bottlesInfo?: string | null;
+  /** "Cliente vai pagar em" — "AAAA-MM-DD" (dia da loja). Ver @shared/paymentDue.js */
+  paymentDueDate?: string | null;
 };
 
 

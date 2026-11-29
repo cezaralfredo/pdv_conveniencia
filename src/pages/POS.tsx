@@ -14,6 +14,8 @@ import { Search, ShoppingCart, Plus, Minus, Trash2, Printer, CheckCircle2, Packa
 import { PosOrdersDrawer } from '@/components/PosOrdersDrawer';
 import { loadHistoricalData } from '@/store/data';
 import { isOpenOrderStatus, orderReservesStock } from '@shared/orders.js';
+import { normalizeDueDate, addDays, dueInfo, formatDueDate } from '@shared/paymentDue.js';
+import { storeDay } from '@shared/dates.js';
 import { isCardMethod } from '@shared/paymentMethods.js';
 import { returnableLines, pendingBottles, bottleCount, depositTotal, buildBottlesInfo, parseBottlesInfo, broughtFromBottlesInfo } from '@shared/bottles.js';
 import { BottlesPanel } from '@/components/BottlesPanel';
@@ -134,6 +136,9 @@ export default function POS() {
   const [isSaveOrderPayOpen, setIsSaveOrderPayOpen] = useState(false); // forma de pagamento ao salvar pedido
   const [saveOrderCashStep, setSaveOrderCashStep] = useState(false); // sub-tela: valor recebido em dinheiro + troco
   const [saveOrderCashAmount, setSaveOrderCashAmount] = useState('');
+  const [orderDueDate, setOrderDueDate] = useState(''); // "Cliente vai pagar em" (AAAA-MM-DD) — ver @shared/paymentDue.js
+  const [saveOrderNameError, setSaveOrderNameError] = useState(false); // nome do cliente é obrigatório ao salvar pedido
+  const saveOrderNameRef = useRef<HTMLInputElement>(null);
   const [focusedPaymentIndex, setFocusedPaymentIndex] = useState(0);
   const [pendingPaymentSelectAllKey, setPendingPaymentSelectAllKey] = useState<PaymentKey | null>(null);
   // Sprint 2 (UX/UI) — Fase 2: atalho de pagamento rápido (Pix/Débito/
@@ -628,6 +633,7 @@ export default function POS() {
     setDiscount(order.discount != null ? Number(order.discount).toFixed(2).replace('.', ',') : '');
     setEditingOrderId(order.id);
     setSaleNotes(order.notes || '');
+    setOrderDueDate(normalizeDueDate(order.paymentDueDate) || '');
     // Cascos combinados ao salvar o pedido: volta o "Trouxe", a caução e a
     // observação — ao finalizar, o checkout grava os BottleLoan como sempre.
     const savedBottles = parseBottlesInfo(order.bottlesInfo);
@@ -1235,7 +1241,13 @@ export default function POS() {
     if (isSaveOrderPayOpen && isOfflineNow()) {
       setIsSaveOrderPayOpen(false);
       showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000);
+      return;
     }
+    // Abriu sem nome de cliente: o cursor já vai para o campo (obrigatório)
+    if (isSaveOrderPayOpen && !customerName.trim()) {
+      setTimeout(() => saveOrderNameRef.current?.focus(), 60);
+    }
+    if (!isSaveOrderPayOpen) setSaveOrderNameError(false);
   }, [isSaveOrderPayOpen]);
 
   // Resultados da busca — usados só pelo dropdown embaixo da busca e pela
@@ -2371,6 +2383,7 @@ export default function POS() {
         status: 'awaiting_confirmation',
         stockReserved: true,
         notes: saleNotes.trim() || null,
+        paymentDueDate: normalizeDueDate(orderDueDate),
         // Pré-finalização não aceita casco pendente (checado acima)
         bottlesInfo: null,
         ...(oldOrder?.payments ? { payments: oldOrder.payments } : {}),
@@ -2413,14 +2426,33 @@ export default function POS() {
     }
   };
 
+  // Nome do cliente obrigatório ao salvar pedido: sem nome, marca o campo em
+  // vermelho no modal "Salvar Pedido" e leva o cursor até ele.
+  const ensureOrderCustomer = () => {
+    if (customerName.trim()) return true;
+    setSaveOrderNameError(true);
+    setSaveOrderCashStep(false);
+    setIsSaveOrderPayOpen(true);
+    setTimeout(() => saveOrderNameRef.current?.focus(), 60);
+    showAlert('Informe o nome do cliente para salvar o pedido.');
+    return false;
+  };
+
   const handleSaveOrder = async (orderPayMethod?: 'Pix' | 'Dinheiro' | 'Débito' | 'Crédito' | null, cashAmount?: number) => {
     // Trava contra clique duplo: sem isso o mesmo pedido era criado 2x e o
     // estoque baixava 2x
     if (cart.length === 0 || isCheckoutProcessing || saveOrderLockRef.current) return;
     if (isOfflineNow()) { showAlert('Sem internet. Salvar pedido precisa de internet — finalize como venda no balcão.', 6000); return; }
-    if (pendingBottleCount > 0 && !selectedCustomer && !customerName.trim()) {
-      showAlert(`Ficaram ${pendingBottleCount} casco(s) pendente(s). Selecione ou digite o nome do cliente antes de salvar o pedido.`, 6000);
-      return;
+    // Nome do cliente é obrigatório em todo pedido salvo (pedido do usuário).
+    // Também cobre os cascos pendentes, que já exigiam um cliente.
+    if (!ensureOrderCustomer()) return;
+    // "Cliente vai pagar em" (opcional). Data no passado só se já era a do
+    // pedido sendo editado (não trava reabrir um pedido atrasado).
+    const dueDate = orderDueDate ? normalizeDueDate(orderDueDate) : null;
+    if (orderDueDate && !dueDate) { showAlert('Data de pagamento inválida.'); return; }
+    if (dueDate && dueDate < storeDay()) {
+      const previousDue = editingOrderId ? getOrders().find(o => o.id === editingOrderId)?.paymentDueDate : null;
+      if (dueDate !== previousDue) { showAlert('A data para o cliente pagar já passou. Escolha hoje ou um dia depois.', 5000); return; }
     }
 
     // Taxa de cartão do pedido quando a forma combinada é débito/crédito
@@ -2521,6 +2553,7 @@ export default function POS() {
       status: 'pending',
       stockReserved: true,
       notes: saleNotes.trim() || null,
+      paymentDueDate: dueDate,
       // Cascos: só o combinado (comprovante + reabrir no PDV). Os BottleLoan
       // são registrados quando o pedido é finalizado no PDV.
       bottlesInfo: (() => {
@@ -2594,6 +2627,8 @@ export default function POS() {
     setChargeBottleDeposit(null);
     setBottleNotes('');
     setSaleNotes('');
+    setOrderDueDate('');
+    setSaveOrderNameError(false);
     setReceiptBottles(null);
   };
 
@@ -4714,19 +4749,26 @@ export default function POS() {
                   selectedCustomer, deliveryAddress) — handleSaveOrder já lê
                   esses valores, só faltava dar pra editá-los aqui também. */}
               <div className="mb-3 pb-3 border-b border-blue-800">
-                <label className="block text-[11px] font-bold text-blue-300 uppercase tracking-wide mb-1">Cliente (opcional)</label>
+                <label className="block text-[11px] font-bold text-blue-300 uppercase tracking-wide mb-1">
+                  Cliente <span className="text-amber-300">*</span>
+                </label>
                 <div className="relative">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   <Input
+                    ref={saveOrderNameRef}
                     type="text"
-                    className={`w-full h-9 pl-8 text-sm rounded-lg border-blue-700 ${selectedCustomer ? 'border-amber-400 bg-amber-50 font-bold' : ''}`}
+                    aria-invalid={saveOrderNameError && !customerName.trim()}
+                    className={`w-full h-9 pl-8 text-sm rounded-lg border-blue-700 ${selectedCustomer ? 'border-amber-400 bg-amber-50 font-bold' : ''} ${saveOrderNameError && !customerName.trim() ? '!border-red-500 ring-2 ring-red-500/60' : ''}`}
                     value={customerName || ''}
-                    onChange={(e) => { setCustomerName(e.target.value); if (selectedCustomer) setSelectedCustomer(''); setShowCustomerDropdown(true); }}
+                    onChange={(e) => { setCustomerName(e.target.value); if (selectedCustomer) setSelectedCustomer(''); setShowCustomerDropdown(true); if (e.target.value.trim()) setSaveOrderNameError(false); }}
                     onFocus={() => setShowCustomerDropdown(true)}
                     onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
                     placeholder="Nome do cliente ou buscar cadastrado..."
                   />
                   {selectedCustomer && <CheckCircle2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-mr-red" />}
+                  {saveOrderNameError && !customerName.trim() && (
+                    <p className="mt-1 text-xs font-bold text-red-300">Informe o nome do cliente para salvar o pedido.</p>
+                  )}
                   <AnimatePresence>
                     {showCustomerDropdown && filteredCustomers.length > 0 && (
                       <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
@@ -4759,6 +4801,53 @@ export default function POS() {
                         <Input type="text" className="w-full h-8 pl-7 text-xs rounded-lg border-blue-700"
                           value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Endereço de entrega (opcional)" />
                       </div>
+                    </div>
+                  );
+                })()}
+
+                {/* "Cliente vai pagar em": dia combinado (opcional). Aparece
+                    no card do pedido, nos detalhes e no comprovante. */}
+                {(() => {
+                  const today = storeDay();
+                  const info = dueInfo(orderDueDate, today);
+                  const chips = [
+                    { label: 'Hoje', day: today },
+                    { label: 'Amanhã', day: addDays(today, 1) },
+                    { label: '+7 dias', day: addDays(today, 7) },
+                  ];
+                  return (
+                    <div className="mt-3">
+                      <label className="block text-[11px] font-bold text-blue-300 uppercase tracking-wide mb-1">Cliente vai pagar em</label>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          type="date"
+                          min={today}
+                          className="h-8 flex-1 min-w-0 text-xs rounded-lg border-blue-700"
+                          value={orderDueDate}
+                          onChange={(e) => setOrderDueDate(e.target.value)}
+                          aria-label="Data em que o cliente vai pagar"
+                        />
+                        {chips.map(c => (
+                          <button
+                            key={c.label}
+                            type="button"
+                            onClick={() => setOrderDueDate(c.day)}
+                            className={`h-8 shrink-0 rounded-lg px-2 text-[11px] font-bold border transition-colors ${orderDueDate === c.day ? 'bg-amber-400 border-amber-400 text-zinc-950' : 'border-blue-700 text-blue-200 hover:bg-blue-900'}`}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                        {orderDueDate && (
+                          <button type="button" onClick={() => setOrderDueDate('')} className="h-8 w-8 shrink-0 rounded-lg text-blue-300 hover:bg-blue-900 flex items-center justify-center" title="Sem data" aria-label="Tirar a data">
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                      {info && (
+                        <p className={`mt-1 text-xs font-semibold ${info.status === 'late' ? 'text-red-300' : 'text-blue-200'}`}>
+                          {info.label} · {formatDueDate(info.day)}
+                        </p>
+                      )}
                     </div>
                   );
                 })()}
@@ -4833,7 +4922,7 @@ export default function POS() {
                       return (
                         <button
                           key={key}
-                          onClick={() => key === 'Dinheiro' ? setSaveOrderCashStep(true) : handleSaveOrder(key)}
+                          onClick={() => { if (key === 'Dinheiro') { if (ensureOrderCustomer()) setSaveOrderCashStep(true); } else handleSaveOrder(key); }}
                           className="w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 border-blue-700 bg-blue-900 hover:border-amber-400 hover:bg-blue-800 transition-all text-left"
                         >
                           <span className="text-sm font-bold text-blue-100">{label}</span>

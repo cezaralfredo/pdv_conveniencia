@@ -655,6 +655,9 @@ export async function applyMigrations(prisma) {
     // ── Pedido: cascos pendentes/caução combinados ao salvar (JSON) ─────────
     await prisma.$executeRawUnsafe(`ALTER TABLE "Presale" ADD COLUMN IF NOT EXISTS "bottlesInfo" TEXT`)
       .catch(err => console.warn('⚠️ Presale.bottlesInfo:', err.message));
+    // ── Pedido: dia combinado para o cliente pagar ("AAAA-MM-DD") ───────────
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Presale" ADD COLUMN IF NOT EXISTS "paymentDueDate" TEXT`)
+      .catch(err => console.warn('⚠️ Presale.paymentDueDate:', err.message));
 
     // ── Pix recebidos lidos das notificações do app do banco (celular) ──────
     await prisma.$executeRawUnsafe(`

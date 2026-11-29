@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, ShoppingBag, CheckCircle2, X, Clock, Trash2, Edit, AlertCircle,
-  Truck, ChefHat, Printer, DollarSign, CreditCard, Eye, Phone, Package, MessageCircle, Image as ImageIcon
+  Truck, ChefHat, Printer, DollarSign, CreditCard, Eye, Phone, Package, MessageCircle, Image as ImageIcon, CalendarClock
 } from 'lucide-react';
 import { formatCurrency, formatProductDisplay, getDisplayQuantity, parseCurrency, formatCurrencyInput, matchesSearch, generateId } from '@/lib/utils';
 import { roundCurrency } from '@/lib/weight';
@@ -15,6 +15,7 @@ import { acknowledgeIFoodOrder } from '@/services/integrations/ifood';
 import { printReceipt } from '@/lib/print';
 import { OrderReceiptBody, useOrderShare } from '@/components/OrderShare';
 import { parseBottlesInfo } from '@shared/bottles.js';
+import { dueInfo, formatDueDate } from '@shared/paymentDue.js';
 import { getCompanySettings, CompanySettings } from '@/store/data';
 import { toast } from 'sonner';
 import { isOpenOrderStatus } from '@shared/orders.js';
@@ -592,6 +593,8 @@ export default function Orders() {
                   : order.status === 'dispatched' ? { label: 'Despachado', cls: 'is-purple', Icon: Truck }
                   : null;
                 const bottles = parseBottlesInfo(order.bottlesInfo);
+                // Só mostra enquanto falta pagar
+                const due = remaining > 0.005 ? dueInfo(order.paymentDueDate) : null;
                 return (
                   <article key={order.id} className="od-card">
                     <div className="od-top">
@@ -602,6 +605,14 @@ export default function Orders() {
                       {/* Selo de origem: só para as origens conhecidas */}
                       {source && <span className={`pg-tag ${source.cls}`}>{source.label}</span>}
                       {status && <span className={`pg-tag ${status.cls}`}><status.Icon className="w-3.5 h-3.5" />{status.label}</span>}
+                      {due && (
+                        <span
+                          className={`pg-tag ${due.status === 'late' ? 'is-red' : due.status === 'today' ? 'is-orange' : 'is-blue'}`}
+                          title={`Cliente vai pagar em ${formatDueDate(due.day)}`}
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />{due.label}
+                        </span>
+                      )}
                       {bottles && (
                         <span className="pg-tag is-orange">
                           {bottles.pendingCount} {bottles.pendingCount === 1 ? 'casco' : 'cascos'}
@@ -886,6 +897,20 @@ export default function Orders() {
                     </p>
                   </div>
                 </div>
+
+                {(() => {
+                  const due = dueInfo(viewingOrder.paymentDueDate);
+                  if (!due) return null;
+                  const late = due.status === 'late';
+                  return (
+                    <div className={`p-2.5 sm:p-3 rounded-xl border ${late ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-100'}`}>
+                      <p className="text-[10px] uppercase font-bold text-gray-400 mb-0.5">Cliente vai pagar em</p>
+                      <p className={`font-bold text-sm sm:text-base leading-tight ${late ? 'text-red-700' : 'text-gray-900'}`}>
+                        {formatDueDate(due.day)} <span className="text-xs font-semibold">· {due.label}</span>
+                      </p>
+                    </div>
+                  );
+                })()}
 
                 {viewingOrder.customerAddress && (
                   <div className="bg-gray-50 p-2.5 sm:p-3 rounded-xl border border-gray-100">
