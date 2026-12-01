@@ -312,6 +312,11 @@ export default function POS() {
   }, [paymentEntries, amountReceived]);
   const remainder = useMemo(() => roundCurrency(Math.max(0, totalToPay - totalEntered)), [totalToPay, totalEntered]);
   const amountReceivedNum = useMemo(() => parseCurrency(amountReceived), [amountReceived]);
+  // Troco que fica como crédito do cliente em vez de voltar em dinheiro.
+  // Exige cliente: sem ele o crédito não tem onde ser lançado e o valor
+  // sumiria do controle. Usado na validação do pagamento, no lançamento de
+  // caixa e no cálculo do crédito — sempre a mesma condição.
+  const changeKeptAsCredit = addChangeAsCredit && !!selectedCustomer;
 
   // Config de taxa por forma de cartão (tipo + valor), lida das configurações
   const cardFeeConfig = (method: string) => {
@@ -1895,8 +1900,13 @@ export default function POS() {
       return invalid(`Os valores informados (${formatCurrency(totalEntered)}) não somam o total da venda (${formatCurrency(totalToPay)}). Faltam ${formatCurrency((toPayCents - enteredCents) / 100)}.`);
     }
     // Excedente só é permitido se a parte em Dinheiro cobrir o troco
-    // (PIX/cartão não devolvem troco).
-    if (enteredCents > toPayCents && enteredCents - toPayCents > cashEnteredCents) {
+    // (PIX/cartão não devolvem troco) — OU se o excedente virar crédito do
+    // cliente: aí nada sai da gaveta, o valor recebido fica no caixa e vira
+    // saldo na conta dele. Um Pix de R$100 numa venda de R$58,33 com
+    // "+troco como crédito" marcado é o caso real que isso libera.
+    // Sem cliente selecionado não há onde creditar, então a regra do troco
+    // em dinheiro continua valendo.
+    if (enteredCents > toPayCents && !changeKeptAsCredit && enteredCents - toPayCents > cashEnteredCents) {
       return invalid(`Os valores informados (${formatCurrency(totalEntered)}) ultrapassam o total da venda (${formatCurrency(totalToPay)}) e o excedente não está coberto pela parte em Dinheiro para dar troco.`);
     }
     // Troco devolvido ao cliente sobre a parte paga em Dinheiro (pagamento dividido)
@@ -2108,9 +2118,8 @@ export default function POS() {
       setProducts(getProducts());
 
       if (selectedCustomer) {
-        const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
-        const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - total) : 0;
-        const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
+        // Mesmo excedente único da venda normal — ver comentário lá.
+        const creditToAdd = changeKeptAsCredit ? splitCashChange : 0;
         const previousUsedCredit = (originalSale as any)?.usedCredit || 0;
         // Ajuste atômico por delta — restaura o crédito usado na venda
         // original, consome o novo usedCredit e soma o troco convertido em
@@ -2190,7 +2199,7 @@ export default function POS() {
       if (activeEntries.length >= 2) {
         // O troco sai da parte em Dinheiro — o caixa registra só o líquido.
         // Se o troco vira crédito do cliente, o dinheiro fica no caixa.
-        let changeLeft = addChangeAsCredit ? 0 : splitCashChange;
+        let changeLeft = changeKeptAsCredit ? 0 : splitCashChange;
         let depositLeft = bottleDepositDue;
         const { fees: legFees } = walkCardLegs(activeEntries);
         for (const [legIdx, entry] of activeEntries.entries()) {
@@ -2219,7 +2228,13 @@ export default function POS() {
         // pra essa forma de pagamento, então não registra lançamento (o
         // servidor rejeita CashFlow com amount <= 0; sem essa checagem a
         // venda inteira falhava e o crédito nunca chegava a ser debitado).
-        const net = isCardMethod(effectivePaymentMethod) ? roundCurrency(saleToPay - cardFee) : saleToPay;
+        // Troco que vira crédito não sai da gaveta: o caixa recebe o valor
+        // cheio que o cliente entregou, não só o da venda. Registrar só
+        // saleToPay fazia o fechamento acusar falta igual ao troco creditado
+        // — e, no Pix, o total do dia ficava menor que o extrato da conta.
+        // (No caminho de 2+ formas acima isso já valia, via changeLeft = 0.)
+        const gross = roundCurrency(saleToPay + (changeKeptAsCredit ? splitCashChange : 0));
+        const net = isCardMethod(effectivePaymentMethod) ? roundCurrency(gross - cardFee) : gross;
         if (net > 0) {
           cashFlowEntries.push({ id: generateId(), type: 'in', amount: net, description: `Venda - ${effectivePaymentMethod}`, date: new Date().toISOString(), registerId: activeRegister.id });
         }
@@ -2255,9 +2270,12 @@ export default function POS() {
     // repetir aqui duplicaria o débito. Só falta o troco convertido em
     // crédito, aplicado como delta atômico (nunca cálculo absoluto local).
     if (selectedCustomer && !checkoutResult.offline) {
-      const pixChange = paymentMethod === 'Pix' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
-      const cashChange = paymentMethod === 'Dinheiro' && !isSplitPayment ? Math.max(0, parseCurrency(amountReceived) - totalToPay) : 0;
-      const creditToAdd = addChangeAsCredit ? roundCurrency(pixChange + cashChange + splitCashChange) : 0;
+      // splitCashChange JÁ é o excedente inteiro (totalEntered − totalToPay),
+      // e totalEntered considera o campo de dinheiro recebido. Somar
+      // pixChange/cashChange em cima creditava o troco DUAS VEZES numa venda
+      // em dinheiro puro: R$100 numa venda de R$58,33 virava R$83,34 de
+      // crédito em vez de R$41,67.
+      const creditToAdd = changeKeptAsCredit ? splitCashChange : 0;
       if (creditToAdd > 0) {
         const creditResult = await adjustCustomerCredit(selectedCustomer, creditToAdd, newSale.id);
         if (!creditResult.ok) toast.error(creditResult.error || 'Erro ao creditar troco ao cliente.');
@@ -2378,7 +2396,9 @@ export default function POS() {
         } : {}),
         ...(usedCredit > 0 ? { usedCredit } : {}),
         ...(paymentMethod === 'Dinheiro' && !isSplitPayment ? { amountReceived: parseCurrency(amountReceived) } : {}),
-        changeAsCredit: addChangeAsCredit,
+        // Mesmo guard do checkout: sem cliente não há onde creditar, então
+        // o pedido não carrega a intenção adiante.
+        changeAsCredit: changeKeptAsCredit,
         registerId: activeRegister?.id,
         status: 'awaiting_confirmation',
         stockReserved: true,
