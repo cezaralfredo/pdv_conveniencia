@@ -1,0 +1,32 @@
+# Ambiente e segredos locais
+.env
+.env.*
+!.env.example
+
+# Controle de versão, CI e agentes de IA
+.git
+.gitignore
+.github
+.agent
+.claude
+.dbg
+.vscode
+
+# Dependências e artefatos de build locais (gerados dentro do container)
+node_modules
+dist
+dist-electron
+uploads
+
+# Wrappers nativos (Desktop/Mobile não entram na imagem do servidor web)
+android
+ios
+electron
+
+# Arquivos temporários, logs e notas de debug
+*.log
+npm-debug.log*
+scratch
+debug-*.md
+temp-*.mjs
+verify-mobile-*.png
