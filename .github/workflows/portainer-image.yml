@@ -17,8 +17,8 @@ concurrency:
 
 jobs:
   publish-ghcr:
-    name: Build e Push Imagem PDV
-    runs-on: ubuntu-latest
+    name: Build e Push Imagem PDV (ARM64)
+    runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
@@ -50,6 +50,7 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
+          platforms: linux/arm64
           push: true
           tags: |
             ${{ steps.img.outputs.latest_tag }}

@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-bookworm
+    container_name: pdv_conveniencia_db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pdv_user}
@@ -25,6 +26,7 @@ services:
 
   app:
     image: ${APP_IMAGE:-ghcr.io/cezaralfredo/pdv_conveniencia:latest}
+    container_name: pdv_conveniencia_app
     # Descomente `build: .` apenas se for compilar localmente via `docker compose up -d --build`
     # build: .
     pull_policy: always
@@ -33,13 +35,13 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${APP_PORT:-3001}:3001"
+      - "${APP_PORT:-3010}:3001"
     environment:
       NODE_ENV: production
       PORT: "3001"
       TZ: America/Sao_Paulo
       DATABASE_URL: postgresql://${POSTGRES_USER:-pdv_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-pdv_conveniencia}?schema=public
-      APP_URL: ${APP_URL:-}
+      APP_URL: ${APP_URL:-https://pdv.anauedesign.com.br}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       BACKUP_SECRET: ${BACKUP_SECRET:-}
@@ -59,6 +61,7 @@ services:
         max-file: "5"
     networks:
       - pdv_internal
+      - nginx-proxy_default
 
 volumes:
   pdv_pgdata:
@@ -67,3 +70,5 @@ volumes:
 networks:
   pdv_internal:
     driver: bridge
+  nginx-proxy_default:
+    external: true
