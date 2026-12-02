@@ -25,11 +25,11 @@ services:
       - pdv_internal
 
   app:
-    image: ${APP_IMAGE:-ghcr.io/cezaralfredo/pdv_conveniencia:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pdv_conveniencia:latest
     container_name: pdv_conveniencia_app
-    # Descomente `build: .` apenas se for compilar localmente via `docker compose up -d --build`
-    # build: .
-    pull_policy: always
     restart: unless-stopped
     depends_on:
       postgres:
